@@ -1,0 +1,122 @@
+# RFC-088: Text Area Input That Never Arrives
+
+**Project:** omriss — Omriss Editor
+**Milestone:** M13 — defect (0.18.0, taken by the owner on 2026-11-29 as a file-integrity exception, as RFC-084 was)
+**Status.** Proposed
+**Document type:** Defect design
+**Primary audience:** Architect, Rust developer, QA engineer
+**Depends on:** RFC-059, RFC-060, RFC-076, RFC-084
+**Related RFCs:** RFC-068, RFC-086
+
+---
+
+## 1. Summary
+
+Once a text area holds more than about 624 KB, **what the user types never
+reaches omriss**. The text is visible in the box, Save writes the old bytes
+and says "Saved", and the box is then reset to the old text. Nothing tells the
+user. 0.17.0 has it already, in the section editor. 0.18.0's plain file text
+editing makes it easy to reach.
+
+Measured by Task 030 (`.git-exclude/review-request/030-lost-edit/`), on
+WebKitGTK 2.54.1 with Dioxus 0.7.9.
+
+## 2. Cause
+
+For every event, the Dioxus desktop interpreter running in the page encodes
+the event's JSON as base64 with
+`btoa(String.fromCharCode.apply(null, bytes))`
+(`dioxus-interpreter-js` 0.7.9, `native.ts` `handleVirtualdomEventSync`, and
+the same in `fetchAgainstHost`). An `input` event's JSON contains the text
+area's whole value. JavaScriptCore's `apply` takes at most 638,550 arguments.
+One byte more throws `RangeError`, the handler dies and the event is gone, so
+Rust is never told.
+
+- **The limit is in UTF-8 bytes of the event JSON.** Japanese text stops at
+  about 210,000 characters (computed).
+- **V8, which WebView2 uses on Windows, measures 125,110 arguments in Node.**
+  So the Windows limit may be about 120 KB. This is an estimate, not yet
+  measured on Windows.
+- **Every text area is affected:** a section body, plain file text, the JSON
+  value and raw-text editors, and a paste of more than the limit.
+- The request header the base64 travels in carried 14 MB in WebKitGTK. Its
+  limit in WebView2 is unknown.
+- Upstream still has the line, as of 0.7.11.
+
+## 3. Design: fix the cause, and never trust the transport alone
+
+1. **The cause, fixed where it is.** omriss carries a patched copy of
+   `dioxus-interpreter-js` 0.7.9 through `[patch.crates-io]`, under `vendor/`,
+   with its licence. It has **one change:** the byte-to-string conversion is
+   done in chunks, at both sites, in the built `native.js` and in `native.ts`.
+   A script, run in CI, checks that the vendored crate equals the registry's
+   0.7.9 except for that change, so nothing else can creep in. **Removal
+   condition:** the first Dioxus release with the fix. The patch is dropped
+   then, and the script fails if a version bump leaves it behind.
+2. **The guard: no commit trusts the event stream alone.** At every point
+   where a text area's draft is committed (save, leaving a view, navigation,
+   the commit-before-anything of RFC-059/RFC-069), the page reports, for
+   each mounted editable text area, its value's length and a hash of its UTF-16
+   code units. The report comes through a constant script and the eval
+   channel (RFC-060 §12: data as data). Rust compares that with the draft,
+   using the same hash function on the draft's UTF-16 units.
+   - **They agree:** commit as now.
+   - **They differ:** the event was lost. omriss reads that text area's value
+     through the eval channel and uses it as the draft. Then it commits, after
+     checking the value against the reported hash.
+   - **The read fails, or does not match:** the commit is **refused**. The
+     user is told, beside the work and in both locales, that their latest
+     typing has not reached omriss, that nothing was saved, and what to do
+     (copy the text). **omriss never says "Saved" while an edit exists only in
+     the page.**
+3. **The draft is not reset over unread text.** A resynchronisation that would
+   overwrite a text area whose value differs from its draft goes through the
+   guard first, never around it.
+
+## 4. Telling users
+
+CHANGELOG, `Fixed`: in 0.17.0 and earlier, typing in a section or a value
+holding more than about 620 KB (less on Windows) did not reach omriss. Save
+reported success, and the typing was lost. Files were not damaged; what was
+typed was not saved.
+
+## 5. Upstream
+
+The dev team drafts an issue with the minimal fix, for the owner to file from
+their own account if they agree (owner, 2026-11-29). Nothing is posted by
+anyone else.
+
+## 6. Non-goals
+
+- **A text area that does not send its value on every keystroke.** That is
+  the cheap editor RFC-068 §12.4 gives to 0.19.0. This RFC makes input
+  correct; it does not make large text areas fast.
+- The editing limit for plain file text: RFC-068 §12. It is set after this
+  RFC, from keystroke cost, because loss is no longer the limit.
+
+## 7. Validation
+
+- The vendored-diff check, and its break: change one more byte in the
+  vendored crate, and CI fails.
+- A GUI regression in `scripts/gui/`. An `input` event dispatched in the
+  page on text areas of 1 MB and 5 MB, in plain file text and in a section,
+  lands in Rust and in the file. Task 030's synthetic driver is the model.
+- The guard is tested with the patch reverted, so that events are lost:
+  - Save recovers the typed text through the eval channel, and the file has
+    it;
+  - with the eval read made to fail as well, Save is refused with the message,
+    and the status never says "Saved".
+- The hash agrees between JavaScript and Rust on ASCII, Japanese, emoji
+  (surrogate pairs) and CRLF-normalised text, in the GUI.
+- **The owner, on Windows:** a section of about 1 MB, type, Ctrl+S, reopen;
+  the character is there.
+
+## 8. Acceptance criteria
+
+1. Typing in a text area of any size up to RFC-068's byte ceiling reaches
+   omriss on Linux.
+2. On any platform, an edit that does not reach omriss is either recovered or
+   refused with a message, and never reported as saved.
+3. The vendored patch is one change, checked in CI, with its removal
+   condition.
+4. The CHANGELOG tells users.

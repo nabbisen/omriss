@@ -109,11 +109,12 @@ RFC-059, RFC-060, and RFC-061, which remain Proposed.
 | 085 | [Format-Aware Panes](./done/085-format-aware-panes.md) | M13 |
 | 086 | [The Document Map's Idle Render Loop and Row Lookup](./done/086-document-map-idle-loop-and-row-lookup.md) | M13 |
 | 087 | [Hide the Document Map](./proposed/087-hide-the-document-map.md) | M16 |
+| 088 | [Text Area Input That Never Arrives](./proposed/088-text-area-input-that-never-arrives.md) | M13 |
 
 ## Archive
 
 No RFCs withdrawn or superseded yet.
 
-Next free RFC number: **088**.
+Next free RFC number: **089**.
 
 Run `scripts/check-rfcs.sh` to verify invariants.

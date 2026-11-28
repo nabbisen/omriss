@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — durability hardening (0.18.0)
-**Status.** Proposed — 0.18.0's second stretch item; checked against today's code and completed in §7 (2026-11-28). PR 1–3 (`a69e43c`, `e4165ad`, `571b047`) and PR 4's first part (`bf9c661`, `118a111`) landed; decisions in §8–§11; PR 4's ceiling open (§11–§12); **blocked on Task 030**.
+**Status.** Proposed — 0.18.0's second stretch item; checked against today's code and completed in §7 (2026-11-28). PR 1–3 (`a69e43c`, `e4165ad`, `571b047`) and PR 4's first part (`bf9c661`, `118a111`) landed; decisions in §8–§11; PR 4's ceiling open (§11–§12); **blocked on RFC-088** (Task 030's finding).
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-015, RFC-016, RFC-018
@@ -356,3 +356,13 @@ understood, it blocks the 0.18.0 tag**, because RFC-076's editing is new in
    needs a text area that does not send its whole value on every keystroke,
    and no whole-source copy on every render. It belongs to the large-structures
    design (RFC-086 §5) and is not built in 0.18.0.
+
+## 13. Task 030's answer (2026-11-29)
+
+The lost edit was real. It is not specific to plain file text, and it is not
+a matter of speed. Any text area holding more than about 624 KB loses its
+input, because the Dioxus interpreter's event encoding throws in the page.
+That is **RFC-088**, taken into 0.18.0 by the owner.
+
+PR 4's ceilings wait for it. §12.2's editing limit is then set from the
+keystroke cost, since loss no longer sets it.
