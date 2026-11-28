@@ -15,24 +15,15 @@ use crate::source_scan::scan;
 /// `(file, text that must be in the line, why it may set the draft)`.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
-        "focused_content_pane.rs",
-        "draft.set(event.value())",
-        "the section text area: what the user typed",
-    ),
-    (
-        "raw_source.rs",
-        "draft.set(event.value())",
-        "the plain-file-text area: what the user typed",
+        "input_ledger.rs",
+        "draft.set(value)",
+        "what a text area delivered (`received`, which every typed value goes through, \
+         RFC-088), and what the page was read back to hold once it matched its report",
     ),
     (
         "raw_source.rs",
         "draft.set(text)",
         "entering raw edit: the raw view's own draft (RFC-076), not a node's",
-    ),
-    (
-        "structured.rs",
-        "draft.set(ev.value())",
-        "the JSON fields: what the user typed (three of them)",
     ),
     (
         "structured.rs",

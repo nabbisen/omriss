@@ -149,6 +149,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("editor.preview", "プレビュー"),
     ("editor.source", "ソース"),
     (
+        "error.input_not_received",
+        "直前の入力が omriss に届いていないため、何も保存されていません。このまま離れると入力した内容が失われるおそれがあります。入力欄のテキストを選択（Ctrl+A）してコピー（Ctrl+C）してから、もう一度お試しください。",
+    ),
+    (
         "error.open.command_line_option",
         "omrissにはファイルのパスを渡せますが、オプションは使えません。ファイルのパスを付けるか、何も付けずに起動してください。",
     ),
@@ -350,6 +354,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("stats.sections", "セクション"),
     ("stats.words", "語"),
     ("status.crlf", "CRLF"),
+    (
+        "status.input_recovered",
+        "直前の入力が omriss に届いていませんでしたが、復元しました。失われたものはありません。もう一度操作してください。",
+    ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "混在"),
     ("status.ready", "準備完了"),

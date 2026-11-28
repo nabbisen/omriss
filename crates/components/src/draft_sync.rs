@@ -40,6 +40,11 @@ pub fn json_edit_error_key(kind: omriss_core::StructureErrorKind) -> &'static st
 /// True when `draft` differs from the focused node's currently committed
 /// content — Markdown's section body, or a JSON node's editable/raw text.
 pub fn is_pending(session: &Signal<EditorSession>, draft: &Signal<String>) -> bool {
+    // Typing the page reported and Rust never received is pending text too (RFC-088): the
+    // dirty marker and the unsaved-changes dialogs must see it, and Undo must not run over it.
+    if !crate::input_ledger::agrees() {
+        return true;
+    }
     let s = session.read();
     // In raw edit mode the one live draft is the raw text (RFC-076 §3.3): the
     // section draft is committed before the raw view opens, so the two can
@@ -65,6 +70,12 @@ pub fn commit_or_block(
     draft: &mut Signal<String>,
     status: &mut Signal<String>,
 ) -> bool {
+    // RFC-088: first, whether the draft is what the text area holds. A lost `input` event
+    // leaves a draft that looks unchanged; committing it, or resetting the box from it,
+    // would lose what was typed. A disagreement refuses the commit and starts the read-back.
+    if !crate::input_ledger::gate(*draft, *status, None) {
+        return false;
+    }
     if session.read().raw_editing() {
         let d = draft.read().clone();
         if !session.read().raw_draft_differs(&d) {
@@ -204,6 +215,12 @@ pub fn zoom_out(
 /// Markdown's section body, or (RFC-054 J7b) a JSON node's editable text
 /// (a value) or full raw text (a container).
 pub fn sync(session: &Signal<EditorSession>, draft: &mut Signal<String>) {
+    // RFC-088 §3.3: the draft is never reset over text the page holds and Rust never
+    // received. Every path here commits first, which refuses on a disagreement; this is
+    // the second line, for a caller that does not.
+    if !crate::input_ledger::agrees() {
+        return;
+    }
     if session.read().raw_editing() {
         // Reset the raw draft to the document and record the revision it is
         // now composed against.

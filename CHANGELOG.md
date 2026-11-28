@@ -89,9 +89,14 @@ project adheres to [Semantic Versioning](https://semver.org/).
   above a size and drops the event without a word. omriss now carries one patched copy of
   that crate (`vendor/dioxus-interpreter-js`: the conversion is done in chunks, nothing
   else changes; CI checks that it is exactly that), and typing in text areas of 1 MB and
-  5 MB reaches the file on Linux. A second line of defence, so that no edit is ever saved
-  as "Saved" while it exists only in the page, follows in this release. `omriss-core` is
-  unchanged.
+  5 MB reaches the file on Linux. And omriss no longer trusts the event stream alone: the page
+  reports every input in a text area, in order with the event. An input that never arrived is
+  noticed within a third of a second and the typed text is read back from the page and kept,
+  without a word; and a Save, a navigation or a reset of the box that still finds one does not go
+  ahead. Save reads the text back, keeps it and carries on; any other action says that the text was
+  recovered and asks you to repeat it. If the text cannot be read back, nothing is saved, the
+  status says so and tells you to copy the text, and omriss never shows "Saved" while an edit
+  exists only in the box. English and Japanese. `omriss-core` is unchanged.
 
 - **Another program's change to your file is found by what the file holds, and you can
   Reload it** (RFC-068; RFC-016 §4 required Reload). Before a save omriss

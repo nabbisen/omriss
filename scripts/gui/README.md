@@ -141,7 +141,8 @@ another.
 | Script | What it proves |
 |---|---|
 | `selftest.sh` | the harness itself, against a copy of a tracked fixture |
-| `regress-large-input.sh [MB…]` | RFC-088: one real keystroke typed into a 1 MB and a 5 MB text area (the plain file text editor, and a section's Writing Area) reaches the file after Ctrl+S. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes; needs `niri` focus on the window for each keystroke, like every scenario that types |
+| `measure-large-input.sh MB [raw\|section]` | RFC-088 PR 2: the seconds from one real keystroke plus Ctrl+S until the file holds it, for reading numbers; not a pass or fail |
+| `regress-large-input.sh [MB…]` | RFC-088: one real keystroke typed into a 1 MB and a 5 MB text area (the plain file text editor, and a section's Writing Area) reaches the file after Ctrl+S. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes; needs `niri` focus on the window for each keystroke, like every scenario that types. `OMRISS_EXPECT=refused` expects the guard's refusal instead (PR 2: run it on a scratch build in which events are lost and the read-back fails; the guard itself is also proved without any OS input, by the in-page driver in `.git-exclude/review-request/088-text-area-input-2/evidence/`) |
 
 ## Starting on a modal
 

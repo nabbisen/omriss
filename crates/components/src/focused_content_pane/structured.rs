@@ -88,8 +88,9 @@ pub fn StructuredFocusView(
                                 class: "structured-value-input",
                                 rows: "1",
                                 "aria-label": "{kind_label(lang, value_kind)}",
+                                "data-draft-area": "true",
                                 value: "{draft}",
-                                oninput: move |ev| draft.set(ev.value()),
+                                oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
                                 onblur: do_blur,
                             }
                         }
@@ -102,8 +103,9 @@ pub fn StructuredFocusView(
                             class: if is_invalid { "structured-value-input invalid" } else { "structured-value-input" },
                             "aria-label": "{kind_label(lang, value_kind)}",
                             "aria-invalid": if is_invalid { "true" } else { "false" },
+                            "data-draft-area": "true",
                             value: "{draft}",
-                            oninput: move |ev| draft.set(ev.value()),
+                            oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
                             onblur: do_blur,
                         }
                         if is_invalid {
@@ -140,8 +142,9 @@ pub fn StructuredFocusView(
                         class: if is_invalid { "structured-raw-editor invalid" } else { "structured-raw-editor" },
                         "aria-label": t(lang, "focused_content.json.raw_text_label"),
                         "aria-invalid": if is_invalid { "true" } else { "false" },
+                        "data-draft-area": "true",
                         value: "{draft}",
-                        oninput: move |ev| draft.set(ev.value()),
+                        oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
                         onblur: do_blur,
                     }
                     if is_invalid {
@@ -180,6 +183,9 @@ fn commit_value_draft(
     mut draft: Signal<String>,
     mut status: Signal<String>,
 ) {
+    if !crate::input_ledger::gate(draft, status, None) {
+        return;
+    }
     let d = draft.read().clone();
     if !session.read().structured_draft_differs(&d) {
         return;
@@ -205,6 +211,11 @@ fn commit_onoff(
     mut status: Signal<String>,
     literal: &'static str,
 ) {
+    // No text area here, so there is nothing to lose, but the draft is about to be replaced:
+    // the same gate (it clears itself when the page holds no text area).
+    if !crate::input_ledger::gate(draft, status, None) {
+        return;
+    }
     draft.set(literal.to_string());
     let result = session.write().commit_structured_draft(literal);
     if let Err(kind) = result {
@@ -220,6 +231,9 @@ fn commit_raw_draft(
     mut draft: Signal<String>,
     mut status: Signal<String>,
 ) {
+    if !crate::input_ledger::gate(draft, status, None) {
+        return;
+    }
     let d = draft.read().clone();
     if !session.read().structured_draft_differs(&d) {
         return;

@@ -21,10 +21,7 @@ const SITES: &[(&str, usize)] = &[
 
 #[test]
 fn the_text_areas_that_feed_a_draft_are_exactly_the_known_ones() {
-    let (scanned, offenders) = scan(
-        &["draft.set(event.value())", "draft.set(ev.value())"],
-        |_| false,
-    );
+    let (scanned, offenders) = scan(&["input_ledger::received(draft,"], |_| false);
     assert!(scanned > 30, "scan looks wrong: only {scanned} files read");
     let mut found: Vec<(String, usize)> = Vec::new();
     for line in &offenders {
@@ -50,4 +47,28 @@ fn the_text_areas_that_feed_a_draft_are_exactly_the_known_ones() {
          through omriss-ui's newline-preserving path and be listed here:\n{}",
         offenders.join("\n")
     );
+}
+
+/// RFC-088 §3.2: the page reports on a text area only if it carries `data-draft-area`, and
+/// Rust learns what arrived only through `input_ledger::received`. A text area with one and
+/// not the other is a draft the ledger cannot see: a lost input there would go unnoticed.
+#[test]
+fn every_text_area_that_feeds_a_draft_is_one_the_page_reports_on() {
+    let (_, fed) = scan(&["input_ledger::received(draft,"], |_| false);
+    let (_, marked) = scan(&["\"data-draft-area\": \"true\""], |_| false);
+    assert_eq!(
+        fed.len(),
+        marked.len(),
+        "text areas feeding a draft: {}; marked `data-draft-area`: {}\nfeeding:\n{}\nmarked:\n{}",
+        fed.len(),
+        marked.len(),
+        fed.join("\n"),
+        marked.join("\n")
+    );
+    let file = |l: &String| l.split(':').next().unwrap().to_string();
+    let mut a: Vec<_> = fed.iter().map(file).collect();
+    let mut b: Vec<_> = marked.iter().map(file).collect();
+    a.sort();
+    b.sort();
+    assert_eq!(a, b, "the same files, the same number of times");
 }

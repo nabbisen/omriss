@@ -38,6 +38,8 @@ pub fn App() -> Element {
 
     // RFC-059 §12: the one script that owns focus (scopes, containment).
     use_focus_script();
+    // RFC-088: the page reports every input in a draft text area, in order with the event.
+    omriss_components::input_ledger::use_input_ledger();
 
     // ── signals ───────────────────────────────────────────────────────────────
 
@@ -209,6 +211,7 @@ pub fn App() -> Element {
 
     rsx! {
         DocumentTitle { session }
+        omriss_components::input_ledger::InputReportSink { draft, status }
         style { {STYLE} }
         div {
             class: "app",

@@ -8,7 +8,7 @@ From Task 030. **A 0.18.0 blocker, taken in by the owner on 2026-11-29.** This
 comes before RFC-068 PR 4's ceilings: the editing limit there is set after this
 lands.
 
-**State:** PR 1 landed. **Next: PR 2** (the guard).
+**State:** PR 1–2 landed. **Next: PR 3** (closing).
 
 The report goes to `.git-exclude/review-request/088-text-area-input-2/README.md`.
 

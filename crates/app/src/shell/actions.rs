@@ -50,6 +50,9 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
                     // editor is ready and the Document Map's highlighted row is
                     // the node the Writing Area shows.
                     ctx.session.write().settle_on_open();
+                    // The document under the draft is replaced: what the old text area
+                    // held is moot (RFC-088; the user chose to discard it, or it was saved).
+                    omriss_components::input_ledger::forget();
                     sync_draft(ctx);
                     // What a later save compares the file with (RFC-068 §7.6).
                     ctx.session.write().set_disk_stamp(Some(stamp));
@@ -83,8 +86,23 @@ pub(crate) fn handle_open_guarded(mut ctx: AppCtx) {
     }
 }
 
+/// RFC-088: `true` when the draft is what the text area holds. Otherwise the read-back has
+/// started and will run this save again once the draft is whole; this one stops.
+fn draft_sync_gate(ctx: AppCtx, force_new_path: bool) -> bool {
+    omriss_components::input_ledger::gate(
+        ctx.draft,
+        ctx.status,
+        Some(Box::new(move || handle_save(ctx, force_new_path))),
+    )
+}
+
 /// Save the current document (`force_new_path = true` triggers Save As).
 pub(crate) fn handle_save(mut ctx: AppCtx, force_new_path: bool) {
+    // RFC-088: a save never writes a draft that is older than the text area. On a
+    // disagreement the value is read back, and this save goes on by itself when it has it.
+    if !draft_sync_gate(ctx, force_new_path) {
+        return;
+    }
     if !commit_pending(ctx) {
         return;
     }
@@ -124,6 +142,7 @@ fn finish_save(outcome: SaveOutcome, ctx: &mut AppCtx) {
 pub(crate) fn handle_new(mut ctx: AppCtx) {
     ctx.session.set(EditorSession::new_document());
     ctx.selected_card.set(0);
+    omriss_components::input_ledger::forget();
     ctx.draft.set(String::new());
     ctx.status.set("status.ready".into());
 }
@@ -216,6 +235,7 @@ pub(crate) fn handle_reload(mut ctx: AppCtx) {
                     // The same opening rule as any open (RFC-085 §3.3).
                     ctx.session.write().settle_on_open();
                     ctx.selected_card.set(0);
+                    omriss_components::input_ledger::forget();
                     sync_draft(ctx);
                     ctx.status.set("status.reloaded".into());
                 }

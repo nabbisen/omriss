@@ -20,7 +20,8 @@ pub fn StatusBar(
     on_save_as: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
-    let dirty = session.read().is_dirty();
+    // A lost input is unsaved text (RFC-088), though the session has not heard of it.
+    let dirty = session.read().is_dirty() || !crate::input_ledger::agrees();
     // The path is the file's own bytes; only here, to be read, does it become text.
     let file = session
         .read()

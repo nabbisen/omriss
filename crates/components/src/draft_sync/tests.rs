@@ -11,7 +11,7 @@ use dioxus::prelude::*;
 use omriss_core::{DocumentFormat, NodeId};
 use omriss_ui::{DocumentMapNode, EditorSession, FileTextProfile, node_id_from_raw};
 
-use super::{commit_and_resync, is_pending, open_node, sync};
+use super::{commit_and_resync, commit_or_block, is_pending, open_node, sync};
 
 type Panic = Box<dyn std::any::Any + Send>;
 
@@ -419,5 +419,120 @@ fn the_button_to_the_text_opens_plain_file_text_and_changes_nothing() {
         assert!(session.read().is_raw());
         assert_eq!(session.read().source(), source);
         assert!(!session.read().can_undo());
+    });
+}
+
+// ── RFC-088 §3.2–§3.3: a draft is never committed, or reset, over an input that was lost ─────
+//
+// Task 030's case: the page reports typing, the `input` event never arrives, and so the draft
+// looks unchanged — `commit_or_block` found nothing to commit, Save wrote the old bytes, and the
+// resync reset the box. The ledger (`input_ledger`) is what says it happened.
+
+use crate::input_ledger;
+
+/// A section whose box holds `typed` but whose draft is still what the section holds: the
+/// event for `typed` was lost.
+fn input_lost(typed: &str) -> (Signal<EditorSession>, Signal<String>, Signal<String>) {
+    let (session, draft, status) = focused_clean();
+    input_ledger::report(typed);
+    (session, draft, status)
+}
+
+#[test]
+fn a_lost_input_refuses_the_commit_and_leaves_everything_as_it_is() {
+    in_runtime(|| {
+        let (mut session, mut draft, mut status) = input_lost("typed");
+        let source = session.read().source().to_string();
+        let draft_before = draft.read().clone();
+        let revisions = session.read().revision();
+
+        assert!(
+            !commit_or_block(&mut session, &mut draft, &mut status),
+            "nothing differs in the draft, and still the commit is refused"
+        );
+        assert!(!commit_and_resync(&mut session, &mut draft, &mut status));
+
+        assert_eq!(session.read().source(), source, "nothing was committed");
+        assert_eq!(session.read().revision(), revisions);
+        assert_eq!(*draft.read(), draft_before, "the box is not reset");
+    });
+}
+
+#[test]
+fn a_lost_input_is_pending_text() {
+    in_runtime(|| {
+        let (session, draft, _status) = input_lost("typed");
+        assert!(
+            is_pending(&session, &draft),
+            "the dirty marker, Undo and the unsaved-changes dialogs must see it"
+        );
+    });
+}
+
+#[test]
+fn every_way_to_leave_is_refused_on_a_lost_input() {
+    in_runtime(|| {
+        // The navigations that go through `draft_sync`, each starting from the same state.
+        for go in [
+            (|s: &mut Signal<EditorSession>, d: &mut Signal<String>, st: &mut Signal<String>| {
+                super::open_overview(s, d, st)
+            }) as fn(&mut _, &mut _, &mut _) -> bool,
+            |s, d, st| super::open_raw(s, d, st),
+            |s, d, st| super::zoom_out(s, d, st),
+            |s, d, st| {
+                let id = find_in(&s.read().document_map_nodes(), "Two").unwrap();
+                open_node(s, d, st, id)
+            },
+        ] {
+            let (mut session, mut draft, mut status) = input_lost("typed");
+            let focused = session.read().current_snapshot().map(|s| s.title);
+            assert!(!go(&mut session, &mut draft, &mut status));
+            assert_eq!(
+                session.read().current_snapshot().map(|s| s.title),
+                focused,
+                "the user stays where the text is"
+            );
+            assert!(!session.read().is_raw());
+            input_ledger::forget();
+        }
+    });
+}
+
+#[test]
+fn the_draft_is_not_reset_over_text_the_page_holds() {
+    in_runtime(|| {
+        let (session, mut draft, _status) = input_lost("typed");
+        draft.set("what Rust has".into());
+        sync(&session, &mut draft);
+        assert_eq!(
+            *draft.read(),
+            "what Rust has",
+            "a resync that would overwrite unread text goes nowhere"
+        );
+    });
+}
+
+#[test]
+fn a_later_event_that_arrives_heals_the_loss() {
+    in_runtime(|| {
+        let (mut session, mut draft, mut status) = input_lost("typed");
+        // The next keystroke's event arrives, and carries the whole value.
+        input_ledger::report("typed more");
+        input_ledger::received(draft, "typed more".into());
+
+        assert!(commit_and_resync(&mut session, &mut draft, &mut status));
+        assert!(session.read().source().contains("typed more"));
+    });
+}
+
+#[test]
+fn with_no_loss_the_commit_is_what_it_always_was() {
+    in_runtime(|| {
+        let (mut session, mut draft, mut status) = focused_on_one("typed");
+        // The event arrived: report, then received.
+        input_ledger::report("typed");
+        input_ledger::received(draft, "typed".into());
+        assert!(commit_and_resync(&mut session, &mut draft, &mut status));
+        assert!(session.read().source().contains("typed\n"));
     });
 }

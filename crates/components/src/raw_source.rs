@@ -90,8 +90,9 @@ pub fn RawSourceView(
                     "aria-label": t(lang, "raw.editor_label"),
                     spellcheck: "false",
                     autofocus: true,
+                    "data-draft-area": "true",
                     value: "{draft}",
-                    oninput: move |event| draft.set(event.value()),
+                    oninput: move |event| crate::input_ledger::received(draft, event.value()),
                     onblur: apply,
                 }
             } else {

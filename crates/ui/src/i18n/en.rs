@@ -148,6 +148,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("editor.preview", "Preview"),
     ("editor.source", "Source"),
     (
+        "error.input_not_received",
+        "Your latest typing has not reached omriss, so nothing was saved, and the text may be lost if you leave. Select the text in the box (Ctrl+A), copy it (Ctrl+C), then try again.",
+    ),
+    (
         "error.open.command_line_option",
         "omriss takes a file path and no options. Start it with a file path, or with nothing.",
     ),
@@ -349,6 +353,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("stats.sections", "sections"),
     ("stats.words", "words"),
     ("status.crlf", "CRLF"),
+    (
+        "status.input_recovered",
+        "Your latest typing had not reached omriss. It has been recovered, and nothing was lost. Do that again.",
+    ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "Mixed"),
     ("status.ready", "Ready"),

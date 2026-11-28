@@ -65,6 +65,13 @@ jobs:
           bash scripts/check-vendored.sh --self-test
           bash scripts/check-vendored.sh
 
+      # RFC-088 §7: the page's digest of a text area's value and Rust's are one function.
+      # node is on ubuntu-latest; the vectors are also checked against Rust by cargo test.
+      - name: Input digest
+        run: |
+          bash scripts/check-input-digest.sh --self-test
+          bash scripts/check-input-digest.sh
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

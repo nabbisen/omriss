@@ -108,8 +108,9 @@ pub fn FocusedContentPane(
                     "aria-label": t(lang, "aria.editor"),
                     placeholder: t(lang, "editor.body.placeholder"),
                     autofocus: true,
+                    "data-draft-area": "true",
                     value: "{draft}",
-                    oninput: move |event| draft.set(event.value()),
+                    oninput: move |event| crate::input_ledger::received(draft, event.value()),
                     onblur: do_blur,
                 }
 
@@ -133,15 +134,7 @@ pub fn FocusedContentPane(
                     }
 
                     // Save status (right-aligned via CSS flex)
-                    span {
-                        class: "save-status",
-                        "aria-live": "polite",
-                        if session.read().is_dirty() {
-                            {t(lang, "status.unsaved")}
-                        } else {
-                            {t(lang, "status.saved")}
-                        }
-                    }
+                    SaveStatusLabel { session, locale }
                 }
             }
 
@@ -172,6 +165,27 @@ pub fn FocusedContentPane(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The word "Saved" or "Unsaved" at the right of the editor's footer.
+///
+/// Its own component, and that is the point: a text area's `value` is re-applied from the draft
+/// on *every* render of the component that holds it, so this label must not be read in the
+/// Writing Area's own render. It is decided by the session, and by whether an input in the
+/// box was lost (RFC-088): the word "Saved" is never shown while an edit exists only in the box.
+#[component]
+fn SaveStatusLabel(session: Signal<EditorSession>, locale: Signal<Locale>) -> Element {
+    let lang = *locale.read();
+    let unsaved = session.read().is_dirty() || !crate::input_ledger::agrees();
+    rsx! {
+        span { class: "save-status", "aria-live": "polite",
+            if unsaved {
+                {t(lang, "status.unsaved")}
+            } else {
+                {t(lang, "status.saved")}
             }
         }
     }

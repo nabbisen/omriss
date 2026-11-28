@@ -8,6 +8,7 @@
 
 pub mod draft_sync;
 mod focus;
+pub mod input_ledger;
 
 #[cfg(test)]
 mod commit_path_tests;
@@ -21,6 +22,8 @@ mod draft_set_tests;
 mod eval_path_tests;
 #[cfg(test)]
 mod focus_path_tests;
+#[cfg(test)]
+mod gate_path_tests;
 #[cfg(test)]
 mod landmark_tests;
 #[cfg(test)]
