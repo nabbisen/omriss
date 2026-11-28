@@ -1,1 +1,2 @@
 packaging/** linguist-detectable=false
+vendor/** linguist-vendored

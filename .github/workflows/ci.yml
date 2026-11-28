@@ -56,6 +56,15 @@ jobs:
           bash scripts/check-workflows.sh --self-test
           bash scripts/check-workflows.sh
 
+      # RFC-088 §3.1: the one patched Dioxus crate under vendor/ is the registry's
+      # plus the recorded change and nothing else, and has not outlived the Dioxus
+      # version it was made for. The self-test first, which breaks the crate on
+      # purpose and needs the check to notice.
+      - name: Vendored crate
+        run: |
+          bash scripts/check-vendored.sh --self-test
+          bash scripts/check-vendored.sh
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

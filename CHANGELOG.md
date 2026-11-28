@@ -79,6 +79,20 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Typing in a text area of more than about 620 KB reached nothing** (RFC-088, from
+  Task 030). In 0.17.0 and earlier, in a section or in a value holding more than about
+  620 KB of text (less for Japanese: about 210,000 characters; less again on Windows,
+  where the limit may be about 120 KB), what you typed showed in the box but never
+  reached omriss. Save then wrote the old text, said "Saved", and the box was reset to
+  it. **Your files were not damaged; what was typed was not saved.** The cause is in the
+  Dioxus desktop event encoder, which turned each event into text with a call that fails
+  above a size and drops the event without a word. omriss now carries one patched copy of
+  that crate (`vendor/dioxus-interpreter-js`: the conversion is done in chunks, nothing
+  else changes; CI checks that it is exactly that), and typing in text areas of 1 MB and
+  5 MB reaches the file on Linux. A second line of defence, so that no edit is ever saved
+  as "Saved" while it exists only in the page, follows in this release. `omriss-core` is
+  unchanged.
+
 - **Another program's change to your file is found by what the file holds, and you can
   Reload it** (RFC-068; RFC-016 §4 required Reload). Before a save omriss
   compared the file's modification time with the time it had noted, so a change that kept

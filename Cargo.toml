@@ -6,6 +6,9 @@ members = [
     "crates/components",
     "crates/app",
 ]
+# `vendor/` holds one patched third-party crate (RFC-088). It is not a member:
+# its own tests need a browser, and nothing there is ours to lint.
+exclude = ["vendor"]
 # The `omriss` app package links against the platform WebView stack (wry/tao); building it
 # requires native system libraries (e.g. webkit2gtk on Linux). Core, UI logic and
 # the components build and test everywhere, so they are the default members
@@ -55,6 +58,14 @@ toml                = "0.8"
 # test
 criterion           = { version = "0.5", features = ["html_reports"] }
 proptest            = "1"
+
+# One patched copy of the Dioxus desktop interpreter (RFC-088). Event JSON is
+# turned into base64 in chunks; upstream throws above ~638 KB of text and the
+# event is lost. `scripts/check-vendored.sh` keeps this to exactly that change
+# and fails when the Dioxus version moves on. Remove this section, and
+# `vendor/`, at the first Dioxus release that has the fix.
+[patch.crates-io]
+dioxus-interpreter-js = { path = "vendor/dioxus-interpreter-js" }
 
 [profile.release]
 strip = true

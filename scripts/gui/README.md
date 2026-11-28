@@ -136,6 +136,13 @@ and are runnable on their own.
 ROLE, name starts with NAME — so a script never reads one node and presses
 another.
 
+## Scenarios
+
+| Script | What it proves |
+|---|---|
+| `selftest.sh` | the harness itself, against a copy of a tracked fixture |
+| `regress-large-input.sh [MB…]` | RFC-088: one real keystroke typed into a 1 MB and a 5 MB text area (the plain file text editor, and a section's Writing Area) reaches the file after Ctrl+S. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes; needs `niri` focus on the window for each keystroke, like every scenario that types |
+
 ## Starting on a modal
 
 A scenario that starts with a modal dialog (a file that cannot be opened) has no
