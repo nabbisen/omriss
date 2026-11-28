@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — defect (0.18.0, taken by the owner on 2026-11-29 as a file-integrity exception, as RFC-084 was)
-**Status.** Proposed
+**Status.** Proposed — PR 1 landed (`85ce085`); decisions in §9; PR 2 (the guard) next.
 **Document type:** Defect design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-059, RFC-060, RFC-076, RFC-084
@@ -120,3 +120,33 @@ anyone else.
 3. The vendored patch is one change, checked in CI, with its removal
    condition.
 4. The CHANGELOG tells users.
+
+## 9. Decisions on PR 1 (2026-11-29)
+
+Accepted.
+- The vendored crate is the registry's 0.7.9 plus one recorded change.
+  `check-vendored.sh` verifies the original's SHA-256 and requires the diff to
+  match byte for byte. It enforces the removal condition through the lockfile,
+  and its self-test catches seven kinds of drift.
+- The crate's build script does not call `bun`, which was verified with a
+  failing stub.
+- The GUI regression passes at 1 MB and 5 MB in both editors. With the old
+  line put back, it fails.
+
+The dev team's calls:
+
+- **Real keystrokes, not a dispatched event,** in the regression. Accepted:
+  nothing has to ship inside the product to drive it, and it covers the path
+  from key to file. Task 030's in-page probe stays the tool for finding the
+  exact edge, and it is not a regression test.
+- **The CHANGELOG entry** is accepted for now. PR 2 revises it for the guard,
+  and PR 3 settles the Windows sentence once the owner has measured.
+- `bytesToBinaryString` lives inside the interpreter's own module, and 8 KB
+  chunks are far under both engines' limits. Accepted.
+- **Accepted risk:** the crate's build script compares a `DefaultHasher`
+  value. If a future Rust changed that hash, the build would fail loudly
+  asking for `bun`. It would not fail silently. The removal condition ends the
+  exposure.
+
+The upstream draft (`.git-exclude/upstream/dioxus-event-base64.md`) was read.
+It contains no private details, and it is ready for the owner.
