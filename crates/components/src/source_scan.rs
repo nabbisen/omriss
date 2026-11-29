@@ -55,25 +55,102 @@ pub(crate) fn ui_layer_files() -> Vec<PathBuf> {
     files
 }
 
+/// `path` as a scan reports it: the crate's directory name, then the path inside it, always with
+/// `/`, and never a drive letter or a colon. A report line is `file:line: code`, and the guards
+/// that read it split at the first `:` and at the last `/`: on Windows `path.display()` is
+/// `C:\…\x.rs`, which breaks both. `root` is one of [`ui_layer_roots`] (`…/<crate>/src`).
+pub(crate) fn display_path(root: &Path, path: &Path) -> String {
+    let krate = root
+        .parent()
+        .and_then(Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let inside = path.strip_prefix(root).unwrap_or(path);
+    let parts: Vec<String> = inside
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    format!("{krate}/src/{}", parts.join("/"))
+}
+
 /// Scans the UI layer for lines containing any of `forbidden`, skipping test
 /// code and every file `exempt` accepts. Returns the number of files scanned
 /// (so a wrong path cannot make a scan vacuous) and `path:line: code` for each
 /// offence.
 pub(crate) fn scan(forbidden: &[&str], exempt: impl Fn(&Path) -> bool) -> (usize, Vec<String>) {
-    let mut files = Vec::new();
-    for root in ui_layer_roots() {
-        rust_files(&root, &mut files);
-    }
     let mut scanned = 0;
     let mut offenders = Vec::new();
-    for path in files.iter().filter(|p| !is_test_file(p) && !exempt(p)) {
-        scanned += 1;
-        let text = fs::read_to_string(path).unwrap();
-        for (line, code) in production_code(&text) {
-            if forbidden.iter().any(|f| code.contains(f)) {
-                offenders.push(format!("{}:{line}: {}", path.display(), code.trim()));
+    for root in ui_layer_roots() {
+        let mut files = Vec::new();
+        rust_files(&root, &mut files);
+        for path in files.iter().filter(|p| !is_test_file(p) && !exempt(p)) {
+            scanned += 1;
+            let text = fs::read_to_string(path).unwrap();
+            // `production_code` reads lines, so CRLF and LF checkouts scan the same.
+            for (line, code) in production_code(&text) {
+                if forbidden.iter().any(|f| code.contains(f)) {
+                    offenders.push(format!(
+                        "{}:{line}: {}",
+                        display_path(&root, path),
+                        code.trim()
+                    ));
+                }
             }
         }
     }
     (scanned, offenders)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_names_the_crate_and_the_path_inside_it_with_slashes() {
+        let shown = display_path(
+            Path::new("/w/crates/app/src"),
+            Path::new("/w/crates/app/src/shell/app.rs"),
+        );
+        assert_eq!(shown, "app/src/shell/app.rs");
+        // The `<root>/../app/src` form `ui_layer_roots` gives for the sibling crate.
+        let sibling = display_path(
+            Path::new("/w/crates/components/../app/src"),
+            Path::new("/w/crates/components/../app/src/main.rs"),
+        );
+        assert_eq!(sibling, "app/src/main.rs");
+    }
+
+    /// Windows: `C:\work\omriss\crates\components\src\draft_sync\tests.rs` becomes a name with no
+    /// drive letter and no backslash, which is what the guards that split a report line need.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_path_is_reported_without_a_drive_letter_or_a_backslash() {
+        let shown = display_path(
+            Path::new(r"C:\work\omriss\crates\components\src"),
+            Path::new(r"C:\work\omriss\crates\components\src\draft_sync\tests.rs"),
+        );
+        assert_eq!(shown, "components/src/draft_sync/tests.rs");
+    }
+
+    /// Every report line of a real scan splits the way the guards split it: at the first `:`
+    /// the file, at the last `/` its name.
+    #[test]
+    fn a_real_scan_reports_lines_the_guards_can_split() {
+        let (_, offenders) = scan(&["fn "], |_| false);
+        assert!(!offenders.is_empty());
+        for line in offenders.iter().take(200) {
+            let file = line.split(':').next().unwrap();
+            assert!(file.ends_with(".rs"), "{line}");
+            assert!(!file.contains('\\'), "{line}");
+            assert!(file.rsplit('/').next().unwrap().ends_with(".rs"), "{line}");
+        }
+    }
+
+    #[test]
+    fn crlf_and_lf_checkouts_scan_alike() {
+        let lf = "fn a() {}\n// a comment\nfn b() { forbidden(); }\n#[cfg(test)]\nfn t() { forbidden(); }\n";
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(production_code(lf), production_code(&crlf));
+        assert_eq!(production_code(&crlf).len(), 2);
+    }
 }

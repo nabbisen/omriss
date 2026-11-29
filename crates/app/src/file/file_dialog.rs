@@ -6,6 +6,7 @@
 //! no locale, so the shell says it in words (RFC-073 §3.2).
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use omriss_ui::{ContentStamp, FileTextProfile};
@@ -99,11 +100,18 @@ fn markdown_dialog(labels: &DialogLabels) -> rfd::FileDialog {
 /// Reads `path`, strips a UTF-8 BOM if present, and returns text + profile + the
 /// stamp of the bytes as read (BOM included), or the typed reason it could not.
 fn read_markdown(path: &Path) -> Result<(String, FileTextProfile, ContentStamp), OpenFailure> {
-    // The size ceiling, before a byte is read (RFC-068 §11). A directory has a small length and
-    // fails at the read, with its own words.
-    let length = fs::metadata(path)
-        .map_err(|e| OpenFailure::from_io(path, &e))?
-        .len();
+    let metadata = fs::metadata(path).map_err(|e| OpenFailure::from_io(path, &e))?;
+    // A folder is a folder, whatever the operating system says when it is read: Linux says
+    // "is a directory", Windows says "permission denied", and the user must not be told they lack
+    // permission to a folder. Decided by what the path is, from the metadata already in hand,
+    // before any read, on every platform.
+    if metadata.is_dir() {
+        return Err(OpenFailure::Io {
+            kind: io::ErrorKind::IsADirectory,
+        });
+    }
+    // The size ceiling, before a byte is read (RFC-068 §11).
+    let length = metadata.len();
     if length > MAX_FILE_BYTES {
         return Err(OpenFailure::TooLarge {
             limit: MAX_FILE_BYTES,

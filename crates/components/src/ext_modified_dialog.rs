@@ -74,19 +74,25 @@ mod tests {
     /// is which, so the rule is read where it is written.
     const SOURCE: &str = include_str!("ext_modified_dialog.rs");
 
-    /// Only the component, not this module (which names the strings it looks for).
-    fn code() -> &'static str {
-        SOURCE.split("#[cfg(test)]").next().unwrap()
+    /// Only the component, not this module (which names the strings it looks for), with LF line
+    /// endings whatever the checkout's are (CRLF on Windows).
+    fn code() -> String {
+        SOURCE
+            .replace("\r\n", "\n")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap()
+            .to_string()
     }
 
-    fn button_block(choice: &str) -> &'static str {
+    fn button_block(choice: &str) -> String {
         let code = code();
         let at = code
             .find(&format!("ExtModifiedChoice::{choice}),\n"))
             .and_then(|i| code[..i].rfind("button {"))
             .unwrap_or_else(|| panic!("no button for {choice}"));
         let rest = &code[at..];
-        &rest[..rest.find("\n                    }").unwrap()]
+        rest[..rest.find("\n                    }").unwrap()].to_string()
     }
 
     #[test]
