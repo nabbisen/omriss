@@ -11,7 +11,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **The plain file text view is editable** (RFC-076). omriss is an editor, and
   its known-limitations page had said since v0.3.0 that you could not type in
   the plain file text. The view still opens read-only; **Edit** makes it a text
-  area. Your changes apply as one undo step when you save, leave the view or
+  area (for text up to 1 MB: see *Very large files* below). Your changes apply as one undo step when you save, leave the view or
   click away, replacing only the bytes you changed — a file you view and save
   untouched stays byte-identical, line endings included. Focus then returns to
   the whole-document outline (omriss never guesses which section you were in),
@@ -81,8 +81,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - **Very large files: a ceiling on size, a ceiling on structure, a limit on editing**
   (RFC-068 §11–§14). omriss had none, and a file of tiny JSON values could fill memory
-  (about 700 bytes a value, so about 40× the file) while a very large text area made every
-  keystroke take seconds. Now: **a file above 100 MB is not opened**, found from its length
+  (about 700 bytes a value, so about 40× the file) while a very large text area got slower with
+  every keystroke the larger it was. Now: **a file above 100 MB is not opened**, found from its length
   before a byte is read, by every way in (Open, recent files, the command line, Reload), with
   words in English and Japanese and the file untouched; **a JSON file with more than
   1,000,000 values opens in plain file text** (its Document Map says why and states the
@@ -121,6 +121,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
   file or the box holds typing that is not in the document. "Saved" is not shown while it is
   true. The same rule guards **Open** and **New**: a save that was refused no longer lets the
   open or new go on over your text. `omriss-core` is unchanged.
+
+- **The status bar keeps the file's name when the path is long.** A long path used to take
+  the status line's room (its messages were squeezed into a column a few words wide). The
+  directory now gives way with an ellipsis and the file name is always whole; the whole path
+  is still what a screen reader reads.
 
 - **Another program's change to your file is found by what the file holds, and you can
   Reload it** (RFC-068; RFC-016 §4 required Reload). Before a save omriss
@@ -255,7 +260,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
   Map says why** (RFC-085). It used to open on an empty "Document" card while the
   Document Map told you to "Add headings with # to begin organizing" — advice for
   Markdown, and nothing said the file could not be read. Now the text is open (you
-  can edit it with **Edit**), and the Document Map says: this file could not be
+  can edit it with **Edit**, up to 1 MB), and the Document Map says: this file could not be
   read as JSON, you can view and edit its text in plain file text, and its
   structure is shown once it is valid JSON. Valid JSON with no members (`{}`, `[]`) says "This JSON
   has no keys or items to show." Every format now opens the same way — on its

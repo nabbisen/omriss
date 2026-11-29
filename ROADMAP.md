@@ -6,7 +6,11 @@ breakdown live in the design documents:
 - RFC index: [`rfcs/README.md`](rfcs/README.md)
 - Lifecycle policy: [`rfcs/done/000-rfc-lifecycle-policy.md`](rfcs/done/000-rfc-lifecycle-policy.md)
 
-Status snapshot (v0.17.0, released 2026-11-03): RFCs 000–067 are implemented;
+Status snapshot (**v0.18.0 release candidate**; v0.17.0 was released 2026-11-03):
+0.18.0's scope — items 1–14 below and the two stretch items, RFC-072 and RFC-068 —
+is done, with RFC-078 moved to 0.19.0 (item 2 was withdrawn, and the window-close
+guard of item 5 left the scope; both are recorded where they are listed). At
+v0.17.0: RFCs 000–067 were implemented;
 M0–M12 themes are complete. The desktop MVP runs on
 Linux/macOS/Windows (the desktop shell requires platform WebView libraries to
 build — see `PLATFORMS.md`). The outline/tree UI uses `dioxus-swdir-tree`.
@@ -138,7 +142,10 @@ are listed in RFC-080 §9.
 **0.19.0 — M16, "Readable and operable":** RFC-079 (presentation foundation
 and the layout check), RFC-083 (user settings), RFC-081 (keyboard
 compatibility and Quick Actions as the help utility), RFC-080 except its
-large-size layout, RFC-064 H4 (already promised below), **RFC-087** (hide the
+large-size layout, RFC-064 H4 (already promised below), **RFC-078** (setext
+H1/H2 level changes, moved from 0.18.0 on 2026-11-29), the **cheap editor for
+large text** (a text area that does not send its whole value on every keystroke;
+RFC-068 §12.4, RFC-088 §6), **RFC-087** (hide the
 Document Map, owner's idea of 2026-11-28: the map only; the toolbar and status
 bar stay), and the **large structures** design that RFC-086 §5 leaves: rows
 the map's render can skip, and the overview's thousands of cards.

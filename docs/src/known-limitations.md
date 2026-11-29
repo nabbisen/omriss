@@ -55,8 +55,9 @@ wrong writes damage into your file.
 **By design** (RFC-054) — no change planned.
 
 **Workaround:** The file's text is open and nothing is lost. You can edit it
-there (choose **Edit**); once it is valid JSON, the structure appears in the
-Document Map.
+there (choose **Edit**; plain file text above 1 MB is read-only, see
+[Size Limits](#size-limits)); once it is valid JSON, the structure appears in
+the Document Map.
 
 ### Duplicate Keys Are Kept, Not Merged
 
@@ -74,11 +75,11 @@ safer answer even though the file is unusual.
 TOML and YAML are not available yet; a `.toml` or `.yaml` file opens as plain
 text. See [File Formats](./file-formats.md) for the current support table.
 
+**Owner:** RFC-055 (TOML) and RFC-056 (YAML).
+
 ---
 
 ## Preview Limitations
-
-**Owner:** RFC-055 (TOML) and RFC-056 (YAML).
 
 ### Raw HTML in Markdown Is Shown as Text, Not Rendered
 
@@ -118,11 +119,11 @@ the Document Map but cannot be moved in or out using structure actions.
 headings require replacing the underline character on a different line, which
 creates a more complex source range replacement.
 
-**Owner:** RFC-078 — H1 and H2 become changeable in 0.18.0; beyond two levels stays refused.
+**Owner:** RFC-078 — H1 and H2 become changeable in 0.19.0; beyond two levels stays refused.
 
-**Workaround:** Use the plain file text view to inspect the heading, then
-convert it to an ATX heading in an external editor before using the structure
-actions normally.
+**Workaround:** Open the plain file text view (Ctrl+\`), choose **Edit**, and
+convert the heading to an ATX heading there (or in an external editor) before
+using the structure actions normally.
 
 ---
 
@@ -137,7 +138,10 @@ not.
 **Why:** The window-close guard was never built, though it has been part of the
 design since v0.3.0. Recorded against RFC-016.
 
-**Owner:** RFC-069 for 0.18.0 (RFC-016 is where it was first specified).
+**Owner:** RFC-069 §2.2 (RFC-016 is where it was first specified). **Not in
+0.18.0:** the desktop framework (dioxus-desktop 0.7.9 and 0.7.10) cannot veto a
+window close, and a workaround that hid and reshowed the window could leave
+unsaved work in an invisible process. The clean fix is one change upstream.
 
 **Workaround:** Save with Ctrl+S before closing. The saved file on disk is never
 affected — only edits you have not yet committed are lost.
