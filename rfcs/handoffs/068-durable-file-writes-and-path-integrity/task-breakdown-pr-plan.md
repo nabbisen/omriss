@@ -1,6 +1,6 @@
 # RFC-068 — Task Breakdown and PR Plan
 
-Related RFC: `../../proposed/068-durable-file-writes-and-path-integrity.md`
+Related RFC: `../../done/068-durable-file-writes-and-path-integrity.md`
 
 Lifecycle status: inherited from RFC-068.
 

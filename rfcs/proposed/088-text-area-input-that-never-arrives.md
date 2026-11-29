@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — defect (0.18.0, taken by the owner on 2026-11-29 as a file-integrity exception, as RFC-084 was)
-**Status.** Proposed — PR 1–3 (`85ce085`, `1ccf251`, `8a749d4`, `af037d0`) landed; decisions in §9–§11; PR 4 (two small corrections) next. **Moves to `done/` when check J passes on the release candidate, Linux and Windows.**
+**Status.** Proposed — PR 1–3 (`85ce085`, `1ccf251`, `8a749d4`, `af037d0`) and PR 4 (`1bd802b`) landed; decisions in §9–§11; nothing left for the dev team. **Moves to `done/` when check J passes on the release candidate, Linux and Windows.**
 **Document type:** Defect design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-059, RFC-060, RFC-076, RFC-084

@@ -89,7 +89,7 @@ RFC-059, RFC-060, and RFC-061, which remain Proposed.
 | 059 | [Keyboard Focus Follow-Up Controls](./done/059-keyboard-focus-follow-up-controls.md) | M10 follow-up |
 | 060 | [Accessibility and Screen-Reader Validation Plan](./proposed/060-accessibility-screen-reader-validation-plan.md) | M15 |
 | 061 | [Non-Technical User Role-Split Validation Plan](./proposed/061-non-technical-user-role-split-validation-plan.md) | M15 |
-| 068 | [Durable File Writes and Path Integrity](./proposed/068-durable-file-writes-and-path-integrity.md) | M13 |
+| 068 | [Durable File Writes and Path Integrity](./done/068-durable-file-writes-and-path-integrity.md) | M13 |
 | 069 | [Draft Lifecycle and Session Guards](./proposed/069-draft-lifecycle-and-session-guards.md) | M13 |
 | 070 | [`split_section` Input Validation](./done/070-split-section-input-validation.md) | M13 |
 | 071 | [Structure-Change Warning on Body Commit](./proposed/071-structure-change-warning-on-body-commit.md) | M13 |

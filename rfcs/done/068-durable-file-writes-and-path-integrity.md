@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — durability hardening (0.18.0)
-**Status.** Proposed — 0.18.0's second stretch item; checked against today's code and completed in §7 (2026-11-28). PR 1–3 (`a69e43c`, `e4165ad`, `571b047`) and PR 4's first part (`bf9c661`, `118a111`) landed; decisions in §8–§11; PR 4's ceiling open (§11–§12); unblocked once RFC-088 PR 4 lands; the editing limit's rule is §14.
+**Status.** Implemented (0.18.0) — PR 1–4 (`a69e43c`, `e4165ad`, `571b047`, `bf9c661`, `118a111`, `3ab2508`): one durable write; lossless paths; external changes by content with an undoable Reload; a choice that loses text is never primary; a 100 MB byte ceiling before reading, a 1,000,000-node structure ceiling while parsing, and a 1 MB editing limit for plain file text by §14's rule. The loss Task 030 found is RFC-088's.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-015, RFC-016, RFC-018
@@ -377,3 +377,19 @@ rounded down to a round number. The dev team measures with the patched
 interpreter and the guard's reporting in place, at 0.5, 1, 2, 5 and 10 MB,
 then applies the rule and builds the limit (§12.2) without stopping. The
 report gives the sweep and the number it produced.
+
+## 15. Accepted (2026-11-29)
+
+- **The editing limit is 1 MB**, by §14's rule: a median of 80 ms per
+  keystroke at 1 MB, and 110 ms at 2 MB. The sweep is Linux on one machine.
+  RFC-088's check J on Windows will show whether Windows needs a lower figure.
+- **Memory is bounded while parsing:** a 20 MB file of tiny values peaks at
+  113 MB.
+- **MB is decimal** (100,000,000 and 1,000,000 bytes), as file managers on
+  Linux show sizes. Accepted.
+- **A section or a JSON value has no editing limit.** Plain file text is
+  limited because the structured views remain for editing a large file. A
+  limit on sections would leave a large section with no way to edit it at
+  all. A 10 MB section is slow (about 0.6 s per keystroke) but correct, now
+  that RFC-088 guards it. The cheap editor of 0.19.0 is the answer to the
+  slowness.
