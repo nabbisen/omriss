@@ -155,7 +155,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal
 
       - name: Test before packaging
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
       - name: Build release binary
         run: cargo build --release -p omriss
@@ -221,7 +221,7 @@ jobs:
             libssl-dev
 
       - name: Test before packaging
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       # The version reaches the shell as an environment variable, never as
       # expression text in the script (as in `verify`).

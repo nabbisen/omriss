@@ -102,6 +102,19 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// `path` below `base`, named the way `ALLOWED` names files: `ui/src/session.rs`, with `/` on every
+/// platform. `to_string_lossy` of a relative path keeps the platform's separator, so on Windows it was
+/// `ui\src\session.rs` and matched nothing. (`omriss-components`' `source_scan::display_path` is the
+/// same idea; `omriss-ui` cannot use it, the dependency runs the other way.)
+fn slash_relative(base: &Path, path: &Path) -> String {
+    path.strip_prefix(base)
+        .unwrap()
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 fn crates_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
@@ -134,13 +147,10 @@ fn readers_in(roots: &[&str]) -> (usize, Vec<(String, &'static str, String)>) {
         for path in files {
             scanned += 1;
             let text = fs::read_to_string(&path).unwrap();
-            let rel = path
-                .canonicalize()
-                .unwrap()
-                .strip_prefix(crates_dir().canonicalize().unwrap())
-                .unwrap()
-                .to_string_lossy()
-                .into_owned();
+            let rel = slash_relative(
+                &crates_dir().canonicalize().unwrap(),
+                &path.canonicalize().unwrap(),
+            );
             for line in text.lines() {
                 if line.trim() == "#[cfg(test)]" {
                     break;
@@ -187,4 +197,20 @@ fn every_listed_place_still_reads_what_it_is_allowed_to() {
             "ALLOWED lists {file}: `{reader}`, which is no longer there"
         );
     }
+}
+
+#[test]
+fn files_are_named_with_slashes_whatever_the_platform_joins_with() {
+    // Built with `join`, so the separator is the platform's: a backslash on Windows.
+    let base = PathBuf::from("base").join("crates");
+    let file = base
+        .join("ui")
+        .join("src")
+        .join("session")
+        .join("structural.rs");
+    assert_eq!(slash_relative(&base, &file), "ui/src/session/structural.rs");
+    assert!(
+        ALLOWED.iter().all(|(f, _, _)| !f.contains('\\')),
+        "ALLOWED names files with `/`"
+    );
 }
