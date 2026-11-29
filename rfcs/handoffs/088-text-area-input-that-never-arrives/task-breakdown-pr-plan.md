@@ -44,7 +44,19 @@ Constraints for every PR:
 - Measure the eval channel's read of a 10 MB and a 100 MB value, both its time
   and whether it arrives. Say whether recovery works at those sizes.
 
+**PR 1 landed** (`85ce085`); **PR 2 landed** (`1ccf251`).
+
 ## PR 3 — closing
+
+- RFC-088 §10: one function decides "saved"; the footer, status line, toolbar
+  dot and title all ask it; nothing says "Saved" while a draft is pending. A
+  test per indicator.
+- `RELEASE_CHECKLIST.md`: on the release candidate, run
+  `regress-large-input.sh 1 5`, and the refusal variant on a scratch build.
+  Windows: type, Ctrl+S, reopen at about 1 MB; and at 100 KB in normal use,
+  the lost-input message never appears.
+- The CHANGELOG's Windows sentence is settled after the owner's check, or
+  stated as unmeasured.
 
 - Docs: anything that describes text editing limits.
 - The owner's Windows check, written into `RELEASE_CHECKLIST.md`'s reduced run.

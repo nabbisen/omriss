@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — defect (0.18.0, taken by the owner on 2026-11-29 as a file-integrity exception, as RFC-084 was)
-**Status.** Proposed — PR 1 landed (`85ce085`); decisions in §9; PR 2 (the guard) next.
+**Status.** Proposed — PR 1 (`85ce085`) and PR 2 (`1ccf251`) landed; decisions in §9–§10; PR 3 next.
 **Document type:** Defect design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-059, RFC-060, RFC-076, RFC-084
@@ -150,3 +150,50 @@ The dev team's calls:
 
 The upstream draft (`.git-exclude/upstream/dioxus-event-base64.md`) was read.
 It contains no private details, and it is ready for the owner.
+
+## 10. Decisions on PR 2 (2026-11-29)
+
+Accepted. In-page runs, with the interpreter's bug put back:
+- a lost input is recovered quietly, or at Save, and saved;
+- with recovery made to fail, the save is refused with the message, nothing
+  says "Saved", and the box keeps the text.
+
+Recovery works up to 100 MB (1.8 s). Every commit point is listed, and a scan
+pins that each one passes the gate.
+
+**Both of the dev team's design calls are accepted.** They are better than
+§3.2 as written.
+
+1. **The report travels in order with the event,** as a tiny event to a
+   hidden element (`type="hidden"`, outside the accessible tree) before the
+   real event. It is not asked for at commit time. Every commit point is
+   synchronous, and an eval answer has no order against the keystroke before
+   it. §3.2's version would have lost exactly the case "type, then Ctrl+S at
+   once".
+2. **A loss is healed early and quietly,** 300 ms after the last input. Any
+   render applies a text area's `value` from the draft, so a render during a
+   lost input wiped the box. That hazard is older than this RFC, and it is
+   why Task 030's box reset after "Saved". The rule is pinned: no component
+   that holds a draft text area may read the ledger.
+
+The cost of reporting is about +15 ms per keystroke at 1 MB and +77 ms at
+10 MB. It is weighed in RFC-068 §12's editing limit.
+
+Behaviours accepted:
+- refusals repeat until the user copies and discards;
+- the guard is blind, not wrong, if its page script is missing. The GUI
+  regression on the release candidate is what proves it runs, so it is in the
+  checklist.
+
+**PR 3 also fixes a pre-existing untruth the dev team reported.** The Writing
+Area's footer says "Saved" while typed text is pending and not yet committed.
+The rule for every saved/unsaved indicator (footer, status line, toolbar dot,
+title): **nothing says "Saved" while anything is pending or the document
+differs from the file.** One function decides it, and every indicator asks it.
+How the pending draft and the unsaved document are *named* apart stays
+RFC-080 §5.4 rule 1's, in 0.19.0.
+
+**The real-keystroke regression has not run on the final code.** niri reported
+no focused window. It runs on the release candidate, before the tag:
+`bash scripts/gui/regress-large-input.sh 1 5`, and the refusal variant on a
+scratch build.

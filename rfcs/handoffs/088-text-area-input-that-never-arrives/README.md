@@ -10,7 +10,7 @@ lands.
 
 **State:** PR 1–2 landed. **Next: PR 3** (closing).
 
-The report goes to `.git-exclude/review-request/088-text-area-input-2/README.md`.
+The report goes to `.git-exclude/review-request/088-text-area-input-3/README.md`.
 
 Files:
 
