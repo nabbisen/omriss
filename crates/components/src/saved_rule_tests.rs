@@ -246,3 +246,68 @@ fn the_app_decides_unsaved_with_the_same_function() {
         "has_unsaved asks the one function"
     );
 }
+
+// ── RFC-088 §11: the status bar's path and the recovery message ─────────────
+
+/// The file name is whole whatever the directory is; the directory is the part that gives way.
+#[test]
+fn the_status_bar_shows_the_path_as_a_directory_and_a_whole_file_name() {
+    fn app() -> Element {
+        let session = EditorSession::open(
+            "# One\nbody\n".to_string(),
+            Some(std::path::PathBuf::from(
+                "/very/long/directory/that/goes/on/and/on/essay-on-durable-writes.md",
+            )),
+        )
+        .unwrap();
+        let (session, draft) = (Signal::new(session), Signal::new(String::new()));
+        let (status, locale) = (Signal::new(String::new()), Signal::new(Locale::En));
+        rsx! { StatusBar { session, locale, status, draft, on_save_as: move |()| {} } }
+    }
+    let elements = elements_of_settled(app);
+    let class = |c: &str| {
+        elements
+            .iter()
+            .find(|e| e.attr("class") == Some(c))
+            .unwrap_or_else(|| panic!("no element with class {c}"))
+            .text
+            .clone()
+    };
+    assert_eq!(class("file-name"), "essay-on-durable-writes.md");
+    assert_eq!(
+        class("file-dir"),
+        "/very/long/directory/that/goes/on/and/on/"
+    );
+    // Together they are the whole path, which is what a screen reader reads.
+    assert_eq!(
+        format!("{}{}", class("file-dir"), class("file-name")),
+        "/very/long/directory/that/goes/on/and/on/essay-on-durable-writes.md"
+    );
+}
+
+#[test]
+fn the_css_lets_the_directory_give_way_and_never_the_file_name() {
+    let css = include_str!("../../app/assets/style.css");
+    let rule = |sel: &str| {
+        css.lines()
+            .find(|l| l.trim_start().starts_with(sel))
+            .unwrap_or_else(|| panic!("no rule {sel}"))
+            .to_string()
+    };
+    assert!(rule(".statusbar .file-dir").contains("text-overflow: ellipsis"));
+    assert!(rule(".statusbar .file-name").contains("flex: none"));
+    assert!(
+        !css.contains("direction: rtl"),
+        "no direction trick (RFC-082)"
+    );
+}
+
+#[test]
+fn the_recovery_message_says_what_to_do() {
+    let en = t(Locale::En, "status.input_recovered");
+    assert_eq!(
+        en,
+        "Your latest typing had not reached omriss; it has now been recovered. Please repeat your last action."
+    );
+    assert!(t(Locale::Ja, "status.input_recovered").contains("もう一度操作してください"));
+}

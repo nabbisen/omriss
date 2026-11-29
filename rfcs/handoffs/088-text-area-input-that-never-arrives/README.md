@@ -8,7 +8,7 @@ From Task 030. **A 0.18.0 blocker, taken in by the owner on 2026-11-29.** This
 comes before RFC-068 PR 4's ceilings: the editing limit there is set after this
 lands.
 
-**State:** PR 1–3 landed. Open: the real-keystroke regression and Windows check J on the release candidate (RELEASE_CHECKLIST.md).
+**State:** PR 1–4 landed. Open: the real-keystroke regression and Windows check J on the release candidate (RELEASE_CHECKLIST.md).
 
 The report goes to `.git-exclude/review-request/088-text-area-input-4/README.md`.
 

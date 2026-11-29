@@ -195,8 +195,11 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 }
 .statusbar .dirty { color: var(--danger); }
 /* The path never takes the message's room (RFC-088: a long message was squeezed into a column a
-   few words wide): it is cut with an ellipsis at a quarter of the bar. */
-.statusbar .file { text-align: right; max-width: 25%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   few words wide). The directory gives way, with an ellipsis; the file name, the one part that
+   identifies the file, is always whole (RFC-088 §11). Two spans; no `direction` trick. */
+.statusbar .file { display: flex; min-width: 0; max-width: 40%; white-space: nowrap; }
+.statusbar .file-dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.statusbar .file-name { flex: none; }
 .statusbar > span:first-child { flex: 1; }
 /* RFC-071: a non-modal notice on its own row directly above the status bar.
    It is always in the DOM (a live region must exist before its content

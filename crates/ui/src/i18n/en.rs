@@ -355,7 +355,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("status.crlf", "CRLF"),
     (
         "status.input_recovered",
-        "Your latest typing had not reached omriss. It was recovered. Do that again.",
+        "Your latest typing had not reached omriss; it has now been recovered. Please repeat your last action.",
     ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "Mixed"),

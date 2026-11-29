@@ -14,6 +14,15 @@ fn is_error_key(key: &str) -> bool {
     key.starts_with("error.")
 }
 
+/// A path as text, cut after its last separator: the directory (with the separator) and the file
+/// name. Either separator counts, on every platform: a path from another system is still a path.
+pub(crate) fn split_path(path: &str) -> (&str, &str) {
+    match path.rfind(['/', '\\']) {
+        Some(i) => path.split_at(i + 1),
+        None => ("", path),
+    }
+}
+
 /// The status messages that say the document was saved (`save_outcome` sets them).
 pub(crate) fn says_saved(key: &str) -> bool {
     matches!(key, "status.saved" | "status.saved_unconfirmed")
@@ -37,6 +46,7 @@ pub fn StatusBar(
         .file_path()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let (dir, name) = split_path(&file);
     let raw = session.read().is_raw();
 
     let key = status.read().clone();
@@ -95,8 +105,41 @@ pub fn StatusBar(
                 span { class: "dirty", {t(lang, "status.unsaved")} }
             }
             if !file.is_empty() {
-                span { class: "file", "{file}" }
+                // Two spans (RFC-088 §11): the directory gives way when the bar is short, the file
+                // name never does. Together they read as the whole path.
+                span { class: "file",
+                    span { class: "file-dir", "{dir}" }
+                    span { class: "file-name", "{name}" }
+                }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_path;
+
+    #[test]
+    fn a_path_is_cut_after_its_last_separator_and_reads_whole_again() {
+        for (path, dir, name) in [
+            ("/home/me/notes/essay.md", "/home/me/notes/", "essay.md"),
+            (
+                r"C:\Users\me\notes\essay.md",
+                r"C:\Users\me\notes\",
+                "essay.md",
+            ),
+            ("essay.md", "", "essay.md"),
+            ("/essay.md", "/", "essay.md"),
+            ("/tmp/日本語/ノート.md", "/tmp/日本語/", "ノート.md"),
+        ] {
+            let (d, n) = split_path(path);
+            assert_eq!((d, n), (dir, name), "{path}");
+            assert_eq!(
+                format!("{d}{n}"),
+                path,
+                "the two spans read as the whole path"
+            );
         }
     }
 }
