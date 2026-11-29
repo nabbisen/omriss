@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — durability hardening (0.18.0)
-**Status.** Proposed — 0.18.0's second stretch item; checked against today's code and completed in §7 (2026-11-28). PR 1–3 (`a69e43c`, `e4165ad`, `571b047`) and PR 4's first part (`bf9c661`, `118a111`) landed; decisions in §8–§11; PR 4's ceiling open (§11–§12); **blocked on RFC-088** (Task 030's finding).
+**Status.** Proposed — 0.18.0's second stretch item; checked against today's code and completed in §7 (2026-11-28). PR 1–3 (`a69e43c`, `e4165ad`, `571b047`) and PR 4's first part (`bf9c661`, `118a111`) landed; decisions in §8–§11; PR 4's ceiling open (§11–§12); unblocked once RFC-088 PR 4 lands; the editing limit's rule is §14.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-015, RFC-016, RFC-018
@@ -366,3 +366,14 @@ That is **RFC-088**, taken into 0.18.0 by the owner.
 
 PR 4's ceilings wait for it. §12.2's editing limit is then set from the
 keystroke cost, since loss no longer sets it.
+
+## 14. The editing limit's rule (2026-11-29)
+
+RFC-088 fixed the loss, so the editing limit for plain file text is about
+speed alone. **The rule, not a guessed number:** the limit is the largest
+measured size at which one keystroke, from input to idle, takes **at most
+100 ms**. That is the threshold at which a response feels immediate. It is
+rounded down to a round number. The dev team measures with the patched
+interpreter and the guard's reporting in place, at 0.5, 1, 2, 5 and 10 MB,
+then applies the rule and builds the limit (§12.2) without stopping. The
+report gives the sweep and the number it produced.

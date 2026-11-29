@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — defect (0.18.0, taken by the owner on 2026-11-29 as a file-integrity exception, as RFC-084 was)
-**Status.** Proposed — PR 1 (`85ce085`) and PR 2 (`1ccf251`) landed; decisions in §9–§10; PR 3 next.
+**Status.** Proposed — PR 1–3 (`85ce085`, `1ccf251`, `8a749d4`, `af037d0`) landed; decisions in §9–§11; PR 4 (two small corrections) next. **Moves to `done/` when check J passes on the release candidate, Linux and Windows.**
 **Document type:** Defect design
 **Primary audience:** Architect, Rust developer, QA engineer
 **Depends on:** RFC-059, RFC-060, RFC-076, RFC-084
@@ -197,3 +197,27 @@ RFC-080 §5.4 rule 1's, in 0.19.0.
 no focused window. It runs on the release candidate, before the tag:
 `bash scripts/gui/regress-large-input.sh 1 5`, and the refusal variant on a
 scratch build.
+
+## 11. Decisions on PR 3 (2026-11-29)
+
+Accepted.
+- **One rule decides "saved"** (`is_unsaved`), and every indicator asks it,
+  with mutations caught.
+- Check J is in the checklist, and real keystrokes on the final code passed:
+  the fix itself, recovery, and refusal.
+- **Found and fixed by the dev team:** after Save in the unsaved-changes
+  dialog, a *refused* save let a waiting Open or New go on over the text. That
+  was older than RFC-088. It now asks the one rule.
+
+**PR 4, two corrections from the screenshot:**
+
+1. **The status bar's path keeps its file name.** The new ellipsis cuts the
+   *end* of the path, which is the file name, the one part that identifies
+   the file (`/tmp/claude-1000/-home-nabbisen-Deskt…`). The directory part
+   gives way, and the file name is always shown whole. Do it with two spans,
+   not a `direction` trick (RFC-082). The full path stays in the accessible
+   text.
+2. **The recovery message says what to do in words:** *"Your latest typing had
+   not reached omriss; it has now been recovered. Please repeat your last
+   action."* "Do that again" did not say what "that" was. The Japanese
+   ("もう一度操作してください") already says it.

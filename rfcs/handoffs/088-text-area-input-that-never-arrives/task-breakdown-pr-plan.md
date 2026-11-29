@@ -65,3 +65,11 @@ Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
 --workspace --locked` and `cargo test` with both counts, `check-rfcs`,
 `mdbook build docs`, `check-workflows.sh`, the wasm32 build, and Windows
 clippy `-D warnings`.
+
+**PR 3 landed** (`8a749d4`, `af037d0`).
+
+## PR 4 — RFC-088 §11
+
+- The status bar path: the directory part gives way, the file name is always
+  whole. Two spans, no `direction` trick. Screenshot with a long path.
+- The recovery message's English wording (§11.2).
