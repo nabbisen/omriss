@@ -150,7 +150,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("editor.source", "ソース"),
     (
         "error.input_not_received",
-        "直前の入力が omriss に届いていないため、何も保存されていません。このまま離れると入力した内容が失われるおそれがあります。入力欄のテキストを選択（Ctrl+A）してコピー（Ctrl+C）してから、もう一度お試しください。",
+        "直前の入力が omriss に届かず、何も保存されていません。入力欄のテキストをコピーしてください（Ctrl+A、Ctrl+C）。",
     ),
     (
         "error.open.command_line_option",
@@ -356,7 +356,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("status.crlf", "CRLF"),
     (
         "status.input_recovered",
-        "直前の入力が omriss に届いていませんでしたが、復元しました。失われたものはありません。もう一度操作してください。",
+        "直前の入力が omriss に届いていませんでしたが、復元しました。もう一度操作してください。",
     ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "混在"),

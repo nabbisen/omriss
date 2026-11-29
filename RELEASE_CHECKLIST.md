@@ -272,10 +272,11 @@ candidate's `target/release/omriss`, from a clean checkout of the tag candidate:
 2. The guard on its own, with the cause put back. Build the two scratch binaries (the first build
    compiles everything and takes minutes; it builds the committed tree and does not touch yours):
    `bash scripts/gui/build-lost-events.sh /tmp/omriss-lost` and
-   `bash scripts/gui/build-lost-events.sh --read-fails /tmp/omriss-lost-nofix`. Then
-   `OMRISS_BIN=/tmp/omriss-lost bash scripts/gui/regress-large-input.sh 1` (the guard recovers: the
+   `bash scripts/gui/build-lost-events.sh --read-fails /tmp/omriss-lost-nofix` (each writes a file
+   named `omriss` into the directory). Then
+   `OMRISS_BIN=/tmp/omriss-lost/omriss bash scripts/gui/regress-large-input.sh 1` (the guard recovers: the
    "x" is in the file) and
-   `OMRISS_EXPECT=refused OMRISS_BIN=/tmp/omriss-lost-nofix bash scripts/gui/regress-large-input.sh 1`
+   `OMRISS_EXPECT=refused OMRISS_BIN=/tmp/omriss-lost-nofix/omriss bash scripts/gui/regress-large-input.sh 1`
    (Save is refused with the message, the file is untouched, nothing says "Saved").
 
 **Check J, Windows** (by hand; the owner, as for check H). Make two files with PowerShell:

@@ -3,20 +3,22 @@
 # event of a text area over about 624 KB is LOST again and only the guard stands between a typed
 # character and the file. For proving the guard on a release candidate; never shipped.
 #
-#     bash scripts/gui/build-lost-events.sh [--read-fails] OUT_BINARY
+#     bash scripts/gui/build-lost-events.sh [--read-fails] OUT_DIR
 #
 #   (default)      events are lost; the guard recovers. `regress-large-input.sh` must pass.
 #   --read-fails   events are lost AND the guard's read-back throws. `OMRISS_EXPECT=refused
 #                  regress-large-input.sh` must pass: Save is refused with the message.
 #
 # It builds the *committed* tree (`git archive HEAD`) in a temporary directory, so the working
-# tree is never touched, and into its own target directory (the first build compiles everything:
+# tree is never touched (OUT_DIR gets a file named `omriss`: the harness insists on that name), and
+# it builds into its own target directory (the first build compiles everything:
 # minutes). Set OMRISS_SCRATCH_TARGET to keep that directory somewhere else.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 fails=0
 [ "${1:-}" = --read-fails ] && { fails=1; shift; }
-out=${1:?usage: build-lost-events.sh [--read-fails] OUT_BINARY}
+out=${1:?usage: build-lost-events.sh [--read-fails] OUT_DIR}
+mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git -C "$repo" archive HEAD | tar -x -C "$tmp"
@@ -41,5 +43,5 @@ fi
 
 CARGO_TARGET_DIR=${OMRISS_SCRATCH_TARGET:-$repo/target/scratch-lost-events} \
   cargo build --release --locked -p omriss
-cp "${OMRISS_SCRATCH_TARGET:-$repo/target/scratch-lost-events}/release/omriss" "$out"
-echo "built $out ($([ "$fails" = 1 ] && echo 'events lost, read-back fails' || echo 'events lost'))"
+cp "${OMRISS_SCRATCH_TARGET:-$repo/target/scratch-lost-events}/release/omriss" "$out/omriss"
+echo "built $out/omriss ($([ "$fails" = 1 ] && echo 'events lost, read-back fails' || echo 'events lost'))"
