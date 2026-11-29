@@ -19,8 +19,7 @@ pub fn Toolbar(
     on_search: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
-    let local_dirty = draft_sync::is_pending(&session, &draft);
-    let dirty = session.read().is_dirty() || local_dirty;
+    let dirty = draft_sync::is_unsaved(&session, &draft);
     let can_undo = session.read().can_undo();
     let can_redo = session.read().can_redo();
     let can_back = session.read().can_go_back();

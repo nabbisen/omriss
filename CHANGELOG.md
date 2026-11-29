@@ -82,7 +82,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **Typing in a text area of more than about 620 KB reached nothing** (RFC-088, from
   Task 030). In 0.17.0 and earlier, in a section or in a value holding more than about
   620 KB of text (less for Japanese: about 210,000 characters; less again on Windows,
-  where the limit may be about 120 KB), what you typed showed in the box but never
+  where the limit may be about 120 KB: that figure is an estimate from the browser engine's
+  limits, **not yet measured on Windows**), what you typed showed in the box but never
   reached omriss. Save then wrote the old text, said "Saved", and the box was reset to
   it. **Your files were not damaged; what was typed was not saved.** The cause is in the
   Dioxus desktop event encoder, which turned each event into text with a call that fails
@@ -97,6 +98,14 @@ project adheres to [Semantic Versioning](https://semver.org/).
   recovered and asks you to repeat it. If the text cannot be read back, nothing is saved, the
   status says so and tells you to copy the text, and omriss never shows "Saved" while an edit
   exists only in the box. English and Japanese. `omriss-core` is unchanged.
+
+- **Nothing says "Saved" while something is unsaved** (RFC-088 §10). The Writing Area's
+  footer said "Saved" while text you had typed was not yet in the document, and the status
+  line kept saying "Saved" after you typed more. One rule now decides it for the toolbar's
+  dot, the status bar and the footer: something is unsaved when the document differs from the
+  file or the box holds typing that is not in the document. "Saved" is not shown while it is
+  true. The same rule guards **Open** and **New**: a save that was refused no longer lets the
+  open or new go on over your text. `omriss-core` is unchanged.
 
 - **Another program's change to your file is found by what the file holds, and you can
   Reload it** (RFC-068; RFC-016 §4 required Reload). Before a save omriss

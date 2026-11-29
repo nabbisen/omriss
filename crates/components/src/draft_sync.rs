@@ -62,6 +62,15 @@ pub fn is_pending(session: &Signal<EditorSession>, draft: &Signal<String>) -> bo
     }
 }
 
+/// RFC-088 §10: **the one rule for "unsaved".** True when anything is not in the file: the
+/// document differs from what was last saved or read, or the text area holds typing that is not
+/// in the document yet (a draft not committed, or an input that never arrived). Every indicator
+/// — the toolbar's dot, the status line and its "Unsaved changes", the Writing Area's footer —
+/// asks this and nothing else, and none says "Saved" while it is true (`saved_rule_tests`).
+pub fn is_unsaved(session: &Signal<EditorSession>, draft: &Signal<String>) -> bool {
+    session.read().is_dirty() || is_pending(session, draft)
+}
+
 /// Commits `draft` into the session if it differs from the committed
 /// content; returns `false` (and sets `status`) if the commit fails, so
 /// the caller can block whatever navigation it was about to do.

@@ -269,7 +269,7 @@ pub fn App() -> Element {
             }
 
             StatusBar {
-                session, locale, status,
+                session, locale, status, draft,
                 on_save_as: move |()| do_save_as.call(()),
             }
 

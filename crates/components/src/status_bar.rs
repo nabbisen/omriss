@@ -6,10 +6,17 @@
 
 use dioxus::prelude::*;
 use omriss_ui::EditorSession;
+
+use crate::draft_sync;
 use omriss_ui::i18n::{Locale, t};
 
 fn is_error_key(key: &str) -> bool {
     key.starts_with("error.")
+}
+
+/// The status messages that say the document was saved (`save_outcome` sets them).
+pub(crate) fn says_saved(key: &str) -> bool {
+    matches!(key, "status.saved" | "status.saved_unconfirmed")
 }
 
 #[component]
@@ -17,11 +24,13 @@ pub fn StatusBar(
     session: Signal<EditorSession>,
     locale: Signal<Locale>,
     status: Signal<String>,
+    draft: Signal<String>,
     on_save_as: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
-    // A lost input is unsaved text (RFC-088), though the session has not heard of it.
-    let dirty = session.read().is_dirty() || !crate::input_ledger::agrees();
+    // The one rule for "unsaved" (RFC-088 §10): typing not yet in the document counts, and so
+    // does an input that never arrived.
+    let dirty = draft_sync::is_unsaved(&session, &draft);
     // The path is the file's own bytes; only here, to be read, does it become text.
     let file = session
         .read()
@@ -31,7 +40,12 @@ pub fn StatusBar(
     let raw = session.read().is_raw();
 
     let key = status.read().clone();
-    let status_msg = t(lang, key.as_str()).to_string();
+    // "Saved" was true when it was said. Once anything is unsaved the line does not repeat it.
+    let status_msg = if dirty && says_saved(&key) {
+        String::new()
+    } else {
+        t(lang, key.as_str()).to_string()
+    };
     let is_error = is_error_key(&key);
     let is_save_error = key == "error.save_failed";
 

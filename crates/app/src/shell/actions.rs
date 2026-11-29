@@ -10,7 +10,7 @@ use omriss_ui::EditorSession;
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::{self, OpenOutcome, SaveOutcome};
-use crate::shell::app_ctx::{AppCtx, Modal, commit_pending, has_pending_draft, sync_draft};
+use crate::shell::app_ctx::{AppCtx, Modal, commit_pending, has_unsaved, sync_draft};
 use crate::shell::save_outcome::apply_save_outcome;
 use crate::storage::settings::AppSettings;
 use omriss_components::{
@@ -79,7 +79,7 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
 
 /// Open a file, guarded by an unsaved-changes check.
 pub(crate) fn handle_open_guarded(mut ctx: AppCtx) {
-    if ctx.session.read().is_dirty() || has_pending_draft(ctx) {
+    if has_unsaved(ctx) {
         ctx.modal.set(Modal::UnsavedBeforeOpen);
     } else {
         handle_load(file_dialog::open_markdown(&ctx.dialog_labels()), ctx);
@@ -149,7 +149,7 @@ pub(crate) fn handle_new(mut ctx: AppCtx) {
 
 /// Create a blank document, guarded by an unsaved-changes check.
 pub(crate) fn handle_new_guarded(mut ctx: AppCtx) {
-    if ctx.session.read().is_dirty() || has_pending_draft(ctx) {
+    if has_unsaved(ctx) {
         ctx.modal.set(Modal::UnsavedBeforeNew);
     } else {
         handle_new(ctx);
@@ -164,7 +164,10 @@ pub(crate) fn handle_unsaved_choice(choice: UnsavedChoice, mut ctx: AppCtx) {
     match choice {
         UnsavedChoice::Save => {
             handle_save(ctx, false);
-            if !ctx.session.read().is_dirty() {
+            // The one rule for "unsaved" (RFC-088 §10): a save that was refused, or is waiting
+            // for lost typing to be read back, leaves typing that is not in the file, and the
+            // open or new that was waiting must not go on over it.
+            if !has_unsaved(ctx) {
                 ctx.modal.set(Modal::None);
                 match pending {
                     Modal::UnsavedBeforeOpen => {

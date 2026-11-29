@@ -251,10 +251,49 @@ The full 1–21 run remains required for a platform **without** CI coverage
 | **G** | Close the app, reopen both files. The saved changes are there. | 12 |
 | **I** | Open `crates/core/tests/fixtures/html_content.md` — a tracked fixture containing an HTML comment, `<em>` and a `<div>` block — and view the preview. The markup must show as **visible text**, never rendered. Live markup here is release-blocking (RFC-064). | — |
 | **H** | Only on a Japanese-language Windows install: omriss starts in Japanese. Otherwise record as not run. | 22 |
+| **J** | Typing in a large text area reaches the file (RFC-088; the loss was silent). Linux: see "Check J" below. Windows: see "Check J, Windows" below. | — |
 
 Steps 7, 16, 19 and 20 have no human check here: CI covers them on this
 platform. Step 17's byte inspection moves to an automated round-trip test
 through `open_markdown_path` and `save_markdown`, run on `windows-latest`.
+
+### Check J — typing in a large text area reaches the file (RFC-088, from 0.18.0)
+
+Until 0.17.0, typing in a text area holding more than about 624 KB (less on Windows, where the
+limit may be about 120 KB) never reached omriss: the text showed, Save wrote the old text and said
+"Saved". The fix is in two layers, and the release candidate proves both. **The guard is blind, not
+wrong, if its page script is missing** (RFC-088 §10), so only a run shows it is working.
+
+**Linux** (needs `niri`, `xdotool`, a focused window; see `scripts/gui/README.md`). On the release
+candidate's `target/release/omriss`, from a clean checkout of the tag candidate:
+
+1. `bash scripts/gui/regress-large-input.sh 1 5` — one real keystroke into a 1 MB and a 5 MB text
+   area, plain file text and a section: every case ends `ok: exactly one "x" in the file`.
+2. The guard on its own, with the cause put back. Build the two scratch binaries (the first build
+   compiles everything and takes minutes; it builds the committed tree and does not touch yours):
+   `bash scripts/gui/build-lost-events.sh /tmp/omriss-lost` and
+   `bash scripts/gui/build-lost-events.sh --read-fails /tmp/omriss-lost-nofix`. Then
+   `OMRISS_BIN=/tmp/omriss-lost bash scripts/gui/regress-large-input.sh 1` (the guard recovers: the
+   "x" is in the file) and
+   `OMRISS_EXPECT=refused OMRISS_BIN=/tmp/omriss-lost-nofix bash scripts/gui/regress-large-input.sh 1`
+   (Save is refused with the message, the file is untouched, nothing says "Saved").
+
+**Check J, Windows** (by hand; the owner, as for check H). Make two files with PowerShell:
+
+```powershell
+$line = "lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.`n"
+"# Large input`n`n" + ($line * 13000) | Set-Content -NoNewline -Encoding utf8 big.md     # about 1 MB
+"# Normal input`n`n" + ($line * 1300)  | Set-Content -NoNewline -Encoding utf8 normal.md  # about 100 KB
+```
+
+- `big.md`: open it, click into the section's text area, type a few characters, Ctrl+S, close the
+  app, reopen the file. **The characters are there.** (If the text area is slow, wait: it holds 1 MB.)
+- `normal.md`: type a paragraph with pauses, Ctrl+S. **The message "Your latest typing has not
+  reached omriss" never appears**, and the file has what you typed. A message here, at 100 KB, is a
+  false alarm of the guard or a loss below the limit this RFC measured on Linux: record it with the
+  Windows version.
+- Record the largest section size at which typing still arrived without the guard having to step in,
+  if you have the time to look (try about 150 KB first). It settles the CHANGELOG's Windows sentence.
 
 ### Windows-Only Step (from 0.17.0)
 
@@ -273,6 +312,8 @@ Any of the following block release:
 - Ctrl+S / Cmd+S cannot save
 - keyboard navigation traps the user (no Esc/Tab escape)
 - save failure falsely reports success
+- **typing that does not reach the file** — a character typed in a large text area missing after
+  Ctrl+S (check J), or "Saved" shown while typing is unsaved (RFC-088 §10)
 - documented source-preservation invariant violated
 - **a malformed structured file loses or rewrites the user's source** — step 20
 

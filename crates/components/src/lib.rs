@@ -27,6 +27,8 @@ mod gate_path_tests;
 #[cfg(test)]
 mod landmark_tests;
 #[cfg(test)]
+mod saved_rule_tests;
+#[cfg(test)]
 mod settle_tests;
 #[cfg(test)]
 mod source_scan;

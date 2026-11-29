@@ -134,7 +134,7 @@ pub fn FocusedContentPane(
                     }
 
                     // Save status (right-aligned via CSS flex)
-                    SaveStatusLabel { session, locale }
+                    SaveStatusLabel { session, locale, draft }
                 }
             }
 
@@ -174,12 +174,18 @@ pub fn FocusedContentPane(
 ///
 /// Its own component, and that is the point: a text area's `value` is re-applied from the draft
 /// on *every* render of the component that holds it, so this label must not be read in the
-/// Writing Area's own render. It is decided by the session, and by whether an input in the
-/// box was lost (RFC-088): the word "Saved" is never shown while an edit exists only in the box.
+/// Writing Area's own render. It is decided by `draft_sync::is_unsaved` (RFC-088 §10): the
+/// word "Saved" is never shown while the document differs from the file, the box holds typing
+/// that is not in the document yet, or an input in the box was lost.
 #[component]
-fn SaveStatusLabel(session: Signal<EditorSession>, locale: Signal<Locale>) -> Element {
+pub(crate) fn SaveStatusLabel(
+    session: Signal<EditorSession>,
+    locale: Signal<Locale>,
+    draft: Signal<String>,
+) -> Element {
     let lang = *locale.read();
-    let unsaved = session.read().is_dirty() || !crate::input_ledger::agrees();
+    // The one rule for "unsaved" (RFC-088 §10).
+    let unsaved = crate::draft_sync::is_unsaved(&session, &draft);
     rsx! {
         span { class: "save-status", "aria-live": "polite",
             if unsaved {

@@ -168,7 +168,7 @@ pub(crate) fn host() -> Element {
                     }
                 }
             }
-            StatusBar { session, locale, status, on_save_as: move |()| {} }
+            StatusBar { session, locale, status, draft, on_save_as: move |()| {} }
             if view == View::Search {
                 SearchPanel {
                     session, locale,

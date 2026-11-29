@@ -71,6 +71,13 @@ The status bar shows when the text differs from what is on disk. Undoing back
 to the exact saved bytes clears the indicator — omriss compares content, not
 edit counts.
 
+One rule decides it everywhere — the dot in the toolbar, **Unsaved changes** in
+the status bar, and the word beside the Writing Area: *something is unsaved*
+when the document differs from the file, **or** the text you are typing is not
+in the document yet (it is applied when you save, preview, change focus or leave
+the editor). Nothing says **Saved** while that is true, and a "Saved" message
+from a moment ago is not repeated over text you have typed since.
+
 ## Files changed on disk
 
 When you save an existing file, omriss reads the file again and compares what is in it

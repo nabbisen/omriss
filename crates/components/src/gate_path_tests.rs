@@ -188,31 +188,6 @@ fn the_scanner_sees_an_ungated_commit_and_ignores_a_gated_one() {
     assert_eq!(bad, vec!["fn bad(s: S) {".to_string()]);
 }
 
-#[test]
-fn nothing_says_saved_while_an_input_is_lost() {
-    // The words "Saved" and "Unsaved" are chosen in two places: the Writing Area's footer and
-    // the status bar. Both must ask the ledger, or a lost input would sit beside "Saved".
-    for (file, needle) in [
-        (
-            "src/focused_content_pane.rs",
-            "!crate::input_ledger::agrees()",
-        ),
-        ("src/status_bar.rs", "!crate::input_ledger::agrees()"),
-        ("src/toolbar.rs", "draft_sync::is_pending("),
-    ] {
-        let text =
-            fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
-        let code: String = production_code(&text)
-            .iter()
-            .map(|(_, l)| format!("{l}\n"))
-            .collect();
-        assert!(
-            code.contains(needle),
-            "{file} must ask whether an input was lost: {needle}"
-        );
-    }
-}
-
 /// A text area's `value` is applied from the draft on every render of the component that holds
 /// it. A lost input leaves the draft behind the box, so a render of that component would wipe
 /// what was typed. Nothing that renders a draft text area may therefore read the ledger (which

@@ -225,6 +225,24 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
   proportionally with parse cost, so the committed-edit and undo/redo cases
   remain full re-parses and are not yet incremental.
 
+- **Typing in a very large text area costs a little more on every keystroke.**
+  A text area sends its whole text to the application on each keystroke, so the
+  cost grows with the size of the text you are editing (the section, or the
+  plain file text), not with the size of the file. omriss also checks that each
+  keystroke arrived (see below); on a release build that check measured about
+  +15 ms per keystroke at 1 MB, +47 ms at 5 MB and +77 ms at 10 MB, on top of
+  the cost of sending the text. Small and ordinary sections do not notice it.
+  A cheaper editor for very large text is planned.
+- **"Your latest typing has not reached omriss".** In 0.17.0 and earlier, typing
+  in a text area of more than about 620 KB (less on Windows) was silently
+  lost: the text showed, Save wrote the old text and said "Saved". 0.18.0 fixes
+  that, and does not rely on the fix alone: omriss checks that what you type
+  reaches it. If something ever keeps typing from arriving, omriss reads it
+  back and keeps it; if it cannot, **nothing is saved**, the status line says
+  so, and the box still holds your text. Select it (Ctrl+A) and copy it
+  (Ctrl+C) before you leave. omriss never shows "Saved", or hides "Unsaved
+  changes", while typing is not in the file.
+
 ---
 
 ## What Is Not Limited
