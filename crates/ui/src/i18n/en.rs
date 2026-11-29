@@ -134,6 +134,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("document_map.title", "Document Map"),
     (
+        "document_map.too_large_editable",
+        "This file has more than {limit} items, too many to show as a structure. You can view and edit its text in Plain file text.",
+    ),
+    (
+        "document_map.too_large_view_only",
+        "This file has more than {limit} items, too many to show as a structure. You can view its text in Plain file text; it is too large to edit there.",
+    ),
+    (
         "document_map.unreadable",
         "This file could not be read as {format}, so its structure cannot be shown. You can view and edit its text in Plain file text. When it is valid {format}, its structure is shown.",
     ),
@@ -178,6 +186,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "error.open.not_utf8",
         "This file is not UTF-8 text, so omriss cannot open it safely. Save it as a UTF-8 text file in the program that made it, then open it again.",
+    ),
+    (
+        "error.open.too_large",
+        "This file is larger than {limit}, the largest omriss opens safely. It was not changed. Open it in a program made for large files.",
     ),
     ("error.open_failed", "This file could not be opened."),
     (
@@ -321,6 +333,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("raw.source_label", "Plain file text, read-only"),
     ("raw.stop_editing", "Stop editing"),
     ("raw.title", "Plain File Text"),
+    (
+        "raw.too_large_to_edit",
+        "This text is larger than {limit}, too large to edit here. It is shown read-only, and the file is not changed.",
+    ),
     ("search.close", "Close"),
     ("search.kind.heading", "Heading"),
     ("search.kind.key", "Key"),

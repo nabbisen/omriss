@@ -207,6 +207,35 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
 
 ---
 
+## Size Limits
+
+Three limits protect your computer and your file. Each is one number, fixed in
+the program (not a setting: a limit you could raise would not protect).
+
+- **Files above 100 MB are not opened.** omriss checks the file's size before it
+  reads a byte, whichever way you open it (Open, a recent file, the command line,
+  or Reload), and says so; the file is not touched. Markdown at 100 MB opens in
+  about a second and uses about half a gigabyte; the limit is where that is still
+  comfortable.
+- **A JSON file with more than 1,000,000 values is shown as plain file text, not
+  as a structure.** What a structure costs is per value, not per byte (about
+  700 bytes of memory each), so a file of tiny values (`[1,2,3,…]`, one value per
+  two bytes) would otherwise fill memory at a small size. omriss counts as it
+  reads and stops at the limit, so memory stays bounded; the Document Map says why,
+  and the text is there to view (and to edit, when it is small enough, below).
+  The structure is not lost: below the limit it is shown.
+- **Plain file text above 1 MB is read-only.** The text area sends its whole text
+  to the application on every keystroke, so typing gets slower as the text grows:
+  measured with real keystrokes, the median keystroke took 50 ms at 0.5 MB, 80 ms
+  at 1 MB, 110 ms at 2 MB, 307 ms at 5 MB and 637 ms at 10 MB. 1 MB is the largest
+  size at which a keystroke takes 100 ms or less. Above it the view shows the text
+  (reading is not limited: 100 MB scrolls) and says it is too large to edit here;
+  the file is not changed. A section's or a value's own text area is not
+  held to this rule, and is as slow as the text in it is large. A cheaper editor
+  for large text is planned.
+
+---
+
 ## Performance Limitations
 
 - Documents larger than ~50 000 words may cause noticeable pause after

@@ -30,6 +30,10 @@ pub enum EmptyMap {
     Unreadable,
     /// Readable, with nothing in it: `{}`, `[]`, a lone value.
     NoMembers,
+    /// Valid, and more nodes than a structure is built for
+    /// ([`omriss_core::MAX_STRUCTURE_NODES`], RFC-068 §11): opened in plain file text, with a
+    /// sentence of its own.
+    TooLarge,
 }
 
 impl super::EditorSession {
@@ -141,8 +145,12 @@ impl super::EditorSession {
         }
         Some(if self.format == DocumentFormat::Markdown {
             EmptyMap::NoHeadings
-        } else if !self.structure_readable() {
-            EmptyMap::Unreadable
+        } else if let Err(error) = self.structure_result() {
+            if error.kind == omriss_core::StructureErrorKind::TooLarge {
+                EmptyMap::TooLarge
+            } else {
+                EmptyMap::Unreadable
+            }
         } else {
             EmptyMap::NoMembers
         })

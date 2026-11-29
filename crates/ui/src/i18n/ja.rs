@@ -138,6 +138,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("document_map.title", "ドキュメントマップ"),
     (
+        "document_map.too_large_editable",
+        "このファイルには {limit} を超える項目があり、構造として表示するには多すぎます。テキストは「プレーンファイルテキスト」で表示・編集できます。",
+    ),
+    (
+        "document_map.too_large_view_only",
+        "このファイルには {limit} を超える項目があり、構造として表示するには多すぎます。テキストは「プレーンファイルテキスト」で表示できますが、大きすぎるため編集はできません。",
+    ),
+    (
         "document_map.unreadable",
         "このファイルを{format}として読み取れなかったため、構造を表示できません。テキストは「プレーンファイルテキスト」で表示・編集できます。有効な{format}になると、構造が表示されます。",
     ),
@@ -179,6 +187,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "error.open.not_utf8",
         "このファイルはUTF-8のテキストではないため、omrissでは安全に開けません。作成したプログラムでUTF-8のテキストファイルとして保存し直してから、もう一度開いてください。",
+    ),
+    (
+        "error.open.too_large",
+        "このファイルは {limit} を超えており、omrissが安全に開ける上限を超えています。ファイルは変更されていません。大きなファイルに対応したプログラムで開いてください。",
     ),
     ("error.open_failed", "このファイルを開けませんでした。"),
     (
@@ -328,6 +340,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("raw.stop_editing", "編集を終える"),
     ("raw.title", "プレーンファイルテキスト"),
+    (
+        "raw.too_large_to_edit",
+        "このテキストは {limit} を超えており、ここで編集するには大きすぎます。読み取り専用で表示しており、ファイルは変更されません。",
+    ),
     ("search.close", "閉じる"),
     ("search.kind.heading", "見出し"),
     ("search.kind.key", "キー"),

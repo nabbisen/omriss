@@ -113,6 +113,7 @@ mod document_map_bridge;
 mod focus_bridge;
 mod pane_structure;
 pub use pane_structure::EmptyMap;
+pub use raw_edit::MAX_EDITABLE_PLAIN_TEXT_BYTES;
 mod raw_edit;
 mod structural;
 mod structure_bridge;

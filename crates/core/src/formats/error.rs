@@ -5,6 +5,19 @@
 //! never names that text, matching how `omriss-ui` — not `omriss-core` —
 //! owns the `CapabilityReason` catalog-key mapping (RFC-001).
 
+/// The most values (RFC-068 §11) a structured file may have and still be shown as a structure.
+///
+/// **Why a count, not a size.** What a structure costs is per node, not per byte: measured, a
+/// node of a JSON document costs about 700 bytes of memory (and the map stalls about 3 s per edit
+/// at 60,000 nodes a megabyte), while a file of tiny values (`[1,2,3,…]`) has one node per two
+/// bytes, so any byte limit loose enough for real JSON would let a pathological file exhaust
+/// memory. A file over this count is not refused: it opens in plain file text, like one that is
+/// not valid JSON, with its own sentence in the Document Map. The JSON scanner counts as it
+/// scans and stops, so memory is bounded during parsing, not after (about 0.7 GB at the limit).
+/// A constant, not a setting: a limit a user can raise is a limit that does not protect. The
+/// user-facing sentence states this number, read from here.
+pub const MAX_STRUCTURE_NODES: usize = 1_000_000;
+
 /// Why a format adapter could not build or apply structure (RFC-053 §11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StructureErrorKind {
@@ -14,7 +27,7 @@ pub enum StructureErrorKind {
     UnsupportedFeature,
     /// The requested range or edit could not be applied safely.
     UnsafeRange,
-    /// The input is too large to process this way.
+    /// The input is too large to process this way: more than [`MAX_STRUCTURE_NODES`] nodes.
     TooLarge,
     /// An internal invariant failed; never caused by user input.
     InternalInvariantFailed,

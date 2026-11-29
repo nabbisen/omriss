@@ -27,7 +27,7 @@ use omriss_ui::{DocumentMapNode, EditorSession, EmptyMap, ViewMode, node_id_from
 
 use crate::draft_sync::{open_node, open_raw};
 use crate::structure_request::StructureRequest;
-use crate::unreadable::unreadable_message;
+use crate::unreadable::{too_large_message, unreadable_message};
 use create_buttons::SelectedSectionCreateButtons;
 use draft::{commit_draft_if_dirty, sync_draft};
 use node_tree::{
@@ -203,6 +203,7 @@ pub fn DocumentMapPane(
     let is_raw = *is_raw_sig.read();
     let empty_map = session.read().empty_map();
     let unreadable_text = unreadable_message(lang, session.read().format());
+    let too_large_text = too_large_message(lang, session.read().raw_editable());
     // (view_mode is read only via session signal in use_effect; in_focus not needed here)
 
     rsx! {
@@ -267,6 +268,9 @@ pub fn DocumentMapPane(
                     },
                     Some(EmptyMap::Unreadable) => rsx! {
                         p { class: "document-map-empty", "{unreadable_text}" }
+                    },
+                    Some(EmptyMap::TooLarge) => rsx! {
+                        p { class: "document-map-empty", "{too_large_text}" }
                     },
                 }
             } else {

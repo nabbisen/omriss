@@ -62,6 +62,12 @@ valid JSON file opens on its first top-level member; one with no members
 keys/items. Editing changes what a value *is*, not the document's shape —
 that is a larger, separate piece of work with its own preservation risks.
 
+## Very large files
+
+omriss opens files up to 100 MB. A JSON file with more than 1,000,000 values
+opens in plain file text instead of as a structure, and plain file text above 1 MB
+is read-only. See [Known Limitations](known-limitations.md#size-limits).
+
 ## Your file stays your file
 
 Whatever the format, the plain-text file you open is always the source of

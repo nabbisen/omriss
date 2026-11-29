@@ -80,6 +80,7 @@ fn every_variant_shows_its_catalog_text_in_both_locales_and_nothing_from_the_os(
         },
         OpenFailure::Internal,
         OpenFailure::CommandLineOption,
+        OpenFailure::TooLarge { limit: 100_000_000 },
     ];
     for locale in [Locale::En, Locale::Ja] {
         for failure in failures.clone() {
@@ -128,6 +129,7 @@ const ALL: fn() -> Vec<OpenFailure> = || {
         },
         OpenFailure::Internal,
         OpenFailure::CommandLineOption,
+        OpenFailure::TooLarge { limit: 100_000_000 },
     ]
 };
 

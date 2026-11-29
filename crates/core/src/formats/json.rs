@@ -66,7 +66,15 @@ impl DocumentFormatAdapter for JsonAdapter {
         source: &str,
         revision: DocumentRevision,
     ) -> Result<DocumentStructure, StructureError> {
-        let root = scanner::parse(source).map_err(|_| StructureErrorKind::InvalidSyntax)?;
+        let root = scanner::parse(source).map_err(|e| {
+            // Too many values is not a syntax error: the file may be valid, and the user is told
+            // so (RFC-068 §11).
+            if e.reason == scanner::TOO_MANY_VALUES {
+                StructureErrorKind::TooLarge
+            } else {
+                StructureErrorKind::InvalidSyntax
+            }
+        })?;
         Ok(projection::build(&root, revision))
     }
 

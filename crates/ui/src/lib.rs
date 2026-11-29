@@ -48,7 +48,7 @@ pub use interface::document_map::{CapabilityReasonCatalogKey, DocumentMapNode, n
 pub use interface::errors::StructureErrorKindCatalogKey;
 pub use interface::node_item::NodeItem;
 pub use interface::title::{PRODUCT_NAME, display_title, window_title};
-pub use session::{EditorSession, EmptyMap, RawCommit};
+pub use session::{EditorSession, EmptyMap, MAX_EDITABLE_PLAIN_TEXT_BYTES, RawCommit};
 // Structural editing and capability types re-exported for the desktop crate
 // (RFC-053: capability vocabulary and DraftState now live in omriss-core).
 pub use omriss_core::{

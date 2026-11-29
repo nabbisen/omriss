@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use omriss_ui::{ContentStamp, FileTextProfile};
 
 use super::durable_write::{self, Durability};
-use super::failure::OpenFailure;
+use super::failure::{MAX_FILE_BYTES, OpenFailure};
 
 const MD_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "txt"];
 const JSON_EXTENSIONS: &[&str] = &["json"];
@@ -99,6 +99,16 @@ fn markdown_dialog(labels: &DialogLabels) -> rfd::FileDialog {
 /// Reads `path`, strips a UTF-8 BOM if present, and returns text + profile + the
 /// stamp of the bytes as read (BOM included), or the typed reason it could not.
 fn read_markdown(path: &Path) -> Result<(String, FileTextProfile, ContentStamp), OpenFailure> {
+    // The size ceiling, before a byte is read (RFC-068 §11). A directory has a small length and
+    // fails at the read, with its own words.
+    let length = fs::metadata(path)
+        .map_err(|e| OpenFailure::from_io(path, &e))?
+        .len();
+    if length > MAX_FILE_BYTES {
+        return Err(OpenFailure::TooLarge {
+            limit: MAX_FILE_BYTES,
+        });
+    }
     let mut bytes = fs::read(path).map_err(|e| OpenFailure::from_io(path, &e))?;
     let stamp = ContentStamp::of(&bytes);
 
@@ -233,3 +243,5 @@ mod failure_tests;
 mod filter_tests;
 #[cfg(test)]
 mod round_trip_tests;
+#[cfg(test)]
+mod size_ceiling_tests;

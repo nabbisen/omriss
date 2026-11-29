@@ -31,6 +31,8 @@ mod saved_rule_tests;
 #[cfg(test)]
 mod settle_tests;
 #[cfg(test)]
+mod size_limits_tests;
+#[cfg(test)]
 mod source_scan;
 #[cfg(test)]
 mod test_texts;

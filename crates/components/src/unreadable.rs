@@ -7,8 +7,8 @@
 
 use dioxus::prelude::*;
 use omriss_core::DocumentFormat;
-use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t, t_args};
+use omriss_ui::{EditorSession, EmptyMap};
 
 use crate::draft_sync::open_raw;
 
@@ -34,6 +34,43 @@ pub(crate) fn unreadable_message(lang: Locale, format: DocumentFormat) -> String
     }
 }
 
+/// "1,000,000": a count with its thousands separators, in the words of both locales.
+pub(crate) fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// The sentence for a valid file with more nodes than a structure is built for (RFC-068 §11,
+/// §12.3). It states the constant, and says the text can be *viewed* in plain file text, and
+/// *edited* there only when the file is under the editing limit.
+pub(crate) fn too_large_message(lang: Locale, editable: bool) -> String {
+    let key = if editable {
+        "document_map.too_large_editable"
+    } else {
+        "document_map.too_large_view_only"
+    };
+    t_args(
+        lang,
+        key,
+        &[("limit", &thousands(omriss_core::MAX_STRUCTURE_NODES))],
+    )
+}
+
+/// The sentence for whichever reason the structure cannot be shown.
+pub(crate) fn why_no_structure(lang: Locale, session: &EditorSession) -> String {
+    match session.empty_map() {
+        Some(EmptyMap::TooLarge) => too_large_message(lang, session.raw_editable()),
+        _ => unreadable_message(lang, session.format()),
+    }
+}
+
 /// The Writing Area for a file whose structure cannot be shown, when plain file
 /// text is not open: the map's sentence and a button to the text.
 #[component]
@@ -44,7 +81,7 @@ pub fn UnreadablePane(
     status: Signal<String>,
 ) -> Element {
     let lang = *locale.read();
-    let message = unreadable_message(lang, session.read().format());
+    let message = why_no_structure(lang, &session.read());
     rsx! {
         main { class: "main-pane unreadable-pane", "aria-label": t(lang, "focused_content.title"),
             p { class: "unreadable-sentence", "{message}" }

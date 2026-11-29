@@ -19,6 +19,9 @@ fn every_open_failure() -> Vec<OpenFailure> {
         OpenFailure::NotUtf8,
         OpenFailure::Internal,
         OpenFailure::CommandLineOption,
+        OpenFailure::TooLarge {
+            limit: crate::file::failure::MAX_FILE_BYTES,
+        },
     ];
     for kind in [
         ErrorKind::PermissionDenied,
@@ -150,4 +153,27 @@ fn the_english_wording_says_utf8_files_not_utf8_markdown_files() {
     let text = open_failure_message(Locale::En, &OpenFailure::NotUtf8);
     assert!(text.contains("UTF-8"));
     assert!(!text.contains("Markdown"), "JSON is opened too: {text}");
+}
+
+#[test]
+fn a_file_over_the_ceiling_is_told_its_limit_and_that_it_was_not_changed() {
+    let failure = OpenFailure::TooLarge {
+        limit: crate::file::failure::MAX_FILE_BYTES,
+    };
+    let en = open_failure_message(Locale::En, &failure);
+    assert_eq!(
+        en,
+        "This file is larger than 100 MB, the largest omriss opens safely. It was not changed. Open it in a program made for large files."
+    );
+    let ja = open_failure_message(Locale::Ja, &failure);
+    assert!(
+        ja.contains("100 MB") && ja.contains("変更されていません"),
+        "{ja}"
+    );
+    // The words follow the limit the failure carries, not a number written in the catalog.
+    let other = open_failure_message(Locale::En, &OpenFailure::TooLarge { limit: 7_000_000 });
+    assert!(
+        other.contains("7 MB") && !other.contains("100 MB"),
+        "{other}"
+    );
 }

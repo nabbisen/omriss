@@ -13,6 +13,7 @@
 //! zeros on numbers (RFC-052 §14.1, RFC-054 §0.5). Anything a permissive
 //! "JSON5"-style reader would accept, this rejects with a typed error.
 
+use crate::formats::error::MAX_STRUCTURE_NODES;
 use crate::range::ByteRange;
 
 use super::string_literal;
@@ -91,12 +92,18 @@ pub(super) struct JsonParseError {
 /// limit is the mitigation, not a discovery about existing code.
 const MAX_NESTING_DEPTH: usize = 128;
 
+/// The reason a scan stopped because the document has more than
+/// [`MAX_STRUCTURE_NODES`] values: the adapter tells it from a syntax error by this.
+pub(super) const TOO_MANY_VALUES: &str =
+    "the document has more values than can be shown as a structure";
+
 /// Parses `source` as a single strict JSON document: exactly one value,
 /// optionally surrounded by whitespace, nothing else.
 pub(super) fn parse(source: &str) -> Result<JsonValue, JsonParseError> {
     let scanner = Scanner {
         source,
         bytes: source.as_bytes(),
+        values: std::cell::Cell::new(0),
     };
     let start = scanner.skip_ws(0);
     let (value, end) = scanner.parse_value(start, 0)?;
@@ -113,6 +120,8 @@ pub(super) fn parse(source: &str) -> Result<JsonValue, JsonParseError> {
 struct Scanner<'a> {
     source: &'a str,
     bytes: &'a [u8],
+    /// Values met so far. The scan stops at [`MAX_STRUCTURE_NODES`] + 1 (RFC-068 §11).
+    values: std::cell::Cell<usize>,
 }
 
 impl Scanner<'_> {
@@ -132,6 +141,15 @@ impl Scanner<'_> {
             return Err(JsonParseError {
                 at: pos,
                 reason: "container nesting exceeds the supported limit",
+            });
+        }
+        // Counted as each value starts, so the tree being built never holds more than the limit.
+        let values = self.values.get() + 1;
+        self.values.set(values);
+        if values > MAX_STRUCTURE_NODES {
+            return Err(JsonParseError {
+                at: pos,
+                reason: TOO_MANY_VALUES,
             });
         }
         match self.get(pos) {

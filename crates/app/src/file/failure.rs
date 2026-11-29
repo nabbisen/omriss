@@ -26,7 +26,21 @@ pub enum OpenFailure {
     Internal,
     /// The command line gave an option; omriss takes a file path and no options.
     CommandLineOption,
+    /// The file is larger than `limit` bytes ([`MAX_FILE_BYTES`]). Found from the file's length,
+    /// before a byte of it is read, so a file above the ceiling costs nothing (RFC-068 §11).
+    TooLarge { limit: u64 },
 }
+
+/// The largest file omriss opens, in bytes: 100 MB, for every file, whatever its format
+/// (RFC-068 §11). Checked before reading (`file_dialog::read_markdown`, which every way into a
+/// document goes through: Open, recent files, the command line and Reload).
+///
+/// Why this number: Markdown costs about 5× its size in memory, so at 100 MB it opens in under a
+/// second and uses about 0.5 GB; it is the cheapest format's measured, comfortable end. There is
+/// no data above it and nobody has asked for more. JSON costs about 40× its size, so what guards
+/// *it* is a count of nodes, not this (`omriss_core::MAX_STRUCTURE_NODES`). A constant, not a
+/// setting: a limit a user can raise is a limit that does not protect.
+pub const MAX_FILE_BYTES: u64 = 100_000_000;
 
 impl OpenFailure {
     /// The failure for `error`, met while reading `path`. A missing file is

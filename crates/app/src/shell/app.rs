@@ -204,7 +204,11 @@ pub fn App() -> Element {
 
     let is_welcome = !session.read().document_open();
     let is_raw = session.read().is_raw();
-    let unreadable = session.read().empty_map() == Some(EmptyMap::Unreadable);
+    // A structure that cannot be shown, for either reason: not readable, or too large (RFC-068 §11).
+    let unreadable = matches!(
+        session.read().empty_map(),
+        Some(EmptyMap::Unreadable | EmptyMap::TooLarge)
+    );
     let mode = session.read().view_mode();
 
     // ── render tree ───────────────────────────────────────────────────────────

@@ -79,6 +79,21 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Very large files: a ceiling on size, a ceiling on structure, a limit on editing**
+  (RFC-068 §11–§14). omriss had none, and a file of tiny JSON values could fill memory
+  (about 700 bytes a value, so about 40× the file) while a very large text area made every
+  keystroke take seconds. Now: **a file above 100 MB is not opened**, found from its length
+  before a byte is read, by every way in (Open, recent files, the command line, Reload), with
+  words in English and Japanese and the file untouched; **a JSON file with more than
+  1,000,000 values opens in plain file text** (its Document Map says why and states the
+  number), the scanner counting as it reads and stopping, so a 20 MB file of tiny values peaks
+  at about 110 MB instead of gigabytes; and **plain file text above 1 MB is read-only**, with
+  the reason where Edit would be (the largest size at which one keystroke takes 100 ms or less,
+  measured: 80 ms at 1 MB, 110 ms at 2 MB, 637 ms at 10 MB). Reading is not limited. The
+  limits are constants, not settings. A cheaper editor for large text is planned (0.19.0).
+  `omriss-core` gains the public constant `MAX_STRUCTURE_NODES` and a use for
+  `StructureErrorKind::TooLarge`.
+
 - **Typing in a text area of more than about 620 KB reached nothing** (RFC-088, from
   Task 030). In 0.17.0 and earlier, in a section or in a value holding more than about
   620 KB of text (less for Japanese: about 210,000 characters; less again on Windows,

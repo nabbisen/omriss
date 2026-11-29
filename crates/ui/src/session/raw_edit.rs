@@ -13,6 +13,18 @@ use omriss_core::{ByteRange, DocumentRevision, EditError, EditResult, normalize_
 use crate::editor::raw_text::raw_edit;
 use crate::editor::structure_change::Operation;
 
+/// The largest plain file text that can be edited in the view, in bytes: 1 MB (RFC-068 §12, §14).
+///
+/// **The rule, not a guess:** the largest measured size at which one keystroke, from input to
+/// idle, takes at most 100 ms (the threshold at which a response feels immediate), rounded down.
+/// The text area is controlled, so every keystroke sends the whole text to Rust and back, and the
+/// cost grows with the text: measured on a release build with RFC-088's guard in place, with real
+/// keystrokes, the median keystroke was 50 ms at 0.5 MB, 80 ms at 1 MB, 110 ms at 2 MB, 307 ms at
+/// 5 MB and 637 ms at 10 MB. Above the limit the view is read-only, and says why. Reading is not
+/// limited by this (100 MB scrolls). A cheaper editor for large files is 0.19.0's. A constant,
+/// not a setting.
+pub const MAX_EDITABLE_PLAIN_TEXT_BYTES: usize = 1_000_000;
+
 /// What a raw-text commit did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RawCommit {
@@ -43,10 +55,17 @@ impl super::EditorSession {
         self.raw_editing && self.view.is_raw()
     }
 
+    /// Whether the plain file text is small enough to edit in the view
+    /// ([`MAX_EDITABLE_PLAIN_TEXT_BYTES`]). Above it the view is read-only and says why.
+    pub fn raw_editable(&self) -> bool {
+        self.document.source().len() <= MAX_EDITABLE_PLAIN_TEXT_BYTES
+    }
+
     /// Makes the raw view editable and returns the text its draft starts from.
-    /// Does nothing (and returns an empty string) outside the raw view.
+    /// Does nothing (and returns an empty string) outside the raw view, and for a text above the
+    /// editing limit: a view that is too large to edit never starts a draft.
     pub fn begin_raw_edit(&mut self) -> String {
-        if !self.view.is_raw() {
+        if !self.view.is_raw() || !self.raw_editable() {
             return String::new();
         }
         self.raw_editing = true;

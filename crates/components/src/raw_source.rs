@@ -14,9 +14,17 @@
 
 use dioxus::prelude::*;
 use omriss_ui::EditorSession;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::{Locale, t, t_args};
 
 use crate::draft_sync::{commit_and_resync, commit_or_block, sync};
+
+/// The editing limit in the words the notice uses: "1 MB".
+pub(crate) fn editing_limit_text() -> String {
+    format!(
+        "{} MB",
+        omriss_ui::MAX_EDITABLE_PLAIN_TEXT_BYTES / 1_000_000
+    )
+}
 
 #[component]
 pub fn RawSourceView(
@@ -27,6 +35,8 @@ pub fn RawSourceView(
 ) -> Element {
     let lang = *locale.read();
     let editing = session.read().raw_editing();
+    // Above the editing limit the view is read-only, and says why (RFC-068 §12).
+    let editable = session.read().raw_editable();
     // Snapshot the source once to avoid repeated borrows inside rsx!
     let source = session.read().source().to_string();
     let line_count = source.lines().count();
@@ -61,13 +71,15 @@ pub fn RawSourceView(
         main { class: "main-pane raw-source", "aria-label": t(lang, "focused_content.title"),
             div { class: "raw-toolbar",
                 h2 { {t(lang, "raw.title")} }
-                button {
-                    class: "raw-edit-toggle",
-                    onclick: toggle_editing,
-                    if editing {
-                        {t(lang, "raw.stop_editing")}
-                    } else {
-                        {t(lang, "raw.edit")}
+                if editable {
+                    button {
+                        class: "raw-edit-toggle",
+                        onclick: toggle_editing,
+                        if editing {
+                            {t(lang, "raw.stop_editing")}
+                        } else {
+                            {t(lang, "raw.edit")}
+                        }
                     }
                 }
                 span { class: "raw-meta hint-text",
@@ -79,8 +91,11 @@ pub fn RawSourceView(
                 "aria-live": "polite",
                 if editing {
                     {t(lang, "raw.editing_notice")}
-                } else {
+                } else if editable {
                     {t(lang, "raw.readonly_notice")}
+                } else {
+                    // In place of Edit: why there is none, and that the file is not changed.
+                    {t_args(lang, "raw.too_large_to_edit", &[("limit", &editing_limit_text())])}
                 }
             }
             if editing {

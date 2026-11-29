@@ -62,8 +62,8 @@ pub use formats::edit::{
     AppliedEdit, EditDescription, MoveDirection, NewNodeSpec, StructureCommand, ValidatedEdit,
 };
 pub use formats::error::{
-    ApplyEditError, EditValidationError, FocusError, StructureCommandError, StructureError,
-    StructureErrorKind,
+    ApplyEditError, EditValidationError, FocusError, MAX_STRUCTURE_NODES, StructureCommandError,
+    StructureError, StructureErrorKind,
 };
 pub use formats::focused_content::{FocusedContent, ValueKind};
 pub use formats::json::JsonAdapter;

@@ -21,6 +21,11 @@ pub(crate) fn open_failure_message(locale: Locale, failure: &OpenFailure) -> Str
         OpenFailure::Io { kind } => t(locale, open_io_key(*kind)).to_string(),
         OpenFailure::Internal => t(locale, "error.open.internal").to_string(),
         OpenFailure::CommandLineOption => t(locale, "error.open.command_line_option").to_string(),
+        OpenFailure::TooLarge { limit } => t_args(
+            locale,
+            "error.open.too_large",
+            &[("limit", &format!("{} MB", limit / 1_000_000))],
+        ),
     }
 }
 
