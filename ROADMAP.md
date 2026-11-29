@@ -73,8 +73,10 @@ That rule is the scope's only defence when something else asks to join.
 
 ### Stretch — taken only if the core lands early
 
-**RFC-072** (Linux artifacts and AUR), **RFC-068** (durable file writes),
-**RFC-078** (setext H1/H2 level changes).
+**RFC-072** (Linux artifacts and AUR) and **RFC-068** (durable file writes) were
+taken and landed. **RFC-078** (setext H1/H2 level changes) moved to 0.19.0 by
+the owner's decision of 2026-11-29: stop adding work, go to the release
+candidate.
 
 These are not core with an asterisk. Eleven items is at capacity for one
 maintainer and one implementer, and a plan that lists fourteen while privately
