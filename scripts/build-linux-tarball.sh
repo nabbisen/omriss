@@ -3,9 +3,8 @@
 #
 #   scripts/build-linux-tarball.sh [VERSION]
 #
-# The one script that makes the artifact. CI's Linux job calls it and the local
-# proof of the PKGBUILDs calls it, so the two cannot drift: what `omriss-bin`
-# installs is what this produced. VERSION, if given, must equal Cargo.toml's
+# The one script that makes the artifact. CI's Linux job calls it, and it can be run
+# locally, so what CI ships is what was checked. VERSION, if given, must equal Cargo.toml's
 # (CI passes the tag, so a mismatch fails here, not on a user's machine).
 #
 # Output, in $OUT_DIR (default target/dist):
@@ -28,9 +27,10 @@ fail() { echo "build-linux-tarball: $*" >&2; exit 1; }
 [ "$(rustc -vV | sed -n 's/^host: //p')" = "$triple" ] || fail "host is not $triple"
 
 # The AppStream release list is how software centres show a version; a release
-# without its entry would ship a package that claims to be the previous one.
-grep -q "<release version=\"$version\" date=\"[0-9-]*\"" packaging/linux/io.github.nabbisen.omriss.metainfo.xml \
-  || fail "packaging/linux/io.github.nabbisen.omriss.metainfo.xml has no <release> for $version (add it when the CHANGELOG heading gets its date)"
+# without its entry would ship a package that claims to be the previous one. That entry is
+# written in the tag commit, so a dry run (RELEASE_DRY_RUN=true) reports it missing as a
+# notice and a real run refuses (scripts/release-facts.sh).
+bash scripts/release-facts.sh metainfo "$version" || fail "the AppStream metainfo has no <release> for $version"
 
 if [ "${SKIP_BUILD:-}" != 1 ]; then
   cargo build --release --locked -p omriss

@@ -25,8 +25,8 @@ Language: English
 >
 > **Update, 2026-11-28 (RFC-072 PRs 2–3).** `release.yml` now builds the Linux
 > tarball and its SHA-256 and creates the GitHub Release that carries them, on a
-> protected environment, and pushes both AUR packages after it, when the owner has
-> turned that on (`AUR_PUBLISH`) and approved the `aur` environment. The one place
+> protected environment. (It also pushed two AUR packages after it, until the owner
+> withdrew AUR publishing on 2026-11-30, RFC-072 §14.) The one place
 > that says what a release produces is the Artifact Matrix in
 > `RELEASE_CHECKLIST.md`. §3 and §4 below are the original plan, kept as history,
 > and are not a description of the current process.  

@@ -43,10 +43,11 @@ jobs:
       - name: RFC index invariants
         run: bash scripts/check-rfcs.sh
 
-      # RFC-072: the guards in front of the AUR push (which package names a run may
-      # write to, what is rendered for them, the credential check). No network.
-      - name: AUR publish guards
-        run: bash scripts/test-aur-scripts.sh
+      # 0.18.0 B.9: a dry run rehearses everything except the two facts the tag commit
+      # writes (the dated CHANGELOG section, the metainfo <release>); a real run keeps
+      # both strict. No network.
+      - name: Release facts
+        run: bash scripts/test-release-facts.sh
 
       # RFC-072 §12: no `${{ }}` in any `run:` text, and every action pinned to a
       # commit SHA, in all of .github/workflows/. The self-test first, so a checker

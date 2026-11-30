@@ -77,7 +77,7 @@ That rule is the scope's only defence when something else asks to join.
 
 ### Stretch — taken only if the core lands early
 
-**RFC-072** (Linux artifacts and AUR) and **RFC-068** (durable file writes) were
+**RFC-072** (Linux artifacts) and **RFC-068** (durable file writes) were
 taken and landed. **RFC-078** (setext H1/H2 level changes) moved to 0.19.0 by
 the owner's decision of 2026-11-29: stop adding work, go to the release
 candidate.
@@ -88,8 +88,8 @@ expecting to drop three is not a plan — it is an overrun with a cover story.
 None of the three has an observed user-facing defect behind it, which is what
 makes them the right three to hold back.
 
-If the core finishes early, take them in that order: RFC-072 first, because two
-registered AUR packages are sitting empty and its blocker is gone.
+If the core finishes early, take them in that order: RFC-072 first, because its
+blocker is gone.
 
 ### Where the owner is needed, and when
 

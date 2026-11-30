@@ -18,24 +18,12 @@ name: Release
 # creates the GitHub Release that carries it. The release is created only after
 # `verify`, the Windows `package` job and the Linux job have all passed, on the
 # `github-release` environment, and never in dry-run mode. A version is published
-# everywhere CI publishes it or nowhere: the Store job and both AUR jobs wait for
-# that release.
-#
-# The AUR jobs (`aur-source`, `aur-bin`) are off until the owner turns them on:
-# they run only when the repository variable AUR_PUBLISH is "true", and then only on
-# the `aur` environment, which holds the SSH key. A dry run writes to no AUR package
-# at all, unless it is given two scratch package names (REHEARSAL, below).
+# everywhere CI publishes it or nowhere: the Store job waits for that release.
 #
 # DRY RUN: a manual run (`workflow_dispatch`) with `dry_run` ticked, the default,
 # builds and uploads everything and then stops. It creates no release and
 # publishes nothing, to the Store or anywhere else. Only a pushed tag, or a manual
 # run with `dry_run` unticked, can publish.
-#
-# REHEARSAL of the AUR jobs: a dry run that also names two scratch AUR packages
-# (`aur_source_package`, `aur_bin_package`, neither of them omriss nor omriss-bin)
-# pushes a PKGBUILD to each of those, and to nothing else. It is how the owner tries
-# the key, the `aur` environment and the push before a real tag. scripts/aur-names.sh
-# decides this, and is tested by scripts/test-aur-scripts.sh.
 #
 # Every action is pinned to a commit SHA with its tag in a comment: these jobs run
 # with credentials in scope, and a moving tag could change under us.
@@ -59,12 +47,6 @@ on:
         description: 'Dry run: build and upload the artifacts, create no release, publish nothing'
         type: boolean
         default: true
-      aur_source_package:
-        description: 'Dry run only: a scratch AUR package to push the omriss PKGBUILD to (needs aur_bin_package too); leave both empty to write to no AUR package'
-        required: false
-      aur_bin_package:
-        description: 'Dry run only: a scratch AUR package to push the omriss-bin PKGBUILD to (needs aur_source_package too)'
-        required: false
 
 permissions:
   contents: read
@@ -77,9 +59,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
-      aur_source_name: ${{ steps.aur.outputs.aur_source_name }}
-      aur_bin_name: ${{ steps.aur.outputs.aur_bin_name }}
-      aur_rehearsal: ${{ steps.aur.outputs.aur_rehearsal }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -91,6 +70,7 @@ jobs:
         env:
           REF: ${{ github.event.inputs.tag || github.ref_name }}
           DRY_RUN: ${{ github.event.inputs.dry_run }}
+          RELEASE_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           set -euo pipefail
           cargo_version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
@@ -121,8 +101,10 @@ jobs:
 
           # A release without its notes is a release nobody can read: the dated
           # CHANGELOG section must exist (and so must the metainfo <release>,
-          # which the Linux job's tarball script checks).
-          bash scripts/changelog-section.sh "$version" > /dev/null
+          # which the Linux job's tarball script checks). Both are written in the tag
+          # commit, so a dry run, which runs before it, checks that [Unreleased] has
+          # notes instead; a real run is strict (scripts/release-facts.sh).
+          bash scripts/release-facts.sh changelog "$version"
 
           # Use the checked-out HEAD, not GITHUB_SHA: under workflow_dispatch
           # GITHUB_SHA is the dispatching ref, not the tag being released.
@@ -132,16 +114,6 @@ jobs:
             echo "::error::tagged commit $tagged_commit is not an ancestor of main; refusing to publish unreviewed code"
             exit 1
           fi
-
-      # Which AUR packages this run may write to. Decided here, once, by a script
-      # with tests; the AUR jobs only read the answer.
-      - name: Which AUR packages this run may write to
-        id: aur
-        env:
-          DRY_RUN: ${{ github.event.inputs.dry_run }}
-          SOURCE_NAME: ${{ github.event.inputs.aur_source_package }}
-          BIN_NAME: ${{ github.event.inputs.aur_bin_package }}
-        run: bash scripts/aur-names.sh >> "$GITHUB_OUTPUT"
 
   package:
     needs: verify
@@ -195,9 +167,8 @@ jobs:
           path: omriss-*.msix
           if-no-files-found: error
 
-  # RFC-072 §5.1. Same script as the local proof of the PKGBUILDs
-  # (scripts/build-linux-tarball.sh), so the artifact cannot drift from what was
-  # checked. Tests first, as the Windows job does: nothing ships that failed them.
+  # RFC-072 §5.1. The script (scripts/build-linux-tarball.sh) can be run locally, so the
+  # artifact cannot drift from what was checked. Tests first, as the Windows job does: nothing ships that failed them.
   linux:
     needs: verify
     runs-on: ubuntu-latest
@@ -228,6 +199,7 @@ jobs:
       - name: Build the tarball and its checksum
         env:
           VERSION: ${{ needs.verify.outputs.version }}
+          RELEASE_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: scripts/build-linux-tarball.sh "$VERSION"
 
       - name: Verify the checksum and list the contents
@@ -247,7 +219,7 @@ jobs:
 
   # RFC-072 §9.3. Creates the public GitHub Release for the tag: the title is the
   # bare version, the notes are the tag's CHANGELOG section, and the Linux tarball
-  # and its checksum are attached (omriss-bin downloads them from here). Skipped in
+  # and its checksum are attached. Skipped in
   # a dry run. The environment is where the owner's approval (RFC-042 §5) belongs:
   # give it required reviewers, as `microsoft-store` has. A rerun of a release that
   # exists uploads the files again and leaves its title and notes alone.
@@ -282,94 +254,6 @@ jobs:
             gh release create "$VERSION" dist/*.tar.gz dist/*.tar.gz.sha256 \
               --verify-tag --title "$VERSION" --notes-file notes.md
           fi
-
-  # RFC-072 §5.3-§5.4, §9.4. The AUR jobs. Both are skipped, not failed, until the
-  # owner sets the repository variable AUR_PUBLISH to "true" (`vars`, because only
-  # `vars` is available in a job-level `if`). They wait for the GitHub Release,
-  # because omriss-bin's source IS the release's tarball, and so does `publish`:
-  # published everywhere or nowhere. The one exception is a rehearsal, which has no
-  # release to wait for and writes only to the two scratch packages it was given.
-  #
-  # The SSH key is on the `aur` environment, never at repository level, so no other
-  # workflow or branch can read it, and the environment is where the owner's approval
-  # goes (give it a required reviewer). The deploy action runs with that key in scope
-  # and is pinned to a commit SHA. It pushes to `master` without --force, so a push
-  # that is not a fast-forward fails rather than rewrites the package's history.
-  aur-source:
-    needs: [verify, package, linux, release]
-    if: ${{ !cancelled() && vars.AUR_PUBLISH == 'true' && needs.verify.result == 'success' && needs.package.result == 'success' && needs.linux.result == 'success' && (needs.release.result == 'success' || needs.verify.outputs.aur_rehearsal == 'true') }}
-    runs-on: ubuntu-latest
-    environment: aur
-    env:
-      VERSION: ${{ needs.verify.outputs.version }}
-      AUR_NAME: ${{ needs.verify.outputs.aur_source_name }}
-      REHEARSAL: ${{ needs.verify.outputs.aur_rehearsal }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-
-      - name: AUR credentials must be present
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          AUR_COMMIT_USERNAME: ${{ vars.AUR_COMMIT_USERNAME }}
-          AUR_COMMIT_EMAIL: ${{ vars.AUR_COMMIT_EMAIL }}
-        run: bash scripts/aur-check-credentials.sh
-
-      - name: Render the PKGBUILD
-        run: bash scripts/aur-prepare.sh omriss "$VERSION" "$AUR_NAME" "$REHEARSAL" dist aur-out
-
-      - name: Push to the AUR
-        # v4.2.0
-        uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050
-        with:
-          pkgname: ${{ needs.verify.outputs.aur_source_name }}
-          pkgbuild: aur-out/PKGBUILD
-          commit_username: ${{ vars.AUR_COMMIT_USERNAME }}
-          commit_email: ${{ vars.AUR_COMMIT_EMAIL }}
-          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: Update to ${{ needs.verify.outputs.version }}
-
-  aur-bin:
-    needs: [verify, package, linux, release]
-    if: ${{ !cancelled() && vars.AUR_PUBLISH == 'true' && needs.verify.result == 'success' && needs.package.result == 'success' && needs.linux.result == 'success' && (needs.release.result == 'success' || needs.verify.outputs.aur_rehearsal == 'true') }}
-    runs-on: ubuntu-latest
-    environment: aur
-    env:
-      VERSION: ${{ needs.verify.outputs.version }}
-      AUR_NAME: ${{ needs.verify.outputs.aur_bin_name }}
-      REHEARSAL: ${{ needs.verify.outputs.aur_rehearsal }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-
-      # The checksum CI built: the published file is compared against it.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: omriss-linux
-          path: dist
-
-      - name: AUR credentials must be present
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          AUR_COMMIT_USERNAME: ${{ vars.AUR_COMMIT_USERNAME }}
-          AUR_COMMIT_EMAIL: ${{ vars.AUR_COMMIT_EMAIL }}
-        run: bash scripts/aur-check-credentials.sh
-
-      - name: Render the PKGBUILD
-        run: bash scripts/aur-prepare.sh omriss-bin "$VERSION" "$AUR_NAME" "$REHEARSAL" dist aur-out
-
-      - name: Push to the AUR
-        # v4.2.0
-        uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050
-        with:
-          pkgname: ${{ needs.verify.outputs.aur_bin_name }}
-          pkgbuild: aur-out/PKGBUILD
-          commit_username: ${{ vars.AUR_COMMIT_USERNAME }}
-          commit_email: ${{ vars.AUR_COMMIT_EMAIL }}
-          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: Update to ${{ needs.verify.outputs.version }}
 
   publish:
     # RFC-072 §11: a Store submission never exists without its GitHub Release, so
