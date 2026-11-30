@@ -1,8 +1,8 @@
 # RFC-074: Flatpak Packaging and Flathub Publishing
 
 **Project:** omriss — Omriss Editor
-**Milestone:** M13 — distribution (0.18.0)
-**Status.** Proposed
+**Milestone:** M13 — distribution (scheduled after 0.18.0, ROADMAP)
+**Status.** Proposed — **since 2026-11-30 the Linux distribution channel** (the owner withdrew AUR publishing; RFC-072 §14). The AUR comparisons below are kept as the record of why this is a separate RFC; no AUR package exists or is planned.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, release engineer
 **Depends on:** RFC-063, RFC-068, RFC-072
@@ -214,7 +214,8 @@ since v0.1.0 with no such file in the tree.
 Flathub requires a MetaInfo file that passes validation, and requires it to be
 **integrated upstream** rather than added in the submission pull request. So it
 is repository content, not packaging content: `packaging/linux/io.github.nabbisen.omriss.metainfo.xml`,
-installed by both the Flatpak manifest and the AUR package.
+installed by the Flatpak manifest. It is already in the tree, and the Linux
+tarball carries it (RFC-072 §9.2).
 
 Minimum contents:
 
@@ -237,8 +238,8 @@ Validation is `appstreamcli validate --explain`, run in CI (§10.1) — not left
 to a Flathub reviewer to discover.
 
 **This metadata is not Flatpak-specific.** GNOME Software and KDE Discover read
-it for natively installed packages too, so the AUR package should install it as
-well. RFC-072 gains it by reference, not by duplication.
+it for natively installed packages too. RFC-072 wrote it once, and both the
+tarball and the Flatpak use that one file.
 
 ## 7. Five gates that must be proven inside a sandbox
 
@@ -411,7 +412,7 @@ two names for one file and a rename step that breaks silently when someone
 edits the wrong copy.
 
 `Icon=io.github.nabbisen.omriss` resolves correctly for a native install through
-`hicolor`, so this costs the AUR package nothing.
+`hicolor`, so the same name serves a native install from the tarball.
 
 **RFC-072 is still Proposed, so this is an amendment and not a correction to
 shipped work — provided the application ID is decided before RFC-072 is
