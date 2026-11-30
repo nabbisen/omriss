@@ -89,7 +89,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
   number), the scanner counting as it reads and stopping, so a 20 MB file of tiny values peaks
   at about 110 MB instead of gigabytes; and **plain file text above 1 MB is read-only**, with
   the reason where Edit would be (the largest size at which one keystroke takes 100 ms or less,
-  measured: 80 ms at 1 MB, 110 ms at 2 MB, 637 ms at 10 MB). Reading is not limited. The
+  measured: 80 ms at 1 MB, 110 ms at 2 MB, 637 ms at 10 MB); the Document Map's sentences for a
+  file it cannot show say the text can be *viewed*, not "viewed and edited", above that size.
+  Reading is not limited. The
   limits are constants, not settings. A cheaper editor for large text is planned (0.19.0).
   `omriss-core` gains the public constant `MAX_STRUCTURE_NODES` and a use for
   `StructureErrorKind::TooLarge`.

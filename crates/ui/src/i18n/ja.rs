@@ -136,6 +136,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.plain_text",
         "このファイルには表示できる構造がありません。テキストは「プレーンファイルテキスト」で表示・編集できます。",
     ),
+    (
+        "document_map.plain_text_view_only",
+        "このファイルには表示できる構造がありません。テキストは「プレーンファイルテキスト」で表示できますが、大きすぎるため編集はできません。",
+    ),
     ("document_map.title", "ドキュメントマップ"),
     (
         "document_map.too_large_editable",
@@ -150,8 +154,16 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "このファイルを{format}として読み取れなかったため、構造を表示できません。テキストは「プレーンファイルテキスト」で表示・編集できます。有効な{format}になると、構造が表示されます。",
     ),
     (
+        "document_map.unreadable_view_only",
+        "このファイルを{format}として読み取れなかったため、構造を表示できません。テキストは「プレーンファイルテキスト」で表示できますが、大きすぎるため編集はできません。有効な{format}になると、構造が表示されます。",
+    ),
+    (
         "document_map.unsupported_format",
         "omrissはまだ{format}ファイルの構造を表示できません。テキストは「プレーンファイルテキスト」で表示・編集できます。",
+    ),
+    (
+        "document_map.unsupported_format_view_only",
+        "omrissはまだ{format}ファイルの構造を表示できません。テキストは「プレーンファイルテキスト」で表示できますが、大きすぎるため編集はできません。",
     ),
     ("editor.body.placeholder", "このセクションの本文を入力…"),
     ("editor.preview", "プレビュー"),

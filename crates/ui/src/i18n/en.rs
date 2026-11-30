@@ -132,6 +132,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.plain_text",
         "This file has no structure to show. You can view and edit its text in Plain file text.",
     ),
+    (
+        "document_map.plain_text_view_only",
+        "This file has no structure to show. You can view its text in Plain file text; it is too large to edit there.",
+    ),
     ("document_map.title", "Document Map"),
     (
         "document_map.too_large_editable",
@@ -146,8 +150,16 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "This file could not be read as {format}, so its structure cannot be shown. You can view and edit its text in Plain file text. When it is valid {format}, its structure is shown.",
     ),
     (
+        "document_map.unreadable_view_only",
+        "This file could not be read as {format}, so its structure cannot be shown. You can view its text in Plain file text; it is too large to edit there. When it is valid {format}, its structure is shown.",
+    ),
+    (
         "document_map.unsupported_format",
         "omriss cannot show the structure of {format} files yet. You can view and edit its text in Plain file text.",
+    ),
+    (
+        "document_map.unsupported_format_view_only",
+        "omriss cannot show the structure of {format} files yet. You can view its text in Plain file text; it is too large to edit there.",
     ),
     (
         "editor.body.placeholder",

@@ -202,7 +202,8 @@ pub fn DocumentMapPane(
         .cloned();
     let is_raw = *is_raw_sig.read();
     let empty_map = session.read().empty_map();
-    let unreadable_text = unreadable_message(lang, session.read().format());
+    let unreadable_text =
+        unreadable_message(lang, session.read().format(), session.read().raw_editable());
     let too_large_text = too_large_message(lang, session.read().raw_editable());
     // (view_mode is read only via session signal in use_effect; in_focus not needed here)
 
