@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — distribution (0.18.0)
-**Status.** Proposed — taken as 0.18.0's first stretch item (owner, 2026-11-28); state and decisions in §9; PR 1–4 (`c627b89`, `b71e6ad`, `6d41a97`, `2bdcbae`) landed; decisions in §10–§12. **Open, the owner's:** the dry run, the AUR setup and rehearsal, then the 0.18.0 tag; §8's criteria 1–3 are met only by that real tag, and the RFC moves to `done/` then.
+**Status.** Proposed — **AUR publishing withdrawn by the owner (2026-11-30, §14); Linux distribution goes through Flathub (RFC-074).** What remains of this RFC, and ships in 0.18.0: the Linux tarball with its checksum on a GitHub Release created by CI, and the desktop entry, icon and AppStream metainfo (which Flathub reuses). Moves to `done/` when the 0.18.0 tag produces that release.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, release engineer
 **Depends on:** RFC-037, RFC-042
@@ -404,3 +404,32 @@ and no checksum. That job only builds the docs; it deploys nothing and holds
 no secret. It goes with the next change to that job.
 
 **The dev team's part of RFC-072 is complete.**
+
+## 14. AUR publishing withdrawn (owner, 2026-11-30)
+
+The owner: "Publishment on AUR was dropped … We will publish the app on
+Flathub." There is no AUR channel, so nothing for the AUR stays in the tree.
+Code that publishes nowhere, setup steps for a channel that does not exist,
+and a CHANGELOG line promising packages that will never appear would all
+mislead.
+
+**Removed:**
+- the two AUR jobs and their inputs and outputs in `release.yml`;
+- the AUR scripts and their tests, and the `ci.yml` step that runs them;
+- `scripts/render-pkgbuild.sh` and `packaging/arch/`;
+- the AUR sections, rows and gates of `RELEASE_CHECKLIST.md`;
+- every CHANGELOG and docs claim about AUR packages.
+
+**Kept, because 0.18.0 ships them or Flathub needs them:**
+- the Linux tarball and its `.sha256`, built by one script;
+- the GitHub Release created by CI on the `github-release` environment;
+- `packaging/linux/`: the desktop entry, icon and metainfo.
+
+**§4.2 and the Markdown-only decision of §10 carry over to Flathub,** because
+a Flatpak installs the same desktop entry. The known-limitations note about
+the default handler is reworded to be true of 0.18.0. 0.18.0 installs no
+desktop entry itself; the tarball only carries one.
+
+§8's criteria 2 and 3 (AUR) are withdrawn. Criteria 1, 4, 5 and 6 stand. The
+two empty packages registered on aur.archlinux.org are the owner's to delete
+or orphan.
