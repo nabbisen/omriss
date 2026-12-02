@@ -1,0 +1,61 @@
+name: Dependencies
+
+# RFC-089: omriss can say that its dependencies and their licences are checked with
+# cargo-audit and cargo-deny. This job is where that is true.
+#
+# It runs on every push to main and every pull request, like CI, and ONCE A WEEK: an advisory is
+# published about a crate that has not changed, so a quiet week must still look. A new advisory
+# turns this red on the next run, which is intended; the fix is an update, or an ignore in
+# deny.toml with its reason, never silence (RFC-089 §3).
+#
+# Both tools are pinned: installed at an exact version, `--locked`, from crates.io. No third-party
+# action runs here, so nothing with credentials in scope can change under us (RFC-072 §12).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Mondays, 04:23 UTC. Scheduled runs use the default branch.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      # The licence policy's "never" (GPL, LGPL, AGPL) cannot be undone by one line of deny.toml.
+      # The self-test first, so a guard that stopped guarding cannot pass.
+      - name: Licence policy guard
+        run: |
+          bash scripts/check-deny-policy.sh --self-test
+          bash scripts/check-deny-policy.sh
+
+      - name: Install cargo-deny and cargo-audit, pinned
+        run: |
+          cargo install --locked cargo-deny --version 0.22.2
+          cargo install --locked cargo-audit --version 0.22.2
+
+      # Licences, advisories, bans and sources, as deny.toml says.
+      - name: cargo deny check
+        run: cargo deny check
+
+      # The same database, read independently, with deny.toml's own ignores (each carries its
+      # reason there) and warnings failing as they do in deny.
+      - name: cargo audit
+        run: bash scripts/audit.sh

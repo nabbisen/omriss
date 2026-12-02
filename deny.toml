@@ -1,0 +1,99 @@
+# cargo-deny configuration (RFC-089). `cargo deny check` runs on every push and pull request and once a
+# week (.github/workflows/ci.yml, the `dependencies` job), together with `cargo audit`.
+#
+# What this file is for: omriss can say that its dependencies and their licences are checked. Two
+# policies, and nothing here may weaken either without the architect's decision (and the owner's, for a
+# licence):
+#
+#   LICENCES (RFC-089 §2). omriss is Apache-2.0. Permissive licences and MPL-2.0 (file-scoped: it does
+#   not reach omriss's own files) are allowed. GPL, LGPL and AGPL, in any version, are never allowed:
+#   `scripts/check-deny-policy.sh` fails if one is added to the list below. A crate offered under a choice
+#   ("MIT OR LGPL-2.1") passes when one allowed alternative exists: cargo-deny reads the SPDX expression
+#   that way, and omriss takes the allowed alternative. Anything else fails CI until it is decided, and a
+#   licence joins the list only with its reason beside it.
+#
+#   ADVISORIES (RFC-089 §3). A vulnerability and a yanked crate fail. So do "unsound" and "unmaintained"
+#   warnings, unless the advisory is ignored below WITH ITS REASON: why the affected code is not reachable
+#   from omriss, or why nothing maintained can replace it yet and what would. An ignore without a reason is
+#   not accepted in review. An advisory published after a release turns CI red on the next run; the fix is
+#   an update, or an ignore with its reason, never silence.
+
+[graph]
+# Every platform's dependencies, not only this machine's: omriss builds for Linux, Windows and (not yet
+# shipped) macOS, and a licence or advisory on any of them is ours.
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+ignore = [
+    # All eight below are in crates omriss does not choose: they come in through the Dioxus desktop host
+    # (dioxus-desktop 0.7.9, held there by RFC-088's vendored interpreter), its WebView (wry, tao, GTK 3
+    # bindings), or the file dialog (rfd 0.15). None can be updated within semver by us. Each is listed
+    # with where it comes from and why it does not reach omriss's own behaviour.
+    { id = "RUSTSEC-2025-0057", reason = "fxhash (unmaintained): the hasher of `selectors`, which `kuchikiki` uses inside wry's HTML handling. It is a hash function with no unsafe API and no advisory on its output; \"unmaintained\" is the whole finding. Goes with a wry update; nothing of omriss's calls it." },
+    { id = "RUSTSEC-2024-0436", reason = "paste (unmaintained): a COMPILE-TIME proc macro used by rav1e, the AVIF encoder of the `image` crate that dioxus-desktop depends on. It runs in the compiler, not in omriss; nothing of it is in the binary. Goes with an `image` or dioxus-desktop update." },
+    { id = "RUSTSEC-2024-0370", reason = "proc-macro-error (unmaintained): a COMPILE-TIME proc macro used by glib-macros 0.18 (the GTK 3 bindings under wry and tao on Linux). Not in the binary. Goes when wry and tao move to a newer gtk-rs." },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names (unmaintained, merged into zbus 6): reached only through rfd 0.15 -> ashpd -> zbus 5, the Linux portal file dialog. Replaced by the zbus 6 line, which rfd 0.18 uses (tried, builds unchanged); the update is an application-level change of the file dialog on all platforms and is the architect's call, after 0.18.0." },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant (unmaintained, merged into zbus 6): the same path as RUSTSEC-2026-0371 (rfd 0.15 -> ashpd -> zbus 5). Same replacement, same decision." },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive (unmaintained, merged into zbus 6): the same path as RUSTSEC-2026-0371. Same replacement, same decision." },
+    { id = "RUSTSEC-2024-0429", reason = "glib 0.18.5 (unsound): `VariantStrIter` iterator impls. omriss, wry and tao do not use GLib's variant string iterators; glib is there as the GTK 3 binding under wry and tao on Linux, which pin gtk-rs 0.18 (the fix is glib >= 0.20, a different GTK 3 binding generation). Goes when wry and tao update." },
+    { id = "RUSTSEC-2026-0097", reason = "rand 0.7.3 (unsound with a custom logger): a BUILD-time dependency (phf_codegen of `selectors`, from wry's kuchikiki), run by cargo while compiling, with no custom logger. Not in the binary." },
+]
+
+[licenses]
+version = 2
+# The allow list, RFC-089 §2, and nothing else. A licence is added only with its reason here.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "MIT-0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    # File-scoped copyleft: MPL-2.0 covers only the MPL-licensed files themselves, not omriss's.
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+# The list is §2's, whole, whether or not every entry is met today: BSL-1.0 and Unicode-DFS-2016 are in it
+# on purpose, and a dependency update that brings one in must not need a policy change. So an allowance
+# nothing uses is not a warning.
+unused-allowed-license = "allow"
+# One crate, one licence, and the reason here, since this table has no `reason` field. It is not in the
+# list above, so no other crate may use it.
+#
+# libfuzzer-sys is `(MIT OR Apache-2.0) AND NCSA`. NCSA is the University of Illinois/NCSA licence:
+# permissive, BSD-style, OSI-approved, no copyleft. The crate is a `cfg(fuzzing)`-only dependency of rav1e
+# (the AVIF encoder under `image`, under dioxus-desktop): `cargo tree` finds it on no target, so it is in
+# no omriss build, only in the lockfile. DECISION FOR THE ARCHITECT (RFC-089 §2: anything else waits for
+# one): keep this exception, or add NCSA to the list.
+exceptions = [
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+]
+
+[licenses.private]
+# omriss's own crates are Apache-2.0 too, and checked like the rest.
+ignore = false
+
+[bans]
+multiple-versions = "warn"
+# No `*` dependency requirements. omriss's own path dependencies, which carry no version, are the one
+# exception cargo-deny names (`allow-wildcard-paths`).
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# crates.io only. The vendored interpreter (RFC-088) is a path crate and needs no git source.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

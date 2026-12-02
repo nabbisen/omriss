@@ -76,6 +76,25 @@ project adheres to [Semantic Versioning](https://semver.org/).
   `wasm32-unknown-unknown`, which makes a non-desktop host possible. `omriss-ui`
   is unchanged and still depends only on `omriss-core`.
 
+### Security
+
+- **The dependencies and their licences are checked with `cargo-audit` and `cargo-deny`**
+  (RFC-089). Neither tool ran before this release, and `cargo audit` found **14 known
+  vulnerabilities and 13 warnings** in the lockfile, nearly all in transitive dependencies
+  (TLS, cookies, URL and XML parsing, a time library, the browser opener) and two in the
+  Markdown parser omriss uses directly, both about its wikilink option, which omriss does
+  not enable. The lockfile is
+  updated, except for Dioxus, which stays at 0.7.9 because the vendored interpreter is
+  tied to it, and **`cargo audit` now reports no vulnerability**. The eight warnings that
+  remain are in crates reached through the Dioxus desktop host or the file dialog, and each
+  is recorded in `deny.toml` with the reason it does not reach omriss's behaviour. A new
+  advisory turns CI red the next time it runs, which is every push and once a week.
+  **Licences:** omriss stays Apache-2.0; permissive licences and MPL-2.0 are allowed;
+  GPL, LGPL and AGPL never are, and a check fails if one is added to the list. The policy
+  covers the Rust crates, not the platform's own libraries (WebKitGTK and GTK are LGPL on
+  Linux). Third-party licence notices in the shipped binaries are not generated yet. See
+  `SECURITY.md`. No behaviour of omriss changed.
+
 ### Fixed
 
 - **Very large files: a ceiling on size, a ceiling on structure, a limit on editing**

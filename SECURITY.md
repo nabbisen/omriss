@@ -52,9 +52,37 @@ Out of scope:
   itself; report those upstream, though please still tell us if omriss's use of
   the WebView makes one reachable.
 
-## Dependencies
+## Dependencies and licences
 
-`cargo audit` findings against transitive dependencies are tracked, but an
-advisory in the tree is not by itself a vulnerability in omriss — reachability
-matters. If you can show a path from omriss's own code to an advisory, that is
-very much worth reporting.
+**The dependencies and their licences are checked with `cargo-audit` and `cargo-deny`.**
+`.github/workflows/dependencies.yml` runs both, at pinned versions, on every push to `main`,
+on every pull request, and **once a week**, so an advisory published about a crate that has not
+changed is seen in a quiet week too. The rules are in `deny.toml`:
+
+- **A known vulnerability, or a yanked crate, fails the check.**
+- **"Unsound" and "unmaintained" warnings fail it too, unless `deny.toml` ignores the
+  advisory with its reason:** why the affected code is not reachable from omriss, or why
+  nothing maintained can replace it yet, and what would. An ignore without a reason is not
+  accepted. `scripts/audit.sh` gives `cargo audit` the same ignores, read from `deny.toml`, so
+  the two tools cannot disagree.
+- **An advisory in the tree is handled by an update or by a reasoned ignore, never by silence.**
+  A new advisory turns the next run red; that is intended. An advisory in a dependency is not by
+  itself a vulnerability in omriss, because reachability matters. If you can show a path from
+  omriss's own code to one, that is very much worth reporting.
+- **Sources:** crates.io only. The one patched crate omriss carries (the Dioxus interpreter,
+  `vendor/`) is checked against the registry's copy by `scripts/check-vendored.sh`.
+
+**Licences.** omriss is Apache-2.0. The Rust crates it is built from may be permissively
+licensed (MIT, Apache-2.0, BSD, ISC, Zlib, and the like) or MPL-2.0, which is file-scoped and
+does not reach omriss's own files. **GPL, LGPL and AGPL, in any version, are never allowed,** and
+`scripts/check-deny-policy.sh` fails the build if one is added to the allow list. A crate offered
+under a choice of licences passes when one allowed alternative exists. Any other licence waits
+for the maintainers' decision.
+
+**What this does not cover.** The policy governs the Rust crates omriss is built from. It does
+not govern the platform's own libraries, which omriss links at run time and does not ship: on
+Linux the system WebView (WebKitGTK) and GTK are LGPL-2.1-or-later, and omriss cannot use a
+WebView there without them (they are your system's libraries, or the Flatpak runtime's). "No
+LGPL" is a statement about the crates, not about them. It also does not yet generate the
+third-party licence notices that MIT, BSD and Apache ask to accompany redistributed copies;
+the Linux tarball and the Windows package carry omriss's own `LICENSE` today.

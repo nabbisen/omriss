@@ -4,16 +4,18 @@
 #     bash scripts/gui/regress-large-input.sh [SIZE_MB...]      default: 1 5
 #     OMRISS_EXPECT=refused bash scripts/gui/regress-large-input.sh 1
 #
-# For each size, in both text areas that hold a whole text (the plain file text of
-# the raw editor, and a section's own text area in the Writing Area): open a file
-# whose text has no letter "x", type one "x" with a real keystroke, Ctrl+S, and
-# require that the file on disk has exactly one "x".
+# For each size, in a section's own text area (the Writing Area): open a file whose text has
+# no letter "x", type one "x" with a real keystroke, Ctrl+S, and require that the file on disk
+# has exactly one "x". The plain file text editor is tried once, at 0.9 MB: above 1 MB it is
+# read-only (RFC-068 §12, §14), so a larger one is checked for the reason it gives instead:
+# no Edit button and the words "too large to edit here", and nothing typed anywhere.
 #
 # Before RFC-088, the Dioxus desktop interpreter lost the `input` event of any text
 # area above about 624 KB of text (Task 030): the "x" showed in the box, Save wrote
 # the old bytes, and the status said "Saved". This is the scenario that fails on
 # that build and passes on the patched one. The sizes are above that limit on
-# purpose; 1 MB is the nearest round number over it, 5 MB shows it is not an edge.
+# purpose; 1 MB is the nearest round number over it, 5 MB shows it is not an edge, and
+# the plain file text's 0.9 MB is the largest round size it still lets you edit.
 #
 # RFC-088's guard (PR 2) is proved with the same script on scratch builds in which events ARE
 # lost (the vendored patch put back), so that nothing but the guard can bring the "x" to the file:
@@ -38,10 +40,10 @@ gui_init
 make_fixture() {
   python3 -I - "$1" "$2" <<'PY'
 import sys
-mb, path = int(sys.argv[1]), sys.argv[2]
+mb, path = float(sys.argv[1]), sys.argv[2]
 line = "lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.\n"
 assert "x" not in line
-target = mb * 1024 * 1024
+target = int(mb * 1024 * 1024)
 with open(path, "w", encoding="utf-8", newline="") as f:
     f.write("# Large input\n\n")
     n = 0
@@ -56,11 +58,20 @@ count_x() { python3 -I -c 'import sys; print(open(sys.argv[1], encoding="utf-8")
 x_count_is() { [ "$(count_x "$1")" = "$2" ]; }
 # The words the application uses for a saved document: the status line, and the Writing Area's footer.
 not_saved() { ! gui_tree_has "text='Saved'"; }
+not_editable() { ! gui_text button 'Edit' >/dev/null 2>&1; }
 size_between() { local s; s=$(stat -c %s "$1"); [ "$s" -ge "$2" ] && [ "$s" -le "$3" ]; }
 
-# run_case MB MODE — MODE is raw or section.
+# The plain file text is editable up to 1,000,000 bytes (RFC-068 §14); 0.9 MB is 943,718 of them,
+# above the 624 KB at which the lost input began and below the limit.
+RAW_EDIT_MB=0.9
+
+# run_case MB MODE — MODE is raw (typing in the plain file text, at RAW_EDIT_MB whatever MB is),
+# section (typing in a section's text area) or raw-limit (a plain file text above the editing limit:
+# read-only, with the reason, and no Edit button).
 run_case() {
-  local mb=$1 mode=$2 file="$OMRISS_GUI_WORK/large-$1mb-$2.md"
+  local mb=$1 mode=$2
+  [ "$mode" != raw ] || mb=$RAW_EDIT_MB
+  local file="$OMRISS_GUI_WORK/large-${mb}mb-$mode.md"
   echo "== $mb MB, $mode"
   make_fixture "$mb" "$file"
   gui_check "the fixture has no \"x\"" x_count_is "$file" 0
@@ -69,6 +80,14 @@ run_case() {
 
   gui_launch "$file"
   case "$mode" in
+    raw-limit)
+      gui_key ctrl+grave
+      gui_wait_until "the reason there is no Edit button" gui_tree_has "too large to edit here"
+      gui_check "there is no Edit button above the limit" not_editable
+      gui_log "ok: above the editing limit the plain file text is read-only, with its reason"
+      gui_quit
+      return
+      ;;
     raw)
       gui_key ctrl+grave
       gui_wait_until "the Edit button" gui_text button 'Edit'
@@ -107,8 +126,13 @@ run_case() {
 }
 
 # OMRISS_ONLY=raw|section runs one of the two, for narrowing a failure down.
+[ "${OMRISS_ONLY:-raw}" = section ] || run_case "$RAW_EDIT_MB" raw
 for mb in "${sizes[@]}"; do
-  [ "${OMRISS_ONLY:-raw}" = section ] || run_case "$mb" raw
   [ "${OMRISS_ONLY:-section}" = raw ] || run_case "$mb" section
+  # A plain file text above the limit is not typed into: it says why it cannot be.
+  if [ "${OMRISS_ONLY:-section}" != raw ] && [ "${OMRISS_EXPECT:-saved}" != refused ] \
+     && python3 -I -c 'import sys; sys.exit(0 if float(sys.argv[1]) * 1024 * 1024 > 1000000 else 1)' "$mb"; then
+    run_case "$mb" raw-limit
+  fi
 done
 echo "ok: typing reached the file in every case"

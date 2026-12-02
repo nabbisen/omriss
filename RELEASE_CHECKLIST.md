@@ -211,8 +211,11 @@ wrong, if its page script is missing** (RFC-088 §10), so only a run shows it is
 **Linux** (needs `niri`, `xdotool`, a focused window; see `scripts/gui/README.md`). On the release
 candidate's `target/release/omriss`, from a clean checkout of the tag candidate:
 
-1. `bash scripts/gui/regress-large-input.sh 1 5` — one real keystroke into a 1 MB and a 5 MB text
-   area, plain file text and a section: every case ends `ok: exactly one "x" in the file`.
+1. `bash scripts/gui/regress-large-input.sh 1 5` — one real keystroke into the plain file text (at
+   0.9 MB, the largest round size it still lets you edit) and into a section of 1 MB and of 5 MB:
+   every typing case ends `ok: exactly one "x" in the file`. The plain file text above 1 MB is
+   read-only (RFC-068 §14), so for 1 MB and 5 MB the script checks that it says why and offers no
+   Edit button (`raw-limit` cases).
 2. The guard on its own, with the cause put back. Build the two scratch binaries (the first build
    compiles everything and takes minutes; it builds the committed tree and does not touch yours):
    `bash scripts/gui/build-lost-events.sh /tmp/omriss-lost` and
