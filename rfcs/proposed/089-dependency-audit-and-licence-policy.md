@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — release gate (0.18.0, by the owner's decision of 2026-12-02)
-**Status.** Proposed
+**Status.** Proposed — built in `b3d84ad` (0.18.0 B.10); decisions in §8. Moves to `done/` with the 0.18.0 tag.
 **Document type:** Policy and implementation design
 **Primary audience:** Architect, Rust developer, release engineer
 **Depends on:** RFC-037, RFC-064
@@ -115,3 +115,34 @@ recorded here so it is not forgotten.
 1. The §1 statement is true, and CI enforces it on every change and weekly.
 2. No GPL, LGPL or AGPL crate can enter the build without CI failing.
 3. Every ignored advisory carries its reason.
+
+## 8. Decisions on the implementation (2026-12-02)
+
+Accepted.
+- `cargo audit` went from 14 vulnerabilities and 13 warnings to 0
+  vulnerabilities and 8 warnings, each ignored with its reason.
+- `cargo deny check` passes, and so does the policy guard with its self-test.
+- Every §6 break fails as it should.
+- Dioxus stays at 0.7.9, and `check-vendored.sh` passes.
+
+- **`libfuzzer-sys`'s NCSA: the per-crate exception stays.** NCSA is
+  permissive, but the crate is built only under `cfg(fuzzing)` and is in no
+  build of omriss. An exception for one crate admits nothing else. Adding
+  NCSA to the list would admit it everywhere, unasked.
+- **`rfd` 0.15 → 0.18 is not taken into 0.18.0.** It would clear the three
+  unmaintained zbus warnings. But it is outside semver and changes the file
+  dialog on every platform after the release candidate has been checked. It is
+  **the first change after 0.18.0**, with the reduced run's Open-dialog check.
+- **A separate `dependencies.yml` workflow** is accepted, so the weekly run
+  does not repeat the Windows tests.
+- **`scripts/audit.sh` reads its ignores from `deny.toml`**, so the two tools
+  share one list of reasons. Accepted.
+- **Found while doing this: check J could not have passed.** It typed into a
+  1 MB plain file text, which is read-only above 1 MB since RFC-068 PR 4. The
+  check now types at 0.9 MB in plain file text, which is still above the
+  624 KB loss threshold, and checks the read-only notice at 1 MB and 5 MB.
+  The owner's run of check J would otherwise have failed on the checklist's
+  own command.
+
+Not done, by design: the README statement (§1; the owner places it) and
+third-party notices (§5; the owner's decision).
