@@ -95,8 +95,10 @@ are the user's system libraries, or the Flatpak runtime's. This is stated in
 **Third-party licence notices in the shipped binaries.** MIT, BSD and Apache
 ask for their notices to accompany redistributed copies. The Linux tarball
 and the MSIX carry only omriss's own `LICENSE` today. Generating a notices
-file (for example with `cargo-about`) is a separate decision for the owner,
-recorded here so it is not forgotten.
+file (for example with `cargo-about`) is a separate decision for the owner.
+**Owner, 2026-12-02: 0.19.0.** A `THIRD-PARTY-LICENSES` file is generated from
+`Cargo.lock` and shipped in the Linux tarball and the MSIX, and CI checks that
+it is there.
 
 ## 6. Validation
 
