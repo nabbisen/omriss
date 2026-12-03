@@ -1,8 +1,8 @@
 # RFC-087: Hide the Document Map
 
 **Project:** omriss — Omriss Editor
-**Milestone:** M16 — Readable and operable (0.19.0)
-**Status.** Proposed
+**Milestone:** M16 — Readable and operable (0.19.0); **a 0.18.0 slice by the owner's decision of 2026-12-03 (§6)**
+**Status.** Proposed — the §6 slice is being built for 0.18.0.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, UI/UX designer, Rust developer, QA engineer
 **Depends on:** RFC-049, RFC-059, RFC-079, RFC-083
@@ -78,3 +78,34 @@ they are, so hiding the map can never hide the state of the user's work.
 3. A hidden map is absent from the accessible tree.
 4. Focus is never left on nothing when the map hides.
 5. The choice is remembered.
+
+## 6. The 0.18.0 slice (owner, 2026-12-03)
+
+The owner wants the toggle **before** the 0.18.0 Windows checks, so that
+they test it with the release. The release candidate is rebuilt after it,
+and the owner's Windows checklist gains a step for it.
+
+**In the slice:**
+1. **§2.1, the state, remembered** through one new `AppSettings` field,
+   `document_map_visible` (serde default `true`, so existing settings files
+   load unchanged). RFC-083 later shows it with the other settings and
+   presents it without changing what is stored.
+2. **§2.2, the toolbar button**, in words: "Hide Document Map" / "Show
+   Document Map" (「ドキュメントマップを隠す」 / 「ドキュメントマップを表示」).
+   It sits immediately before Search, with the other view controls, and it
+   does not move when its label changes.
+3. **§2.3, the Quick Actions command** with the same words, and listed in the
+   keyboard reference. **No shortcut in this slice:** keys are chosen by
+   RFC-081's study, not here.
+4. **§2.4, hidden means removed,** and RFC-060's landmark test covers both
+   states.
+5. **§2.5, focus:** leaving a hidden map goes through `focus.rs`'s fallback.
+6. **§2.6, a maximum width** for the Writing Area column while the map is
+   hidden, in `em`, centred, with text aligned to the start.
+7. **§2.7,** nothing else is lost.
+
+**Not in the slice, still 0.19.0:**
+- the shortcut (RFC-081);
+- "Go to Document Map" showing a hidden map (RFC-081);
+- the narrow-window panel (RFC-080 §5.6);
+- RFC-079's layout check over the hidden state.
