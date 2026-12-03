@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M16 — Readable and operable (0.19.0); **a 0.18.0 slice by the owner's decision of 2026-12-03 (§6)**
-**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); PR 3 landed (`cae4d5a`, the side-nav pattern); decisions in §9; PR 4 is one older Enter bug.
+**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); PR 1–4 landed (the 0.18.0 slice complete, `54cedb6`); decisions in §9–§10. The rest (§6's list) is 0.19.0.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, UI/UX designer, Rust developer, QA engineer
 **Depends on:** RFC-049, RFC-059, RFC-079, RFC-083
@@ -207,3 +207,19 @@ Accepted:
 
 Recorded, not changed: a wrapped two-line label centres its icon between the
 lines. That is 0.19.0's layout work (RFC-079).
+
+## 10. PR 4 accepted (2026-12-04)
+
+The overview's Enter, Up and Down act only on its own focus: one wrapper,
+with no guard per button. The GUI run shows that Enter on every toolbar
+button and on both map controls does its own job and opens no card. The old
+build fails at the first button.
+
+- **Found and fixed before committing:** a `display: contents` wrapper made
+  `WebKitWebProcess` abort when Search closed. It is now an ordinary flex
+  column; the layout is byte-identical in five screenshots, and a test
+  forbids `display: contents`. The cause inside WebKitGTK is unknown.
+- **For 0.19.0:**
+  - **RFC-081:** after Up or Down on a card, focus stays on the first card
+    while the highlight moves; Space on a card does nothing.
+  - **The GUI harness:** detect a new `WebKitWebProcess` core dump directly.
