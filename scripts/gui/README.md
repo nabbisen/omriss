@@ -154,6 +154,18 @@ reaches the dialog through the command-line path, the same one RFC-063 added.
 
 ## Known traps
 
+- **`xdotool key` with several keys types at 12 ms between them, faster than the application
+  keeps up with, and characters are lost.** Measured on a release build (2026-12-03, 25 bursts of
+  `Z Q X` into a section's text area): at the default 12 ms, 3 and 4 of 75 letters were lost;
+  at 30, 60, 100 and 150 ms, **none of 750**. The application received every key and every `input`
+  event (a throwaway probe log), so nothing is lost on the way in, but the lengths those events
+  carried do not grow by one per key in the bursts that lose a letter (324, 325, 325). That is consistent with the text area being
+  controlled, so that a render of the previous keystroke, applied a frame later, writes its older value
+  over the next key; the cause is not established. At 30–150 ms it does not happen, in a 0.9 MB section
+  too (0 of 90 letters lost at 40 and 100 ms). People type
+  and auto-repeat at 30 ms or more. **Type sequences with `gui_key --delay 40 …`** (`gui_type_into`
+  already does). A single key needs nothing.
+
 Things that look like a failure of the product and are not. Each cost a run.
 
 - **AT-SPI's text of a `textarea` omits one trailing newline.** `gui_text` and

@@ -291,6 +291,33 @@ Failures (if any): none release-blocking. Two findings from check D, both
 Sign-off: nabbisen (owner), 2026-11-03
 ```
 
+### Evidence — 0.18.0, Linux
+
+```
+OS: Arch-based (CachyOS), Linux 7.3.x x86_64, niri (Wayland) with XWayland; the app on the X11 backend
+Version: omriss 0.18.0, release build (`cargo build --release -p omriss --locked`) of the release
+         candidate's code (b3d84ad; the tree run was 6abf9fe, which differs from it only in RFC and ROADMAP text)
+Artifact: target/release/omriss, a source build, not the packaged tarball
+Fixtures: copies of crates/core/tests/fixtures/{academic-paper.md, structured-sample.json, html_content.md},
+          plus the hand-made raw-HTML file of check I. The tracked originals were never opened: `sha256sum` before
+          and after are identical and `git diff` is empty.
+Date: 2026-12-03
+Tester: dev-team model, with real input (xdotool into the WebView, wtype into the native file dialog, AT-SPI to
+        read the screen): `scripts/gui/reduced-run.sh` (A–G, I and the Linux variant of H) and
+        `scripts/gui/regress-large-input.sh` with its two scratch builds (J)
+Steps completed: A, B, C, D, E, F, G, I (all through the real Open dialog where a file is opened by Ctrl+O),
+                 J on Linux (J1 the release build, J2a the guard recovering, J2b the guard refusing),
+                 and the Linux variant of H (ja_JP.UTF-8, empty config: Japanese). NOT the checklist's H
+                 (Japanese Windows) and NOT the Windows-only step 22: those are the owner's.
+Failures (if any): none. Check D, recorded: Esc zooms out one level; Ctrl+` opens and closes the plain file
+                 text; Ctrl+F opens Search with focus in the field and typing reaches it without a click
+                 (the 0.17.0 limitations of §6.2a and §6.2b are gone). Three clean runs in a row.
+                 One tooling finding, not a product failure: `xdotool key` with several keys types 12 ms apart
+                 and drops 3–4 of 75 letters in a section's text area (none of 750 at 30–150 ms); the harness now
+                 types sequences at 40 ms (scripts/gui/README.md, "Known traps").
+Sign-off: (owner)
+```
+
 ---
 
 ## Unsigned Build Policy (RFC-037)
