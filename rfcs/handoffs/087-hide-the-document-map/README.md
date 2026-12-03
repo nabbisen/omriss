@@ -10,7 +10,7 @@ the architect pushes it, checks CI, and rebuilds the Windows exe.
 
 **State:** PR 1–2 landed; PR 3's report is waiting for review.
 
-The report goes to `.git-exclude/review-request/087-hide-map-3/README.md`.
+The report goes to `.git-exclude/review-request/087-hide-map-4/README.md`.
 
 ## PR 1 — RFC-087 §6
 
@@ -88,3 +88,18 @@ Also:
 - `owner-windows.md` row M says "« Hide" and "» Map";
 - docs and the CHANGELOG follow;
 - `map-toggle.sh`, `reduced-run.sh` and check J are run again.
+
+## PR 4 — RFC-087 §9.4
+
+- The overview's Enter and arrow keys act only when focus is the overview's
+  own (a card, or the application root).
+- Remove PR 3's two local guards.
+
+Tests:
+- Enter on every toolbar button, and on « Hide and the strip, in the
+  overview: no card opens, and the button does its own job;
+- Enter on a card still opens it;
+- a mutation that removes the check is caught.
+
+GUI: the same, once. Then `reduced-run.sh` and check J again. This commit is
+the release candidate.

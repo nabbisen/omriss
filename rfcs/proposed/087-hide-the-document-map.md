@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M16 — Readable and operable (0.19.0); **a 0.18.0 slice by the owner's decision of 2026-12-03 (§6)**
-**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); **PR 3 replaces the toolbar button with the side-nav pattern (§8)**.
+**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); PR 3 landed (`cae4d5a`, the side-nav pattern); decisions in §9; PR 4 is one older Enter bug.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, UI/UX designer, Rust developer, QA engineer
 **Depends on:** RFC-049, RFC-059, RFC-079, RFC-083
@@ -178,3 +178,32 @@ narrower, so siblings' labels start at different places. **Every row
 reserves the caret's slot at the same fixed width.** A leaf's slot is empty,
 is not clickable, and is hidden from assistive technology. This is older than
 RFC-087, and it is fixed in PR 3.
+
+## 9. Decisions on PR 3 (2026-12-04)
+
+Accepted:
+- the side-nav pattern as the owner chose it;
+- aligned labels, confirmed in the screenshot (branch and leaf icons at one
+  x);
+- 16 mutations caught;
+- the GUI run, including typing not yet applied surviving a hide and a show.
+
+1. **Showing by the strip focuses the tree**, with the selected row
+   highlighted and scrolled into view, rather than the row itself (rows take
+   no focus of their own). Accepted. A roving `tabindex` is RFC-081's (§6.5).
+2. **An empty or unreadable map has no tree**, so the strip leaves focus with
+   the fallback. Accepted.
+3. **`data-focus-claim`**, a new mark in RFC-059 §12's table: an element asks
+   for focus when it is *added*. It sits on the pane, and only the strip sets
+   it. Accepted. It keeps focus declarative, in `focus.rs`.
+4. **PR 4, an older bug: Enter on a focused button in the overview also opens
+   a card.** The application's Enter ("open the selected card") fires
+   whatever has focus. Enter on Search opened Search *and* navigated. **Fix it
+   once, at its cause:** the overview's Enter and arrow keys act only when
+   focus is on the overview itself (a card, or the application root), never
+   on a button, link, input or text area. The two guards PR 3 added for its
+   own buttons then become unnecessary and are removed. A test presses Enter
+   on every toolbar button and checks that no card opens.
+
+Recorded, not changed: a wrapped two-line label centres its icon between the
+lines. That is 0.19.0's layout work (RFC-079).
