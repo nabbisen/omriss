@@ -150,7 +150,11 @@ RFC-068 §12.4, RFC-088 §6), **RFC-087** (hide the
 Document Map, owner's idea of 2026-11-28: the map only; the toolbar and status
 bar stay), and the **large structures** design that RFC-086 §5 leaves: rows
 the map's render can skip, and the overview's thousands of cards. Also **third-party licence notices** shipped with
-the binaries (RFC-089 §5, owner 2026-12-02), and `rfd` 0.18 first of all (RFC-089 §8).
+the binaries (RFC-089 §5, owner 2026-12-02), and `rfd` 0.18 first of all (RFC-089 §8). And an **investigation** found during the 0.18.0 release run:
+keys typed 12 ms apart (faster than any person or auto-repeat) lost about 1 in 20
+letters in a section's text area, while every input event arrived. The likely
+cause is a stale render over the controlled text area; the cheap editor replaces
+that text area.
 
 **0.20.0 — M17, "Ready for every direction":** RFC-082 (RTL readiness), RFC-073
 §4.2 redesigned for CLDR plural categories, RFC-080 §5.6 (large-size layout),
