@@ -83,6 +83,38 @@ pub(crate) fn why_no_structure(lang: Locale, session: &EditorSession) -> String 
     }
 }
 
+/// RFC-087 §7: while the Document Map is hidden, its sentence about why there is no
+/// structure moves to the plain file text view, which is where such a file opens: the same
+/// function and the same catalog key. While the map is shown it says it, and this is nothing,
+/// so the two are never on screen together. Nothing either for a file whose structure can be
+/// shown, or that simply has nothing to list.
+///
+/// A component of its own, and that matters: it alone reads `map_visible`, so pressing the
+/// map's button never renders the view that holds the text area (a render re-applies the box's
+/// value, RFC-088).
+#[component]
+pub(crate) fn WhyNoStructureWhileMapHidden(
+    session: Signal<EditorSession>,
+    locale: Signal<Locale>,
+    map_visible: Signal<bool>,
+) -> Element {
+    if *map_visible.read() {
+        return rsx! {};
+    }
+    let lang = *locale.read();
+    let session = session.read();
+    if !matches!(
+        session.empty_map(),
+        Some(EmptyMap::Unreadable | EmptyMap::TooLarge)
+    ) {
+        return rsx! {};
+    }
+    let message = why_no_structure(lang, &session);
+    rsx! {
+        p { class: "unreadable-sentence raw-why", "{message}" }
+    }
+}
+
 /// The Writing Area for a file whose structure cannot be shown, when plain file
 /// text is not open: the map's sentence and a button to the text.
 #[component]

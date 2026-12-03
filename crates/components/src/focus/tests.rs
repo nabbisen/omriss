@@ -450,6 +450,7 @@ fn read_only_plain_file_text_has_its_pre_as_primary() {
                 locale: use_signal(Locale::default),
                 draft: use_signal(String::new),
                 status: use_signal(String::new),
+                map_visible: use_signal(|| true),
             }
         }
     }
@@ -470,6 +471,7 @@ fn editing_plain_file_text_has_its_editor_as_primary() {
                 locale: use_signal(Locale::default),
                 draft: use_signal(|| MD.to_string()),
                 status: use_signal(String::new),
+                map_visible: use_signal(|| true),
             }
         }
     }

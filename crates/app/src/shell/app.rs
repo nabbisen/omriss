@@ -268,6 +268,7 @@ pub fn App() -> Element {
                             locale,
                             draft,
                             status,
+                            map_visible,
                         }
                     } else if unreadable {
                         // A file whose structure cannot be shown has no card and no view

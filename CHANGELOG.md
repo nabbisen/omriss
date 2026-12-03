@@ -14,7 +14,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
   yet. Only the map is hidden: Save, Undo, the unsaved-changes notice and the
   status bar stay. While it is hidden the writing column stops growing at a
   readable width on a wide window. omriss remembers the choice. A settings file
-  from an earlier version loads with the map shown. English and Japanese. In a
+  from an earlier version loads with the map shown. While the map is hidden, plain
+  file text shows the map's sentence about why a file's structure cannot be shown.
+  English and Japanese. In a
   narrow window the header now takes a second row rather than breaking its words
   or leaving buttons off the screen. `omriss-core` is unchanged.
 - **The plain file text view is editable** (RFC-076). omriss is an editor, and

@@ -166,7 +166,7 @@ pub(crate) fn host() -> Element {
                         visible: *map_visible.read(),
                     }
                     if is_raw {
-                        RawSourceView { session, locale, draft, status }
+                        RawSourceView { session, locale, draft, status, map_visible }
                     } else if unreadable {
                         UnreadablePane { session, locale, draft, status }
                     } else {

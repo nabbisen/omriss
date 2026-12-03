@@ -105,6 +105,9 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
 /* A file whose structure cannot be shown (RFC-085 §7): the map's sentence, in the
    reading colour, and the one button to the text. */
 .unreadable-sentence { max-width: 60ch; line-height: 1.5; margin: 0 0 12px; }
+/* The same sentence in plain file text while the map is hidden (RFC-087 §7): the column
+   there is a flex one, so it does not shrink away above the text. */
+.raw-why { flex-shrink: 0; }
 
 .breadcrumb { color: var(--muted); margin-bottom: 10px; }
 .breadcrumb button {

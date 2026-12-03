@@ -296,7 +296,7 @@ Sign-off: nabbisen (owner), 2026-11-03
 ```
 OS: Arch-based (CachyOS), Linux 7.3.x x86_64, niri (Wayland) with XWayland; the app on the X11 backend
 Version: omriss 0.18.0, release build (`cargo build --release -p omriss --locked`) of the release
-         candidate that adds the Document Map toggle (the commit "RFC-087 §6: hide the Document Map")
+         candidate with the Document Map toggle (the commit "RFC-087 §7: while the Document Map is hidden…")
 Artifact: target/release/omriss, a source build, not the packaged tarball
 Fixtures: copies of crates/core/tests/fixtures/{academic-paper.md, structured-sample.json, html_content.md},
           plus the hand-made raw-HTML file of check I. The tracked originals were never opened: `sha256sum` before
@@ -310,7 +310,8 @@ Steps completed: A, B, C, D, E, F, G, I (all through the real Open dialog where 
                  and the Linux variant of H (ja_JP.UTF-8, empty config: Japanese). NOT the checklist's H
                  (Japanese Windows) and NOT the Windows-only step 22: those are the owner's.
                  The Document Map toggle (RFC-087) was run separately: hide, write and save, search,
-                 breadcrumb, show by button and by Quick Actions, focus, restart (remembered).
+                 breadcrumb, show by button and by Quick Actions, focus, restart (remembered); and with the
+                 map hidden a broken .json says why above its text, once.
 Failures (if any): none. Check D, recorded: Esc zooms out one level; Ctrl+` opens and closes the plain file
                  text; Ctrl+F opens Search with focus in the field and typing reaches it without a click
                  (the 0.17.0 limitations of §6.2a and §6.2b are gone). Three clean runs in a row.

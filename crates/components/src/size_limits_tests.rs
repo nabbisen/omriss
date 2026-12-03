@@ -96,7 +96,8 @@ fn raw_view_app() -> Element {
         Signal::new(String::new()),
         Signal::new(String::new()),
     );
-    rsx! { RawSourceView { session, locale, draft, status } }
+    let map_visible = Signal::new(true);
+    rsx! { RawSourceView { session, locale, draft, status, map_visible } }
 }
 
 fn raw_view(len: usize) -> (Vec<String>, bool) {

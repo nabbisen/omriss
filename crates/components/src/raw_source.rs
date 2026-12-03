@@ -17,6 +17,7 @@ use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t, t_args};
 
 use crate::draft_sync::{commit_and_resync, commit_or_block, sync};
+use crate::unreadable::WhyNoStructureWhileMapHidden;
 
 /// The editing limit in the words the notice uses: "1 MB".
 pub(crate) fn editing_limit_text() -> String {
@@ -32,6 +33,8 @@ pub fn RawSourceView(
     locale: Signal<Locale>,
     draft: Signal<String>,
     status: Signal<String>,
+    /// Whether the Document Map is shown (RFC-087). Handed on, never read here.
+    map_visible: Signal<bool>,
 ) -> Element {
     let lang = *locale.read();
     let editing = session.read().raw_editing();
@@ -86,6 +89,7 @@ pub fn RawSourceView(
                     "{line_count} lines"
                 }
             }
+            WhyNoStructureWhileMapHidden { session, locale, map_visible }
             p {
                 class: "raw-notice hint-text",
                 "aria-live": "polite",
