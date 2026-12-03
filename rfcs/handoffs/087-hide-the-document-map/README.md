@@ -10,7 +10,7 @@ the architect pushes it, checks CI, and rebuilds the Windows exe.
 
 **State:** PR 1–2 landed; PR 2's report is waiting for review.
 
-The report goes to `.git-exclude/review-request/087-hide-map-2/README.md`.
+The report goes to `.git-exclude/review-request/087-hide-map-3/README.md`.
 
 ## PR 1 — RFC-087 §6
 
@@ -62,3 +62,29 @@ Tests:
 - a mutation that shows it twice is caught.
 
 GUI: one screenshot of a broken `.json` with the map hidden.
+
+## PR 3 — RFC-087 §8
+
+1. **The side-nav toggle** (§8.1–§8.5): "« Hide" in the map header; when
+   hidden, the full-height strip ("»" over "Map") at the left edge, one
+   button; the toolbar button removed; neither on Welcome; focus as §8.5.
+2. **Aligned labels** (§8, finding 2): a fixed-width caret slot on every row;
+   a leaf's slot empty, not clickable, `aria-hidden`.
+
+Tests:
+- level 2 for both states, both locales: names, placement, the strip as one
+  button, absent on Welcome, focus as §8.5; RFC-060's landmark test;
+- the caret slot is the same width on branch and leaf rows, by a CSS rule
+  test or a computed-style check in the GUI;
+- mutations.
+
+GUI screenshots:
+- shown;
+- hidden with the strip;
+- the map with a mix of branch and leaf siblings, aligned;
+- Japanese, at 640px.
+
+Also:
+- `owner-windows.md` row M says "« Hide" and "» Map";
+- docs and the CHANGELOG follow;
+- `map-toggle.sh`, `reduced-run.sh` and check J are run again.

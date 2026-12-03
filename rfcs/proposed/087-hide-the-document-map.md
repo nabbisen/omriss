@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M16 — Readable and operable (0.19.0); **a 0.18.0 slice by the owner's decision of 2026-12-03 (§6)**
-**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7; PR 2 closes one gap.
+**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); **PR 3 replaces the toolbar button with the side-nav pattern (§8)**.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, UI/UX designer, Rust developer, QA engineer
 **Depends on:** RFC-049, RFC-059, RFC-079, RFC-083
@@ -142,3 +142,39 @@ view shows the map's sentence: the same function and the same catalog key,
 not a copy. When the map is shown, it stays in the map only, so it is never
 shown twice. That covers unreadable files, unsupported formats, plain text
 and too many values, in both locales.
+
+## 8. The owner's findings, and the side-nav pattern (2026-12-03)
+
+PR 2 is accepted. While the map is hidden, plain file text shows the map's
+"why" sentence, exactly once; nine level-2 cases and six mutations cover it.
+
+**Finding 1, the toggle is not intuitive.** The owner expected the web
+side-nav toggle. A text button at the right of the toolbar is far from the
+panel it hides, so neither state's control sits where the map is.
+**Owner's choice: the side-nav pattern, both controls at the edge.** It
+replaces §2.2's toolbar button:
+
+1. **Shown:** the map's own header has a button at its end, "« Hide"
+   (「« 隠す」), whose accessible name is "Hide Document Map".
+2. **Hidden:** a slim strip stays at the left edge where the map was, for the
+   full height of the body. **The whole strip is one button**, a large
+   target (RFC-080 §5.4 rule 7). It shows "»" over the word "Map"
+   (「マップ」), and its accessible name is "Show Document Map". It is never
+   hidden while the map is, and it is not a landmark: a button in the body,
+   in front of the Writing Area in the tab order.
+3. **No toolbar button.** It is removed. The toolbar's wrapping (§7.5) stays,
+   because it helps narrow windows anyway.
+4. **Neither control on the Welcome screen,** where there is no map.
+5. **Focus.** Hiding moves focus to the Writing Area's primary control, as now.
+   **Showing by the strip** puts focus on the map's selected row, or on the
+   tree, because the user asked for the map. Showing through Quick Actions
+   does not take focus (§2.5). The strip and the header button are each
+   removed when their state ends, and focus never stays on a removed control.
+6. Quick Actions, the remembered choice and §6.6's column are unchanged.
+
+**Finding 2, map labels are not aligned.** A row with children has a caret
+(▸/▾) before its icon. A row without children has a single space, which is
+narrower, so siblings' labels start at different places. **Every row
+reserves the caret's slot at the same fixed width.** A leaf's slot is empty,
+is not clickable, and is hidden from assistive technology. This is older than
+RFC-087, and it is fixed in PR 3.
