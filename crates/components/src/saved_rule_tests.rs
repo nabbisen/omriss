@@ -105,6 +105,9 @@ fn toolbar_app() -> Element {
             on_save_as: move |()| {},
             search_available: true,
             on_search: move |()| {},
+            map_visible: true,
+            map_toggle_available: true,
+            on_toggle_map: move |()| {},
         }
     }
 }

@@ -42,6 +42,10 @@ pub fn DocumentMapPane(
     draft: Signal<String>,
     status: Signal<String>,
     mut request: Signal<Option<StructureRequest>>,
+    /// Whether the map is shown (RFC-087). Hidden, it renders **nothing**: no landmark
+    /// for a screen reader to find. The component stays mounted, so the tree comes back
+    /// as it was left, with the same branches open.
+    visible: bool,
 ) -> Element {
     let lang = *locale.read();
 
@@ -154,6 +158,19 @@ pub fn DocumentMapPane(
             format_sig.set(Some(format));
         }
     });
+
+    // A row menu that was open when the map was hidden must not come back with it.
+    use_effect(use_reactive!(|visible| {
+        if !visible && menu_open_for.peek().is_some() {
+            menu_open_for.set(None);
+            menu_node_sig.set(None);
+        }
+    }));
+
+    // Every hook is above this line.
+    if !visible {
+        return rsx! {};
+    }
 
     let mut on_event = move |ev: ItemTreeEvent| match ev {
         ItemTreeEvent::Toggled(id) => {

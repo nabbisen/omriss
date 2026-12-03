@@ -190,6 +190,7 @@ fn host() -> Element {
     SESSION.with(|c| c.set(Some(session)));
     rsx! {
         DocumentMapPane {
+            visible: true,
             session,
             locale: use_signal(|| Locale::En),
             draft: use_signal(String::new),

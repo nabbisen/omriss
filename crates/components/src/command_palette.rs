@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{COMMANDS, filter_commands};
+use omriss_ui::{COMMANDS, document_map_title_key, filter_commands};
 
 /// An opaque command id dispatched back to the app shell for execution.
 pub type CommandId = &'static str;
@@ -11,6 +11,8 @@ pub type CommandId = &'static str;
 #[component]
 pub fn CommandPalette(
     locale: Signal<Locale>,
+    /// Whether the Document Map is shown: the map command says what it will do.
+    map_visible: bool,
     on_close: EventHandler<()>,
     on_execute: EventHandler<CommandId>,
 ) -> Element {
@@ -18,7 +20,16 @@ pub fn CommandPalette(
     let mut query = use_signal(String::new);
     let mut active_index = use_signal(|| 0usize);
 
-    let t_fn = |key: &'static str| t(lang, key).to_string();
+    // A command's words. The Document Map toggle's depend on the state (RFC-087), and
+    // the filter matches the words that are shown.
+    let t_fn = |key: &'static str| {
+        let key = if key == document_map_title_key(true) {
+            document_map_title_key(map_visible)
+        } else {
+            key
+        };
+        t(lang, key).to_string()
+    };
     let filtered = filter_commands(COMMANDS, &query.read(), &t_fn);
     let active_index_value = (*active_index.read()).min(filtered.len().saturating_sub(1));
 
@@ -100,7 +111,7 @@ pub fn CommandPalette(
                         for (idx, cmd) in filtered.iter().enumerate() {
                             {
                                 let id = cmd.id;
-                                let title = t(lang, cmd.title_key).to_string();
+                                let title = t_fn(cmd.title_key);
                                 let shortcut = cmd.shortcut.unwrap_or("");
                                 let class = if idx == active_index_value {
                                     "palette-item palette-item--active"

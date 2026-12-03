@@ -34,6 +34,7 @@ fn host() -> Element {
     let request: Signal<Option<StructureRequest>> = use_signal(|| None);
     rsx! {
         DocumentMapPane {
+            visible: true,
             session,
             locale: use_signal(move || locale),
             draft: use_signal(String::new),

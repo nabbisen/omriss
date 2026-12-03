@@ -15,7 +15,9 @@ use crate::shell::actions::{
     handle_open_guarded, handle_save, handle_section_title_choice, handle_unsaved_choice,
 };
 use crate::shell::app_ctx::{AppCtx, Modal};
-use crate::shell::dispatch::{dispatch_command, dispatch_palette, open_search_if_available};
+use crate::shell::dispatch::{
+    dispatch_command, dispatch_palette, open_search_if_available, toggle_document_map,
+};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::storage::settings::AppSettings;
 use omriss_components::draft_sync;
@@ -48,6 +50,9 @@ pub fn App() -> Element {
     let draft = use_signal(String::new);
     let status = use_signal(|| "status.ready".to_string());
     let selected_card = use_signal(|| 0usize);
+    // RFC-087: whether the Document Map is shown, as it was left last time.
+    let map_was_visible = initial_settings.document_map_visible;
+    let map_visible = use_signal(move || map_was_visible);
     let modal: Signal<Modal> = use_signal(Modal::default);
     let recent_files = use_signal(move || initial_settings.valid_recent_files());
     let search_open = use_signal(|| false);
@@ -63,6 +68,7 @@ pub fn App() -> Element {
         modal,
         recent_files,
         locale,
+        map_visible,
     };
 
     // ── callbacks — thin wrappers around free functions ───────────────────────
@@ -231,6 +237,9 @@ pub fn App() -> Element {
                 on_search: move |()| {
                     open_search_if_available(ctx, search_open);
                 },
+                map_visible: *map_visible.read(),
+                map_toggle_available: !is_welcome,
+                on_toggle_map: move |()| toggle_document_map(ctx),
             }
 
             if is_welcome {
@@ -244,9 +253,15 @@ pub fn App() -> Element {
                     },
                 }
             } else {
-                div { class: "body",
+                // RFC-087: hidden, the map renders nothing and the Writing Area takes the
+                // width, up to a readable column (`.map-hidden` in the style sheet).
+                div { class: if *map_visible.read() { "body" } else { "body map-hidden" },
                     // RFC-049: Document Map is the single structure-organization surface.
-                    DocumentMapPane { session, locale, draft, status, request: structure_request }
+                    DocumentMapPane {
+                        session, locale, draft, status,
+                        request: structure_request,
+                        visible: *map_visible.read(),
+                    }
                     if is_raw {
                         RawSourceView {
                             session,
@@ -293,6 +308,7 @@ pub fn App() -> Element {
             if *palette_open.read() {
                 CommandPalette {
                     locale,
+                    map_visible: *map_visible.read(),
                     on_close: move |()| { let mut po = palette_open; po.set(false); },
                     on_execute: move |id| on_palette_execute.call(id),
                 }

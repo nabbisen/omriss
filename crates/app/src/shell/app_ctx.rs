@@ -54,6 +54,8 @@ pub(crate) struct AppCtx {
     pub modal: Signal<Modal>,
     pub recent_files: Signal<Vec<String>>,
     pub locale: Signal<Locale>,
+    /// Whether the Document Map is shown (RFC-087).
+    pub map_visible: Signal<bool>,
 }
 
 impl AppCtx {

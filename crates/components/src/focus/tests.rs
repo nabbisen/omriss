@@ -161,6 +161,7 @@ fn quick_actions_contains_focus_but_keeps_its_arrows_for_the_active_result() {
         rsx! {
             CommandPalette {
                 locale: use_signal(Locale::default),
+                map_visible: true,
                 on_close: |_| {},
                 on_execute: |_| {},
             }

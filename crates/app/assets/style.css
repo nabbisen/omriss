@@ -35,6 +35,13 @@ html, body, #main {
   position: relative;
 }
 .toolbar .spacer { flex: 1; }
+/* In a narrow window the toolbar takes a second row. A word is never broken to fit, and
+   no control leaves the window: with RFC-087's map toggle, "the way back is always on
+   screen" has to hold at any width (and Japanese buttons had broken into one character a
+   line). The view controls keep to the right on whichever row they are. */
+.toolbar { flex-wrap: wrap; }
+.toolbar button { white-space: nowrap; }
+.toolbar-actions { margin-left: auto; }
 
 button {
   background: var(--bg);
@@ -50,6 +57,19 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightness(1.1); }
 
 .body { display: flex; flex: 1; min-height: 0; }
+
+/* RFC-087: with the Document Map hidden the Writing Area has the window, but its
+   column stops growing at 56em, centred, so lines do not run the width of a wide
+   screen. Padding rather than max-width: the scrollbar stays at the window's edge and
+   one rule serves every view. 56em is the column the writer already had beside the
+   map in the default 1080px window, so hiding the map there never narrows it. */
+.body.map-hidden > main { padding-inline: max(22px, calc((100% - 56em) / 2)); }
+
+/* The map toggle's two labels share one cell; the one not meant now keeps its room
+   and is not seen, so the button's width never changes (RFC-087 §2.2). */
+.toolbar-map-toggle { display: inline-grid; }
+.toolbar-map-toggle > .label { grid-area: 1 / 1; }
+.toolbar-map-toggle > .label-spare { visibility: hidden; }
 
 .outline-pane {
   width: 260px;

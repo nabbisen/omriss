@@ -188,6 +188,14 @@ fn collect_elements(dom: &VirtualDom, node: &VNode, out: &mut Vec<Rendered>) {
     }
 }
 
+/// Every element a mounted `dom` renders now, in document order: for a test that
+/// changes a signal and looks again.
+pub(crate) fn elements_in(dom: &VirtualDom) -> Vec<Rendered> {
+    let mut out = Vec::new();
+    collect_elements(dom, dom.base_scope().root_node(), &mut out);
+    out
+}
+
 /// Mounts `app` after its effects have run and returns every element it renders,
 /// in document order, with its attributes.
 pub(crate) fn elements_of_settled(app: fn() -> Element) -> Vec<Rendered> {

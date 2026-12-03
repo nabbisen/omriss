@@ -5,6 +5,18 @@
 The Document Map lists the sections in your file. It is the place to select,
 add, move, join, or delete sections.
 
+### Hiding the map
+
+When you want only the text, choose **Hide Document Map** in the header (or in
+Quick Actions, **Ctrl+P**). The Writing Area takes the room, its column staying a
+readable width on a wide window. The button then reads **Show Document Map** and
+stays where it was. Omriss remembers your choice.
+
+Only the map is hidden: the header and the status bar stay, so Save, Undo and
+the unsaved-changes notice are where they were. You can still move through the
+document with the breadcrumb, the section links, Search and Quick Actions. To
+add, move, join or delete sections, show the map again.
+
 ## The Writing Area is the work surface
 
 Focusing a section shows:

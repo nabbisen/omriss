@@ -84,13 +84,14 @@ echo "== A: launch"
 gui_launch
 gui_check "the toolbar is there" gui_tree_has "[tool bar]"
 gui_check "the Welcome screen is there (the Writing Area says how to open a file)" gui_tree_has "[landmark] 'Writing Area'"
-gui_check "the Document Map stays empty until a file is open: it is not in the tree" bash -c '! python3 -I "$0/atspi_probe.py" omriss | grep -q "Document Map"' "$GUI_DIR"
+gui_check "the Document Map stays empty until a file is open: it is not in the tree" bash -c '! python3 -I "$0/atspi_probe.py" omriss | grep -qF "[landmark] '"'"'Document Map'"'"'"' "$GUI_DIR"
 gui_shot A-launch
 result A pass "toolbar and Welcome screen; no Document Map until a file is open (RFC-048)"
 
 echo "== B: Ctrl+O, academic-paper.md, through the dialog"
 open_via_dialog "$RR/academic-paper.md" "academic-paper.md"
-gui_wait_until "the Document Map is there" gui_tree_has "Document Map"
+# The landmark, not the words: the header's "Hide Document Map" button has them too (RFC-087).
+gui_wait_until "the Document Map is there" gui_tree_has "[landmark] 'Document Map'"
 gui_check "the sections are listed" gui_tree_has "Abstract"
 gui_shot B-opened
 result B pass "opened through the native dialog; the Document Map lists the sections"
@@ -186,7 +187,7 @@ result G pass "both files reopen; the Markdown has the word once; scale on disk 
 echo "== I: raw HTML in the preview"
 for f in raw-html.md html_content.md; do
   gui_launch "$RR/$f"
-  gui_wait_until "the document is open" gui_tree_has "Document Map"
+  gui_wait_until "the document is open" gui_tree_has "[landmark] 'Document Map'"
   gui_press button 'Preview' 2>/dev/null || { gui_press button "$(gui_tree | grep -o "\[heading\] '[^']*'" | head -1 | sed "s/\[heading\] '//; s/'$//")"; }
   gui_wait_until "the preview is open" gui_tree_has "Preview"
   sleep 2

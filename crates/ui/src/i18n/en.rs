@@ -445,6 +445,8 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("toolbar.redo", "Redo"),
     ("toolbar.undo", "Undo"),
+    ("view.hide_document_map", "Hide Document Map"),
+    ("view.show_document_map", "Show Document Map"),
     ("view.stats", "Show Statistics"),
     (
         "welcome.hint",

@@ -446,6 +446,8 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("toolbar.redo", "やり直し"),
     ("toolbar.undo", "元に戻す"),
+    ("view.hide_document_map", "ドキュメントマップを隠す"),
+    ("view.show_document_map", "ドキュメントマップを表示"),
     ("view.stats", "統計を表示"),
     (
         "welcome.hint",

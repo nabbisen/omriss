@@ -133,3 +133,76 @@ mod durable {
         let _ = fs::remove_dir_all(dir);
     }
 }
+
+// ── RFC-087: whether the Document Map is shown ───────────────────────────────
+
+mod document_map {
+    use super::*;
+    use std::fs;
+
+    fn scratch(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "omriss-settings-map-{}-{label}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_settings_file_from_before_the_field_loads_with_the_map_shown() {
+        let dir = scratch("old");
+        let path = dir.join("settings.toml");
+        // What 0.17.0 wrote.
+        fs::write(
+            &path,
+            "recent_files = [\"/a.md\"]\nfont_size = 18\nline_wrap = false\n",
+        )
+        .unwrap();
+        let s = AppSettings::load_from(&path);
+        assert!(s.document_map_visible);
+        // And the rest of it is still read.
+        assert_eq!(s.recent_files, vec!["/a.md"]);
+        assert_eq!(s.font_size, 18);
+        assert!(!s.line_wrap);
+        assert!(AppSettings::default().document_map_visible);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_choice_survives_a_save_and_a_load_and_touches_nothing_else() {
+        let dir = scratch("choice");
+        let path = dir.join("settings.toml");
+        let mut s = AppSettings::default();
+        s.push_recent("/a.md");
+        s.font_size = 18;
+        s.save_to(&path).unwrap();
+
+        AppSettings::remember_document_map_in(&path, false).unwrap();
+        let hidden = AppSettings::load_from(&path);
+        assert!(!hidden.document_map_visible);
+        assert_eq!(hidden.recent_files, vec!["/a.md"]);
+        assert_eq!(hidden.font_size, 18);
+
+        // Another setting saved later keeps the choice: every save starts from a load.
+        let mut later = AppSettings::load_from(&path);
+        later.push_recent("/b.md");
+        later.save_to(&path).unwrap();
+        assert!(!AppSettings::load_from(&path).document_map_visible);
+
+        AppSettings::remember_document_map_in(&path, true).unwrap();
+        assert!(AppSettings::load_from(&path).document_map_visible);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn with_no_settings_file_yet_the_choice_makes_one() {
+        let dir = scratch("none");
+        let path = dir.join("sub").join("settings.toml");
+        assert!(AppSettings::load_from(&path).document_map_visible);
+        AppSettings::remember_document_map_in(&path, false).unwrap();
+        assert!(!AppSettings::load_from(&path).document_map_visible);
+        let _ = fs::remove_dir_all(dir);
+    }
+}

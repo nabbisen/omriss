@@ -78,6 +78,9 @@ file, its value).
 **Quick Actions** — floating overlay; type to filter all actions by name.
 Click or press Enter on a result to run the command.
 
+**Hide Document Map** / **Show Document Map** — the button before Search in the
+header, or the same words in Quick Actions. It has no shortcut of its own yet.
+
 **Settings** — header menu for switching the GUI language.
 
 ## Tab and Focus Order

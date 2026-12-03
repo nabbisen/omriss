@@ -8,6 +8,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **You can hide the Document Map** (RFC-087), to give the writing the window. A
+  button in the header says what it will do, **Hide Document Map** or **Show
+  Document Map**, and the same command is in Quick Actions; there is no shortcut
+  yet. Only the map is hidden: Save, Undo, the unsaved-changes notice and the
+  status bar stay. While it is hidden the writing column stops growing at a
+  readable width on a wide window. omriss remembers the choice. A settings file
+  from an earlier version loads with the map shown. English and Japanese. In a
+  narrow window the header now takes a second row rather than breaking its words
+  or leaving buttons off the screen. `omriss-core` is unchanged.
 - **The plain file text view is editable** (RFC-076). omriss is an editor, and
   its known-limitations page had said since v0.3.0 that you could not type in
   the plain file text. The view still opens read-only; **Edit** makes it a text

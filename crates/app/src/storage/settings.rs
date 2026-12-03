@@ -34,6 +34,11 @@ pub struct AppSettings {
     /// Whether long lines wrap in the body editor.
     #[serde(default = "default_true")]
     pub line_wrap: bool,
+
+    /// Whether the Document Map is shown (RFC-087). Shown unless the writer hid it,
+    /// so a settings file written before this field loads with the map shown.
+    #[serde(default = "default_true")]
+    pub document_map_visible: bool,
 }
 
 fn default_font_size() -> u8 {
@@ -49,6 +54,7 @@ impl Default for AppSettings {
             recent_files: Vec::new(),
             font_size: default_font_size(),
             line_wrap: default_true(),
+            document_map_visible: default_true(),
         }
     }
 }
@@ -63,10 +69,15 @@ impl AppSettings {
     /// Loads settings from disk, falling back to `Default` on any error.
     /// Errors are silently discarded per RFC-036 failure policy.
     pub fn load() -> Self {
-        let Some(path) = Self::settings_path() else {
-            return Self::default();
-        };
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        match Self::settings_path() {
+            Some(path) => Self::load_from(&path),
+            None => Self::default(),
+        }
+    }
+
+    /// [`load`](Self::load), from the file at `path`.
+    pub(crate) fn load_from(path: &std::path::Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else {
             return Self::default();
         };
         toml::from_str::<Self>(&text).unwrap_or_default()
@@ -89,6 +100,17 @@ impl AppSettings {
         }
         let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
         crate::file::durable_write::write_durably(path, text.as_bytes()).map(|_| ())
+    }
+
+    /// Remembers whether the Document Map is shown, in the settings file at `path`,
+    /// keeping every other setting in it (RFC-087 §2.1).
+    pub(crate) fn remember_document_map_in(
+        path: &std::path::Path,
+        visible: bool,
+    ) -> std::io::Result<()> {
+        let mut settings = Self::load_from(path);
+        settings.document_map_visible = visible;
+        settings.save_to(path)
     }
 
     /// Adds the file at `path` to the recent-files list, if it can be listed: the list

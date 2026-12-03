@@ -67,6 +67,11 @@ pub(crate) const VIEWS: [View; 11] = [
 thread_local! {
     pub(crate) static CASE: std::cell::Cell<(View, Locale)> =
         const { std::cell::Cell::new((View::Welcome, Locale::En)) };
+    /// Whether the Document Map is shown when the next view is mounted (RFC-087).
+    pub(crate) static MAP_SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// The mounted host's map signal, so a test can press the toggle.
+    pub(crate) static MAP_SIGNAL: std::cell::Cell<Option<Signal<bool>>> =
+        const { std::cell::Cell::new(None) };
 }
 
 fn open(source: &str, format: DocumentFormat) -> EditorSession {
@@ -120,6 +125,8 @@ pub(crate) fn host() -> Element {
     let selected_card = use_signal(|| 0usize);
     let preview_open = use_signal(move || view == View::FocusPreview);
     let request = use_signal(|| None);
+    let map_visible = use_signal(|| MAP_SHOWN.with(|m| m.get()));
+    MAP_SIGNAL.with(|s| s.set(Some(map_visible)));
     let recent_files = use_signal(|| vec!["/tmp/notes.md".to_string()]);
 
     let is_welcome = !session.read().document_open();
@@ -140,6 +147,9 @@ pub(crate) fn host() -> Element {
                 on_save_as: move |()| {},
                 search_available: !is_welcome,
                 on_search: move |()| {},
+                map_visible: *map_visible.read(),
+                map_toggle_available: !is_welcome,
+                on_toggle_map: move |()| {},
             }
             if is_welcome {
                 WelcomeScreen {
@@ -150,8 +160,11 @@ pub(crate) fn host() -> Element {
                     on_open_recent: move |_: String| {},
                 }
             } else {
-                div {
-                    DocumentMapPane { session, locale, draft, status, request }
+                div { class: if *map_visible.read() { "body" } else { "body map-hidden" },
+                    DocumentMapPane {
+                        session, locale, draft, status, request,
+                        visible: *map_visible.read(),
+                    }
                     if is_raw {
                         RawSourceView { session, locale, draft, status }
                     } else if unreadable {

@@ -43,7 +43,9 @@ pub use editor::structure_change::{StructureChange, StructureChangeKind};
 pub use editor::view_state::{ViewMode, ViewState};
 pub use file::content_stamp::ContentStamp;
 pub use file::file_profile::{FileTextProfile, NewlinePolicy};
-pub use interface::commands::{COMMANDS, CommandSpec, filter_commands};
+pub use interface::commands::{
+    COMMANDS, CommandSpec, TOGGLE_DOCUMENT_MAP, document_map_title_key, filter_commands,
+};
 pub use interface::document_map::{CapabilityReasonCatalogKey, DocumentMapNode, node_id_from_raw};
 pub use interface::errors::StructureErrorKindCatalogKey;
 pub use interface::node_item::NodeItem;

@@ -5,13 +5,14 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t_args};
-use omriss_ui::{StatsUnit, ViewMode};
+use omriss_ui::{StatsUnit, TOGGLE_DOCUMENT_MAP, ViewMode};
 
 use crate::input::keyboard::AppCommand;
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
 use crate::shell::app_ctx::{
     AppCtx, commit_pending, has_pending_draft, leave_raw_guarded, sync_draft,
 };
+use crate::storage::settings::AppSettings;
 use omriss_components::{CommandId, draft_sync};
 
 pub(crate) fn open_search_if_available(ctx: AppCtx, mut search_open: Signal<bool>) {
@@ -22,6 +23,21 @@ pub(crate) fn open_search_if_available(ctx: AppCtx, mut search_open: Signal<bool
         return;
     }
     search_open.set(true);
+}
+
+/// Hides or shows the Document Map and remembers the choice (RFC-087). The one way
+/// the toolbar button and Quick Actions do it. With no document open there is no map,
+/// and nothing changes.
+pub(crate) fn toggle_document_map(mut ctx: AppCtx) {
+    if !ctx.session.read().document_open() {
+        return;
+    }
+    let visible = !*ctx.map_visible.read();
+    ctx.map_visible.set(visible);
+    // Settings errors are silent (RFC-036): the map still does what was asked.
+    if let Some(path) = AppSettings::settings_path() {
+        let _ = AppSettings::remember_document_map_in(&path, visible);
+    }
 }
 
 // ── Keyboard dispatch ─────────────────────────────────────────────────────────
@@ -188,6 +204,7 @@ pub(crate) fn dispatch_palette(
             }
         }
         "search.open" => open_search_if_available(ctx, search_open),
+        TOGGLE_DOCUMENT_MAP => toggle_document_map(ctx),
         "view.stats" => {
             // RFC-046: show document statistics as a status message.
             let stats = session.read().stats();

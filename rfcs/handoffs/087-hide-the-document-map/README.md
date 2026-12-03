@@ -8,7 +8,7 @@ Lifecycle status: inherited from RFC-087.
 checks.** Build RFC-087 §6. Its commit becomes the release candidate. Then
 the architect pushes it, checks CI, and rebuilds the Windows exe.
 
-**State:** ready. **Next: PR 1.**
+**State:** PR 1 landed; its report is waiting for review.
 
 The report goes to `.git-exclude/review-request/087-hide-map/README.md`.
 

@@ -18,6 +18,20 @@ pub struct CommandSpec {
     pub shortcut: Option<&'static str>,
 }
 
+/// The id of the command that hides and shows the Document Map (RFC-087).
+pub const TOGGLE_DOCUMENT_MAP: &str = "view.document_map";
+
+/// The catalog key for what the Document Map toggle will *do*, given whether the map
+/// is shown now (RFC-087 §2.2). The toolbar button and Quick Actions both ask here,
+/// so they always say the same words.
+pub fn document_map_title_key(visible: bool) -> &'static str {
+    if visible {
+        "view.hide_document_map"
+    } else {
+        "view.show_document_map"
+    }
+}
+
 /// All registered application commands, in display order.
 pub static COMMANDS: &[CommandSpec] = &[
     CommandSpec {
@@ -74,6 +88,13 @@ pub static COMMANDS: &[CommandSpec] = &[
         id: "view.preview",
         title_key: "editor.preview",
         shortcut: Some("Ctrl+Shift+P"),
+    },
+    // Its title depends on the state: [`document_map_title_key`]. The one here is
+    // the shown state's. No shortcut yet: RFC-081's key study chooses it.
+    CommandSpec {
+        id: TOGGLE_DOCUMENT_MAP,
+        title_key: "view.hide_document_map",
+        shortcut: None,
     },
     CommandSpec {
         id: "search.open",
