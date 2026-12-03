@@ -13,6 +13,8 @@
 //! | `autofocus` | the control a scope focuses first; otherwise its first focusable control |
 //! | `data-focus-return="ID"` | on a control that opens a scope: focus returns to element `ID`, not to the control |
 //! | `data-focus-primary` | at most one per view: the view's primary surface, where focus falls back to |
+//! | `data-focus-claim` | on an element: when it is **added** to the page, focus goes to the `data-focus-claim-target` inside it, if it has one (RFC-087 §8.5) |
+//! | `data-focus-reveal` | on a claim target: a selector inside it, scrolled into view when the target takes focus |
 //!
 //! `autofocus` is not honoured by the WebView on its own (Task 019), which is
 //! why the script looks it up and focuses it. Shortcuts stay in Rust on
@@ -142,6 +144,17 @@ const FOCUS_SCRIPT: &str = r#"
 
   const adopt = (scope) => { track(scope); enter(scope); };
 
+  // `data-focus-claim`: an element that asks for focus as it appears. Taken at
+  // once, so that the restoration below, a frame later, finds focus placed.
+  const claim = (el) => {
+    const target = el.querySelector('[data-focus-claim-target]');
+    if (!target) return;
+    target.focus();
+    const reveal = target.getAttribute('data-focus-reveal');
+    const current = reveal && target.querySelector(reveal);
+    if (current) current.scrollIntoView({ block: 'nearest' });
+  };
+
   // ── Keeping the caret (RFC-084 §4.4) ────────────────────────────────────
   // A commit resynchronises the text area's value with the committed text, and
   // setting a text area's value puts the caret at the end. The host asks for the
@@ -175,6 +188,8 @@ const FOCUS_SCRIPT: &str = r#"
         if (node.nodeType !== 1) continue;
         if (node.matches('[data-focus-scope]')) adopt(node);
         node.querySelectorAll('[data-focus-scope]').forEach(adopt);
+        if (node.matches('[data-focus-claim]')) claim(node);
+        node.querySelectorAll('[data-focus-claim]').forEach(claim);
       }
     }
     settle();

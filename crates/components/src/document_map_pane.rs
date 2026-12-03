@@ -23,7 +23,9 @@ use dioxus_swdir_tree::item_tree::node::NodeId as SwNodeId;
 use dioxus_swdir_tree::{ItemTree, ItemTreeEvent, SelectionMode};
 use omriss_core::DocumentFormat;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{DocumentMapNode, EditorSession, EmptyMap, ViewMode, node_id_from_raw};
+use omriss_ui::{
+    DocumentMapNode, EditorSession, EmptyMap, ViewMode, document_map_title_key, node_id_from_raw,
+};
 
 use crate::draft_sync::{open_node, open_raw};
 use crate::structure_request::StructureRequest;
@@ -35,6 +37,14 @@ use node_tree::{
 };
 use row_menu::NodeRowMenu;
 
+/// Enter on the header's button or on the strip activates it and goes no further: the
+/// application's own Enter would also open the overview's selected card.
+fn keep_enter_to_the_button(event: KeyboardEvent) {
+    if event.key() == Key::Enter {
+        event.stop_propagation();
+    }
+}
+
 #[component]
 pub fn DocumentMapPane(
     session: Signal<EditorSession>,
@@ -42,10 +52,16 @@ pub fn DocumentMapPane(
     draft: Signal<String>,
     status: Signal<String>,
     mut request: Signal<Option<StructureRequest>>,
-    /// Whether the map is shown (RFC-087). Hidden, it renders **nothing**: no landmark
-    /// for a screen reader to find. The component stays mounted, so the tree comes back
-    /// as it was left, with the same branches open.
+    /// Whether the map is shown (RFC-087). Hidden, it renders only the strip at the left
+    /// edge that brings it back (§8.2): no landmark for a screen reader to find, and
+    /// nothing of the map. The component stays mounted, so the tree comes back as it was
+    /// left, with the same branches open.
     visible: bool,
+    /// The one way to hide and to show; the shell remembers the choice.
+    on_toggle: EventHandler<()>,
+    /// Set by the strip: the user asked for the map, so it takes focus as it appears
+    /// (§8.5). Showing it any other way leaves focus where it is. Cleared on hiding.
+    mut focus_claim: Signal<bool>,
 ) -> Element {
     let lang = *locale.read();
 
@@ -159,17 +175,39 @@ pub fn DocumentMapPane(
         }
     });
 
-    // A row menu that was open when the map was hidden must not come back with it.
+    // Hiding the map closes an open row menu, so it does not reappear with the map.
+    // The reads of what is written here are `peek`s: it runs when `visible` changes.
     use_effect(use_reactive!(|visible| {
-        if !visible && menu_open_for.peek().is_some() {
+        if visible {
+            return;
+        }
+        if menu_open_for.peek().is_some() {
             menu_open_for.set(None);
             menu_node_sig.set(None);
+        }
+        // A claim on focus ends with the showing it was made for: a later show by
+        // another route does not take focus.
+        if *focus_claim.peek() {
+            focus_claim.set(false);
         }
     }));
 
     // Every hook is above this line.
     if !visible {
-        return rsx! {};
+        // The whole strip is one button, where the map was (RFC-087 §8.2).
+        return rsx! {
+            button {
+                class: "map-strip",
+                "aria-label": t(lang, document_map_title_key(false)),
+                onclick: move |_| {
+                    focus_claim.set(true);
+                    on_toggle.call(());
+                },
+                onkeydown: keep_enter_to_the_button,
+                span { class: "map-strip-glyph", "aria-hidden": "true", "»" }
+                span { {t(lang, "document_map.strip")} }
+            }
+        };
     }
 
     let mut on_event = move |ev: ItemTreeEvent| match ev {
@@ -228,9 +266,27 @@ pub fn DocumentMapPane(
         aside {
             class: "document-map-pane",
             "aria-label": t(lang, "aria.document_map"),
+            // On the pane, not on the tree: the pane is added only when the map is shown,
+            // while the tree is also added when an empty map gets its first section, which
+            // must not move focus.
+            "data-focus-claim": if *focus_claim.read() { "true" },
             onclick: close_menu,
 
-            h2 { class: "document-map-title", {t(lang, "document_map.title")} }
+            div {
+                class: "document-map-header",
+                h2 { class: "document-map-title", {t(lang, "document_map.title")} }
+                button {
+                    class: "document-map-hide",
+                    "aria-label": t(lang, document_map_title_key(true)),
+                    onclick: move |ev| {
+                        ev.stop_propagation();
+                        on_toggle.call(());
+                    },
+                    onkeydown: keep_enter_to_the_button,
+                    span { "aria-hidden": "true", "« " }
+                    {t(lang, "document_map.hide_short")}
+                }
+            }
 
             div {
                 class: "document-map-create-actions",
@@ -299,6 +355,13 @@ pub fn DocumentMapPane(
                 div {
                     class: "document-map-tree",
                     tabindex: "0",
+                    // Where focus goes when the strip shows the map (rows take no focus
+                    // of their own; the tree acts on the selected one).
+                    "data-focus-claim-target": "true",
+                    // And what is scrolled into view with it. Named here, once, rather
+                    // than marked on the row: a focus change patches the rows' classes
+                    // and nothing else (RFC-086 L3).
+                    "data-focus-reveal": ".dx-swdir-row--selected",
                     onkeydown: move |evt| {
                         use dioxus_swdir_tree::TreeKey;
                         let tree_key = match evt.key() {
@@ -340,9 +403,8 @@ pub fn DocumentMapPane(
                         // Subtract the root's depth so H1 (tree depth 1) starts
                         // at indent 0, H2 at 16px, and so on.
                         let indent_px = row.depth.saturating_sub(1) * 16;
-                        let caret = if row.has_children {
-                            if row.is_expanded { "▾" } else { "▸" }
-                        } else { " " };
+                        let has_children = row.has_children;
+                        let caret = if row.is_expanded { "▾" } else { "▸" };
                         let mut row_class = "dx-swdir-row".to_string();
                         if row.is_selected { row_class.push_str(" dx-swdir-row--selected"); }
                         let map_node = node_index.get(&raw_id).copied();
@@ -373,14 +435,21 @@ pub fn DocumentMapPane(
                                             .on_selected(SwNodeId(raw_id), SelectionMode::Replace);
                                     }
                                 },
-                                // Caret toggles expand/collapse
-                                span {
-                                    class: "dx-swdir-caret",
-                                    onclick: move |ev| {
-                                        ev.stop_propagation();
-                                        item_tree.write().on_toggled(SwNodeId(raw_id));
-                                    },
-                                    "{caret}"
+                                // Every row has the caret's slot at one width, so
+                                // siblings' labels line up (RFC-087 §8). With children the
+                                // caret opens and closes; a leaf's slot is empty, and a
+                                // click there is a click on the row.
+                                if has_children {
+                                    span {
+                                        class: "dx-swdir-caret",
+                                        onclick: move |ev| {
+                                            ev.stop_propagation();
+                                            item_tree.write().on_toggled(SwNodeId(raw_id));
+                                        },
+                                        "{caret}"
+                                    }
+                                } else {
+                                    span { class: "dx-swdir-caret", "aria-hidden": "true" }
                                 }
                                 // Icon
                                 span { class: "{row_icon_class}" }

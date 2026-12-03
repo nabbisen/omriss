@@ -8,9 +8,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **You can hide the Document Map** (RFC-087), to give the writing the window. A
-  button in the header says what it will do, **Hide Document Map** or **Show
-  Document Map**, and the same command is in Quick Actions; there is no shortcut
+- **You can hide the Document Map** (RFC-087), to give the writing the window.
+  **« Hide** at the top of the map hides it, and a **» Map** strip at the left
+  edge, all of it one button, brings it back. The same commands, **Hide Document
+  Map** and **Show Document Map**, are in Quick Actions; there is no shortcut
   yet. Only the map is hidden: Save, Undo, the unsaved-changes notice and the
   status bar stay. While it is hidden the writing column stops growing at a
   readable width on a wide window. omriss remembers the choice. A settings file
@@ -108,6 +109,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Names in the Document Map line up** (RFC-087 §8). A section with nothing
+  under it started its name further left than its neighbours with an arrow.
 - **Very large files: a ceiling on size, a ceiling on structure, a limit on editing**
   (RFC-068 §11–§14). omriss had none, and a file of tiny JSON values could fill memory
   (about 700 bytes a value, so about 40× the file) while a very large text area got slower with

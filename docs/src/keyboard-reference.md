@@ -78,8 +78,11 @@ file, its value).
 **Quick Actions** — floating overlay; type to filter all actions by name.
 Click or press Enter on a result to run the command.
 
-**Hide Document Map** / **Show Document Map** — the button before Search in the
-header, or the same words in Quick Actions. It has no shortcut of its own yet.
+**Hide Document Map** / **Show Document Map** — the **« Hide** button in the
+map's header and, while the map is hidden, the **» Map** strip at the left edge
+(Tab reaches it just before the Writing Area); or the same words in Quick Actions.
+Showing the map with the strip puts the keyboard in the map. It has no shortcut of
+its own yet.
 
 **Settings** — header menu for switching the GUI language.
 

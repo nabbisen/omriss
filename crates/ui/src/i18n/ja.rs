@@ -124,6 +124,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.empty",
         "セクションはまだありません — 文書全体がひとつの層です。",
     ),
+    ("document_map.hide_short", "隠す"),
     (
         "document_map.no_headings_hint",
         "# で見出しを追加して整理を始めましょう。",
@@ -140,6 +141,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.plain_text_view_only",
         "このファイルには表示できる構造がありません。テキストは「プレーンファイルテキスト」で表示できますが、大きすぎるため編集はできません。",
     ),
+    ("document_map.strip", "マップ"),
     ("document_map.title", "ドキュメントマップ"),
     (
         "document_map.too_large_editable",

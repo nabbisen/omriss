@@ -1,21 +1,27 @@
-//! RFC-087, level 2: hiding the Document Map, in every view.
+//! RFC-087, level 2: hiding the Document Map, in every view, by the side-nav pattern
+//! of §8: "« Hide" in the map's header, and the "» Map" strip while it is hidden.
 //!
 //! The views are `landmark_tests::host`'s: the shell's composition (toolbar, map, the
 //! one Writing Area, status bar), mounted in a bare `VirtualDom`. The map's state is a
 //! signal there as in the shell, so a test changes it and looks again.
 //!
-//! What a bare `VirtualDom` cannot show is focus: that the focus script moves focus out
-//! of a map being hidden is checked in the running application (the GUI run). What is
-//! checked here is what it relies on: the hidden map holds nothing, and each Writing
-//! Area's primary surface is still there.
+//! What a bare `VirtualDom` cannot show is focus, or a click: those are checked in the
+//! running application (the GUI run). What is checked here is what they rely on: the
+//! hidden map holds nothing but its strip, each Writing Area's primary surface is still
+//! there, the claim on focus is made only after the strip, and the two buttons are wired
+//! as the source says.
 
 use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
+use omriss_core::DocumentFormat;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{COMMANDS, TOGGLE_DOCUMENT_MAP, document_map_title_key};
+use omriss_ui::{
+    COMMANDS, EditorSession, FileTextProfile, TOGGLE_DOCUMENT_MAP, document_map_title_key,
+};
 
+use crate::DocumentMapPane;
 use crate::command_palette::CommandPalette;
-use crate::landmark_tests::{CASE, MAP_SHOWN, MAP_SIGNAL, VIEWS, View, host};
+use crate::landmark_tests::{CASE, MAP_CLAIM, MAP_SHOWN, MAP_SIGNAL, VIEWS, View, host};
 use crate::source_scan::production_code;
 use crate::test_texts::{Rendered, elements_in, elements_of_settled, texts_of};
 
@@ -44,6 +50,13 @@ fn press(dom: &mut VirtualDom) {
         signal.set(!shown);
     });
     settle(dom);
+}
+
+/// What a click on the hidden map's strip does: claims focus, then toggles.
+fn press_strip(dom: &mut VirtualDom) {
+    let mut claim = MAP_CLAIM.with(|s| s.get()).expect("the host is mounted");
+    dom.in_scope(ScopeId::ROOT, || claim.set(true));
+    press(dom);
 }
 
 fn count(all: &[Rendered], tag: &str) -> usize {
@@ -91,40 +104,56 @@ fn the_toggle_hides_and_shows_the_map_in_every_view() {
     }
 }
 
-/// RFC-087 §6.2: a word, in both locales, saying what the button will do; never
-/// hidden itself; disabled only where there is no map at all.
+fn named<'a>(all: &'a [Rendered], name: &str) -> Vec<&'a Rendered> {
+    all.iter()
+        .filter(|e| e.attr("aria-label") == Some(name))
+        .collect()
+}
+
+/// RFC-087 §8.1–§8.4: exactly one control, where the map is or was: "« Hide" while it
+/// is shown, the "» Map" strip while it is hidden, neither on Welcome, and no toolbar
+/// button. Each is named for what it will do and shows the words the RFC gives it.
 #[test]
-fn the_button_says_what_it_will_do_and_is_always_there() {
+fn one_control_at_the_maps_edge_in_each_state_and_none_on_welcome() {
     for locale in LOCALES {
         for view in VIEWS {
             for shown in [true, false] {
                 let dom = mounted(view, locale, shown);
                 let all = elements_in(&dom);
                 let at = format!("{view:?}/{locale:?} shown={shown}");
-                let buttons = with_class(&all, "toolbar-map-toggle");
-                assert_eq!(buttons.len(), 1, "{at}");
-                let will = t(locale, document_map_title_key(shown));
-                assert_eq!(buttons[0].attr("aria-label"), Some(will), "{at}");
-                assert_eq!(
-                    buttons[0].attr("disabled") == Some("true"),
-                    view == View::Welcome,
+                let welcome = view == View::Welcome;
+                let hide = with_class(&all, "document-map-hide");
+                let strip = with_class(&all, "map-strip");
+                assert_eq!(hide.len(), usize::from(!welcome && shown), "{at}");
+                assert_eq!(strip.len(), usize::from(!welcome && !shown), "{at}");
+                // Nothing else on the page offers either, the toolbar included.
+                let hides = named(&all, t(locale, "view.hide_document_map"));
+                let shows = named(&all, t(locale, "view.show_document_map"));
+                assert_eq!(hides.len(), hide.len(), "{at}");
+                assert_eq!(shows.len(), strip.len(), "{at}");
+                assert!(with_class(&all, "toolbar-map-toggle").is_empty(), "{at}");
+                for button in hide.iter().chain(strip.iter()) {
+                    assert_eq!(button.tag, "button", "{at}");
+                    assert_eq!(button.attr("disabled"), None, "{at}");
+                    assert_eq!(button.attr("role"), None, "{at}: not a landmark");
+                }
+                let visible = match locale {
+                    Locale::En => ("« Hide", "»Map"),
+                    Locale::Ja => ("« 隠す", "»マップ"),
+                };
+                if let Some(button) = hide.first() {
+                    assert_eq!(button.text, visible.0, "{at}");
+                }
+                if let Some(button) = strip.first() {
+                    assert_eq!(button.text, visible.1, "{at}");
+                }
+                // The arrows are drawing, not words.
+                assert!(
+                    all.iter()
+                        .filter(|e| e.tag == "span" && matches!(e.text.as_str(), "« " | "»"))
+                        .all(|e| e.attr("aria-hidden") == Some("true")),
                     "{at}"
                 );
-                // The one visible label is that same word; the other keeps its room
-                // (so the button does not move) and is not read out.
-                let labels: Vec<&Rendered> = with_class(&all, "label");
-                assert_eq!(labels.len(), 2, "{at}: {labels:?}");
-                for label in labels {
-                    let spare = label
-                        .attr("class")
-                        .is_some_and(|c| c.contains("label-spare"));
-                    assert_eq!(label.text != will, spare, "{at}: {label:?}");
-                    assert_eq!(
-                        label.attr("aria-hidden"),
-                        Some(if spare { "true" } else { "false" }),
-                        "{at}"
-                    );
-                }
             }
         }
     }
@@ -140,22 +169,198 @@ fn the_button_says_what_it_will_do_and_is_always_there() {
     );
 }
 
-/// RFC-087 §6.2: immediately before Search, with the other view controls.
+/// RFC-087 §8.1 and §8.2: "« Hide" ends the map's own header; the strip stands where
+/// the map was, first in the body and so before the Writing Area in the tab order, and
+/// holds nothing that takes focus of its own.
 #[test]
-fn the_button_sits_immediately_before_search() {
-    let dom = mounted(View::Focus, Locale::En, true);
-    let buttons: Vec<Rendered> = elements_in(&dom)
-        .into_iter()
-        .filter(|e| e.tag == "button")
-        .collect();
-    let map = buttons
+fn the_controls_are_placed_where_the_map_is() {
+    let class = |e: &Rendered| e.attr("class").unwrap_or_default().to_string();
+    for view in VIEWS.into_iter().filter(|v| *v != View::Welcome) {
+        let all = elements_in(&mounted(view, Locale::En, true));
+        let aside = all.iter().position(|e| e.tag == "aside").expect("the map");
+        assert_eq!(class(&all[aside + 1]), "document-map-header", "{view:?}");
+        assert_eq!(class(&all[aside + 2]), "document-map-title", "{view:?}");
+        assert_eq!(class(&all[aside + 3]), "document-map-hide", "{view:?}");
+
+        let all = elements_in(&mounted(view, Locale::En, false));
+        let body = all
+            .iter()
+            .position(|e| class(e) == "body map-hidden")
+            .expect("the body");
+        assert_eq!(class(&all[body + 1]), "map-strip", "{view:?}");
+        let inside: Vec<&str> = all[body + 2..body + 4]
+            .iter()
+            .map(|e| e.tag.as_str())
+            .collect();
+        assert_eq!(inside, ["span", "span"], "{view:?}");
+        assert_eq!(all[body + 4].tag, "main", "{view:?}");
+    }
+}
+
+/// RFC-087 §8.5, what the focus script is told: the map asks for focus after the strip
+/// showed it, and not when it was shown otherwise, was never hidden, or is shown again
+/// later by another route.
+#[test]
+fn only_the_strip_makes_the_map_ask_for_focus() {
+    let asks = |dom: &VirtualDom| -> bool {
+        let all = elements_in(dom);
+        let claims: Vec<&Rendered> = all
+            .iter()
+            .filter(|e| e.attr("data-focus-claim").is_some())
+            .collect();
+        // On the pane, which is added only when the map is shown; never on the tree.
+        assert!(claims.iter().all(|e| e.tag == "aside"), "{claims:?}");
+        !claims.is_empty()
+    };
+    for view in VIEWS.into_iter().filter(|v| *v != View::Welcome) {
+        let mut dom = mounted(view, Locale::En, true);
+        assert!(!asks(&dom), "{view:?}: at start");
+        press(&mut dom);
+        press(&mut dom);
+        assert!(!asks(&dom), "{view:?}: shown by Quick Actions");
+        press(&mut dom);
+        press_strip(&mut dom);
+        assert!(asks(&dom), "{view:?}: shown by the strip");
+        press(&mut dom);
+        press(&mut dom);
+        assert!(!asks(&dom), "{view:?}: hidden, then shown by Quick Actions");
+    }
+    // Where focus goes: the tree, which scrolls to its selected row.
+    let all = elements_in(&mounted(View::Focus, Locale::En, true));
+    let targets: Vec<&Rendered> = all
         .iter()
-        .position(|b| b.attr("class") == Some("toolbar-map-toggle"))
-        .expect("the map toggle");
+        .filter(|e| e.attr("data-focus-claim-target").is_some())
+        .collect();
+    assert_eq!(targets.len(), 1);
+    assert_eq!(targets[0].attr("class"), Some("document-map-tree"));
+    assert_eq!(targets[0].attr("tabindex"), Some("0"));
     assert_eq!(
-        buttons[map + 1].attr("aria-label"),
-        Some(t(Locale::En, "search.title")),
-        "the next button is Search"
+        targets[0].attr("data-focus-reveal"),
+        Some(".dx-swdir-row--selected")
+    );
+    assert!(all.iter().any(|e| {
+        e.attr("class")
+            .is_some_and(|c| c.contains("dx-swdir-row--selected"))
+    }));
+    let script = include_str!("focus.rs");
+    assert!(script.contains("if (node.matches('[data-focus-claim]')) claim(node);"));
+    assert!(script.contains("node.querySelectorAll('[data-focus-claim]').forEach(claim);"));
+    assert!(script.contains("el.querySelector('[data-focus-claim-target]')"));
+    assert!(script.contains("target.getAttribute('data-focus-reveal')"));
+}
+
+fn map_code() -> String {
+    production_code(include_str!("document_map_pane.rs"))
+        .iter()
+        .map(|(_, l)| format!("{}\n", l.trim()))
+        .collect()
+}
+
+/// What no bare `VirtualDom` presses: the strip claims focus and toggles, "« Hide" only
+/// toggles, and Enter on either stays with the button.
+#[test]
+fn the_two_buttons_are_wired_to_the_toggle_and_keep_their_enter() {
+    let code = map_code();
+    let button = |class: &str| {
+        code.split(&format!("class: \"{class}\",\n"))
+            .nth(1)
+            .unwrap_or_else(|| panic!("{class}"))
+            .split("span {")
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    let strip = button("map-strip");
+    assert!(
+        strip.contains("focus_claim.set(true);\non_toggle.call(());"),
+        "{strip}"
+    );
+    let hide = button("document-map-hide");
+    assert!(hide.contains("on_toggle.call(());"), "{hide}");
+    assert!(!hide.contains("focus_claim"), "{hide}");
+    for words in [strip, hide] {
+        assert!(
+            words.contains("onkeydown: keep_enter_to_the_button,"),
+            "{words}"
+        );
+    }
+    assert!(code.contains("if event.key() == Key::Enter {\nevent.stop_propagation();\n}"));
+}
+
+// ── The caret's slot (§8, finding 2) ────────────────────────────────────────
+
+fn branches_and_leaves() -> Element {
+    let session = use_signal(|| {
+        let source = "# Branch\n\n## Child\n\ntext\n\n# Leaf\n\ntext\n";
+        let mut s = EditorSession::open_detected(
+            source.to_string(),
+            None,
+            FileTextProfile::detect(source, false),
+            DocumentFormat::Markdown,
+        )
+        .unwrap();
+        s.settle_on_open();
+        s
+    });
+    rsx! {
+        DocumentMapPane {
+            session,
+            locale: use_signal(|| Locale::En),
+            draft: use_signal(String::new),
+            status: use_signal(String::new),
+            request: use_signal(|| None),
+            visible: true,
+            on_toggle: move |()| {},
+            focus_claim: use_signal(|| false),
+        }
+    }
+}
+
+/// Every row has the caret's slot, one of them: with a caret for a row with children,
+/// empty and hidden from assistive technology for a leaf.
+#[test]
+fn every_row_has_the_carets_slot() {
+    let all = elements_of_settled(branches_and_leaves);
+    let rows = all
+        .iter()
+        .filter(|e| {
+            e.attr("class")
+                .is_some_and(|c| c.split_whitespace().any(|c| c == "dx-swdir-row"))
+        })
+        .count();
+    let carets = with_class(&all, "dx-swdir-caret");
+    assert_eq!(carets.len(), rows);
+    let (leaves, branches): (Vec<&Rendered>, Vec<&Rendered>) =
+        carets.into_iter().partition(|c| c.text.is_empty());
+    assert!(
+        !leaves.is_empty() && !branches.is_empty(),
+        "both kinds are mounted"
+    );
+    for leaf in leaves {
+        assert_eq!(leaf.attr("aria-hidden"), Some("true"));
+    }
+    for branch in branches {
+        assert!(matches!(branch.text.as_str(), "▸" | "▾"), "{branch:?}");
+        assert_eq!(branch.attr("aria-hidden"), None);
+    }
+    // The leaf's slot has no handler: a click there is a click on the row.
+    assert!(
+        map_code()
+            .contains("} else {\nspan { class: \"dx-swdir-caret\", \"aria-hidden\": \"true\" }\n}")
+    );
+}
+
+/// One width for the slot, whatever is in it: that is what lines the labels up.
+#[test]
+fn the_carets_slot_has_one_fixed_width() {
+    let css = include_str!("../../app/assets/style.css").replace("\r\n", "\n");
+    assert!(css.contains(
+        "\n.dx-swdir-caret {\n  display: inline-block;\n  width: 16px;\n  flex-shrink: 0;\n  text-align: center;\n}\n"
+    ));
+    assert_eq!(
+        css.matches(".dx-swdir-caret").count(),
+        1,
+        "no rule overrides it"
     );
 }
 
@@ -232,7 +437,12 @@ fn the_application_settles_after_each_press() {
     for view in VIEWS.into_iter().filter(|v| *v != View::Welcome) {
         let mut dom = mounted(view, Locale::En, true);
         for press_no in 1..=2 {
-            press(&mut dom);
+            // Hide, then show as the strip does.
+            if press_no == 1 {
+                press(&mut dom);
+            } else {
+                press_strip(&mut dom);
+            }
             let mut waiting = std::pin::pin!(dom.wait_for_work());
             let quiet = std::future::Future::poll(
                 waiting.as_mut(),
@@ -328,10 +538,9 @@ fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
     let app = shell_code("app.rs");
     assert!(app.contains("initial_settings.document_map_visible"));
     assert!(
-        app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_visible.read(),\n}"),
+        app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_visible.read(),\non_toggle: move |()| toggle_document_map(ctx),\nfocus_claim: map_focus_claim,\n}"),
         "the map is always mounted and told whether to show"
     );
-    assert!(app.contains("on_toggle_map: move |()| toggle_document_map(ctx)"));
     assert!(app.contains(r#"class: if *map_visible.read() { "body" } else { "body map-hidden" }"#));
     let dispatch = shell_code("dispatch.rs");
     assert!(dispatch.contains("TOGGLE_DOCUMENT_MAP => toggle_document_map(ctx),"));
@@ -355,12 +564,25 @@ fn the_column_has_a_maximum_in_em_only_while_the_map_is_hidden() {
     assert!(css.contains(
         ".body.map-hidden > main { padding-inline: max(22px, calc((100% - 56em) / 2)); }"
     ));
-    // In a narrow window the toolbar wraps instead of breaking words or pushing the
-    // button off screen: the way back is on screen at any width.
+    // In a narrow window the toolbar wraps instead of breaking words (§7.5).
     assert!(css.contains(".toolbar { flex-wrap: wrap; }"));
     assert!(css.contains(".toolbar button { white-space: nowrap; }"));
-    // The two labels share a cell, and the spare one keeps its room: `visibility`,
-    // never `display: none`, which would let the button's width change.
-    assert!(css.contains(".toolbar-map-toggle > .label { grid-area: 1 / 1; }"));
-    assert!(css.contains(".toolbar-map-toggle > .label-spare { visibility: hidden; }"));
+}
+
+/// RFC-087 §8.2: the strip is as tall as the body, because the body is a row that
+/// stretches and the strip says nothing about its own height; and it never shrinks.
+#[test]
+fn the_strip_stands_the_full_height_of_the_body() {
+    let css = include_str!("../../app/assets/style.css").replace("\r\n", "\n");
+    assert!(css.contains("\n.body { display: flex; flex: 1; min-height: 0; }\n"));
+    let strip = css
+        .split("\n.map-strip {\n")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("the strip's rule");
+    assert!(strip.contains("flex-shrink: 0;"));
+    assert!(
+        !strip.contains("height") && !strip.contains("align-self"),
+        "{strip}"
+    );
 }

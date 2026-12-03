@@ -142,6 +142,8 @@ fn host() -> Element {
             DocumentMapPane {
                 session, locale, draft, status, request,
                 visible: *map_visible.read(),
+                on_toggle: move |()| {},
+                focus_claim: use_signal(|| false),
             }
             RawSourceView { session, locale, draft, status, map_visible }
         }

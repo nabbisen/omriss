@@ -191,6 +191,8 @@ fn host() -> Element {
     rsx! {
         DocumentMapPane {
             visible: true,
+            on_toggle: move |()| {},
+            focus_claim: use_signal(|| false),
             session,
             locale: use_signal(|| Locale::En),
             draft: use_signal(String::new),

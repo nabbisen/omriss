@@ -1,8 +1,8 @@
 //! Application toolbar: file actions, navigation controls, dirty marker (RFC-010 shell, RFC-014 keyboard contract).
 
 use dioxus::prelude::*;
+use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{EditorSession, document_map_title_key};
 
 use crate::draft_sync;
 
@@ -17,11 +17,6 @@ pub fn Toolbar(
     on_save_as: EventHandler<()>,
     search_available: bool,
     on_search: EventHandler<()>,
-    /// Whether the Document Map is shown (RFC-087).
-    map_visible: bool,
-    /// False where there is no map to hide or show: no document is open.
-    map_toggle_available: bool,
-    on_toggle_map: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
     let dirty = draft_sync::is_unsaved(&session, &draft);
@@ -98,29 +93,6 @@ pub fn Toolbar(
             div {
                 class: "toolbar-actions",
                 onclick: move |event| event.stop_propagation(),
-                // The button says what it will do, in words, and is never hidden itself
-                // (RFC-087 §2.2). Both labels share one grid cell and only the current
-                // one is visible, so the button is as wide as the longer one and does
-                // not move when the words change (RFC-080 §5.4 rule 11).
-                button {
-                    class: "toolbar-map-toggle",
-                    disabled: !map_toggle_available,
-                    "aria-label": t(lang, document_map_title_key(map_visible)),
-                    onclick: move |_| {
-                        settings_open.set(false);
-                        on_toggle_map.call(());
-                    },
-                    span {
-                        class: if map_visible { "label" } else { "label label-spare" },
-                        "aria-hidden": "{!map_visible}",
-                        {t(lang, document_map_title_key(true))}
-                    }
-                    span {
-                        class: if map_visible { "label label-spare" } else { "label" },
-                        "aria-hidden": "{map_visible}",
-                        {t(lang, document_map_title_key(false))}
-                    }
-                }
                 button {
                     class: "toolbar-icon-btn",
                     disabled: !search_available,

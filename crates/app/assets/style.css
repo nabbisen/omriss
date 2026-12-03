@@ -65,11 +65,26 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
    map in the default 1080px window, so hiding the map there never narrows it. */
 .body.map-hidden > main { padding-inline: max(22px, calc((100% - 56em) / 2)); }
 
-/* The map toggle's two labels share one cell; the one not meant now keeps its room
-   and is not seen, so the button's width never changes (RFC-087 §2.2). */
-.toolbar-map-toggle { display: inline-grid; }
-.toolbar-map-toggle > .label { grid-area: 1 / 1; }
-.toolbar-map-toggle > .label-spare { visibility: hidden; }
+/* The hidden map's strip: one button, where the map was, for the body's full height
+   (RFC-087 §8.2). The focus ring is drawn inside it, since it touches the window's edge. */
+.map-strip {
+  flex-shrink: 0;
+  width: 3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0;
+  background: var(--panel);
+  border: none;
+  border-right: 1px solid var(--panel-edge);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.map-strip-glyph { font-size: 16px; line-height: 1; }
+.map-strip:focus-visible { outline-offset: -3px; }
 
 .outline-pane {
   width: 260px;
@@ -781,8 +796,23 @@ header.toolbar { display: flex; align-items: center; gap: 6px;
   gap: 4px;
   position: relative;
 }
-.document-map-title {
+.document-map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   margin: 0 0 6px;
+}
+.document-map-hide {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.document-map-title {
+  margin: 0;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1057,6 +1087,15 @@ header.toolbar { display: flex; align-items: center; gap: 6px;
 .btn-show-raw { margin-top: 6px; font-size: 12px; padding: 3px 10px; }
 
 /* ── dioxus-swdir-tree overrides ─────────────────────────────────────────── */
+
+/* The caret's slot: one width on every row, empty on a leaf, so siblings' labels
+   start at the same place (RFC-087 §8). */
+.dx-swdir-caret {
+  display: inline-block;
+  width: 16px;
+  flex-shrink: 0;
+  text-align: center;
+}
 
 /* Row: increase vertical padding for easier clicking and visual breathing room. */
 .dx-swdir-row {

@@ -72,6 +72,9 @@ thread_local! {
     /// The mounted host's map signal, so a test can press the toggle.
     pub(crate) static MAP_SIGNAL: std::cell::Cell<Option<Signal<bool>>> =
         const { std::cell::Cell::new(None) };
+    /// The mounted host's focus claim, what the map's strip sets (RFC-087 §8.5).
+    pub(crate) static MAP_CLAIM: std::cell::Cell<Option<Signal<bool>>> =
+        const { std::cell::Cell::new(None) };
 }
 
 fn open(source: &str, format: DocumentFormat) -> EditorSession {
@@ -127,6 +130,8 @@ pub(crate) fn host() -> Element {
     let request = use_signal(|| None);
     let map_visible = use_signal(|| MAP_SHOWN.with(|m| m.get()));
     MAP_SIGNAL.with(|s| s.set(Some(map_visible)));
+    let focus_claim = use_signal(|| false);
+    MAP_CLAIM.with(|s| s.set(Some(focus_claim)));
     let recent_files = use_signal(|| vec!["/tmp/notes.md".to_string()]);
 
     let is_welcome = !session.read().document_open();
@@ -147,9 +152,6 @@ pub(crate) fn host() -> Element {
                 on_save_as: move |()| {},
                 search_available: !is_welcome,
                 on_search: move |()| {},
-                map_visible: *map_visible.read(),
-                map_toggle_available: !is_welcome,
-                on_toggle_map: move |()| {},
             }
             if is_welcome {
                 WelcomeScreen {
@@ -164,6 +166,8 @@ pub(crate) fn host() -> Element {
                     DocumentMapPane {
                         session, locale, draft, status, request,
                         visible: *map_visible.read(),
+                        on_toggle: move |()| {},
+                        focus_claim,
                     }
                     if is_raw {
                         RawSourceView { session, locale, draft, status, map_visible }

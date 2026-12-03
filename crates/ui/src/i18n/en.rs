@@ -120,6 +120,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.empty",
         "No sections yet — the whole document is one layer.",
     ),
+    ("document_map.hide_short", "Hide"),
     (
         "document_map.no_headings_hint",
         "Add headings with # to begin organizing.",
@@ -136,6 +137,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.plain_text_view_only",
         "This file has no structure to show. You can view its text in Plain file text; it is too large to edit there.",
     ),
+    ("document_map.strip", "Map"),
     ("document_map.title", "Document Map"),
     (
         "document_map.too_large_editable",

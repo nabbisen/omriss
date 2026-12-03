@@ -7,10 +7,11 @@ add, move, join, or delete sections.
 
 ### Hiding the map
 
-When you want only the text, choose **Hide Document Map** in the header (or in
-Quick Actions, **Ctrl+P**). The Writing Area takes the room, its column staying a
-readable width on a wide window. The button then reads **Show Document Map** and
-stays where it was. Omriss remembers your choice.
+When you want only the text, choose **« Hide** at the top of the Document Map (or
+**Hide Document Map** in Quick Actions, **Ctrl+P**). The Writing Area takes the
+room, its column staying a readable width on a wide window. A narrow **» Map**
+strip stays at the left edge; click anywhere on it to bring the map back. Omriss
+remembers your choice.
 
 Only the map is hidden: the header and the status bar stay, so Save, Undo and
 the unsaved-changes notice are where they were. You can still move through the

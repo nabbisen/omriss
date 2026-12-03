@@ -296,7 +296,7 @@ Sign-off: nabbisen (owner), 2026-11-03
 ```
 OS: Arch-based (CachyOS), Linux 7.3.x x86_64, niri (Wayland) with XWayland; the app on the X11 backend
 Version: omriss 0.18.0, release build (`cargo build --release -p omriss --locked`) of the release
-         candidate with the Document Map toggle (the commit "RFC-087 §7: while the Document Map is hidden…")
+         candidate (the commit "RFC-087 §8: the side-nav toggle and aligned map labels")
 Artifact: target/release/omriss, a source build, not the packaged tarball
 Fixtures: copies of crates/core/tests/fixtures/{academic-paper.md, structured-sample.json, html_content.md},
           plus the hand-made raw-HTML file of check I. The tracked originals were never opened: `sha256sum` before
@@ -309,12 +309,13 @@ Steps completed: A, B, C, D, E, F, G, I (all through the real Open dialog where 
                  J on Linux (J1 the release build, J2a the guard recovering, J2b the guard refusing),
                  and the Linux variant of H (ja_JP.UTF-8, empty config: Japanese). NOT the checklist's H
                  (Japanese Windows) and NOT the Windows-only step 22: those are the owner's.
-                 The Document Map toggle (RFC-087) was run separately: hide, write and save, search,
-                 breadcrumb, show by button and by Quick Actions, focus, restart (remembered); and with the
-                 map hidden a broken .json says why above its text, once.
+                 The Document Map toggle (RFC-087 §8) was run separately: "« Hide" and the "» Map" strip by
+                 mouse and keyboard, focus, write and save while hidden, unapplied typing kept, Quick Actions,
+                 restart (remembered), Welcome, Japanese at 640px; and with the map hidden a broken .json says
+                 why above its text, once.
 Failures (if any): none. Check D, recorded: Esc zooms out one level; Ctrl+` opens and closes the plain file
                  text; Ctrl+F opens Search with focus in the field and typing reaches it without a click
-                 (the 0.17.0 limitations of §6.2a and §6.2b are gone). Three clean runs in a row.
+                 (the 0.17.0 limitations of §6.2a and §6.2b are gone). Four clean runs; one more was interrupted by hand and is not counted.
                  One tooling finding, not a product failure: `xdotool key` with several keys types 12 ms apart
                  and drops 3–4 of 75 letters in a section's text area (none of 750 at 30–150 ms); the harness now
                  types sequences at 40 ms (scripts/gui/README.md, "Known traps").

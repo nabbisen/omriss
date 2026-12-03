@@ -26,8 +26,8 @@ pub(crate) fn open_search_if_available(ctx: AppCtx, mut search_open: Signal<bool
 }
 
 /// Hides or shows the Document Map and remembers the choice (RFC-087). The one way
-/// the toolbar button and Quick Actions do it. With no document open there is no map,
-/// and nothing changes.
+/// the map's own "« Hide" button, the strip it leaves behind and Quick Actions do
+/// it. With no document open there is no map, and nothing changes.
 pub(crate) fn toggle_document_map(mut ctx: AppCtx) {
     if !ctx.session.read().document_open() {
         return;

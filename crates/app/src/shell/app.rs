@@ -53,6 +53,8 @@ pub fn App() -> Element {
     // RFC-087: whether the Document Map is shown, as it was left last time.
     let map_was_visible = initial_settings.document_map_visible;
     let map_visible = use_signal(move || map_was_visible);
+    // RFC-087 §8.5: set by the map's strip, read by the map.
+    let map_focus_claim = use_signal(|| false);
     let modal: Signal<Modal> = use_signal(Modal::default);
     let recent_files = use_signal(move || initial_settings.valid_recent_files());
     let search_open = use_signal(|| false);
@@ -237,9 +239,6 @@ pub fn App() -> Element {
                 on_search: move |()| {
                     open_search_if_available(ctx, search_open);
                 },
-                map_visible: *map_visible.read(),
-                map_toggle_available: !is_welcome,
-                on_toggle_map: move |()| toggle_document_map(ctx),
             }
 
             if is_welcome {
@@ -261,6 +260,8 @@ pub fn App() -> Element {
                         session, locale, draft, status,
                         request: structure_request,
                         visible: *map_visible.read(),
+                        on_toggle: move |()| toggle_document_map(ctx),
+                        focus_claim: map_focus_claim,
                     }
                     if is_raw {
                         RawSourceView {

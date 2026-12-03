@@ -90,7 +90,7 @@ result A pass "toolbar and Welcome screen; no Document Map until a file is open 
 
 echo "== B: Ctrl+O, academic-paper.md, through the dialog"
 open_via_dialog "$RR/academic-paper.md" "academic-paper.md"
-# The landmark, not the words: the header's "Hide Document Map" button has them too (RFC-087).
+# The landmark, not the words: the buttons that hide and show it have them too (RFC-087).
 gui_wait_until "the Document Map is there" gui_tree_has "[landmark] 'Document Map'"
 gui_check "the sections are listed" gui_tree_has "Abstract"
 gui_shot B-opened
