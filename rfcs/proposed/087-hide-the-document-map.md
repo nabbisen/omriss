@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M16 — Readable and operable (0.19.0); **a 0.18.0 slice by the owner's decision of 2026-12-03 (§6)**
-**Status.** Proposed — the §6 slice is being built for 0.18.0.
+**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7; PR 2 closes one gap.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, UI/UX designer, Rust developer, QA engineer
 **Depends on:** RFC-049, RFC-059, RFC-079, RFC-083
@@ -109,3 +109,36 @@ and the owner's Windows checklist gains a step for it.
 - "Go to Document Map" showing a hidden map (RFC-081);
 - the narrow-window panel (RFC-080 §5.6);
 - RFC-079's layout check over the hidden state.
+
+## 7. Decisions on the slice (2026-12-03)
+
+Accepted. The GUI run covered every step:
+- hide and show by the button and by Quick Actions;
+- write and save while hidden;
+- search and the breadcrumb while hidden;
+- restart, with the choice remembered.
+
+Focus leaves a hidden map, and the screenshots read right. Nine mutations,
+all caught.
+
+The dev team's calls:
+1. **56em, accepted.** It is the column a writer already has beside the map
+   in the default window, so hiding the map never narrows the text. A
+   narrower, WCAG 1.4.8 measure would make "more room" give less. Line length
+   as a reader's choice is RFC-080's, in 0.19.0.
+2. **The map stays mounted and renders nothing,** so opened branches
+   survive. Accepted.
+3. **Disabled on the Welcome screen,** as Search is. Accepted.
+4. **Focus in views with no primary surface** goes to `div.app` (RFC-059
+   §12.3). Accepted.
+5. **The toolbar wraps** rather than pushing the view controls off the
+   window. **Accepted, and necessary:** without it, at 640px the button that
+   shows the map again left the window, against §2.2.
+
+**PR 2: the one gap, option (a).** With the map hidden, plain file text for a
+file whose structure cannot be shown loses the sentence saying why. That
+sentence lived only in the map. While the map is hidden, the plain file text
+view shows the map's sentence: the same function and the same catalog key,
+not a copy. When the map is shown, it stays in the map only, so it is never
+shown twice. That covers unreadable files, unsupported formats, plain text
+and too many values, in both locales.

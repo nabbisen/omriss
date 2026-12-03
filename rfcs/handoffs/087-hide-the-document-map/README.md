@@ -10,7 +10,7 @@ the architect pushes it, checks CI, and rebuilds the Windows exe.
 
 **State:** PR 1 landed; its report is waiting for review.
 
-The report goes to `.git-exclude/review-request/087-hide-map/README.md`.
+The report goes to `.git-exclude/review-request/087-hide-map-2/README.md`.
 
 ## PR 1 — RFC-087 §6
 
@@ -50,3 +50,15 @@ Gates: fmt, clippy `-D warnings --locked`,
 `check-rfcs`, `mdbook build docs`, `check-workflows`, `check-vendored`,
 `check-deny-policy`, the wasm32 build, Windows clippy, and the Linux
 `reduced-run.sh` and check J again, since the toolbar changed.
+
+## PR 2 — RFC-087 §7
+
+While the map is hidden, the plain file text view shows the map's sentence
+about why there is no structure. Use the same function and key; it is never
+shown twice.
+
+Tests:
+- level 2: every "why" case, in both locales, hidden and shown;
+- a mutation that shows it twice is caught.
+
+GUI: one screenshot of a broken `.json` with the map hidden.
