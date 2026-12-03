@@ -77,6 +77,9 @@ pub(crate) struct Rendered {
     /// The text inside the element, static and dynamic, joined (components inside it
     /// are not entered). A button's label.
     pub text: String,
+    /// The element an event is sent to. `None` for an element with nothing dynamic on
+    /// it, which has no listener of its own.
+    pub id: Option<dioxus::dioxus_core::ElementId>,
 }
 
 impl Rendered {
@@ -139,12 +142,14 @@ fn walk_elements(dom: &VirtualDom, node: &VNode, t: &TemplateNode, out: &mut Vec
             ..
         } => {
             let mut found = Vec::new();
+            let mut element = None;
             for a in attrs.iter() {
                 match a {
                     TemplateAttribute::Static { name, value, .. } => {
                         found.push((name.to_string(), value.to_string()));
                     }
                     TemplateAttribute::Dynamic { id } => {
+                        element = element.or_else(|| node.mounted_dynamic_attribute(*id, dom));
                         for attr in node.dynamic_attrs[*id].iter() {
                             if let Some(v) = attribute_text(&attr.value) {
                                 found.push((attr.name.to_string(), v));
@@ -161,6 +166,7 @@ fn walk_elements(dom: &VirtualDom, node: &VNode, t: &TemplateNode, out: &mut Vec
                 tag: tag.to_string(),
                 attrs: found,
                 text,
+                id: element,
             });
             for child in children.iter() {
                 walk_elements(dom, node, child, out);

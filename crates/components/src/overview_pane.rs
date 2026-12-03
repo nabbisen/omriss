@@ -9,6 +9,7 @@ use omriss_ui::i18n::{Locale, t, t_args};
 
 use crate::draft_sync::open_node;
 use crate::focused_content_pane::structured::kind_label;
+use crate::overview_keys::{act_on_overview, overview_key_of};
 
 #[component]
 pub fn OverviewPane(
@@ -31,7 +32,15 @@ pub fn OverviewPane(
                 p { class: "outline-empty", {t(lang, "outline.empty")} }
                 p { class: "outline-hint", {t(lang, "outline.no-headings.hint")} }
             } else {
-                div { class: "overview-cards",
+                div {
+                    class: "overview-cards",
+                    // The cards' own keys (RFC-087 §9.4). Like all of the overview's keys
+                    // they end at `OverviewKeysEndHere`, so the root does not act again.
+                    onkeydown: move |event| {
+                        if let Some(key) = overview_key_of(&event.data()) {
+                            act_on_overview(key, session, draft, status, selected_card);
+                        }
+                    },
                     for (idx , item) in items.iter().enumerate() {
                         {
                             let id = item.id;

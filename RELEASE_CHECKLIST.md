@@ -296,12 +296,12 @@ Sign-off: nabbisen (owner), 2026-11-03
 ```
 OS: Arch-based (CachyOS), Linux 7.3.x x86_64, niri (Wayland) with XWayland; the app on the X11 backend
 Version: omriss 0.18.0, release build (`cargo build --release -p omriss --locked`) of the release
-         candidate (the commit "RFC-087 §8: the side-nav toggle and aligned map labels")
+         candidate (the commit "RFC-087 §9.4: the overview's Enter and arrow keys act only on its own focus")
 Artifact: target/release/omriss, a source build, not the packaged tarball
 Fixtures: copies of crates/core/tests/fixtures/{academic-paper.md, structured-sample.json, html_content.md},
           plus the hand-made raw-HTML file of check I. The tracked originals were never opened: `sha256sum` before
           and after are identical and `git diff` is empty.
-Date: 2026-12-03
+Date: 2026-12-04
 Tester: dev-team model, with real input (xdotool into the WebView, wtype into the native file dialog, AT-SPI to
         read the screen): `scripts/gui/reduced-run.sh` (A–G, I and the Linux variant of H) and
         `scripts/gui/regress-large-input.sh` with its two scratch builds (J)
@@ -313,9 +313,11 @@ Steps completed: A, B, C, D, E, F, G, I (all through the real Open dialog where 
                  mouse and keyboard, focus, write and save while hidden, unapplied typing kept, Quick Actions,
                  restart (remembered), Welcome, Japanese at 640px; and with the map hidden a broken .json says
                  why above its text, once.
+                 In the overview (RFC-087 §9.4), by real keys: Enter on each toolbar button, « Hide and the strip
+                 did that button's job and opened no card; Enter on a card and on the window opens the selected one.
 Failures (if any): none. Check D, recorded: Esc zooms out one level; Ctrl+` opens and closes the plain file
                  text; Ctrl+F opens Search with focus in the field and typing reaches it without a click
-                 (the 0.17.0 limitations of §6.2a and §6.2b are gone). Four clean runs; one more was interrupted by hand and is not counted.
+                 (the 0.17.0 limitations of §6.2a and §6.2b are gone). Three reduced runs, all clean; no WebKit core dump in any of these runs.
                  One tooling finding, not a product failure: `xdotool key` with several keys types 12 ms apart
                  and drops 3–4 of 75 letters in a section's text area (none of 750 at 30–150 ms); the harness now
                  types sequences at 40 ms (scripts/gui/README.md, "Known traps").

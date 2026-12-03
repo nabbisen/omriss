@@ -93,3 +93,44 @@ fn unmapped_keys_return_none() {
     assert_eq!(interpret_code(Code::KeyQ, true, false, false), None);
     assert_eq!(interpret_code(Code::Tab, false, false, false), None);
 }
+
+/// RFC-087 §9.4: what the overview takes to be its keys is exactly what the application
+/// maps to them. A key in one and not the other would either reach the overview from a
+/// button, or be stopped and lost.
+#[test]
+fn the_overviews_keys_are_the_ones_the_application_maps_to_it() {
+    use omriss_components::{OverviewKey, overview_key};
+
+    let codes = [
+        Code::Enter,
+        Code::NumpadEnter,
+        Code::ArrowUp,
+        Code::ArrowDown,
+        Code::ArrowLeft,
+        Code::ArrowRight,
+        Code::Space,
+        Code::Escape,
+        Code::Tab,
+        Code::Home,
+        Code::End,
+        Code::PageUp,
+        Code::PageDown,
+        Code::KeyS,
+    ];
+    for code in codes {
+        for held in 0..8 {
+            let (ctrl, shift, alt) = (held & 1 != 0, held & 2 != 0, held & 4 != 0);
+            let application = match interpret_code(code, ctrl, shift, alt) {
+                Some(AppCommand::Enter) => Some(OverviewKey::Open),
+                Some(AppCommand::SelectUp) => Some(OverviewKey::Previous),
+                Some(AppCommand::SelectDown) => Some(OverviewKey::Next),
+                _ => None,
+            };
+            assert_eq!(
+                application,
+                overview_key(code, ctrl || shift || alt),
+                "{code:?} ctrl={ctrl} shift={shift} alt={alt}"
+            );
+        }
+    }
+}

@@ -256,10 +256,10 @@ fn map_code() -> String {
         .collect()
 }
 
-/// What no bare `VirtualDom` presses: the strip claims focus and toggles, "« Hide" only
-/// toggles, and Enter on either stays with the button.
+/// What these tests do not click: the strip claims focus and toggles, "« Hide" only
+/// toggles. Neither handles keys of its own (`overview_keys_tests` presses Enter on both).
 #[test]
-fn the_two_buttons_are_wired_to_the_toggle_and_keep_their_enter() {
+fn the_two_buttons_are_wired_to_the_toggle() {
     let code = map_code();
     let button = |class: &str| {
         code.split(&format!("class: \"{class}\",\n"))
@@ -279,12 +279,8 @@ fn the_two_buttons_are_wired_to_the_toggle_and_keep_their_enter() {
     assert!(hide.contains("on_toggle.call(());"), "{hide}");
     assert!(!hide.contains("focus_claim"), "{hide}");
     for words in [strip, hide] {
-        assert!(
-            words.contains("onkeydown: keep_enter_to_the_button,"),
-            "{words}"
-        );
+        assert!(!words.contains("onkeydown"), "{words}");
     }
-    assert!(code.contains("if event.key() == Key::Enter {\nevent.stop_propagation();\n}"));
 }
 
 // ── The caret's slot (§8, finding 2) ────────────────────────────────────────

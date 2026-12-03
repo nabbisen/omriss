@@ -24,6 +24,10 @@ html, body, #main {
 }
 
 .app { display: flex; flex-direction: column; height: 100vh; }
+/* The wrapper that ends the overview's keys (RFC-087 §9.4): it fills the root and lays
+   its children out as the root did. It must stay an ordinary box: as `display: contents`
+   it made WebKitGTK's web process abort when a dialog such as Search was closed. */
+.app-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 .toolbar {
   display: flex;

@@ -31,6 +31,8 @@ mod map_hidden_why_tests;
 #[cfg(test)]
 mod map_toggle_tests;
 #[cfg(test)]
+mod overview_keys_tests;
+#[cfg(test)]
 mod saved_rule_tests;
 #[cfg(test)]
 mod settle_tests;
@@ -53,6 +55,7 @@ mod document_title;
 mod error_dialog;
 mod ext_modified_dialog;
 mod focused_content_pane;
+mod overview_keys;
 mod overview_pane;
 mod preview_pane;
 mod raw_source;
@@ -74,6 +77,7 @@ pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
 pub use focus::use_focus_script;
 pub use focused_content_pane::FocusedContentPane;
+pub use overview_keys::{OverviewKey, OverviewKeysEndHere, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;
 pub use preview_pane::PreviewPane;
 pub use raw_source::RawSourceView;

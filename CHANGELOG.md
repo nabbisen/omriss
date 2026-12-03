@@ -109,6 +109,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Pressing Enter on a button in the overview no longer also opens a card**
+  (RFC-087 §9). Enter on Search, say, opened Search and also the selected
+  section. The overview's Enter, ↑ and ↓ now act only on a card, or when the
+  keyboard is on no control.
 - **Names in the Document Map line up** (RFC-087 §8). A section with nothing
   under it started its name further left than its neighbours with an arrow.
 - **Very large files: a ceiling on size, a ceiling on structure, a limit on editing**

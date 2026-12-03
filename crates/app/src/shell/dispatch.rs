@@ -13,7 +13,7 @@ use crate::shell::app_ctx::{
     AppCtx, commit_pending, has_pending_draft, leave_raw_guarded, sync_draft,
 };
 use crate::storage::settings::AppSettings;
-use omriss_components::{CommandId, draft_sync};
+use omriss_components::{CommandId, OverviewKey, act_on_overview};
 
 pub(crate) fn open_search_if_available(ctx: AppCtx, mut search_open: Signal<bool>) {
     if !ctx.session.read().document_open() {
@@ -142,36 +142,16 @@ pub(crate) fn dispatch_command(
                 selected_card.set(0);
             }
         }
-        AppCommand::Enter => {
-            if matches!(mode, ViewMode::Outline) {
-                let items = session.read().current_children();
-                let idx = *selected_card.read();
-                if let Some(item) = items.get(idx) {
-                    let id = item.id;
-                    let mut ctx = ctx;
-                    draft_sync::open_node(&mut ctx.session, &mut ctx.draft, &mut ctx.status, id);
-                }
-            }
-        }
-        AppCommand::SelectUp => {
-            if matches!(mode, ViewMode::Outline) {
-                let len = session.read().current_children().len();
-                if len > 0 {
-                    let cur = *selected_card.read();
-                    selected_card.set(if cur == 0 { len - 1 } else { cur - 1 });
-                }
-            }
-        }
-        AppCommand::SelectDown => {
-            if matches!(mode, ViewMode::Outline) {
-                let len = session.read().current_children().len();
-                if len > 0 {
-                    let next = (*selected_card.read() + 1) % len;
-                    selected_card.set(next);
-                }
-            }
-        }
+        // The overview's keys. They reach the root only when it has focus itself
+        // (RFC-087 §9.4); on a card, the overview handles them the same way.
+        AppCommand::Enter => overview(ctx, OverviewKey::Open),
+        AppCommand::SelectUp => overview(ctx, OverviewKey::Previous),
+        AppCommand::SelectDown => overview(ctx, OverviewKey::Next),
     }
+}
+
+fn overview(ctx: AppCtx, key: OverviewKey) {
+    act_on_overview(key, ctx.session, ctx.draft, ctx.status, ctx.selected_card);
 }
 
 // ── Palette dispatch ──────────────────────────────────────────────────────────

@@ -23,10 +23,10 @@ use crate::storage::settings::AppSettings;
 use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentTitle,
-    ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, OverviewPane, RawSourceView,
-    SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog, StatusBar,
-    StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice, UnsavedDialog,
-    WelcomeScreen, use_focus_script, use_structure_requests,
+    ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, OverviewKeysEndHere, OverviewPane,
+    RawSourceView, SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog,
+    StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice,
+    UnsavedDialog, WelcomeScreen, use_focus_script, use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -230,129 +230,133 @@ pub fn App() -> Element {
             tabindex: 0,
             onkeydown: move |event| on_keydown.call(event),
 
-            Toolbar {
-                session, locale, draft, status,
-                on_open: move |()| do_open_guarded.call(()),
-                on_save: move |()| do_save.call(()),
-                on_save_as: move |()| do_save_as.call(()),
-                search_available: !is_welcome,
-                on_search: move |()| {
-                    open_search_if_available(ctx, search_open);
-                },
-            }
-
-            if is_welcome {
-                WelcomeScreen {
-                    locale,
-                    recent_files,
+            // Everything under the root goes in here: the overview's Enter and arrow keys
+            // reach the handler above only when the root itself has focus (RFC-087 §9.4).
+            OverviewKeysEndHere {
+                Toolbar {
+                    session, locale, draft, status,
                     on_open: move |()| do_open_guarded.call(()),
-                    on_new: move |()| do_new_guarded.call(()),
-                    on_open_recent: move |path: String| {
-                        do_load.call(file_dialog::open_markdown_path(std::path::Path::new(&path)));
+                    on_save: move |()| do_save.call(()),
+                    on_save_as: move |()| do_save_as.call(()),
+                    search_available: !is_welcome,
+                    on_search: move |()| {
+                        open_search_if_available(ctx, search_open);
                     },
                 }
-            } else {
-                // RFC-087: hidden, the map renders nothing and the Writing Area takes the
-                // width, up to a readable column (`.map-hidden` in the style sheet).
-                div { class: if *map_visible.read() { "body" } else { "body map-hidden" },
-                    // RFC-049: Document Map is the single structure-organization surface.
-                    DocumentMapPane {
-                        session, locale, draft, status,
-                        request: structure_request,
-                        visible: *map_visible.read(),
-                        on_toggle: move |()| toggle_document_map(ctx),
-                        focus_claim: map_focus_claim,
+
+                if is_welcome {
+                    WelcomeScreen {
+                        locale,
+                        recent_files,
+                        on_open: move |()| do_open_guarded.call(()),
+                        on_new: move |()| do_new_guarded.call(()),
+                        on_open_recent: move |path: String| {
+                            do_load.call(file_dialog::open_markdown_path(std::path::Path::new(&path)));
+                        },
                     }
-                    if is_raw {
-                        RawSourceView {
-                            session,
+                } else {
+                    // RFC-087: hidden, the map renders nothing and the Writing Area takes the
+                    // width, up to a readable column (`.map-hidden` in the style sheet).
+                    div { class: if *map_visible.read() { "body" } else { "body map-hidden" },
+                        // RFC-049: Document Map is the single structure-organization surface.
+                        DocumentMapPane {
+                            session, locale, draft, status,
+                            request: structure_request,
+                            visible: *map_visible.read(),
+                            on_toggle: move |()| toggle_document_map(ctx),
+                            focus_claim: map_focus_claim,
+                        }
+                        if is_raw {
+                            RawSourceView {
+                                session,
+                                locale,
+                                draft,
+                                status,
+                                map_visible,
+                            }
+                        } else if unreadable {
+                            // A file whose structure cannot be shown has no card and no view
+                            // to open: the map's sentence, and the way to the text (RFC-085 §7).
+                            UnreadablePane { session, locale, draft, status }
+                        } else {
+                            match mode {
+                                ViewMode::Outline | ViewMode::RawSource => rsx! {
+                                    OverviewPane { session, locale, draft, status, selected_card }
+                                },
+                                // RFC-050: FocusedContentPane has no structure controls.
+                                ViewMode::Focus(_) => rsx! {
+                                    FocusedContentPane { session, locale, draft, status, preview_open }
+                                },
+                            }
+                        }
+                    }
+                }
+
+                StatusBar {
+                    session, locale, status, draft,
+                    on_save_as: move |()| do_save_as.call(()),
+                }
+
+                if *search_open.read() {
+                    SearchPanel {
+                        session, locale,
+                        on_close: move |()| { let mut so = search_open; so.set(false); },
+                        on_navigate: move |id| {
+                            let mut session = session;
+                            let mut draft = draft;
+                            let mut status = status;
+                            draft_sync::open_node(&mut session, &mut draft, &mut status, id);
+                        },
+                    }
+                }
+
+                if *palette_open.read() {
+                    CommandPalette {
+                        locale,
+                        map_visible: *map_visible.read(),
+                        on_close: move |()| { let mut po = palette_open; po.set(false); },
+                        on_execute: move |id| on_palette_execute.call(id),
+                    }
+                }
+
+                match *modal.read() {
+                    Modal::None => rsx! {},
+                    Modal::UnsavedBeforeOpen | Modal::UnsavedBeforeNew => rsx! {
+                        UnsavedDialog {
                             locale,
-                            draft,
-                            status,
-                            map_visible,
+                            on_choice: move |choice| on_unsaved_choice.call(choice),
                         }
-                    } else if unreadable {
-                        // A file whose structure cannot be shown has no card and no view
-                        // to open: the map's sentence, and the way to the text (RFC-085 §7).
-                        UnreadablePane { session, locale, draft, status }
-                    } else {
-                        match mode {
-                            ViewMode::Outline | ViewMode::RawSource => rsx! {
-                                OverviewPane { session, locale, draft, status, selected_card }
-                            },
-                            // RFC-050: FocusedContentPane has no structure controls.
-                            ViewMode::Focus(_) => rsx! {
-                                FocusedContentPane { session, locale, draft, status, preview_open }
-                            },
+                    },
+                    Modal::ExternalModified => rsx! {
+                        ExtModifiedDialog {
+                            locale,
+                            on_choice: move |choice| on_ext_modified_choice.call(choice),
                         }
-                    }
-                }
-            }
-
-            StatusBar {
-                session, locale, status, draft,
-                on_save_as: move |()| do_save_as.call(()),
-            }
-
-            if *search_open.read() {
-                SearchPanel {
-                    session, locale,
-                    on_close: move |()| { let mut so = search_open; so.set(false); },
-                    on_navigate: move |id| {
-                        let mut session = session;
-                        let mut draft = draft;
-                        let mut status = status;
-                        draft_sync::open_node(&mut session, &mut draft, &mut status, id);
+                    },
+                    Modal::ConfirmDelete { ref title, child_count } => rsx! {
+                        ConfirmDeleteDialog {
+                            locale,
+                            section_title: title.clone(),
+                            child_count,
+                            on_choice: move |c| on_confirm_delete_choice.call(c),
+                        }
+                    },
+                    Modal::SectionTitle { action, ref initial_title } => rsx! {
+                        SectionTitleDialog {
+                            locale,
+                            action,
+                            initial_title: initial_title.clone(),
+                            on_choice: move |c| on_section_title_choice.call((action, c)),
+                        }
+                    },
+                    Modal::OpenError { ref failure } => rsx! {
+                        OpenErrorDialog {
+                            locale,
+                            failure: failure.clone(),
+                            on_dismiss: move |()| { let mut m = modal; m.set(Modal::None); },
+                        }
                     },
                 }
-            }
-
-            if *palette_open.read() {
-                CommandPalette {
-                    locale,
-                    map_visible: *map_visible.read(),
-                    on_close: move |()| { let mut po = palette_open; po.set(false); },
-                    on_execute: move |id| on_palette_execute.call(id),
-                }
-            }
-
-            match *modal.read() {
-                Modal::None => rsx! {},
-                Modal::UnsavedBeforeOpen | Modal::UnsavedBeforeNew => rsx! {
-                    UnsavedDialog {
-                        locale,
-                        on_choice: move |choice| on_unsaved_choice.call(choice),
-                    }
-                },
-                Modal::ExternalModified => rsx! {
-                    ExtModifiedDialog {
-                        locale,
-                        on_choice: move |choice| on_ext_modified_choice.call(choice),
-                    }
-                },
-                Modal::ConfirmDelete { ref title, child_count } => rsx! {
-                    ConfirmDeleteDialog {
-                        locale,
-                        section_title: title.clone(),
-                        child_count,
-                        on_choice: move |c| on_confirm_delete_choice.call(c),
-                    }
-                },
-                Modal::SectionTitle { action, ref initial_title } => rsx! {
-                    SectionTitleDialog {
-                        locale,
-                        action,
-                        initial_title: initial_title.clone(),
-                        on_choice: move |c| on_section_title_choice.call((action, c)),
-                    }
-                },
-                Modal::OpenError { ref failure } => rsx! {
-                    OpenErrorDialog {
-                        locale,
-                        failure: failure.clone(),
-                        on_dismiss: move |()| { let mut m = modal; m.set(Modal::None); },
-                    }
-                },
             }
         }
     }

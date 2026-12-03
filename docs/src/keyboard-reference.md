@@ -22,6 +22,9 @@ Omriss is fully usable with a keyboard. This page lists every shortcut.
 | Alt+← | Back — return to the previous focus location (commits pending edit) |
 | Alt+→ | Forward — re-enter the next focus location (commits pending edit) |
 
+In the overview, **Enter**, **↑** and **↓** act when the keyboard is on a card or
+on no control. On a button, Enter presses that button and does nothing else.
+
 ## Writing Area: Sibling and Depth Navigation
 
 The navigation bar beneath the section title offers four buttons:

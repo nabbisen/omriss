@@ -37,14 +37,6 @@ use node_tree::{
 };
 use row_menu::NodeRowMenu;
 
-/// Enter on the header's button or on the strip activates it and goes no further: the
-/// application's own Enter would also open the overview's selected card.
-fn keep_enter_to_the_button(event: KeyboardEvent) {
-    if event.key() == Key::Enter {
-        event.stop_propagation();
-    }
-}
-
 #[component]
 pub fn DocumentMapPane(
     session: Signal<EditorSession>,
@@ -203,7 +195,6 @@ pub fn DocumentMapPane(
                     focus_claim.set(true);
                     on_toggle.call(());
                 },
-                onkeydown: keep_enter_to_the_button,
                 span { class: "map-strip-glyph", "aria-hidden": "true", "»" }
                 span { {t(lang, "document_map.strip")} }
             }
@@ -282,7 +273,6 @@ pub fn DocumentMapPane(
                         ev.stop_propagation();
                         on_toggle.call(());
                     },
-                    onkeydown: keep_enter_to_the_button,
                     span { "aria-hidden": "true", "« " }
                     {t(lang, "document_map.hide_short")}
                 }
