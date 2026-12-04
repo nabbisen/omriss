@@ -582,6 +582,10 @@ fn the_write_script_compares_before_it_writes_without_waiting() {
     assert!(held < compare && compare < write);
     assert!(!script[held..write].contains("await"));
     assert!(script[compare..write].contains("return answer('changed', held);"));
+    // A field that is leaving takes no key after the compare; one that stays after a
+    // refusal takes them again.
+    assert!(script[held..write].contains("if (seal) field.readOnly = true;"));
+    assert!(crate::field::SETTLE_SCRIPT.contains("field.readOnly = false;"));
     // One field, by its identity (§8.1.3).
     for script in [script, crate::field::SETTLE_SCRIPT] {
         assert!(script.contains("getAttribute('data-draft-field') === String(id)"));
