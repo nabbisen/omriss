@@ -42,7 +42,8 @@ Approved by the owner on 2026-11-26 (plan:
 | Display | Line spacing | disclosure | RFC-080 §5.1 |
 | Language | Language | **always** | RFC-073 §4.5 |
 | Editing | Wrap long lines | disclosure | RFC-080 §5.5 |
-| Editing | Clear the recent-files list | disclosure | RFC-036 |
+| Privacy | Remember recently opened files (on / off) | disclosure | RFC-036; owner, 2026-12-04 |
+| Privacy | Clear the recent-files list | disclosure | RFC-036 |
 
 Nothing else until a finding asks for it [COGA 4.6.3, 4.7.4].
 
@@ -125,3 +126,15 @@ user left open.
 ## 9. Sources
 
 As in RFC-080 §9.
+
+## Owner's note on recent files (2026-12-04)
+
+From the 0.18.0 Windows run: the recent-files list is useful, but the user's
+privacy must be treated carefully. So the list has its own *Privacy* group:
+- remembering can be turned off;
+- the list can be cleared.
+
+Turning remembering off also clears the list, and the confirmation says so.
+The default stays on, as today. Where the list is shown (the Welcome screen)
+is unchanged. The settings file stores paths in plain text, and
+`SECURITY.md` says so.
