@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw};
 
+use crate::draft_sync::Before;
 use crate::structure_request::StructureRequest;
 
 use super::draft::{commit_draft_if_dirty, sync_draft};
@@ -64,9 +65,10 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::editing(&session);
                         let _ = session.write().focus(node_id);
                         if session.write().move_focused_up().is_ok() {
-                            sync_draft(&session, &mut draft.clone());
+                            sync_draft(&session, &mut draft.clone(), status, before);
                         }
                         menu_open_for.set(None);
                     },
@@ -88,9 +90,10 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::editing(&session);
                         let _ = session.write().focus(node_id);
                         if session.write().move_focused_down().is_ok() {
-                            sync_draft(&session, &mut draft.clone());
+                            sync_draft(&session, &mut draft.clone(), status, before);
                         }
                         menu_open_for.set(None);
                     },
@@ -112,9 +115,10 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::editing(&session);
                         let _ = session.write().focus(node_id);
                         if session.write().demote_focused().is_ok() {
-                            sync_draft(&session, &mut draft.clone());
+                            sync_draft(&session, &mut draft.clone(), status, before);
                         }
                         menu_open_for.set(None);
                     },
@@ -136,9 +140,10 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::editing(&session);
                         let _ = session.write().focus(node_id);
                         if session.write().promote_focused().is_ok() {
-                            sync_draft(&session, &mut draft.clone());
+                            sync_draft(&session, &mut draft.clone(), status, before);
                         }
                         menu_open_for.set(None);
                     },
@@ -161,8 +166,9 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::moving(&session);
                         let _ = session.write().focus(node_id);
-                        sync_draft(&session, &mut draft.clone());
+                        sync_draft(&session, &mut draft.clone(), status, before);
                         request.set(Some(StructureRequest::Rename));
                         menu_open_for.set(None);
                     },
@@ -189,9 +195,10 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::editing(&session);
                         let _ = session.write().focus(node_id);
                         if session.write().merge_focused_up().is_ok() {
-                            sync_draft(&session, &mut draft.clone());
+                            sync_draft(&session, &mut draft.clone(), status, before);
                         }
                         menu_open_for.set(None);
                     },
@@ -213,8 +220,9 @@ pub(super) fn NodeRowMenu(
                         ) {
                             return;
                         }
+                        let before = Before::moving(&session);
                         let _ = session.write().focus(node_id);
-                        sync_draft(&session, &mut draft.clone());
+                        sync_draft(&session, &mut draft.clone(), status, before);
                         request.set(Some(StructureRequest::Delete));
                         menu_open_for.set(None);
                     },

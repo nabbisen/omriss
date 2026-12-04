@@ -11,7 +11,7 @@ use dioxus::prelude::*;
 use omriss_core::{DocumentFormat, NodeId};
 use omriss_ui::{DocumentMapNode, EditorSession, FileTextProfile, node_id_from_raw};
 
-use super::{commit_and_resync, commit_or_block, is_pending, open_node, sync};
+use super::{Before, commit_and_resync, commit_or_block, is_pending, open_node, sync};
 
 type Panic = Box<dyn std::any::Any + Send>;
 
@@ -72,7 +72,12 @@ fn focused_on_one(typed: &str) -> (Signal<EditorSession>, Signal<String>, Signal
     let id = find_in(&session.read().document_map_nodes(), "One").unwrap();
     session.write().focus(id).unwrap();
     let mut draft = Signal::new(String::new());
-    sync(&session, &mut draft);
+    sync(
+        &session,
+        &mut draft,
+        Signal::new(String::new()),
+        Before::moving(&session),
+    );
     draft.set(typed.to_string());
     (session, draft, Signal::new(String::new()))
 }
@@ -80,7 +85,12 @@ fn focused_on_one(typed: &str) -> (Signal<EditorSession>, Signal<String>, Signal
 /// The same, with the draft left exactly as the section holds it.
 fn focused_clean() -> (Signal<EditorSession>, Signal<String>, Signal<String>) {
     let (session, mut draft, status) = focused_on_one("");
-    sync(&session, &mut draft);
+    sync(
+        &session,
+        &mut draft,
+        Signal::new(String::new()),
+        Before::moving(&session),
+    );
     (session, draft, status)
 }
 
@@ -154,7 +164,12 @@ fn a_save_straight_after_a_commit_leaves_nothing_to_warn_about() {
 fn with_nothing_pending_it_changes_nothing() {
     in_runtime(|| {
         let (mut session, mut draft, mut status) = focused_on_one("");
-        sync(&session, &mut draft); // discard the edit: draft == committed body
+        sync(
+            &session,
+            &mut draft,
+            Signal::new(String::new()),
+            Before::moving(&session),
+        ); // discard the edit: draft == committed body
         assert!(!is_pending(&session, &draft));
         let before = session.read().source().to_string();
         assert!(commit_and_resync(&mut session, &mut draft, &mut status));
@@ -178,7 +193,12 @@ fn a_refused_commit_blocks_and_leaves_the_users_draft_alone() {
         let id = find_in(&session.read().document_map_nodes(), "scale").unwrap();
         session.write().focus(id).unwrap();
         let mut draft = Signal::new(String::new());
-        sync(&session, &mut draft);
+        sync(
+            &session,
+            &mut draft,
+            Signal::new(String::new()),
+            Before::moving(&session),
+        );
         draft.set("not a number".to_string());
         let mut status = Signal::new(String::new());
 
@@ -278,7 +298,12 @@ fn leaving_the_raw_view_with_an_uncommitted_raw_draft_commits_it() {
         // `leave_raw_guarded` in the app: commit_and_resync, then leave, then sync.
         assert!(commit_and_resync(&mut session, &mut draft, &mut status));
         session.write().leave_raw();
-        sync(&session, &mut draft);
+        sync(
+            &session,
+            &mut draft,
+            Signal::new(String::new()),
+            Before::moving(&session),
+        );
 
         assert!(
             session.read().source().contains("BODY"),
@@ -503,7 +528,12 @@ fn the_draft_is_not_reset_over_text_the_page_holds() {
     in_runtime(|| {
         let (session, mut draft, _status) = input_lost("typed");
         draft.set("what Rust has".into());
-        sync(&session, &mut draft);
+        sync(
+            &session,
+            &mut draft,
+            Signal::new(String::new()),
+            Before::moving(&session),
+        );
         assert_eq!(
             *draft.read(),
             "what Rust has",

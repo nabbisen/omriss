@@ -386,6 +386,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("stats.sections", "sections"),
     ("stats.words", "words"),
+    (
+        "status.action_not_run",
+        "Not done: typing arrived at the same moment. Your typing is kept. You can do it again.",
+    ),
     ("status.crlf", "CRLF"),
     (
         "status.input_recovered",

@@ -13,7 +13,7 @@ use crate::file::file_dialog::{self, OpenOutcome, SaveOutcome};
 use crate::shell::app_ctx::{AppCtx, Modal, commit_pending, has_unsaved, sync_draft};
 use crate::shell::save_outcome::apply_save_outcome;
 use crate::storage::settings::AppSettings;
-use omriss_components::{Caret, show_text};
+use omriss_components::draft_sync::Before;
 use omriss_components::{
     ConfirmDeleteChoice, ExtModifiedChoice, SectionTitleAction, SectionTitleChoice, UnsavedChoice,
 };
@@ -52,6 +52,7 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
             let format = omriss_core::formats::detection::detect_format(Some(&path), &text);
             match EditorSession::open_detected(text, Some(path.clone()), profile, format) {
                 Ok(opened) => {
+                    let before = Before::replacing(&ctx.session);
                     ctx.session.set(opened);
                     ctx.selected_card.set(0);
                     // One opening rule for every format (RFC-085 §3.3): a file
@@ -61,7 +62,7 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
                     // the node the Writing Area shows.
                     ctx.session.write().settle_on_open();
                     document_replaced(ctx);
-                    sync_draft(ctx);
+                    sync_draft(ctx, before);
                     // What a later save compares the file with (RFC-068 §7.6).
                     ctx.session.write().set_disk_stamp(Some(stamp));
                     ctx.status.set("status.ready".into());
@@ -148,10 +149,11 @@ fn finish_save(outcome: SaveOutcome, ctx: &mut AppCtx) {
 
 /// Create a blank document, resetting all transient state.
 pub(crate) fn handle_new(mut ctx: AppCtx) {
+    let before = Before::replacing(&ctx.session);
     ctx.session.set(EditorSession::new_document());
     ctx.selected_card.set(0);
     document_replaced(ctx);
-    show_text(&mut ctx.draft, String::new(), Caret::Moved);
+    sync_draft(ctx, before);
     ctx.status.set("status.ready".into());
 }
 
@@ -240,6 +242,7 @@ pub(crate) fn handle_reload(mut ctx: AppCtx) {
             stamp,
             ..
         } => {
+            let before = Before::editing(&ctx.session);
             let reloaded = ctx.session.write().reload_from_disk(text, profile, stamp);
             match reloaded {
                 Ok(()) => {
@@ -247,7 +250,7 @@ pub(crate) fn handle_reload(mut ctx: AppCtx) {
                     ctx.session.write().settle_on_open();
                     ctx.selected_card.set(0);
                     document_replaced(ctx);
-                    sync_draft(ctx);
+                    sync_draft(ctx, before);
                     ctx.status.set("status.reloaded".into());
                 }
                 Err(_) => ctx.modal.set(Modal::OpenError {
@@ -264,10 +267,11 @@ pub(crate) fn handle_reload(mut ctx: AppCtx) {
 pub(crate) fn handle_confirm_delete(choice: ConfirmDeleteChoice, mut ctx: AppCtx) {
     ctx.modal.set(Modal::None);
     if choice == ConfirmDeleteChoice::Delete {
+        let before = Before::editing(&ctx.session);
         let del_result = ctx.session.write().delete_focused();
         match del_result {
             Ok(_) => {
-                sync_draft(ctx);
+                sync_draft(ctx, before);
                 ctx.status.set("status.unsaved".into());
             }
             Err(_) => ctx.status.set("error.struct.stale_node".into()),
@@ -284,6 +288,7 @@ pub(crate) fn handle_section_title_choice(
     ctx.modal.set(Modal::None);
     if let SectionTitleChoice::Confirm(title) = choice {
         let has_focus = ctx.session.read().current_snapshot().is_some();
+        let before = Before::editing(&ctx.session);
 
         let result = match action {
             SectionTitleAction::AddTopLevel => ctx.session.write().add_top_level_section(&title),
@@ -339,7 +344,7 @@ pub(crate) fn handle_section_title_choice(
                 }
                 // Sync draft to the new section's body (empty for a freshly
                 // created section) so the textarea reflects reality.
-                sync_draft(ctx);
+                sync_draft(ctx, before);
                 ctx.status.set("status.unsaved".into());
             }
             Err(error) => ctx.status.set(section_title_failure_key(&error).into()),

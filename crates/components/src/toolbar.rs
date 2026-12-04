@@ -42,15 +42,17 @@ pub fn Toolbar(
         if !draft_sync::commit_or_block(&mut session, &mut draft, &mut status) {
             return;
         }
+        let before = draft_sync::Before::moving(&session);
         session.write().back();
-        draft_sync::sync(&session, &mut draft);
+        draft_sync::sync(&session, &mut draft, status, before);
     };
     let forward = move |_| {
         if !draft_sync::commit_or_block(&mut session, &mut draft, &mut status) {
             return;
         }
+        let before = draft_sync::Before::moving(&session);
         session.write().forward();
-        draft_sync::sync(&session, &mut draft);
+        draft_sync::sync(&session, &mut draft, status, before);
     };
 
     rsx! {

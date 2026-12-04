@@ -10,7 +10,7 @@ use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::DialogLabels;
 
 use omriss_components::SectionTitleAction;
-use omriss_components::draft_sync;
+use omriss_components::draft_sync::{self, Before};
 
 // ── Modal state ──────────────────────────────────────────────────────────────
 
@@ -79,8 +79,8 @@ impl AppCtx {
 /// Syncs the draft editor buffer to the committed content of the focused
 /// node — Markdown's section body, or (RFC-054 J7b) a focused JSON node's
 /// current editable/raw text.
-pub(crate) fn sync_draft(mut ctx: AppCtx) {
-    draft_sync::sync(&ctx.session, &mut ctx.draft);
+pub(crate) fn sync_draft(mut ctx: AppCtx, before: Before) {
+    draft_sync::sync(&ctx.session, &mut ctx.draft, ctx.status, before);
 }
 
 /// The one rule for "unsaved" (RFC-088 §10): anything that is not in the file.
@@ -103,7 +103,8 @@ pub(crate) fn leave_raw_guarded(mut ctx: AppCtx) -> bool {
     if !commit_pending(ctx) {
         return false;
     }
+    let before = Before::moving(&ctx.session);
     ctx.session.write().leave_raw();
-    sync_draft(ctx);
+    sync_draft(ctx, before);
     true
 }

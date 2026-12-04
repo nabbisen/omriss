@@ -581,8 +581,9 @@ pub fn DocumentMapPane(
                         ) {
                             return;
                         }
+                        let before = crate::draft_sync::Before::moving(&session);
                         session.write().leave_raw();
-                        sync_draft(&session, &mut draft.clone());
+                        sync_draft(&session, &mut draft.clone(), status, before);
                         return;
                     }
                     open_raw(&mut session.clone(), &mut draft.clone(), &mut status.clone());

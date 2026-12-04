@@ -57,7 +57,9 @@ const LEDGER_SCRIPT: &str = concat!(
     if (!area || !area.hasAttribute || !area.hasAttribute('data-draft-area')) return;
     const sink = document.getElementById('omriss-input-report');
     if (!sink) return;
-    const digest = omrissDigest(area.value);
+    // Which field, and its generation (RFC-090 §8.1.3): `field.generation|digest`.
+    const digest = (area.getAttribute('data-draft-field') || '0') + '.' +
+      (area.__omrissGeneration || 0) + '|' + omrissDigest(area.value);
     sink.value = digest;
     sink.dispatchEvent(new Event('input', { bubbles: true }));
     // Once the input has been handled (the page is single-threaded: the interpreter's own
@@ -191,8 +193,24 @@ pub fn forget() {
 /// What a draft text area's `oninput` does: record the digest of what arrived, and set the
 /// draft. The one way a draft is fed from a text area (`text_area_sites_tests`).
 pub fn received(mut draft: Signal<String>, value: String) {
+    // Typing from before the field's generation is late typing for what the field showed
+    // then; the write it crossed takes it there (RFC-090 §8.1).
+    if !crate::field::input_arrived() {
+        return;
+    }
     LEDGER.write().received = Some(digest_of(&value));
     draft.set(value);
+}
+
+/// A report's field and generation, if it names them, and its digest.
+fn source_of(report: &str) -> (Option<(u32, u32)>, &str) {
+    let Some((source, digest)) = report.split_once('|') else {
+        return (None, report);
+    };
+    let source = source
+        .split_once('.')
+        .and_then(|(field, generation)| Some((field.parse().ok()?, generation.parse().ok()?)));
+    (source, digest)
 }
 
 /// The hidden element the page's reports are sent to. One, in the application's root.
@@ -210,13 +228,21 @@ pub fn InputReportSink(draft: Signal<String>, status: Signal<String>) -> Element
                 let sent = event.value();
                 match sent.strip_prefix('!') {
                     Some(settled) => {
+                        let (_, settled) = source_of(settled);
                         let settled = Digest::parse(settled);
                         let ledger = *LEDGER.peek();
                         if settled.is_some() && ledger.reported == settled && !ledger.agrees() {
                             start(draft, status, None, Some(ledger.reported));
                         }
                     }
-                    None => LEDGER.write().reported = Digest::parse(&sent),
+                    None => {
+                        let (source, digest) = source_of(&sent);
+                        // The ledger is about the current draft: a report of late typing
+                        // is not one of its inputs.
+                        if crate::field::report_arrived(source) {
+                            LEDGER.write().reported = Digest::parse(digest);
+                        }
+                    }
                 }
             },
         }

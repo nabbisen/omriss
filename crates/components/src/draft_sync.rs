@@ -14,7 +14,9 @@ use dioxus::prelude::*;
 use omriss_core::{DocumentFormat, FocusedContent};
 use omriss_ui::{EditorSession, StructureErrorKindCatalogKey};
 
-use crate::field::{Caret, show_committed, show_text};
+pub use crate::field::late::Before;
+use crate::field::late::Change;
+use crate::field::{Caret, leave, show_committed, show_text};
 
 /// RFC-054 §10's context-specific message for a JSON edit failure, chosen
 /// generically — without value-kind context, since every caller here is a
@@ -87,43 +89,48 @@ pub fn commit_or_block(
     if !crate::input_ledger::gate(*draft, *status, None) {
         return false;
     }
-    if session.read().raw_editing() {
-        let d = draft.read().clone();
-        if !session.read().raw_draft_differs(&d) {
-            return true;
+    let d = draft.read().clone();
+    match commit_text(session, &d) {
+        Ok(()) => true,
+        Err(key) => {
+            status.set(key.into());
+            false
         }
-        let result = session.write().commit_raw_draft(&d);
-        return match result {
-            Ok(_) => true,
-            Err(_) => {
-                status.set("error.stale_edit".into());
-                false
-            }
-        };
+    }
+}
+
+/// Commits `d` as the text of what the session shows, if it differs; `Err` is the message
+/// for a refused commit. [`commit_or_block`] without the draft and its gate, for late
+/// typing the page answered with (RFC-090 §8.1.2).
+pub(crate) fn commit_text(
+    session: &mut Signal<EditorSession>,
+    d: &str,
+) -> Result<(), &'static str> {
+    if session.read().raw_editing() {
+        if !session.read().raw_draft_differs(d) {
+            return Ok(());
+        }
+        let result = session.write().commit_raw_draft(d);
+        return result.map(drop).map_err(|_| "error.stale_edit");
     }
     if session.read().format() != DocumentFormat::Markdown {
-        let d = draft.read().clone();
-        if !session.read().structured_draft_differs(&d) {
-            return true;
+        if !session.read().structured_draft_differs(d) {
+            return Ok(());
         }
-        let result = session.write().commit_structured_draft(&d);
-        return match result {
-            Ok(_) => true,
-            Err(kind) => {
-                status.set(json_edit_error_key(kind).into());
-                false
-            }
-        };
+        let result = session.write().commit_structured_draft(d);
+        return result.map(drop).map_err(json_edit_error_key);
     }
     let snap = session.read().current_snapshot();
-    let Some(s) = snap else { return true };
-    let d = draft.read().clone();
-    if session.read().body_draft_differs(&d) && session.write().commit_focused_body(&s, d).is_err()
+    let Some(s) = snap else { return Ok(()) };
+    if session.read().body_draft_differs(d)
+        && session
+            .write()
+            .commit_focused_body(&s, d.to_string())
+            .is_err()
     {
-        status.set("error.stale_edit".into());
-        return false;
+        return Err("error.stale_edit");
     }
-    true
+    Ok(())
 }
 
 /// [`commit_or_block`], then — on success — set the draft to what was actually
@@ -171,10 +178,11 @@ pub fn open_node(
     if !commit_or_block(session, draft, status) {
         return false;
     }
+    let before = Before::moving(session);
     if session.write().focus(id).is_err() {
         return false;
     }
-    sync(session, draft);
+    sync(session, draft, *status, before);
     true
 }
 
@@ -187,8 +195,9 @@ pub fn open_overview(
     if !commit_or_block(session, draft, status) {
         return false;
     }
+    let before = Before::moving(session);
     session.write().show_outline();
-    sync(session, draft);
+    sync(session, draft, *status, before);
     true
 }
 
@@ -203,8 +212,9 @@ pub fn open_raw(
     if !commit_or_block(session, draft, status) {
         return false;
     }
-    sync(session, draft);
+    let before = Before::moving(session);
     session.write().show_raw();
+    sync(session, draft, *status, before);
     true
 }
 
@@ -217,14 +227,39 @@ pub fn zoom_out(
     if !commit_or_block(session, draft, status) {
         return false;
     }
+    let before = Before::moving(session);
     session.write().zoom_out();
-    sync(session, draft);
+    sync(session, draft, *status, before);
+    true
+}
+
+/// Shows the preview, which takes the Writing Area's field away: pending typing is
+/// committed, and what arrives in the field meanwhile too (RFC-090 §8.1).
+pub fn open_preview(
+    session: &mut Signal<EditorSession>,
+    draft: &mut Signal<String>,
+    status: &mut Signal<String>,
+    mut preview_open: Signal<bool>,
+) -> bool {
+    if !commit_and_resync(session, draft, status) {
+        return false;
+    }
+    let before = Before::moving(session);
+    leave(draft, before.into_change(*session, *status));
+    preview_open.set(true);
     true
 }
 
 /// Shows the focused node's committed content: the draft, and its field, take
 /// [`document_text`]. For a change the field did not make itself (RFC-090 §3.2).
-pub fn sync(session: &Signal<EditorSession>, draft: &mut Signal<String>) {
+/// `before` is what the action was, taken before it: it says what to do if typing that
+/// omriss has not received is in the field (§8.1.2).
+pub fn sync(
+    session: &Signal<EditorSession>,
+    draft: &mut Signal<String>,
+    status: Signal<String>,
+    before: Before,
+) {
     // RFC-088 §3.3: the draft is never reset over text the page holds and Rust never
     // received. Every path here commits first, which refuses on a disagreement; this is
     // the second line, for a caller that does not.
@@ -232,7 +267,8 @@ pub fn sync(session: &Signal<EditorSession>, draft: &mut Signal<String>) {
         return;
     }
     let text = document_text(session);
-    show_text(draft, text, Caret::Moved);
+    let change: Change = before.into_change(*session, status);
+    show_text(draft, text, Caret::Moved, change);
 }
 
 /// What the draft of the current view holds when nothing is pending: Markdown's section

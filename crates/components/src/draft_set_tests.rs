@@ -38,6 +38,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "draft.set(committed)",
         "a commit that only stored the text: the field holds the same, line endings aside",
     ),
+    (
+        "field.rs",
+        "draft.set(held)",
+        "after a refused write, what the page answered that the field holds (RFC-090 §8.1)",
+    ),
+    (
+        "late.rs",
+        "draft.set(held)",
+        "late typing: the page wrote nothing, and this is what its field holds (RFC-090 §8.1.2)",
+    ),
 ];
 
 fn file_of(offender: &str) -> &str {

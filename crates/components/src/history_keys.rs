@@ -20,7 +20,7 @@ use dioxus::prelude::*;
 use keyboard_types::{Code, Modifiers};
 use omriss_ui::EditorSession;
 
-use crate::draft_sync::{commit_or_block, is_pending, sync};
+use crate::draft_sync::{Before, commit_or_block, is_pending, sync};
 
 /// What the page's `<head>` is given beside [`crate::STARTUP_HEAD`]: the engine's own
 /// undo and redo are cancelled however they were asked for. The engine's history belongs
@@ -90,17 +90,19 @@ pub fn act_on_history(
                 // Nothing was applied: then there is no step of it to undo, and the
                 // step before it is not what was asked for.
                 if session.peek().revision() == before {
-                    sync(&session, &mut draft);
+                    sync(&session, &mut draft, status, Before::moving(&session));
                     return;
                 }
             }
+            let before = Before::undoing(&session);
             if session.write().undo().is_ok() {
-                sync(&session, &mut draft);
+                sync(&session, &mut draft, status, before);
             }
         }
         HistoryKey::Redo => {
+            let before = Before::editing(&session);
             if !pending && session.write().redo().is_ok() {
-                sync(&session, &mut draft);
+                sync(&session, &mut draft, status, before);
             }
         }
     }

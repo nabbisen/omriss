@@ -20,7 +20,8 @@ use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{EditorSession, StructureErrorKindCatalogKey};
 
 use crate::draft_sync::json_edit_error_key;
-use crate::field::{Caret, show_committed, show_text};
+use crate::field::late::Change;
+use crate::field::{Caret, Slot, show_committed, show_text, use_draft_field};
 
 #[component]
 pub fn StructuredFocusView(
@@ -171,12 +172,14 @@ fn StringField(
     onblur: EventHandler<Event<FocusData>>,
 ) -> Element {
     let first = use_hook(|| draft.peek().clone());
+    let field = use_draft_field(Slot::JsonText);
     rsx! {
         textarea {
             "data-focus-primary": "true",
             class: "structured-value-input",
             rows: "1",
             "aria-label": "{label}",
+            "data-draft-field": "{field}",
             "data-draft-area": "true",
             "data-created-with-text": "true",
             initial_value: "{first}",
@@ -195,6 +198,7 @@ fn NumberField(
     onblur: EventHandler<Event<FocusData>>,
 ) -> Element {
     let first = use_hook(|| draft.peek().clone());
+    let field = use_draft_field(Slot::JsonNumber);
     rsx! {
         input {
             r#type: "text",
@@ -202,6 +206,7 @@ fn NumberField(
             class: if is_invalid { "structured-value-input invalid" } else { "structured-value-input" },
             "aria-label": "{label}",
             "aria-invalid": if is_invalid { "true" } else { "false" },
+            "data-draft-field": "{field}",
             "data-draft-area": "true",
             "data-created-with-text": "true",
             initial_value: "{first}",
@@ -220,12 +225,14 @@ fn GroupField(
     onblur: EventHandler<Event<FocusData>>,
 ) -> Element {
     let first = use_hook(|| draft.peek().clone());
+    let field = use_draft_field(Slot::JsonGroup);
     rsx! {
         textarea {
             "data-focus-primary": "true",
             class: if is_invalid { "structured-raw-editor invalid" } else { "structured-raw-editor" },
             "aria-label": "{label}",
             "aria-invalid": if is_invalid { "true" } else { "false" },
+            "data-draft-field": "{field}",
             "data-draft-area": "true",
             "data-created-with-text": "true",
             initial_value: "{first}",
@@ -277,7 +284,12 @@ fn commit_onoff(
     if !crate::input_ledger::gate(draft, status, None) {
         return;
     }
-    show_text(&mut draft, literal.to_string(), Caret::Moved);
+    show_text(
+        &mut draft,
+        literal.to_string(),
+        Caret::Moved,
+        Change::commit(),
+    );
     let result = session.write().commit_structured_draft(literal);
     if let Err(kind) = result {
         status.set(json_edit_error_key(kind).into());

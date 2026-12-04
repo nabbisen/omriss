@@ -387,6 +387,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("stats.sections", "セクション"),
     ("stats.words", "語"),
+    (
+        "status.action_not_run",
+        "同じ瞬間に入力があったため、操作は実行されませんでした。入力した文字は残っています。もう一度操作できます。",
+    ),
     ("status.crlf", "CRLF"),
     (
         "status.input_recovered",

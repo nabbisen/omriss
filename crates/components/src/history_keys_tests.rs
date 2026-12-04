@@ -383,7 +383,8 @@ fn on_the_documents_surfaces_and_the_root_they_undo_and_redo() {
                 session.write().show_outline();
             }
             let mut draft = signals().draft;
-            crate::draft_sync::sync(&session, &mut draft);
+            let before = crate::draft_sync::Before::moving(&session);
+            crate::draft_sync::sync(&session, &mut draft, Signal::new(String::new()), before);
         });
         settle(&mut dom);
         let changed = source(&mut dom);

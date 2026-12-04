@@ -19,30 +19,31 @@ use crate::test_keys::click_without_rendering;
 use crate::test_texts::elements_in;
 use crate::{FocusedContentPane, HistoryKey, RawSourceView, SearchPanel, act_on_history};
 
-const MARKDOWN: &str = "# One\n\nalpha\n\n## Inner\n\ndeep\n\n# Two\n\nalpha\n\n# Three\n\ntail\n";
+pub(super) const MARKDOWN: &str =
+    "# One\n\nalpha\n\n## Inner\n\ndeep\n\n# Two\n\nalpha\n\n# Three\n\ntail\n";
 
 #[derive(Clone, Copy)]
-struct Opening {
+pub(super) struct Opening {
     format: DocumentFormat,
     source: &'static str,
 }
 
-const JSON: Opening = Opening {
+pub(super) const JSON: Opening = Opening {
     format: DocumentFormat::Json,
     source: "{\"name\": \"alpha\", \"other\": \"alpha\", \"count\": 12, \"more\": 34, \"on\": false, \"box\": {\"a\": 1}, \"bag\": {\"b\": 2}}\n",
 };
 
-const SECTIONS: Opening = Opening {
+pub(super) const SECTIONS: Opening = Opening {
     format: DocumentFormat::Markdown,
     source: MARKDOWN,
 };
 
 #[derive(Clone, Copy)]
-struct Signals {
-    session: Signal<EditorSession>,
-    draft: Signal<String>,
-    status: Signal<String>,
-    preview_open: Signal<bool>,
+pub(super) struct Signals {
+    pub(super) session: Signal<EditorSession>,
+    pub(super) draft: Signal<String>,
+    pub(super) status: Signal<String>,
+    pub(super) preview_open: Signal<bool>,
 }
 
 thread_local! {
@@ -86,13 +87,13 @@ fn page() -> Element {
 }
 
 /// A mounted page, and what it was told to build.
-struct Page {
+pub(super) struct Page {
     dom: VirtualDom,
     signals: Signals,
 }
 
 impl Page {
-    fn open(opening: Opening) -> Self {
+    pub(super) fn open(opening: Opening) -> Self {
         OPENING.with(|o| o.set(opening));
         let mut dom = VirtualDom::new(page);
         let _ = dom.rebuild_to_vec();
@@ -104,7 +105,7 @@ impl Page {
     }
 
     /// Renders what is waiting, and returns the texts written into elements by it.
-    fn render(&mut self) -> Vec<(&'static str, String)> {
+    pub(super) fn render(&mut self) -> Vec<(&'static str, String)> {
         let mut written = Vec::new();
         for _ in 0..5 {
             let mut edits = Mutations::default();
@@ -114,12 +115,12 @@ impl Page {
         written
     }
 
-    fn run<T>(&mut self, act: impl FnOnce(Signals) -> T) -> T {
+    pub(super) fn run<T>(&mut self, act: impl FnOnce(Signals) -> T) -> T {
         let signals = self.signals;
         self.dom.in_scope(ScopeId::ROOT, || act(signals))
     }
 
-    fn node(&mut self, title: &str) -> NodeId {
+    pub(super) fn node(&mut self, title: &str) -> NodeId {
         self.run(|s| {
             s.session
                 .peek()
@@ -131,29 +132,29 @@ impl Page {
         })
     }
 
-    fn open_node(&mut self, title: &str) {
+    pub(super) fn open_node(&mut self, title: &str) {
         let id = self.node(title);
         assert!(self.run(|mut s| open_node(&mut s.session, &mut s.draft, &mut s.status, id)));
     }
 
     /// What typing does: the field's `oninput`.
-    fn type_text(&mut self, text: &str) {
+    pub(super) fn type_text(&mut self, text: &str) {
         let text = text.to_string();
         self.run(|s| crate::input_ledger::received(s.draft, text));
     }
 
-    fn commit(&mut self) {
+    pub(super) fn commit(&mut self) {
         assert!(
             self.run(|mut s| { commit_and_resync(&mut s.session, &mut s.draft, &mut s.status) })
         );
     }
 
-    fn history(&mut self, key: HistoryKey) {
+    pub(super) fn history(&mut self, key: HistoryKey) {
         self.run(|s| act_on_history(key, s.session, s.draft, s.status));
     }
 
     /// Presses the first element with this class.
-    fn press(&mut self, class: &str) {
+    pub(super) fn press(&mut self, class: &str) {
         let id = elements_in(&self.dom)
             .into_iter()
             .find(|e| {
@@ -166,7 +167,7 @@ impl Page {
         click_without_rendering(&mut self.dom, id);
     }
 
-    fn draft(&mut self) -> String {
+    pub(super) fn draft(&mut self) -> String {
         self.run(|s| s.draft.peek().clone())
     }
 }
@@ -235,6 +236,44 @@ fn a_field_created_again_is_created_with_the_draft_of_that_moment() {
     assert_eq!(created.len(), 1, "{created:?}");
     assert_eq!(created[0].0, "initial_value");
     assert!(created[0].1.contains("typed since"), "{created:?}");
+}
+
+/// RFC-090 §8.1: a field about to leave the page is sealed, so what omriss takes the view
+/// to show (`slot_of`) must be what it does show. A field sealed and then kept would take no
+/// more typing.
+#[test]
+fn the_field_on_screen_is_the_one_omriss_takes_the_view_to_show() {
+    fn shown(page: &mut Page, expected: Option<super::Slot>, what: &str) {
+        let _ = page.render();
+        let on_screen = super::on_screen().map(|field| field.slot);
+        let taken = page.run(|s| super::slot_of(&s.session.peek()));
+        assert_eq!(on_screen, expected, "{what}: rendered");
+        assert_eq!(taken, expected, "{what}: taken to be");
+    }
+
+    let mut page = Page::open(SECTIONS);
+    shown(&mut page, None, "overview");
+    page.open_node("Two");
+    shown(&mut page, Some(super::Slot::Body), "a section");
+    page.run(|mut s| s.session.write().show_raw());
+    shown(&mut page, None, "plain file text, read-only");
+    page.press("raw-edit-toggle");
+    shown(&mut page, Some(super::Slot::Raw), "plain file text, edited");
+    drop(page);
+
+    let mut page = Page::open(JSON);
+    for (node, slot) in [
+        ("name", Some(super::Slot::JsonText)),
+        ("count", Some(super::Slot::JsonNumber)),
+        ("on", None),
+    ] {
+        page.open_node(node);
+        shown(&mut page, slot, node);
+    }
+    page.open_node("box");
+    let _ = page.render();
+    page.press("btn-show-raw");
+    shown(&mut page, Some(super::Slot::JsonGroup), "a group's text");
 }
 
 // ── Every external source goes through `show_text` ─────────────────────────
@@ -329,13 +368,14 @@ fn a_reload_writes_the_text_read_again() {
     page.run(|mut s| {
         let other = MARKDOWN.replace("# Two\n\nalpha", "# Two\n\nfrom disk");
         let profile = FileTextProfile::detect(&other, false);
+        let before = crate::draft_sync::Before::editing(&s.session);
         assert!(
             s.session
                 .write()
                 .reload_from_disk(other, profile, omriss_ui::ContentStamp::of(b"read again"))
                 .is_ok()
         );
-        crate::draft_sync::sync(&s.session, &mut s.draft);
+        crate::draft_sync::sync(&s.session, &mut s.draft, s.status, before);
     });
     let now = page.draft();
     assert_eq!(shown::take(), vec![moved(&now)]);

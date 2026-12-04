@@ -16,8 +16,9 @@ use dioxus::prelude::*;
 use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t, t_args};
 
-use crate::draft_sync::{commit_and_resync, commit_or_block, sync};
-use crate::field::{Caret, show_text};
+use crate::draft_sync::{Before, commit_and_resync, commit_or_block, sync};
+use crate::field::late::Change;
+use crate::field::{Caret, Slot, show_text, use_draft_field};
 use crate::unreadable::WhyNoStructureWhileMapHidden;
 
 /// The editing limit in the words the notice uses: "1 MB".
@@ -48,7 +49,8 @@ pub fn RawSourceView(
     let toggle_editing = move |_| {
         if !editing {
             let text = session.write().begin_raw_edit();
-            show_text(&mut draft.clone(), text, Caret::Moved);
+            // The view is read-only until now: there is no field yet.
+            show_text(&mut draft.clone(), text, Caret::Moved, Change::commit());
             return;
         }
         // Commit first; a refused commit keeps the user in the editor.
@@ -59,8 +61,9 @@ pub fn RawSourceView(
         ) {
             return;
         }
+        let before = Before::moving(&session);
         session.write().end_raw_edit();
-        sync(&session, &mut draft.clone());
+        sync(&session, &mut draft.clone(), status, before);
     };
     // Apply on blur, like every other draft (RFC-050).
     let apply = move |_: Event<FocusData>| {
@@ -131,9 +134,11 @@ fn RawField(
 ) -> Element {
     let lang = *locale.read();
     let first = use_hook(|| draft.peek().clone());
+    let field = use_draft_field(Slot::Raw);
     rsx! {
         textarea {
             class: "raw-editor",
+            "data-draft-field": "{field}",
             "data-focus-primary": "true",
             "aria-label": t(lang, "raw.editor_label"),
             spellcheck: "false",

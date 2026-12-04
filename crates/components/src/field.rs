@@ -11,11 +11,31 @@
 //!   comes back;
 //! * every other change of a draft is an **external write**, made on purpose, by
 //!   [`show_text`].
+//!
+//! **A write never replaces typing omriss has not received** (§8.1). It is one page
+//! script that compares and writes: it writes only if the field still holds what omriss
+//! believes it holds, and otherwise writes nothing and answers with what the field does
+//! hold ([`late`] decides what then). The page runs one script at a time, so no key can
+//! come between the compare and the write.
+//!
+//! **Every field has an identity and a generation.** The script addresses the one field by
+//! its identity. The generation is raised by every write that is applied, the page's input
+//! reports carry it, and an input from before it ([`is_current`]) is late typing for what
+//! the field showed before: it never enters the new draft.
 
+use std::cell::RefCell;
+
+#[cfg(not(test))]
+use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
-use omriss_core::normalize_to_lf;
+use omriss_core::{DocumentFormat, FocusedContent, ValueKind, normalize_to_lf};
+use omriss_ui::{EditorSession, ViewMode};
 
 use crate::input_ledger::digest_of;
+
+pub(crate) mod late;
+
+use late::Change;
 
 /// Where the caret goes after an external write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,19 +47,186 @@ pub enum Caret {
     Kept,
 }
 
-/// Writes the text into the draft's field. The data comes through the eval channel
-/// (RFC-060 §12): the text, the digest of the draft it replaces, and whether to keep the
-/// caret. A field that is not in the page yet is created with the text instead.
-///
-/// A key pressed between the decision to write and the write is in the field, and the
-/// draft has taken it: the write replaces both, so the field then reports what it holds,
-/// as for typing, and the two agree.
-const SHOW_SCRIPT: &str = concat!(
+/// Which of the draft fields: each is a component of its own, so a view that shows another
+/// kind has another element, and the one on screen now goes away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Slot {
+    Body,
+    Raw,
+    JsonText,
+    JsonNumber,
+    JsonGroup,
+}
+
+/// The kind of draft field the Writing Area shows for `session`, if it shows one. (The
+/// preview and a group's closed text are the view's own: no field is on screen then.)
+pub(crate) fn slot_of(session: &EditorSession) -> Option<Slot> {
+    if session.is_raw() {
+        return session.raw_editing().then_some(Slot::Raw);
+    }
+    if session.format() == DocumentFormat::Markdown {
+        return matches!(session.view_mode(), ViewMode::Focus(_)).then_some(Slot::Body);
+    }
+    match session.focused_structured_content()? {
+        FocusedContent::StructuredValue { value_kind, .. } => match value_kind {
+            ValueKind::OnOff | ValueKind::NoValue => None,
+            ValueKind::Text => Some(Slot::JsonText),
+            _ => Some(Slot::JsonNumber),
+        },
+        FocusedContent::StructuredGroup { .. } => Some(Slot::JsonGroup),
+        _ => None,
+    }
+}
+
+// ── The draft fields on screen ─────────────────────────────────────────────
+
+#[derive(Clone, Copy)]
+struct Mounted {
+    id: u32,
+    slot: Slot,
+    /// What the page's field has, or will have when the writes on their way are applied.
+    generation: u32,
+}
+
+#[derive(Default)]
+struct Fields {
+    ids: u32,
+    generations: u32,
+    mounted: Vec<Mounted>,
+    /// The input the page just reported is from before its field's generation.
+    stale_input: bool,
+    /// How many inputs of the current generation have arrived.
+    inputs: u64,
+}
+
+thread_local! {
+    // The UI runs on one thread. Nothing renders from this, so it is not a signal.
+    static FIELDS: RefCell<Fields> = RefCell::new(Fields::default());
+}
+
+/// The identity of a draft field's element, for its `data-draft-field`. Called by each
+/// component that holds one, which is on screen exactly as long as its element is.
+pub(crate) fn use_draft_field(slot: Slot) -> u32 {
+    let id = use_hook(|| {
+        FIELDS.with_borrow_mut(|f| {
+            f.ids += 1;
+            let id = f.ids;
+            f.mounted.push(Mounted {
+                id,
+                slot,
+                generation: 0,
+            });
+            id
+        })
+    });
+    use_drop(move || FIELDS.with_borrow_mut(|f| f.mounted.retain(|m| m.id != id)));
+    id
+}
+
+/// The draft field on screen: omriss shows one at a time.
+fn on_screen() -> Option<Mounted> {
+    FIELDS.with_borrow(|f| f.mounted.last().copied())
+}
+
+/// Whether there is a draft field to protect.
+pub(crate) fn has_field() -> bool {
+    on_screen().is_some()
+}
+
+/// The page did not take the generation `sent` (it has no such field, or the script
+/// failed): expect `page`, what it has, again. Otherwise every later input would be taken
+/// for late typing.
+fn generation_not_taken(id: u32, sent: u32, page: u32) {
+    FIELDS.with_borrow_mut(|f| {
+        if let Some(m) = f
+            .mounted
+            .iter_mut()
+            .find(|m| m.id == id && m.generation == sent)
+        {
+            m.generation = page;
+        }
+    });
+}
+
+/// Gives the field `id` a generation, if it is still on screen.
+fn set_generation(id: u32, generation: u32) {
+    FIELDS.with_borrow_mut(|f| {
+        if let Some(m) = f.mounted.iter_mut().find(|m| m.id == id) {
+            m.generation = generation;
+        }
+    });
+}
+
+fn next_generation() -> u32 {
+    FIELDS.with_borrow_mut(|f| {
+        f.generations += 1;
+        f.generations
+    })
+}
+
+/// Whether an input of this field and generation is typing into what the draft holds now.
+fn is_current(id: u32, generation: u32) -> bool {
+    FIELDS.with_borrow(|f| {
+        f.mounted
+            .iter()
+            .any(|m| m.id == id && m.generation == generation)
+    })
+}
+
+/// The page reports an input before the input's own event (RFC-088), with the field and
+/// its generation. Returns whether it is current; the event that follows is judged by it.
+pub(crate) fn report_arrived(source: Option<(u32, u32)>) -> bool {
+    let current = source.is_none_or(|(id, generation)| is_current(id, generation));
+    FIELDS.with_borrow_mut(|f| f.stale_input = !current);
+    current
+}
+
+/// Whether the input event that arrived now belongs in the draft.
+pub(crate) fn input_arrived() -> bool {
+    FIELDS.with_borrow_mut(|f| {
+        let stale = std::mem::take(&mut f.stale_input);
+        if !stale {
+            f.inputs += 1;
+        }
+        !stale
+    })
+}
+
+fn inputs() -> u64 {
+    FIELDS.with_borrow(|f| f.inputs)
+}
+
+// ── The page's side ────────────────────────────────────────────────────────
+
+/// How long the write script waits before it looks at the field: nothing, but in the
+/// build that proves RFC-090 §8.1.4, where a key must land between the decision to write
+/// and the write (`scripts/gui/build-late-typing.sh`).
+const WRITE_DELAY_MS: u32 = 0;
+
+/// Compares and writes (RFC-090 §8.1.1). The data comes through the eval channel
+/// (RFC-060 §12). `from` and `to` are the field's generation before and after; `area` and
+/// `line` are the digests of the text omriss believes it holds, as a text area and as a
+/// one-line field would hold it. A field that is about to leave the page (`seal`) is not
+/// written, and takes no more typing.
+const WRITE_SCRIPT: &str = concat!(
     include_str!("input_ledger/digest.js"),
     r#"
-const [text, before, keep] = await dioxus.recv();
-for (const field of document.querySelectorAll('[data-draft-area]')) {
-  const held = field.value;
+const [id, text, area, line, from, to, keep, seal, delay] = await dioxus.recv();
+if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+const field = Array.from(document.querySelectorAll('[data-draft-field]'))
+  .find((f) => f.getAttribute('data-draft-field') === String(id));
+if (!field) {
+  dioxus.send(['absent', '']);
+  return;
+}
+const held = field.value;
+const generation = field.__omrissGeneration || 0;
+if (seal) field.readOnly = true;
+if (generation !== from || omrissDigest(held) !== (field.tagName === 'TEXTAREA' ? area : line)) {
+  dioxus.send(['changed', held]);
+  return;
+}
+if (!seal) {
   const at = keep && field.tagName === 'TEXTAREA' && document.activeElement === field
     ? [field.selectionStart, field.selectionEnd, field.selectionDirection]
     : null;
@@ -48,12 +235,26 @@ for (const field of document.querySelectorAll('[data-draft-area]')) {
     const end = field.value.length;
     field.setSelectionRange(Math.min(at[0], end), Math.min(at[1], end), at[2] || 'none');
   }
-  if (held !== field.value && omrissDigest(held) !== before) {
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-  }
 }
+field.__omrissGeneration = to;
+dioxus.send(['applied', '']);
 "#
 );
+
+/// After a write that was refused: from here on the field's inputs are the draft's again,
+/// and what it holds now is the draft.
+const SETTLE_SCRIPT: &str = r#"
+const [id, to] = await dioxus.recv();
+const field = Array.from(document.querySelectorAll('[data-draft-field]'))
+  .find((f) => f.getAttribute('data-draft-field') === String(id));
+if (!field) {
+  dioxus.send(['absent', '']);
+  return;
+}
+field.readOnly = false;
+field.__omrissGeneration = to;
+dioxus.send(['changed', field.value]);
+"#;
 
 /// A browser leaves the caret of a field created with a text at its start. Writing the
 /// text, as omriss did before RFC-090, left it at the end, and typing must still land
@@ -92,30 +293,173 @@ pub fn use_field_script() {
     });
 }
 
+/// What the page said of a write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Applied,
+    /// Nothing was written: this is what the field holds.
+    Changed(String),
+    /// The field is not in the page.
+    Absent,
+    /// The script did not answer.
+    Failed,
+}
+
+impl Answer {
+    fn from_page((kind, held): (String, String)) -> Self {
+        match kind.as_str() {
+            "changed" => Self::Changed(held),
+            "absent" => Self::Absent,
+            _ => Self::Applied,
+        }
+    }
+}
+
+/// One write, as it is sent.
+#[derive(Clone)]
+pub(crate) struct Write {
+    pub(crate) field: u32,
+    pub(crate) text: String,
+    pub(crate) area: String,
+    pub(crate) line: String,
+    pub(crate) from: u32,
+    pub(crate) to: u32,
+    pub(crate) keep: bool,
+    pub(crate) seal: bool,
+}
+
+#[cfg(not(test))]
+fn send_write(seq: u64, write: &Write) {
+    let mut eval = document::eval(WRITE_SCRIPT);
+    let w = write.clone();
+    let _ = eval.send((
+        w.field,
+        w.text,
+        w.area,
+        w.line,
+        w.from,
+        w.to,
+        w.keep,
+        w.seal,
+        WRITE_DELAY_MS,
+    ));
+    spawn_forever(async move {
+        let answer = eval.recv::<(String, String)>().await;
+        late::answered(seq, answer.map_or(Answer::Failed, Answer::from_page));
+    });
+}
+
+#[cfg(not(test))]
+fn send_settle(draft: Signal<String>, field: u32, page: u32, to: u32, seen: u64) {
+    let mut eval = document::eval(SETTLE_SCRIPT);
+    let _ = eval.send((field, to));
+    spawn_forever(async move {
+        let answer = eval.recv::<(String, String)>().await;
+        let answer = answer.map_or(Answer::Failed, Answer::from_page);
+        settled(draft, field, page, to, seen, answer);
+    });
+}
+
+// ── The one external write ─────────────────────────────────────────────────
+
 /// **The one external write** (RFC-090 §3.2): the draft becomes `text`, and so does the
-/// field that shows it. A command, not a comparison: it writes even if `text` is what was
-/// shown before, because the field may hold something else by now.
+/// field that shows it. A command, not a comparison with the new text: it writes even if
+/// `text` is what was shown before, because the field may hold something else by now.
 ///
 /// For a change the field did not make itself: another section or value, undo and redo, a
-/// reload, a structural edit, a commit that changed the text ([`show_committed`]). Each of
-/// those is started by an action that has first committed pending typing through
-/// RFC-088's gate.
-pub fn show_text(draft: &mut Signal<String>, text: String, caret: Caret) {
-    let before = digest_of(&normalize_to_lf(&draft.peek())).wire();
+/// reload, a structural edit, a commit that changed the text ([`show_committed`]).
+/// `change` is what to do if the field turns out to hold typing omriss has not received.
+pub(crate) fn show_text(draft: &mut Signal<String>, text: String, caret: Caret, change: Change) {
+    let before = draft.peek().clone();
     draft.set(text.clone());
     shown::record(&text, caret);
-    let eval = document::eval(SHOW_SCRIPT);
-    let _ = eval.send((text, before, caret == Caret::Kept));
+    let Some(field) = on_screen() else {
+        // Nothing on screen holds a draft: a field made later is created with it.
+        return;
+    };
+    let leaving = change
+        .session()
+        .is_some_and(|session| slot_of(&session.peek()) != Some(field.slot));
+    write(*draft, field, &before, text, caret, leaving, change);
+}
+
+/// For a view that takes the draft's field away without another text to show (the
+/// preview): compared like a write, so that typing which arrived meanwhile is not left in
+/// a field that goes.
+pub(crate) fn leave(draft: &mut Signal<String>, change: Change) {
+    let before = draft.peek().clone();
+    if let Some(field) = on_screen() {
+        write(
+            *draft,
+            field,
+            &before,
+            before.clone(),
+            Caret::Kept,
+            true,
+            change,
+        );
+    }
+}
+
+fn write(
+    draft: Signal<String>,
+    field: Mounted,
+    before: &str,
+    text: String,
+    caret: Caret,
+    seal: bool,
+    change: Change,
+) {
+    let to = next_generation();
+    set_generation(field.id, to);
+    let area = digest_of(&normalize_to_lf(before)).wire();
+    let line = digest_of(&before.replace(['\r', '\n'], "")).wire();
+    let write = Write {
+        field: field.id,
+        text,
+        area,
+        line,
+        from: field.generation,
+        to,
+        keep: caret == Caret::Kept,
+        seal,
+    };
+    late::issue(draft, change, write);
 }
 
 /// After a commit of `draft`: `committed` is what the document now holds. A commit that
 /// only stored the text changes the draft's spelling at most (line endings), and the field
 /// is left alone; one that changed the text a field shows is an external write.
-pub fn show_committed(draft: &mut Signal<String>, committed: String) {
+pub(crate) fn show_committed(draft: &mut Signal<String>, committed: String) {
     if normalize_to_lf(&draft.peek()) == normalize_to_lf(&committed) {
         draft.set(committed);
     } else {
-        show_text(draft, committed, Caret::Kept);
+        show_text(draft, committed, Caret::Kept, Change::commit());
+    }
+}
+
+/// The field `id` holds the draft: ask the page for it, and take its inputs again. A newer
+/// write, or an input that arrives meanwhile, is later than the answer. `page` is the
+/// generation the page's field has.
+fn settle(draft: Signal<String>, id: u32, page: u32) {
+    if on_screen().is_none_or(|field| field.id != id) {
+        return;
+    }
+    let to = next_generation();
+    set_generation(id, to);
+    send_settle(draft, id, page, to, inputs());
+}
+
+fn settled(mut draft: Signal<String>, id: u32, page: u32, to: u32, seen: u64, answer: Answer) {
+    if !matches!(answer, Answer::Changed(_)) {
+        generation_not_taken(id, to, page);
+        return;
+    }
+    if let Answer::Changed(held) = answer
+        && is_current(id, to)
+        && inputs() == seen
+    {
+        draft.set(held);
     }
 }
 
@@ -144,6 +488,12 @@ pub(crate) mod shown {
         SHOWN.with(|s| std::mem::take(&mut *s.borrow_mut()))
     }
 }
+
+// In tests there is no page: what would be sent is kept, and the test answers for it.
+#[cfg(test)]
+pub(crate) mod page_stand_in;
+#[cfg(test)]
+use page_stand_in::{send_settle, send_write};
 
 #[cfg(test)]
 mod tests;

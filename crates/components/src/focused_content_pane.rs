@@ -31,8 +31,9 @@ use omriss_core::DocumentFormat;
 use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
 
-use super::draft_sync::commit_and_resync;
+use super::draft_sync::{commit_and_resync, open_preview};
 use super::{Breadcrumb, PreviewPane};
+use crate::field::{Slot, use_draft_field};
 use structured::StructuredFocusView;
 
 #[component]
@@ -110,15 +111,13 @@ pub fn FocusedContentPane(
                         class: if *preview_open.read() { "btn-preview active" } else { "btn-preview" },
                         title: t(lang, "editor.preview"),
                         onclick: move |_| {
-                            let currently_open = *preview_open.read();
-                            if !currently_open {
+                            if *preview_open.read() {
+                                let mut po = preview_open;
+                                po.set(false);
+                            } else {
                                 // Commit draft before preview (apply-on-navigation).
-                                if !commit_and_resync(&mut session, &mut draft, &mut status) {
-                                    return;
-                                }
+                                open_preview(&mut session, &mut draft, &mut status, preview_open);
                             }
-                            let mut po = preview_open;
-                            po.set(!currently_open);
                         },
                         {t(lang, "editor.preview")}
                     }
@@ -170,9 +169,11 @@ fn BodyField(
 ) -> Element {
     let lang = *locale.read();
     let first = use_hook(|| draft.peek().clone());
+    let field = use_draft_field(Slot::Body);
     rsx! {
         textarea {
             class: "body-editor",
+            "data-draft-field": "{field}",
             "data-focus-primary": "true",
             "aria-label": t(lang, "aria.editor"),
             placeholder: t(lang, "editor.body.placeholder"),

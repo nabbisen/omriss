@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw};
 
+use crate::draft_sync::Before;
 use crate::structure_request::StructureRequest;
 
 use super::draft::{commit_draft_if_dirty, sync_draft};
@@ -42,8 +43,9 @@ pub(super) fn SelectedSectionCreateButtons(
                     ) {
                         return;
                     }
+                    let before = Before::moving(&session);
                     let _ = session.write().focus(node_id);
-                    sync_draft(&session, &mut draft.clone());
+                    sync_draft(&session, &mut draft.clone(), status, before);
                     request.set(Some(StructureRequest::AddInside));
                 },
                 "+ "
@@ -69,8 +71,9 @@ pub(super) fn SelectedSectionCreateButtons(
                     ) {
                         return;
                     }
+                    let before = Before::moving(&session);
                     let _ = session.write().focus(node_id);
-                    sync_draft(&session, &mut draft.clone());
+                    sync_draft(&session, &mut draft.clone(), status, before);
                     request.set(Some(StructureRequest::AddAfter));
                 },
                 "+ "

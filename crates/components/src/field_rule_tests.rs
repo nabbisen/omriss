@@ -117,6 +117,26 @@ fn a_field_is_created_with_a_text_that_never_changes() {
     assert_eq!(frozen.len(), FIELDS - 1, "{frozen:?}");
 }
 
+/// RFC-090 §8.1.3: a write addresses one field by its identity, so every field that feeds
+/// a draft has one, from the component that holds it.
+#[test]
+fn every_draft_field_has_an_identity() {
+    let drafts: Vec<_> = all_fields()
+        .into_iter()
+        .filter(|f| f.has("\"data-draft-area\""))
+        .collect();
+    assert_eq!(drafts.len(), 5);
+    for field in &drafts {
+        assert!(
+            field.has("\"data-draft-field\": \"{field}\","),
+            "{}: give the field its identity",
+            field.place
+        );
+    }
+    let (_, registered) = scan(&["let field = use_draft_field(Slot::"], |_| false);
+    assert_eq!(registered.len(), drafts.len(), "{registered:?}");
+}
+
 /// The short fields' texts are signals of their own, and only their fields set them.
 #[test]
 fn a_short_fields_text_is_set_only_by_its_field() {

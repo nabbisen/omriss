@@ -11,6 +11,7 @@ use crate::input::keyboard::AppCommand;
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
 use crate::shell::app_ctx::{AppCtx, commit_pending, leave_raw_guarded, sync_draft};
 use crate::storage::settings::AppSettings;
+use omriss_components::draft_sync::{self, Before};
 use omriss_components::{CommandId, HistoryKey, OverviewKey, act_on_history, act_on_overview};
 
 pub(crate) fn open_search_if_available(ctx: AppCtx, mut search_open: Signal<bool>) {
@@ -48,7 +49,7 @@ pub(crate) fn dispatch_command(
     ctx: AppCtx,
     mut search_open: Signal<bool>,
     mut palette_open: Signal<bool>,
-    mut preview_open: Signal<bool>,
+    preview_open: Signal<bool>,
 ) {
     let AppCtx {
         mut session,
@@ -65,8 +66,8 @@ pub(crate) fn dispatch_command(
         AppCommand::ToggleRaw => {
             if session.read().is_raw() {
                 leave_raw_guarded(ctx);
-            } else if commit_pending(ctx) {
-                session.write().show_raw();
+            } else {
+                enter_raw(ctx);
             }
         }
         AppCommand::OpenSearch => {
@@ -81,13 +82,7 @@ pub(crate) fn dispatch_command(
             let v = !*palette_open.read();
             palette_open.set(v);
         }
-        AppCommand::TogglePreview => {
-            if !commit_pending(ctx) {
-                return;
-            }
-            let v = !*preview_open.read();
-            preview_open.set(v);
-        }
+        AppCommand::TogglePreview => toggle_preview(ctx, preview_open),
         // Like the overview's keys below, these reach the root only when it has focus
         // itself; the document's surfaces handle theirs the same way.
         AppCommand::Undo => history(ctx, HistoryKey::Undo),
@@ -96,9 +91,10 @@ pub(crate) fn dispatch_command(
             if !commit_pending(ctx) {
                 return;
             }
+            let before = Before::moving(&session);
             session.write().back();
             let stale = session.write().prune_and_report();
-            sync_draft(ctx);
+            sync_draft(ctx, before);
             if stale {
                 status.set("nav.stale_section".into());
             }
@@ -107,9 +103,10 @@ pub(crate) fn dispatch_command(
             if !commit_pending(ctx) {
                 return;
             }
+            let before = Before::moving(&session);
             session.write().forward();
             let stale = session.write().prune_and_report();
-            sync_draft(ctx);
+            sync_draft(ctx, before);
             if stale {
                 status.set("nav.stale_section".into());
             }
@@ -125,8 +122,9 @@ pub(crate) fn dispatch_command(
                 if !commit_pending(ctx) {
                     return;
                 }
+                let before = Before::moving(&session);
                 session.write().zoom_out();
-                sync_draft(ctx);
+                sync_draft(ctx, before);
                 selected_card.set(0);
             }
         }
@@ -135,6 +133,24 @@ pub(crate) fn dispatch_command(
         AppCommand::Enter => overview(ctx, OverviewKey::Open),
         AppCommand::SelectUp => overview(ctx, OverviewKey::Previous),
         AppCommand::SelectDown => overview(ctx, OverviewKey::Next),
+    }
+}
+
+/// Opens the plain file text, committing what is pending first (RFC-076 §3.3).
+fn enter_raw(mut ctx: AppCtx) {
+    draft_sync::open_raw(&mut ctx.session, &mut ctx.draft, &mut ctx.status);
+}
+
+fn toggle_preview(mut ctx: AppCtx, mut preview_open: Signal<bool>) {
+    if !*preview_open.read() {
+        draft_sync::open_preview(
+            &mut ctx.session,
+            &mut ctx.draft,
+            &mut ctx.status,
+            preview_open,
+        );
+    } else if commit_pending(ctx) {
+        preview_open.set(false);
     }
 }
 
@@ -154,9 +170,9 @@ pub(crate) fn dispatch_palette(
     ctx: AppCtx,
     locale: Signal<Locale>,
     search_open: Signal<bool>,
-    mut preview_open: Signal<bool>,
+    preview_open: Signal<bool>,
 ) {
-    let AppCtx { mut session, .. } = ctx;
+    let AppCtx { session, .. } = ctx;
     match id {
         "file.open" => handle_open_guarded(ctx),
         "file.new" => handle_new_guarded(ctx),
@@ -165,16 +181,11 @@ pub(crate) fn dispatch_palette(
         "view.raw" => {
             if session.read().is_raw() {
                 leave_raw_guarded(ctx);
-            } else if commit_pending(ctx) {
-                session.write().show_raw();
+            } else {
+                enter_raw(ctx);
             }
         }
-        "view.preview" => {
-            if commit_pending(ctx) {
-                let v = !*preview_open.read();
-                preview_open.set(v);
-            }
-        }
+        "view.preview" => toggle_preview(ctx, preview_open),
         // The same function as the keys and the toolbar (0.18.0 E.1).
         "edit.undo" => history(ctx, HistoryKey::Undo),
         "edit.redo" => history(ctx, HistoryKey::Redo),
