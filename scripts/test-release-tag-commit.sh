@@ -18,6 +18,12 @@ fresh() {
   rm -rf "$tmp/w"; mkdir -p "$tmp/w"
   cp CHANGELOG.md "$tmp/w/CHANGELOG.md"
   cp packaging/linux/io.github.nabbisen.omriss.metainfo.xml "$tmp/w/metainfo.xml"
+  # After 0.18.0's tag commit the real files are already dated. Put the copies
+  # back to the state just before it, so the test always starts from real
+  # entries under [Unreleased]: drop the 0.18.0 heading (and its blank line)
+  # and the 0.18.0 metainfo release. A no-op before the tag commit.
+  sed -i '/^## \[0\.18\.0\] - [0-9-]*$/{N;d}' "$tmp/w/CHANGELOG.md"
+  sed -i '/^    <release version="0\.18\.0" /d' "$tmp/w/metainfo.xml"
   printf '[workspace.package]\nversion = "0.18.0"\n' > "$tmp/w/Cargo.toml"
 }
 run() { # args: version date; runs the script against $tmp/w, output to $tmp/out
