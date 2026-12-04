@@ -150,3 +150,87 @@ exception it is taken in now, ahead of 0.19.0's remaining items.
 
 **Owner's decision, 2026-12-04: it ships as 0.18.1**, with 0.19.0 item 1 (the
 licence notices, which is also a correction). Nothing else goes into 0.18.1.
+
+## 8. Decisions on PR 1–3 (2026-12-04)
+
+**Accepted and pushed** (`29321b3` … `42e32ae`). The defect is gone in every
+case run:
+- 89 of 89 cells right, against 66 wrong on 0.18.0;
+- the short fields;
+- Ctrl+S and Ctrl+Z followed by typing.
+
+The 45-step comparison with 0.18.0 is identical. RFC-088's regressions still
+hold. 0.17.0 is now measured as affected.
+
+1. **A, the caret of a new field at the end: accepted.** It is 0.18.0's
+   behaviour, found by the comparison, which is what the comparison was for.
+2. **D, RFC-088's read-back writing the draft: accepted,** for the reason
+   given: writing it back would be a write racing typing.
+3. **E, the two guard tests: accepted.** The assertions are the same, and
+   the ledger's own tests are unchanged.
+4. **Running without the owner's screen** (a rootful Xwayland of its own)
+   becomes **the GUI harness's default mode** in `scripts/gui/lib.sh`, not
+   an option. The owner's session is never typed into again.
+
+### 8.1 C: a write never replaces typing omriss has not received
+
+§3.3 claimed that an external write never races typing, because what starts
+it commits first. The report shows that this covers what *starts* a write,
+not what happens after it starts. A key pressed after Ctrl+S, Ctrl+Z or a
+click, but before the write reaches the page, would be overwritten. It was
+not seen in 12 runs, but nothing forbids it. **This is closed by
+construction, not by observed ordering.** It replaces §3.3, and B's "write,
+then let the draft follow".
+
+1. **Compare and write, in one script.** `show_text` carries the digest of
+   the text omriss believes the field holds, and the field's generation
+   (rule 3).
+   - If the field still holds that text, the script writes, places the
+     caret, and answers **Applied**.
+   - Otherwise it writes nothing and answers **Changed**, with what the
+     field holds.
+
+   The page runs one script at a time, so no key can come between the
+   compare and the write.
+2. **What omriss does with Changed**, by kind of action:
+   - **A commit's own write** (the separator at Ctrl+S, for example): the
+     write is skipped. The typing stays in the field and is the draft's, and
+     the next commit adds the separator again.
+   - **Moving to other content** (a section, a value, Back, Forward,
+     plain file text): the move stands. The late typing is **committed to
+     the content it was typed into**, as an ordinary undoable edit. Then the
+     new content is shown, with a fresh compare.
+   - **Actions on history or structure** (undo, redo, reload, structural
+     edits): **the action is reverted exactly** (each is one history step,
+     and its inverse is exact). The typing stays where it was typed. The
+     status says, in words, that the action did not run because typing
+     arrived at the same moment, and that it can be pressed again. Nothing
+     is lost, and history stays as the user made it.
+3. **Every field has a generation**, written with it and raised by every
+   Applied. The input reports carry it (RFC-088's ledger, unchanged in
+   meaning). An input with an older generation is late typing for the
+   field's previous owner, and is routed to it, never into the new draft.
+   The script addresses **one field, by its identity**, never every
+   `[data-draft-area]`.
+4. **Proof, deterministic.** A test hook delays the write script, so that a
+   key always lands between the decision and the write. Run it once for each
+   class in rule 2, and once for each field kind. Nothing typed is lost, and
+   each case ends as rule 2 says. The mutations:
+   - the compare removed;
+   - Changed treated as Applied;
+   - an old-generation input taken into the new draft.
+
+### 8.2 Also before 0.18.1
+
+5. **Input methods without the owner's session.** Try a private `fcitx5`
+   with Mozc, under its own D-Bus session (`dbus-run-session`), on the
+   private display. It must touch nothing of the owner's session. If it
+   cannot be done, say why. The owner's Windows step then also types
+   Japanese with the input method, as the second half of the same minute.
+6. **Cost at size, against 0.18.0:**
+   - the keystroke at 1 MB;
+   - an external write (open, undo, Back) at 1, 5 and 20 MB.
+
+   A regression is reported, not accepted silently.
+7. **The CHANGELOG wording is right:** honest, plain, and it tells users
+   what to look for. It also has to be true of the late-typing case (rule 2).

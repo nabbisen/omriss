@@ -8,7 +8,7 @@ Lifecycle status: inherited from RFC-090.
 031. Typing at a normal pace on a busy machine loses letters or moves them,
 and Save says "Saved".
 
-Report: `.git-exclude/review-request/090-fields/README.md`
+Reports: PR 1–3 `.git-exclude/review-request/090-fields/README.md` (accepted); **PR 4** `.git-exclude/review-request/090-fields-2/README.md`
 
 Files:
 

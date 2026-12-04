@@ -60,3 +60,21 @@ Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
 --workspace --locked` with its counts, `check-rfcs`, `check-input-digest`,
 `mdbook build docs`, `check-workflows.sh`, the wasm32 build, and Windows
 clippy `-D warnings`.
+
+**PR 1–3 accepted and pushed (2026-12-04; RFC §8).**
+
+## PR 4 — late typing (RFC §8.1) and the rest of §8.2
+
+- Compare-and-write with Applied and Changed; field generations on the input
+  reports; one field addressed by its identity.
+- §8.1.2's three outcomes. The status message is in both locales, never
+  blaming, and says the action can be pressed again.
+- §8.1.4: the delay hook and the deterministic cases, for each class and
+  each field kind; the mutations.
+- `scripts/gui/lib.sh`: the private Xwayland as the default mode (§8.4).
+  Every existing script runs in it. Say which ones, if any, cannot.
+- §8.2.5: the input method on a private D-Bus and fcitx5, or why not.
+- §8.2.6: the cost table against 0.18.0.
+- CHANGELOG checked against the late-typing behaviour.
+
+Report: `.git-exclude/review-request/090-fields-2/README.md`
