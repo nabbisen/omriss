@@ -1,0 +1,55 @@
+# RFC-081 — Task Breakdown and PR Plan
+
+Related RFC: `../../proposed/081-keyboard-compatibility-and-quick-actions-utility.md`
+
+Lifecycle status: inherited from RFC-081.
+
+Constraints for the slice:
+- **No key is added, removed or moved.** The behaviour of every existing key
+  on QWERTY is byte-for-byte the same. Prove it with a table test over every
+  (code, key, modifiers) the old `interpret_code` accepted.
+- Undo stays the application's (0.18.0 D.1 and E.1). The `beforeinput`
+  guard, `act_on_history` and the history keys' tests are unchanged.
+- `focus.rs` and RFC-059 §12 are unchanged, apart from what §8.7 needs.
+
+## PR 1 — one command type, one dispatcher (§8.1–§8.4)
+
+- The `Command` enum and the registry keyed by it, in `omriss-ui`.
+- `dispatch(Command)` replaces `dispatch_command` and `dispatch_palette`.
+  There is no wildcard. List every arm of both old functions, and where each
+  one went.
+- Quick Actions executes a `Command`. It does not list itself (§8.4).
+- A test: every listed command runs its handler, and none is a no-op. For
+  each one, show the observable change. Back, Forward and "Up one level" from
+  Quick Actions must each be shown working in a GUI run.
+- Mutations:
+  - an `_ => {}` arm;
+  - a listed command with an empty arm;
+  - a Quick Actions entry pointing at another command.
+
+## PR 2 — the binding table and letters by the printed key (§8.5–§8.9)
+
+- The table: letters and named keys. `interpret` generated from it.
+- Unit tests per layout, using real (code, key) pairs:
+  - QWERTY;
+  - QWERTZ: the key labelled Z undoes, the one labelled Y redoes;
+  - AZERTY: the key labelled Z (physical KeyW) undoes, and the key at
+    physical KeyZ (labelled W) does nothing;
+  - JIS;
+  - Russian and Arabic: fall back to the physical code;
+  - Dvorak.
+- Composition (§8.7): a keydown with `is_composing` triggers no command. Test
+  it, and check it in a GUI run with an input method on Linux if one can be
+  driven. Otherwise say so, and it goes to the owner's JIS step.
+- Derived labels (§8.8): ⌘ on macOS, Ctrl elsewhere. The registry's
+  hand-written `shortcut` strings are deleted.
+- The reference-page agreement test (§8.9), and a break that fails it.
+- `RELEASE_CHECKLIST.md`, the owner's mid-release run: on the JIS keyboard,
+  Ctrl+Z, Ctrl+Y, Ctrl+S and Ctrl+P; with the Japanese input method
+  composing, Enter and Ctrl+Z belong to the input method.
+- CHANGELOG: "Shortcuts follow the letter printed on the key" (users of
+  QWERTZ and AZERTY will notice).
+
+Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
+--workspace --locked` with its counts, `check-rfcs`, `mdbook build docs`,
+`check-workflows.sh`, the wasm32 build, and Windows clippy `-D warnings`.

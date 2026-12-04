@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — release gate (0.18.0, by the owner's decision of 2026-12-02)
-**Status.** Implemented (0.18.0) — `deny.toml`, the Dependencies workflow (push, PR, weekly), the policy guard. Third-party notices (§5) and `rfd` 0.18 (§8) are 0.19.0.
+**Status.** Implemented (0.18.0) — `deny.toml`, the Dependencies workflow (push, PR, weekly), the policy guard. Third-party notices (§5) and `rfd` 0.18 (§8) are 0.19.0, designed in §9.
 **Document type:** Policy and implementation design
 **Primary audience:** Architect, Rust developer, release engineer
 **Depends on:** RFC-037, RFC-064
@@ -148,3 +148,74 @@ Accepted.
 
 Not done, by design: the README statement (§1; the owner places it) and
 third-party notices (§5; the owner's decision).
+
+## 9. 0.19.0: notices and `rfd` 0.18 — design (2026-12-04)
+
+Items 1 and 2 of 0.19.0's scope (ROADMAP). Both are follow-ups of this RFC,
+so they are designed here rather than in a new one.
+
+### 9.1 Third-party notices
+
+1. **One file, `THIRD-PARTY-LICENSES.md`, committed at the repository root.**
+   It is generated from `Cargo.lock` by `cargo-about` (MIT OR Apache-2.0; the
+   same publisher as `cargo-deny`), pinned to one version in CI.
+   **Committed, not generated at packaging time:**
+   - every channel ships the same reviewed file: the tarball, the MSIX, and
+     Flathub later, whose builds are offline;
+   - a dependency change shows its licence change in the same diff.
+2. **CI keeps it true.** The lint job regenerates the file and fails if it
+   differs, saying the one command that fixes it. A lockfile change without a
+   regenerated file cannot merge.
+3. **What it covers:** every crate in a build of omriss on Linux, Windows and
+   macOS, including the vendored `dioxus-interpreter-js`. It excludes crates
+   that are only used to build or test (`dev-dependencies`, `cfg(fuzzing)`).
+   Each licence's full text appears once, with the crates under it. A crate
+   that cargo-about cannot classify fails the generation; it is never
+   skipped.
+4. **One licence list.** cargo-about's accepted list must equal
+   `deny.toml`'s allow list. `check-deny-policy.sh` checks the two agree, so
+   the policy is still written in one place.
+5. **Shipped beside omriss's own licence:**
+   - the tarball gets `THIRD-PARTY-LICENSES.md` next to `LICENSE`;
+   - **the MSIX gets both.** Today it carries neither: it has only the
+     executable, the manifest and the assets.
+
+   `release-facts.sh` (or the packaging step) fails a package that lacks
+   either file.
+6. **Not built:** a licences screen inside the app. Shipping the file is
+   what the licences ask for. A screen would be a UI decision for RFC-083 or
+   RFC-081, if a finding asks for one.
+7. **The pipeline's debt travels with this PR.**
+   `scripts/test-release-tag-commit.sh` hard-codes 0.18.0, so it would fail at
+   0.19.0's tag commit. It is rewritten to derive its versions from the files
+   (the workspace version, and the newest dated CHANGELOG heading), and it is
+   proven by running it against a copy in each state: before a tag commit and
+   after one.
+
+### 9.2 `rfd` 0.18
+
+1. **The update:** `rfd` 0.15 → 0.18, keeping the default features
+   (`xdg-portal` and `wayland` on Linux). The three zbus ignores leave
+   `deny.toml`, and the audit stays at zero.
+2. **The minimum Rust version splits, and both are checked.**
+   - `rfd` 0.18 needs Rust 1.92. Only the unpublished `omriss` app depends on
+     it, so **the app crate declares 1.92**.
+   - The published `omriss-core` and `omriss-ui` keep 1.88.
+
+   Today no job checks 1.88, so the claim is unverified. A CI job builds the
+   two published crates with the declared toolchain, so the number on
+   crates.io is a tested fact. If 1.88 already fails, the report gives the
+   lowest version that passes, and the architect decides.
+3. **A dialog that cannot open must not look like Cancel.** On Linux, with
+   no portal and no fallback, the dialog returns "no file", exactly as Cancel
+   does (`known-limitations.md`: "May silently return no file"). PR 2
+   measures what 0.18 does:
+   - with the portal;
+   - without the portal (is there a zenity fallback?);
+   - with neither.
+
+   **If "could not open" can be told apart from "cancelled",** omriss says so
+   in words, in both locales, and the limitation entry goes. **If it cannot,**
+   the dev team stops and reports, with the options; the architect decides.
+4. **The Windows filter rule still holds:** the first extension of the first
+   filter remains Save As's default. `filter_tests.rs` keeps guarding it.

@@ -146,3 +146,64 @@ open: a visible "Open recent" next to Open in the toolbar, and the same in
 Quick Actions. It is subject to the Privacy group above: if remembering is
 off, there is nothing to show, and the control says so instead of
 disappearing (RFC-080 §5.4 rule 11).
+
+## 10. Storage first: 0.19.0 item 4 (designed 2026-12-04)
+
+§5 is built before the dialog (item 9), so that the dialog stands on storage
+that cannot lose anything.
+
+**§2's findings, read again.**
+- **Settled since they were written: writes are atomic.** `save_to` goes
+  through RFC-068's `write_durably` (since 0.18.0).
+- **Worse than written: one damaged value resets every setting.** And **every
+  write path is a read-change-write:**
+  - opening a file adds it to the recent list;
+  - hiding the map records it.
+
+  Each loads, gets the defaults from a damaged file, and writes those
+  defaults over it. So the first ordinary action after a damage destroys the
+  user's settings for good.
+
+The design:
+
+1. **One loader, three outcomes:**
+   - **Read**: every value is used.
+   - **Repaired**: the file is TOML, but some values are wrong. Each wrong
+     value takes its default, and the rest are kept.
+   - **Unreadable**: the file exists but cannot be read, or is not TOML.
+
+   A missing file is not a fault: it is "Read" with the defaults.
+2. **Values are read one by one.** A wrong type, or an out-of-range value (a
+   text size that is not one of the five), resets that value only. Each
+   reset is named in the outcome.
+3. **Keys this version does not know are kept** and written back unchanged.
+   A settings file written by a newer omriss survives a run of an older one.
+4. **An unreadable file is moved aside before anything is written.** It is
+   renamed to `settings.toml.bak`, replacing an older backup, and only then
+   is a new file written. **If it cannot be read or moved** (permissions),
+   omriss runs on defaults and **writes no settings in this session**. It
+   never overwrites what it could not read.
+5. **One writer, through one in-memory copy.** The settings are loaded once at
+   start and held by the shell. Every change goes through one function that
+   changes the copy and writes it. The read-change-write paths in
+   `actions.rs` and `remember_document_map_in` go. A source test forbids
+   `AppSettings::load` anywhere but start-up.
+6. **The user is told once, in words, near where they are** (RFC-080 §5.4
+   rule 8):
+   - when the file was **repaired**: which settings were reset;
+   - when it was **unreadable**: that defaults are in use and the old file is
+     kept as `settings.toml.bak`, at its full path;
+   - when settings **cannot be saved** in this session: that, and why.
+
+   The notice stays until dismissed, and is in both locales. It uses the
+   component RFC-071's warning uses if that fits; otherwise the report says
+   why not.
+7. **The language is remembered** (RFC-073 §4.5): an optional BCP 47 tag.
+   - **Absent means "follow the computer",** detected at start as today, so
+     nothing changes for anyone who never chose.
+   - Choosing a language stores it.
+   - An unknown tag is a wrong value (rule 2).
+   - Whether the dialog also offers "Same as my computer" is item 9's
+     decision.
+8. `font_size` and `line_wrap` stay as stored until item 10 makes them real.
+   Old files load unchanged.

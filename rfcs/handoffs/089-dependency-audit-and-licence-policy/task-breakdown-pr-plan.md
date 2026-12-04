@@ -1,0 +1,76 @@
+# RFC-089 §9 — Task Breakdown and PR Plan
+
+Related RFC: `../../done/089-dependency-audit-and-licence-policy.md`
+
+Lifecycle status: inherited from RFC-089.
+
+Constraints for every PR:
+- The licence policy is not changed: no licence is added to the allow list.
+- `omriss-core` and `omriss-ui` behaviour is unchanged.
+- Every new check has a deliberate break that fails it, shown in the report.
+
+## PR 1 — third-party notices (§9.1)
+
+- `about.toml` and `about.hbs` (or the equivalent template) at the root.
+  `THIRD-PARTY-LICENSES.md` is generated and committed.
+- Coverage, proven rather than assumed:
+  - list the crates in the file;
+  - diff that list against `cargo metadata`'s normal (non-dev, non-build)
+    dependency graph for the Linux, Windows and macOS targets;
+  - say which tool or flag makes the two agree.
+
+  The vendored `dioxus-interpreter-js` must be in it.
+- CI, lint job: regenerate the file and `diff`. The failure message gives the
+  regenerate command. Break: change one line of the file.
+- `check-deny-policy.sh`: about.toml's accepted list equals deny.toml's allow
+  list. Break: add one licence to one side only.
+- Packaging:
+  - `build-linux-tarball.sh` installs the file beside `LICENSE`;
+  - `release.yml`'s "Stage MSIX layout" copies `LICENSE` and the file into
+    `staging/`;
+  - a check fails a tarball or MSIX staging folder that lacks either one.
+    Break: remove one of them.
+
+  Confirm, by listing every file in the tarball and the MSIX staging folder,
+  that nothing else third-party is shipped (fonts, scripts, images).
+- `scripts/test-release-tag-commit.sh` (§9.1.7):
+  - derive the versions from the files, not hard-coded;
+  - run it against copies in both states (before a tag commit; after one,
+    simulated as 0.19.0) and show both pass;
+  - show it fails when the script it tests is broken (its existing mutation
+    case).
+- Docs: `SECURITY.md` (where the dependency statement lives) names the file.
+  `RELEASE_CHECKLIST.md`: the file is in both packages.
+- CHANGELOG under [Unreleased].
+
+## PR 2 — `rfd` 0.18 (§9.2)
+
+- The update; the three zbus ignores removed from `deny.toml`; `audit.sh` and
+  `cargo deny check` pass with no new ignore.
+- `rust-version`:
+  - the app crate is set to 1.92;
+  - a CI job builds `omriss-core` and `omriss-ui` with 1.88 (`rustup
+    toolchain install 1.88`; `cargo +1.88 check -p omriss-core -p omriss-ui
+    --locked`);
+  - if 1.88 fails today, stop at that point and report the lowest version
+    that passes.
+- §9.2.3, measured on Linux, each case with what the user sees:
+  - the portal;
+  - no portal (`xdg-desktop-portal` stopped);
+  - no portal and no zenity.
+
+  Say whether rfd 0.18 lets omriss tell "could not open" from "cancelled".
+  If it does, build the message (both locales, never blaming, saying what to
+  do) and rewrite the `known-limitations.md` entry. If it does not, stop and
+  report the options.
+- Windows: clippy `-D warnings` for the Windows target. `filter_tests.rs`
+  passes unchanged.
+- `RELEASE_CHECKLIST.md`: the owner's mid-release run opens and saves through
+  the new dialog (Open, Save As with the default extension, Cancel).
+- `PLATFORMS.md`: the Linux dialog line says what 0.18 actually uses.
+- CHANGELOG.
+
+Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
+--workspace --locked` with its counts, `check-rfcs`, `mdbook build docs`,
+`check-workflows.sh`, `check-deny-policy.sh`, `audit.sh`, the wasm32 build,
+and Windows clippy `-D warnings`.

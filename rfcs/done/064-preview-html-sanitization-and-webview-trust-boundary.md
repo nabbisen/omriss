@@ -395,3 +395,61 @@ So `crates/app/src/shell/csp.rs` holds the corrected policy, documented and
 unit-tested, marked `#[allow(dead_code)]`, and `main.rs` does not apply it. It
 gets wired in 0.18.0, when it can be exercised on all three platforms in the
 same smoke run that would catch it breaking.
+
+## 9e. H4 — the build (0.19.0 item 3, designed 2026-12-04)
+
+§9d's design, made precise enough to build and test.
+
+1. **Which images wait: everything that is not local, by an allow list.** An
+   image's destination is shown at once only if it is a **relative reference
+   with no scheme and no authority**: a path, with or without a fragment.
+   Everything else that H2 allows (`http:`, `https:`) is remote and waits.
+   - **Scheme-relative destinations are remote:** `//host/x.png`, and the
+     backslash spellings `\\host`, `/\host` and `\/host`. Today
+     `is_allowed_destination` lets them through, because they have no colon.
+     They resolve against the WebView's base URL. On Windows that base is an
+     `http` origin, so `//host/x.png` becomes a network fetch. **H4 closes
+     this as well.**
+   - The decision is one function with its own tests. A destination it
+     cannot classify is treated as remote, never as local.
+2. **The placeholder is a statement in words, not a gap.** It is a bordered
+   box saying "Remote image not loaded", with the image's alt text and its
+   URL as plain, selectable text. The URL is not a link and not an `<img>`,
+   so nothing about it can fetch. The wording is in both locales.
+3. **The alt text is captured correctly.** Today the renderer puts
+   `![alt](url "title")`'s *title* into `alt` and lets the alt text spill
+   out as body text (recorded in the tests, never fixed). The placeholder
+   needs the real alt text, so H4 fixes the capture for every image, loaded
+   or not.
+4. **"Load remote images" belongs to the open document, for this session
+   only.**
+   - It appears only when the preview holds at least one remote image, as a
+     notice at the top of the preview: "This preview has N remote images
+     that were not loaded, so no one can tell you opened it." with a
+     **Load remote images** button.
+   - Once pressed, the notice says that remote images are loaded for this
+     document.
+   - The choice is **not stored**. Opening another document, or this one
+     again, starts with images waiting. A stored list of "trusted documents"
+     would itself be a record of what the user reads, against RFC-036's
+     invariant.
+5. **`omriss-core` API:** the preview renderer takes the choice as an
+   argument (for example a `RemoteImages::{Wait, Load}` enum), not a global.
+   The UI passes `Wait` unless the user pressed the button. The placeholder
+   HTML is built in `preview.rs`, escaped like everything else (H1).
+6. **Links are untouched** (§9d.3). H2's scheme rules are unchanged.
+7. **Proof that nothing reaches the network.** A GUI check runs a local HTTP
+   server that logs every request, and previews a document with:
+   - an `http` image;
+   - an `https` image;
+   - a scheme-relative image;
+   - a backslash image;
+   - a relative image.
+
+   The log stays empty until "Load remote images" is pressed. On Windows,
+   this is a step of the owner's mid-release run.
+8. **Relative images are not changed here.** Whether they show anything today
+   is measured and reported. If they show nothing, that is a separate finding
+   for the architect, not part of H4.
+9. `PRIVACY.md` §4 is rewritten to the new behaviour. `docs/` describes the
+   notice and the button. CHANGELOG.

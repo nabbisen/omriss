@@ -148,14 +148,15 @@ is safe only behind the check that proves it changed nothing.
 
 ### Part 1 — correct what is wrong today
 
-Small and independent; each is its own handoff, in this order.
+Small and independent; each is its own handoff, in this order, **except item 7,
+which runs second**: its answer can bring work into the release, so it comes early.
 
 | # | Work | Why it is in, and why here |
 |---|---|---|
 | 1 | **Third-party licence notices** (RFC-089 §5) | Every binary shipped so far, 0.17.0 and 0.18.0, omits notices that its dependencies' MIT, BSD and Apache licences require. A `THIRD-PARTY-LICENSES` file generated from `Cargo.lock`, in the tarball and the MSIX, and CI checks it is there. First, because it is an obligation already unmet. It is release-pipeline work, so it carries the pipeline's debt with it: `test-release-tag-commit.sh` still names 0.18.0 and would fail at 0.19.0's tag commit |
 | 2 | **`rfd` 0.18** (RFC-089 §8) | Clears three unmaintained-crate warnings. It changes the file dialog every user goes through, so it lands early enough for both Windows runs to exercise it |
 | 3 | **RFC-064 §9d, H4**: remote images wait for the reader | Previewing a document someone sent you tells them your IP address and when you opened it. It is the only way viewing reaches the network, and it has been open since 0.17.0. The design was settled on 2026-11-04: a visible placeholder with the URL, and a per-document "Load remote images" |
-| 4 | **RFC-083 §5**: settings never lost silently | An unparsable settings file resets every setting without a word, and `fs::write` can truncate the file mid-write, which then triggers that reset. Writes go through RFC-068's `write_durably`; a bad value resets only itself; an unreadable file is kept and the user is told. The language is remembered (RFC-073 §4.5). Storage only: the dialog is item 9 |
+| 4 | **RFC-083 §5**: settings never lost silently | One bad value in the settings file resets every setting without a word, and the next ordinary action (opening a file, hiding the map) writes the defaults over the file for good. A bad value resets only itself; an unreadable file is moved aside, never overwritten, and the user is told (RFC-083 §10). Writes are already durable (RFC-068, 0.18.0). The language is remembered (RFC-073 §4.5). Storage only: the dialog is item 9 |
 | 5 | **RFC-081 §3.1–§3.2**, and no dead commands | On German QWERTZ the key labelled Z performs Redo; on French AZERTY other letters move. Quick Actions lists Back, Forward, the parent command and itself, and they do nothing. One binding table declares each command's keys, and the interpreter, Quick Actions and the keyboard reference derive from it; letters match what is printed on the key; a guard requires every listed command to have a handler. **No new key is assigned here:** that waits for item 11's study |
 | 6 | **RFC-078** setext H1/H2 level changes | A safe change is refused, and the documented reason is not the real one. Small and designed; moved from 0.18.0 |
 | 7 | **Investigation: letters lost in very fast typing** | From 0.18.0's release run: keys typed 12 ms apart lost about 1 in 20 letters in a section's text area, while every input event arrived. That is faster than any person or auto-repeat, but "nobody types that fast" is not a cause. The dev team finds the cause, and whether any input a person can produce loses text (an input-method commit, auto-repeat, paste, a slow machine), then stops and reports. **If any does, it is a file-integrity defect and is fixed in this release**, as RFC-088 was |

@@ -206,3 +206,51 @@ Others as listed in RFC-080 §9.
   never be dead.
 - From RFC-087 §10: after Up or Down on an overview card, focus stays on the
   first card while the highlight moves, and Space on a card does nothing.
+
+## 8. First slice: 0.19.0 item 5 (designed 2026-12-04)
+
+§3.1, §3.2 and the dead commands, built before the study (item 11) so that
+the study's keys land in a table rather than in hand-written matches.
+**No key is added, removed or moved in this slice.**
+
+**Why commands go dead today:** there are two dispatchers.
+- Keys become an `AppCommand` and go through `dispatch_command`.
+- Quick Actions sends a string id to `dispatch_palette`, whose last arm is
+  `_ => {}`.
+
+So Back, Forward and "Up one level" have handlers for their keys, but
+nothing for their Quick Actions entries. The string ids and the labels are a
+third copy of the same facts.
+
+1. **One command type.** Every action is one variant of a `Command` enum in
+   `omriss-ui`. The registry (title, description later, binding, whether
+   Quick Actions lists it) is keyed by it. String ids leave the dispatch
+   path.
+2. **One dispatcher,** `dispatch(Command)`. Keys, Quick Actions and the
+   toolbar all reach it. Its `match` has **no wildcard and no empty arm**,
+   so a new variant without a handler does not compile. A source test
+   forbids `_ =>` in it.
+3. **Context keys stay contextual.** Esc, Enter and the arrows resolve to
+   commands only where they act today. "Up one level" is a listed command;
+   its key is Esc where Esc does that.
+4. **Quick Actions does not list itself.** Choosing "Quick Actions" inside
+   Quick Actions can do nothing useful. Its key stays in the table, and the
+   footer states it (item 11).
+5. **The binding table is data:** a command, a key and modifiers.
+   - A key is either a **letter** or a **named key**.
+   - **A letter matches `KeyboardEvent.key`, compared without case, when that
+     is one Latin letter. Otherwise it matches the physical code** (§3.1).
+     Named keys and punctuation keep matching the physical code until the
+     study decides them.
+6. **The modifiers work exactly as today.** Ctrl or Meta counts as the
+   primary modifier on every platform. **Only the label changes:** on macOS
+   it shows ⌘, because ⌘ is what works there. Which modifiers *should*
+   count is the study's question.
+7. **Shortcuts do not fire during input-method composition.** Today the
+   Rust interpreter does not check it: only `focus.rs` does. A Japanese
+   user's Enter or Ctrl+Z belongs to the input method while it composes.
+8. **Labels are derived** from the table and the platform. No hand-written
+   shortcut string remains (§6).
+9. **The keyboard reference cannot drift.** A test checks each key row of
+   `docs/src/keyboard-reference.md` against the table: keys and commands,
+   not wording, which RFC-080's vocabulary audit owns.
