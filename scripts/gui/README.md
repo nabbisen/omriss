@@ -21,18 +21,46 @@ A harness rebuilt per task is debugged during the run it is meant to perform,
 which is why GUI runs kept having to be repeated. Tracked, it arrives at each
 task already known to work.
 
+## Where a run happens
+
+**By default, in a private session of its own** (`private.sh`, RFC-090 §8.4): its
+own X server (a rootful `Xwayland`, on a free display), D-Bus session,
+`XDG_RUNTIME_DIR` and `HOME`, and with them its own accessibility bus, file
+chooser and clipboard. The machine's screen and keyboard are not used, and a run
+keeps working while the screen is locked. An omriss you have open is neither
+touched nor in the way.
+
+What it still takes from the desktop:
+
+- **One window opens, and the compositor focuses it.** Keys typed at the desktop
+  at that moment go into the application under test, and are missing where they
+  were meant: runs failed that way before the harness gave the focus back. With
+  `niri` it focuses your previous window again as soon as the display's window
+  appears, before omriss starts. Do not click into that window.
+- **One invocation, one window.** Run a script once with all its cases, not once
+  per case in a loop.
+- The private bus offers only the services a run needs. With the system's own
+  list, a file chooser started an installed sync client.
+- No input method: `GTK_IM_MODULE=gtk-im-context-simple`.
+- There is no window manager. The harness puts the window at the top left and
+  focuses it; a window cannot be resized or maximised by the desktop.
+
+`OMRISS_GUI_MODE=session` runs in the running `niri` session instead, as the
+harness did before. It needs the screen and the keyboard.
+
 ## Prerequisites
 
 Checked by `gui_require` before anything starts, and named when missing.
 
 | Needed for | Requirement | Arch package |
 |---|---|---|
-| everything | `niri` — window ids, focus checks, screenshots | `niri` |
-| everything | an X server on `:1` — the app runs on the X11 backend so `xdotool` can reach it. On the maintainer's machine niri starts it through `xwayland-satellite` | `xwayland-satellite`, `xorg-xwayland` |
-| everything | Python with `gi` and Atspi 2.0, and a running accessibility bus | `python-gobject`, `at-spi2-core` |
+| everything | Python with `gi` and Atspi 2.0 | `python-gobject`, `at-spi2-core` |
 | everything | a built `target/release/omriss` | `cargo build --release -p omriss` |
-| keyboard and text input | `xdotool` | `xdotool` |
-| native Wayland windows only (the portal file chooser) | `wtype` — not wrapped by `lib.sh` | `wtype` |
+| the private mode | `Xwayland`, a Wayland session to draw its window in, `dbus-daemon`, `at-spi2-registryd` | `xorg-xwayland`, `dbus`, `at-spi2-core` |
+| the private mode, and keyboard input | `xdotool` | `xdotool` |
+| the private mode, file chooser (`reduced-run.sh`) | the portal and its GTK implementation | `xdg-desktop-portal`, `xdg-desktop-portal-gtk` |
+| the private mode, `gui_shot` | ImageMagick's `import` | `imagemagick` |
+| `session` mode | `niri`, an X server on `:1` (on the maintainer's machine through `xwayland-satellite`), a running accessibility bus; `wtype` for the file chooser | `niri`, `xwayland-satellite`, `wtype` |
 
 **`xdotool` matters twice.** On Arch the package also provides `libxdo`, which
 the desktop application *links against* (`crates/app/Cargo.toml` lists it as
@@ -95,6 +123,9 @@ job. A press that succeeded and changed nothing is the failure worth catching.
 | `gui_check DESC CMD…` | aborts the run unless the command succeeds |
 | `gui_sha FILE`, `gui_bytes FILE` | byte evidence: a digest, and the bytes with line endings visible |
 | `gui_shot NAME` | a capture of this run's window, only where a picture is the evidence |
+| `gui_window_title` | the window's title |
+| `gui_choose_file PATH TITLE_PART` | after the native file chooser was asked for: types PATH into it and waits for the title |
+| `gui__cleanup` | stops the run's instance and its private session. `gui_init` traps `EXIT` with it; a script with a trap of its own calls it there |
 
 Every function is prefixed `gui_`. An earlier copy of these helpers defined
 `tree`, which silently shadowed `/usr/bin/tree` in any script that sourced it.
@@ -106,7 +137,8 @@ Every function is prefixed `gui_`. An earlier copy of these helpers defined
 | `OMRISS_BIN` | `target/release/omriss` — must be named `omriss` |
 | `OMRISS_GUI_WORK` | `.git-exclude/tmp/gui` |
 | `OMRISS_GUI_EVIDENCE` | `$OMRISS_GUI_WORK/evidence` |
-| `OMRISS_GUI_DISPLAY` | `:1` |
+| `OMRISS_GUI_MODE` | `private` — or `session` (see "Where a run happens") |
+| `OMRISS_GUI_DISPLAY` | `:1` in `session` mode; a private run chooses its own |
 | `OMRISS_GUI_LANG` | `en_US.UTF-8` — set `ja_JP.UTF-8` for a Japanese run |
 | `OMRISS_GUI_TIMEOUT` | `15` seconds per wait |
 | `OMRISS_GUI_THEME` | `light` — set `dark` for a dark run; anything else aborts. `gui_launch` sets `GTK_THEME=Adwaita:$OMRISS_GUI_THEME` on every launch, because on the X11 backend the page's `prefers-color-scheme` follows GTK's own settings, which the isolated config directory hides: without it every run is light whatever the desktop says |
@@ -141,8 +173,10 @@ another.
 | Script | What it proves |
 |---|---|
 | `selftest.sh` | the harness itself, against a copy of a tracked fixture |
+| `regress-late-typing.sh [CASE…]` | RFC-090 §8.1: a key that lands between omriss deciding to write a field and the page writing it is not lost, for each kind of action and field, by the saved bytes; CRLF and lone-CR files see no false refusal; 30 rounds of save and undo lose nothing. **Run on a build from `build-late-typing.sh OUT_DIR`** (an injected key), and on one from `build-late-typing.sh --delay 2500 OUT_DIR` with `OMRISS_LATE=delay` (real keys) |
+| `measure-external-write.sh MB [REPS]` | RFC-090 §8.2.6: from a key to idle when omriss writes a field holding MB megabytes — opening a section, Back, Forward, undo, redo (`action_cost.py`). For reading numbers |
 | `measure-large-input.sh MB [raw\|section]` | RFC-088 PR 2: the seconds from one real keystroke plus Ctrl+S until the file holds it, for reading numbers; not a pass or fail |
-| `regress-large-input.sh [MB…]` | RFC-088: one real keystroke reaches the file after Ctrl+S, in the plain file text (0.9 MB, the largest round size it still lets you edit: above 1 MB it is read-only) and in a section of 1 MB and 5 MB; above the editing limit it checks the read-only view says why and has no Edit button. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes; needs `niri` focus on the window for each keystroke, like every scenario that types. `OMRISS_EXPECT=refused` expects the guard's refusal instead (PR 2: run it on a scratch build in which events are lost and the read-back fails; the guard itself is also proved without any OS input, by the in-page driver in `.git-exclude/review-request/088-text-area-input-2/evidence/`) |
+| `regress-large-input.sh [MB…]` | RFC-088: one real keystroke reaches the file after Ctrl+S, in the plain file text (0.9 MB, the largest round size it still lets you edit: above 1 MB it is read-only) and in a section of 1 MB and 5 MB; above the editing limit it checks the read-only view says why and has no Edit button. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes. `OMRISS_EXPECT=refused` expects the guard's refusal instead (PR 2: run it on a scratch build in which events are lost and the read-back fails; the guard itself is also proved without any OS input, by the in-page driver in `.git-exclude/review-request/088-text-area-input-2/evidence/`) |
 | `regress-engine-undo.sh` | 0.18.0 D.1: after Ctrl+Z, a save writes what the application's undo restored (a JSON number, a Markdown section, typing not yet saved with Ctrl+Y, and Ctrl+Z in the Search box). **Run it on the build from `build-engine-undo.sh OUT_DIR`**, in which the WebView's own undo runs as WebView2's does; on an ordinary Linux build WebKitGTK has none on Ctrl+Z and the check cannot fail |
 
 ## Starting on a modal
@@ -202,6 +236,10 @@ would make every scenario author track which helpers work where. The X11 path
 above covers everything. Do not reopen this without a reason the X11 path
 cannot meet.
 
+`Xvfb` (`xorg-server-xvfb`) would be an X server with no window at all, so no run
+could take the desktop's focus. It was not installed when the private mode was
+written and has not been tried.
+
 ## How the rules map onto the harness
 
 `.git-exclude/rules/project-instructions-gui-common.md` states the rules; this
@@ -209,8 +247,8 @@ is where each one is enforced, so a scenario gets it by default.
 
 | Rule | Where |
 |---|---|
-| isolate every directory the app reads | `gui_launch`: config, state, cache and data |
-| one instance only; never act on a stale window | `gui_launch` refuses unless zero instances and zero Omriss windows exist, then requires exactly one, so the window is provably this run's. The niri window is matched by `app_id`, **not** pid — under xwayland-satellite niri reports the satellite's pid for every X11 window. The X11 window used for input is matched by the real pid |
+| isolate every directory the app reads | `gui_launch`: config, state, cache and data; `HOME` too in a private session |
+| one instance only; never act on a stale window | `gui_launch` refuses unless zero instances and zero Omriss windows exist, then requires exactly one, so the window is provably this run's. In a private session only the run's own processes are counted (by their `XDG_RUNTIME_DIR`). In `session` mode the niri window is matched by `app_id`, **not** pid — under xwayland-satellite niri reports the satellite's pid for every X11 window. The X11 window used for input is matched by the real pid |
 | assert, then continue; abort at the first anomaly | `gui_check`, `gui_wait_until`, `gui_type_into`'s read-back, `gui_abort` |
 | no frame-sampling loops | `gui_wait_until` polls *state*, never captures frames |
 | backends | `gui_launch` runs X11; `gui_key` and `gui_type_into` drive it through `xdotool` |

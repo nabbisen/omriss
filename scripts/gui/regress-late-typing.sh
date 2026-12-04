@@ -33,7 +33,7 @@ start() { # NAME CONTENT
   sleep 1
 }
 type_() { gui_key --delay 40 "$@"; sleep 0.8; }
-save() { gui_key ctrl+s; sleep 1.5; }
+save() { gui_key ctrl+s; sleep 1.5; settle; }     # a commit writes too
 field() { gui_focus_node entry "$1"; sleep 0.3; }
 body() { field 'Edit section text'; }
 # The heading, with or without the unsaved dot.
@@ -56,7 +56,8 @@ arm() { [ "$mode" != inject ] || { if [ "$1" = q ]; then gui_key F9; else gui_ke
 # After the action: type the real one, while the write waits.
 late() { # KEY [FIELD-TO-FOCUS-FIRST]
   if [ "$mode" = delay ]; then
-    [ -z "${2:-}" ] || gui_focus_node entry "$2"
+    # A field focused again by the harness: say where its caret is.
+    [ -z "${2:-}" ] || { gui_focus_node entry "$2"; gui_key ctrl+End; }
     if [ "$1" = q ]; then gui_key shift+q; else gui_key 7; fi
     sleep 7                 # two delayed writes: the refused one, and what follows it
   else
