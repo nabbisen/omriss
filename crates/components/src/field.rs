@@ -210,21 +210,18 @@ const WRITE_DELAY_MS: u32 = 0;
 /// written, and takes no more typing.
 const WRITE_SCRIPT: &str = concat!(
     include_str!("input_ledger/digest.js"),
+    include_str!("field/answer.js"),
     r#"
 const [id, text, area, line, from, to, keep, seal, delay] = await dioxus.recv();
 if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
 const field = Array.from(document.querySelectorAll('[data-draft-field]'))
   .find((f) => f.getAttribute('data-draft-field') === String(id));
-if (!field) {
-  dioxus.send(['absent', '']);
-  return;
-}
+if (!field) return answer('absent', '');
 const held = field.value;
 const generation = field.__omrissGeneration || 0;
 if (seal) field.readOnly = true;
 if (generation !== from || omrissDigest(held) !== (field.tagName === 'TEXTAREA' ? area : line)) {
-  dioxus.send(['changed', held]);
-  return;
+  return answer('changed', held);
 }
 if (!seal) {
   const at = keep && field.tagName === 'TEXTAREA' && document.activeElement === field
@@ -237,24 +234,24 @@ if (!seal) {
   }
 }
 field.__omrissGeneration = to;
-dioxus.send(['applied', '']);
+return answer('applied', '');
 "#
 );
 
 /// After a write that was refused: from here on the field's inputs are the draft's again,
 /// and what it holds now is the draft.
-const SETTLE_SCRIPT: &str = r#"
+const SETTLE_SCRIPT: &str = concat!(
+    include_str!("field/answer.js"),
+    r#"
 const [id, to] = await dioxus.recv();
 const field = Array.from(document.querySelectorAll('[data-draft-field]'))
   .find((f) => f.getAttribute('data-draft-field') === String(id));
-if (!field) {
-  dioxus.send(['absent', '']);
-  return;
-}
+if (!field) return answer('absent', '');
 field.readOnly = false;
 field.__omrissGeneration = to;
-dioxus.send(['changed', field.value]);
-"#;
+return answer('changed', field.value);
+"#
+);
 
 /// A browser leaves the caret of a field created with a text at its start. Writing the
 /// text, as omriss did before RFC-090, left it at the end, and typing must still land
@@ -330,7 +327,7 @@ pub(crate) struct Write {
 
 #[cfg(not(test))]
 fn send_write(seq: u64, write: &Write) {
-    let mut eval = document::eval(WRITE_SCRIPT);
+    let eval = document::eval(WRITE_SCRIPT);
     let w = write.clone();
     let _ = eval.send((
         w.field,
@@ -344,18 +341,24 @@ fn send_write(seq: u64, write: &Write) {
         WRITE_DELAY_MS,
     ));
     spawn_forever(async move {
-        let answer = eval.recv::<(String, String)>().await;
-        late::answered(seq, answer.map_or(Answer::Failed, Answer::from_page));
+        late::answered(seq, answer_of(eval).await);
     });
+}
+
+/// Reads a script's answer and tells it so (`field/answer.js`).
+#[cfg(not(test))]
+async fn answer_of(mut eval: document::Eval) -> Answer {
+    let answer = eval.recv::<(String, String)>().await;
+    let _ = eval.send(true);
+    answer.map_or(Answer::Failed, Answer::from_page)
 }
 
 #[cfg(not(test))]
 fn send_settle(draft: Signal<String>, field: u32, page: u32, to: u32, seen: u64) {
-    let mut eval = document::eval(SETTLE_SCRIPT);
+    let eval = document::eval(SETTLE_SCRIPT);
     let _ = eval.send((field, to));
     spawn_forever(async move {
-        let answer = eval.recv::<(String, String)>().await;
-        let answer = answer.map_or(Answer::Failed, Answer::from_page);
+        let answer = answer_of(eval).await;
         settled(draft, field, page, to, seen, answer);
     });
 }

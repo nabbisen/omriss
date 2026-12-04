@@ -555,12 +555,41 @@ fn the_write_script_compares_before_it_writes_without_waiting() {
     let write = script.find("field.value = text").expect("the write");
     assert!(held < compare && compare < write);
     assert!(!script[held..write].contains("await"));
-    assert!(script[compare..write].contains("return;"));
+    assert!(script[compare..write].contains("return answer('changed', held);"));
     // One field, by its identity (§8.1.3).
     for script in [script, crate::field::SETTLE_SCRIPT] {
         assert!(script.contains("getAttribute('data-draft-field') === String(id)"));
         assert!(!script.contains("data-draft-area"));
     }
+}
+
+/// A script that has ended can be collected, with its channel and the unread answer: every
+/// way out of a script that answers goes through `answer`, which waits for the word that
+/// omriss has it, and the word is sent. (Without it, writes the page made were taken for
+/// failed, and typing after them never reached the draft.)
+#[test]
+fn a_script_stays_until_its_answer_is_read() {
+    const ANSWER: &str = include_str!("../answer.js");
+    for script in [crate::field::WRITE_SCRIPT, crate::field::SETTLE_SCRIPT] {
+        assert!(script.contains(ANSWER));
+        let body = &script[script.find(ANSWER).unwrap() + ANSWER.len()..];
+        assert!(!body.contains("dioxus.send("), "send through answer()");
+        let exits = body.matches("return").count();
+        assert_eq!(exits, body.matches("return answer(").count());
+        assert!(
+            body.trim_end()
+                .rsplit('\n')
+                .next()
+                .unwrap()
+                .starts_with("return answer(")
+        );
+    }
+    assert!(ANSWER.contains("dioxus.send([kind, held]);\n  return dioxus.recv();"));
+    let source = include_str!("../../field.rs");
+    assert_eq!(source.matches(".recv::<").count(), 1, "only in answer_of");
+    assert!(source.contains(
+        "let answer = eval.recv::<(String, String)>().await;\n    let _ = eval.send(true);"
+    ));
 }
 
 #[test]
