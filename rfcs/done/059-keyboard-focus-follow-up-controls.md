@@ -488,3 +488,13 @@ the end of the section text, not where it was. That is RFC-080 §5.4 rule 9's
 "keep the user's place", which now covers view changes as well as display
 settings. Also from W1, tracked separately: Ctrl+S at the end of a section's
 text added a line break (Task 027).
+
+## 13. Amendment, 0.18.0 section E (2026-12-04)
+
+§12.2 step 2 restored focus when the focused element was **removed**. **A
+focused control that becomes disabled now counts the same.** The toolbar's
+Undo greys itself out when the last step is taken. In Chromium, as WebView2
+uses, the next key then went to `<body>`, outside every handler, so the
+shortcuts went quiet after such a click. Back and Forward behave the same,
+and 0.17.0 had it too. Found by the dev team in a Chromium model; WebKitGTK
+does not show it. The owner's Windows check F5 is the real test.

@@ -193,3 +193,13 @@ Linux; owner on Windows and JIS.
 
 [GNOME] GNOME Human Interface Guidelines, *Keyboard* (read 2026-11-26).
 Others as listed in RFC-080 §9.
+
+## Found during the 0.18.0 release (2026-12-04)
+
+- **Quick Actions lists commands that do nothing:** Back, Forward, the parent
+  command, and the command that opens Quick Actions. 0.18.0 section E wired
+  Undo and Redo, which had the same gap. RFC-081 wires the rest, and adds a
+  guard that **every listed command has a handler**, so a listed command can
+  never be dead.
+- From RFC-087 §10: after Up or Down on an overview card, focus stays on the
+  first card while the highlight moves, and Space on a card does nothing.

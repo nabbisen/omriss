@@ -67,7 +67,8 @@ redistribute body text by editing normally.
 
 If the heading would not become a section there — the place is inside a code block,
 a comment or an HTML block that has not been closed — nothing is added, and the
-status bar says so. Close the block in the text, then add the section.
+status bar says so. Close the block in the text (for a code block or a comment), or
+end an HTML block with a blank line, then add the section.
 
 ---
 
