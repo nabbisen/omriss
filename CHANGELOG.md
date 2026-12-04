@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-04
+
 ### Added
 
 - **You can hide the Document Map** (RFC-087), to give the writing the window.
