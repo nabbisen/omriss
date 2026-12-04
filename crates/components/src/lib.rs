@@ -84,7 +84,7 @@ pub use document_map_pane::DocumentMapPane;
 pub use document_title::{DocumentTitle, STARTUP_HEAD};
 pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
-pub use field::{Caret, show_text};
+pub use field::{Caret, show_text, use_field_script};
 pub use focus::use_focus_script;
 pub use focused_content_pane::FocusedContentPane;
 pub use history_keys::{

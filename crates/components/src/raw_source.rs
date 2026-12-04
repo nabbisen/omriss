@@ -139,6 +139,7 @@ fn RawField(
             spellcheck: "false",
             autofocus: true,
             "data-draft-area": "true",
+            "data-created-with-text": "true",
             initial_value: "{first}",
             oninput: move |event| crate::input_ledger::received(draft, event.value()),
             onblur: move |event| onblur.call(event),

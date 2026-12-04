@@ -102,6 +102,7 @@ fn SearchField(locale: Signal<Locale>, query: Signal<String>) -> Element {
             r#type: "search",
             placeholder: t(lang, "search.placeholder"),
             autofocus: true,
+            "data-created-with-text": "true",
             initial_value: "{first}",
             oninput: move |evt| query.set(evt.value()),
         }

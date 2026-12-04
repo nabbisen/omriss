@@ -64,6 +64,7 @@ pub fn SectionTitleDialog(
                     class: "search-input split-dialog-input",
                     r#type: "text",
                     placeholder: t(lang, "dialog.section_title.placeholder"),
+                    "data-created-with-text": "true",
                     initial_value: "{first}",
                     oninput: move |evt| title.set(evt.value()),
                     onkeydown: move |evt| {

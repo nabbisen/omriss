@@ -98,6 +98,12 @@ fn a_field_is_created_with_a_text_that_never_changes() {
     let created: Vec<_> = typed.iter().filter(|f| f.has("initial_value")).collect();
     assert_eq!(created.len(), FIELDS - 1);
     for field in created {
+        // The mark by which the page puts a new field's caret at the end of its text.
+        assert!(
+            field.has("\"data-created-with-text\": \"true\","),
+            "{}: mark the field `data-created-with-text`",
+            field.place
+        );
         assert!(
             field
                 .lines
@@ -146,4 +152,13 @@ fn the_scanner_sees_a_value_attribute_and_not_a_value_in_a_handler() {
         "textarea {\n    oninput: move |e| received(d, e.value()),\n}\nlet value: String = x;\n",
     );
     assert!(good.len() == 1 && !good[0].has("value:"));
+}
+
+/// Without the page's script a new field's caret is at its start, and typing lands before
+/// the text instead of after it.
+#[test]
+fn the_host_installs_the_fields_script() {
+    let (_, installed) = scan(&["    use_field_script();"], |_| false);
+    assert_eq!(installed.len(), 1, "{installed:?}");
+    assert!(installed[0].contains("shell/app.rs"), "{installed:?}");
 }

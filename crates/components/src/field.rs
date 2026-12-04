@@ -55,6 +55,43 @@ for (const field of document.querySelectorAll('[data-draft-area]')) {
 "#
 );
 
+/// A browser leaves the caret of a field created with a text at its start. Writing the
+/// text, as omriss did before RFC-090, left it at the end, and typing must still land
+/// there. Done as the field is inserted, before a key can reach it, once for each field.
+const CREATED_SCRIPT: &str = r#"
+(() => {
+  if (window.__omrissFields) return;
+  window.__omrissFields = true;
+  const MARK = '[data-created-with-text]';
+  const place = (field) => {
+    if (field.__omrissPlaced) return;
+    field.__omrissPlaced = true;
+    const end = field.value.length;
+    field.setSelectionRange(end, end);
+  };
+  const within = (node) => {
+    if (node.matches(MARK)) place(node);
+    node.querySelectorAll(MARK).forEach(place);
+  };
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) if (node.nodeType === 1) within(node);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  within(document.body);
+})();
+"#;
+
+/// Installs the page's side of the fields, once. The host calls it from its root
+/// component.
+pub fn use_field_script() {
+    use_hook(|| {
+        spawn(async move {
+            let _ = document::eval(CREATED_SCRIPT);
+        });
+    });
+}
+
 /// **The one external write** (RFC-090 §3.2): the draft becomes `text`, and so does the
 /// field that shows it. A command, not a comparison: it writes even if `text` is what was
 /// shown before, because the field may hold something else by now.

@@ -26,8 +26,8 @@ use omriss_components::{
     DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, OverviewPane,
     RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction, SectionTitleChoice,
     SectionTitleDialog, StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane,
-    UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_focus_script,
-    use_structure_requests,
+    UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
+    use_focus_script, use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -41,6 +41,7 @@ pub fn App() -> Element {
 
     // RFC-059 §12: the one script that owns focus (scopes, containment).
     use_focus_script();
+    use_field_script();
     // RFC-088: the page reports every input in a draft text area, in order with the event.
     omriss_components::input_ledger::use_input_ledger();
 
