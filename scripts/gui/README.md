@@ -41,7 +41,11 @@ What it still takes from the desktop:
   per case in a loop.
 - The private bus offers only the services a run needs. With the system's own
   list, a file chooser started an installed sync client.
-- No input method: `GTK_IM_MODULE=gtk-im-context-simple`.
+- No input method, unless asked for: `GTK_IM_MODULE=gtk-im-context-simple`.
+  `OMRISS_GUI_IM=mozc` starts an `fcitx5` with Mozc of the session's own, on its
+  bus, display and HOME, with Japanese input on from the start; the desktop's
+  input method is not reached. `fcitx5-remote` in a script then speaks to this
+  one. Seen in it: the page gets no composition events, only the committed text.
 - There is no window manager. The harness puts the window at the top left and
   focuses it; a window cannot be resized or maximised by the desktop.
 
@@ -138,6 +142,7 @@ Every function is prefixed `gui_`. An earlier copy of these helpers defined
 | `OMRISS_GUI_WORK` | `.git-exclude/tmp/gui` |
 | `OMRISS_GUI_EVIDENCE` | `$OMRISS_GUI_WORK/evidence` |
 | `OMRISS_GUI_MODE` | `private` — or `session` (see "Where a run happens") |
+| `OMRISS_GUI_IM` | none — `mozc` for a private input method (needs `fcitx5`, `fcitx5-mozc`, `fcitx5-gtk`) |
 | `OMRISS_GUI_DISPLAY` | `:1` in `session` mode; a private run chooses its own |
 | `OMRISS_GUI_LANG` | `en_US.UTF-8` — set `ja_JP.UTF-8` for a Japanese run |
 | `OMRISS_GUI_TIMEOUT` | `15` seconds per wait |
@@ -174,6 +179,7 @@ another.
 |---|---|
 | `selftest.sh` | the harness itself, against a copy of a tracked fixture |
 | `regress-late-typing.sh [CASE…]` | RFC-090 §8.1: a key that lands between omriss deciding to write a field and the page writing it is not lost, for each kind of action and field, by the saved bytes; CRLF and lone-CR files see no false refusal; 30 rounds of save and undo lose nothing. **Run on a build from `build-late-typing.sh OUT_DIR`** (an injected key), and on one from `build-late-typing.sh --delay 2500 OUT_DIR` with `OMRISS_LATE=delay` (real keys) |
+| `regress-input-method.sh [CASE…]` | RFC-090 §8.2.5: Japanese typed through a private fcitx5 with Mozc arrives whole and is saved — at the start of a section, with Ctrl+S while composing, in a JSON value, in Search |
 | `measure-external-write.sh MB [REPS]` | RFC-090 §8.2.6: from a key to idle when omriss writes a field holding MB megabytes — opening a section, Back, Forward, undo, redo (`action_cost.py`). For reading numbers |
 | `measure-large-input.sh MB [raw\|section]` | RFC-088 PR 2: the seconds from one real keystroke plus Ctrl+S until the file holds it, for reading numbers; not a pass or fail |
 | `regress-large-input.sh [MB…]` | RFC-088: one real keystroke reaches the file after Ctrl+S, in the plain file text (0.9 MB, the largest round size it still lets you edit: above 1 MB it is read-only) and in a section of 1 MB and 5 MB; above the editing limit it checks the read-only view says why and has no Edit button. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes. `OMRISS_EXPECT=refused` expects the guard's refusal instead (PR 2: run it on a scratch build in which events are lost and the read-back fails; the guard itself is also proved without any OS input, by the in-page driver in `.git-exclude/review-request/088-text-area-input-2/evidence/`) |

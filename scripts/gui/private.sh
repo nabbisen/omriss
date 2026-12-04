@@ -114,7 +114,7 @@ XML
   unset WAYLAND_DISPLAY NIRI_SOCKET XMODIFIERS QT_IM_MODULE
   export DISPLAY="$OMRISS_GUI_DISPLAY" XDG_RUNTIME_DIR="$GUI_PRIVATE/rt" XDG_CURRENT_DESKTOP=private
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$GUI_PRIVATE/rt/bus"
-  # No input method: the session's own must not be reached, and xdotool's keys pass by one.
+  # No input method unless asked for (below): the session's own must not be reached.
   export GTK_IM_MODULE=gtk-im-context-simple
 
   # The bus and what it starts get a HOME and XDG directories of their own.
@@ -130,7 +130,26 @@ XML
   : >"$GUI_PRIVATE/registry.log"
   env "${private_env[@]}" setsid "$(gui__atspi_registryd)" >"$GUI_PRIVATE/registry.log" 2>&1 &
   gui_wait_until "the accessibility registry" grep -q 'SpiRegistry daemon is running' "$GUI_PRIVATE/registry.log"
+  if [ -n "${OMRISS_GUI_IM:-}" ]; then gui__private_input_method "${private_env[@]}"; fi
   gui_log "private session: display $OMRISS_GUI_DISPLAY, $GUI_PRIVATE"
+}
+
+# OMRISS_GUI_IM=mozc — an fcitx5 with Mozc of this session's own, on its bus and display,
+# with its profile and Mozc's server and history under its HOME: nothing of the desktop's
+# input method is reached (RFC-090 §8.2.5). Japanese input is on from the start.
+gui__private_input_method() { # ENV=VALUE...
+  [ "$OMRISS_GUI_IM" = mozc ] || gui_abort "OMRISS_GUI_IM must be 'mozc', not '$OMRISS_GUI_IM'"
+  command -v fcitx5 >/dev/null 2>&1 && [ -f /usr/share/fcitx5/inputmethod/mozc.conf ] \
+    || gui_abort "fcitx5 with Mozc is not installed (fcitx5, fcitx5-mozc, fcitx5-gtk)"
+  mkdir -p "$GUI_PRIVATE/config/fcitx5"
+  printf '%s\n' '[Groups/0]' 'Name=Default' 'Default Layout=us' 'DefaultIM=mozc' '' \
+    '[Groups/0/Items/0]' 'Name=keyboard-us' '' '[Groups/0/Items/1]' 'Name=mozc' '' \
+    '[GroupOrder]' '0=Default' > "$GUI_PRIVATE/config/fcitx5/profile"
+  printf '[Behavior]\nActiveByDefault=True\n' > "$GUI_PRIVATE/config/fcitx5/config"
+  env "$@" setsid fcitx5 --disable=wayland,waylandim,notificationitem,notifications,classicui \
+    >"$GUI_PRIVATE/fcitx5.log" 2>&1 &
+  gui_wait_until "the private input method" grep -q 'Loaded addon mozc' "$GUI_PRIVATE/fcitx5.log"
+  export GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
 }
 
 # The processes of this run's private session, found by their environment: nothing of any
