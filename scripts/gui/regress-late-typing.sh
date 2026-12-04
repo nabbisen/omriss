@@ -1,0 +1,314 @@
+#!/usr/bin/env bash
+# RFC-090 §8.1: typing that arrives between omriss deciding to write a field and the page
+# writing it is never lost, and the action that crossed it does what §8.1.2 says: a commit's
+# own write is skipped, a move stands, an action on the history or structure is taken back.
+#
+#     bash scripts/gui/build-late-typing.sh /tmp/omriss-late
+#     OMRISS_BIN=/tmp/omriss-late/omriss bash scripts/gui/regress-late-typing.sh [CASE…]
+#
+#     bash scripts/gui/build-late-typing.sh --delay 2500 /tmp/omriss-slow
+#     OMRISS_LATE=delay OMRISS_BIN=/tmp/omriss-slow/omriss bash scripts/gui/regress-late-typing.sh
+#
+# The late key is injected by the first build (F9 a "Q", F10 a "7"); with the second it is a
+# real keystroke, and only the cases whose field stays on screen run. Every case checks the
+# saved file byte for byte. `crlf`, `cr` and `stress` use no late key and run on any build.
+set -uo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+mode=${OMRISS_LATE:-inject}
+gui_init
+
+MD=$'# One\n\nalpha\n\n# Two\n\nbeta\n\n# Three\n\ngamma\n'
+JSON=$'{\n  "name": "n",\n  "other": "o",\n  "count": 12,\n  "limit": 34,\n  "box": { "a": 1 },\n  "crate": { "b": 2 }\n}\n'
+NOT_RUN='Not done: typing arrived'
+file=""
+
+# ── the application ──────────────────────────────────────────────────────────
+
+start() { # NAME CONTENT
+  file="$OMRISS_GUI_WORK/$1"
+  printf '%s' "$2" > "$file"
+  gui_launch "$file" >/dev/null
+  gui_wait_until "the document is open" gui_tree_has "[landmark] 'Document Map'"
+  sleep 1
+}
+type_() { gui_key --delay 40 "$@"; sleep 0.8; }
+save() { gui_key ctrl+s; sleep 1.5; }
+field() { gui_focus_node entry "$1"; sleep 0.3; }
+body() { field 'Edit section text'; }
+# The heading, with or without the unsaved dot.
+shows() { gui_wait_until "the view shows $1" gui_tree_has "[heading] '$1"; }
+
+# search WORD RESULT — open Search, look for WORD, wait for the result button RESULT.
+search() {
+  gui_key ctrl+f; sleep 0.8
+  gui_key ctrl+a            # the box keeps the last query
+  gui_key --delay 40 $(printf '%s' "$1" | fold -w1 | tr '\n' ' ')
+  gui_wait_until "a result for $1" gui_tree_has "[button] '$2"
+}
+# Pressing a result closes Search; a panel still open is closed here.
+close_search() { sleep 0.5; ! gui_tree_has "[landmark] 'Search'" || { gui_press button 'Close'; sleep 0.8; }; }
+
+# ── the late key ─────────────────────────────────────────────────────────────
+
+# Before the action: arm the injected key (KEY: q or 7).
+arm() { [ "$mode" != inject ] || { if [ "$1" = q ]; then gui_key F9; else gui_key F10; fi; sleep 0.2; }; }
+# After the action: type the real one, while the write waits.
+late() { # KEY [FIELD-TO-FOCUS-FIRST]
+  if [ "$mode" = delay ]; then
+    [ -z "${2:-}" ] || gui_focus_node entry "$2"
+    if [ "$1" = q ]; then gui_key shift+q; else gui_key 7; fi
+    sleep 7                 # two delayed writes: the refused one, and what follows it
+  else
+    sleep 2
+  fi
+}
+
+# Before an action: the writes of the setup have been made (they are delayed too).
+settle() { [ "$mode" != delay ] || sleep 7; }
+
+# ── what is checked ──────────────────────────────────────────────────────────
+
+holds() { # EXPECTED — the file's bytes
+  if python3 -I -c 'import sys; sys.exit(0 if open(sys.argv[1], "rb").read() == sys.argv[2].encode() else 1)' "$file" "$1"; then
+    gui_log "ok: the file is as expected"
+  else
+    gui_abort "the file is $(gui_bytes "$file"), expected $(python3 -I -c 'import sys; print(repr(sys.argv[1]))' "$1")"
+  fi
+}
+refused() { gui_wait_until "the status says the action did not run" gui_tree_has "$NOT_RUN"; gui_log "ok: status: not done"; }
+not_refused() { ! gui_tree_has "$NOT_RUN" || gui_abort "the status says an action did not run"; }
+
+# ── Markdown: the commit's own write ─────────────────────────────────────────
+
+commit() {
+  start m.md "$MD"; body; type_ z
+  arm q; gui_key ctrl+s; late q
+  not_refused
+  holds "${MD/alpha$'\n\n'/alpha$'\n\nz\n'}"
+  save
+  holds "${MD/alpha$'\n\n'/alpha$'\n\nzQ\n'}"
+}
+
+# ── Markdown: moves ──────────────────────────────────────────────────────────
+
+# ONE_Q: the first section holds the saved "z" and the late "Q".
+ONE_Z=${MD/alpha$'\n\n'/alpha$'\n\nz\n'}
+ONE_ZQ=${MD/alpha$'\n\n'/alpha$'\n\nzQ\n'}
+
+# The accessible text of a text area leaves out one newline at its end.
+two_is_shown() { [ "$(gui_text entry 'Edit section text')" = $'\nbeta' ]; }
+
+move-section() {
+  start m.md "$MD"; body; type_ z; save; holds "$ONE_Z"
+  gui_key ctrl+End          # a field focused again by the harness has its caret at the end
+  search beta 'Document › Two'
+  arm q; gui_press button 'Document › Two'; late q 'Edit section text'
+  shows Two; not_refused
+  gui_wait_until "Two shows its own text" two_is_shown
+  save; holds "${MD/alpha$'\n\n'/alpha$'\n\nz\nQ\n'}"
+}
+
+move-pending() { # typing not yet saved: the commit's write and the move's are both refused
+  start m.md "$MD"; body; type_ z
+  search beta 'Document › Two'
+  arm q; gui_press button 'Document › Two'; late q 'Edit section text'
+  shows Two; not_refused
+  save; holds "$ONE_ZQ"
+}
+
+move-back() {
+  start m.md "$MD"; body
+  search beta 'Document › Two'; gui_press button 'Document › Two'; shows Two; close_search
+  body; settle; gui_key ctrl+End
+  arm q; gui_key alt+Left; late q
+  shows One; not_refused
+  save; holds "${MD/beta$'\n\n'/beta$'\n\nQ\n'}"
+}
+
+leave() { # KEYS NAME — the field leaves the page
+  start m.md "$MD"; body; type_ z; save; holds "$ONE_Z"
+  arm q; gui_key "$1"; late q
+  not_refused
+  save; holds "$ONE_ZQ"
+}
+leave-overview() { leave Escape; gui_wait_until "the overview" gui_tree_has "[button] 'H1 Two'"; }
+leave-preview() { leave ctrl+shift+p; ! gui_tree_has "Edit section text" || gui_abort "the preview did not open"; }
+leave-raw() { leave ctrl+grave; gui_wait_until "the plain file text" gui_tree_has "[button] 'Edit'"; }
+
+leave-raw-editor() { # the plain file text's own field
+  start m.md "$MD"
+  gui_key ctrl+grave; gui_wait_until "Edit" gui_text button 'Edit'; gui_press button 'Edit'
+  gui_wait_until "the editor" gui_tree_has "Edit the file text"; field 'Edit the file text'; gui_key ctrl+End
+  type_ y; save; holds "${MD}y"
+  arm q; gui_key ctrl+grave; late q
+  not_refused
+  save; holds "${MD}yQ"
+}
+
+# ── Markdown: the history and the structure ──────────────────────────────────
+
+undo() {
+  start m.md "$MD"; body; type_ z; save
+  arm q; gui_key ctrl+z; late q
+  refused
+  holds "$ONE_Z"          # nothing was saved by this
+  save; holds "$ONE_ZQ"
+  gui_key ctrl+z; sleep 1.5; not_refused; save; holds "$ONE_Z"   # and it runs when pressed again
+}
+
+redo() {
+  start m.md "$MD"; body; type_ z; save
+  gui_key ctrl+z; sleep 1.5; settle; save; holds "$MD"
+  arm q; gui_key ctrl+y; late q
+  refused
+  save; holds "${MD/alpha$'\n\n'/alpha$'\n\nQ\n'}"
+}
+
+raw-undo() {
+  start m.md "$MD"
+  gui_key ctrl+grave; gui_wait_until "Edit" gui_text button 'Edit'; gui_press button 'Edit'
+  gui_wait_until "the editor" gui_tree_has "Edit the file text"; field 'Edit the file text'; gui_key ctrl+End
+  type_ y; save
+  arm q; gui_key ctrl+z; late q
+  refused
+  save; holds "${MD}yQ"
+}
+
+structure() { # the row menu: the first section moves down
+  start m.md "$MD"; body; gui_key ctrl+End
+  gui_press 'combo box' 'Section actions'; gui_wait_until "the menu" gui_tree_has "[menu item] 'Move down'"
+  arm q; gui_press 'menu item' 'Move down'; late q 'Edit section text'
+  refused; shows One
+  save; holds "${MD/alpha$'\n\n'/alpha$'\n\nQ\n'}"
+}
+
+add-section() { # the title dialog's confirmation
+  start m.md "$MD"; body; gui_key ctrl+End
+  gui_press button 'Add section after'; gui_wait_until "the dialog" gui_tree_has "[dialog] 'Add Section After'"
+  gui_key --delay 40 N e w; sleep 0.5
+  arm q; gui_press button 'Add'; late q 'Edit section text'
+  refused; shows One
+  save; holds "${MD/alpha$'\n\n'/alpha$'\n\nQ\n'}"
+}
+
+reload() {
+  start m.md "$MD"; body; type_ z; save
+  printf '# Other\n' > "$file"
+  type_ w; gui_key ctrl+End; gui_key ctrl+s
+  gui_wait_until "the conflict dialog" gui_tree_has "[button] 'Reload"
+  arm q; gui_press button 'Reload'; late q 'Edit section text'
+  refused
+  holds $'# Other\n'
+  gui_key ctrl+s
+  gui_wait_until "saving asks again" gui_tree_has "[button] 'Reload"
+  gui_press button 'Overwrite'; sleep 1.5
+  holds "${MD/alpha$'\n\n'/alpha$'\n\nzw\nQ\n'}"
+}
+
+# ── JSON ─────────────────────────────────────────────────────────────────────
+
+json_is() { holds "$1"; }
+
+json-text-move() {
+  start j.json "$JSON"; shows name
+  field Text; gui_key End
+  search other 'Key Document › other'
+  arm q; gui_press button 'Key Document › other'; late q Text
+  shows other; not_refused
+  save; json_is "${JSON/\"n\"/\"nQ\"}"
+}
+
+json-text-leave() {
+  start j.json "$JSON"; shows name; field Text; gui_key End
+  arm q; gui_key Escape; late q
+  not_refused
+  save; json_is "${JSON/\"n\"/\"nQ\"}"
+}
+
+json-number-move() {
+  start j.json "$JSON"; shows name
+  search count 'Key Document › count'; gui_press button 'Key Document › count'; shows count; close_search
+  settle; field Number; gui_key End
+  search limit 'Key Document › limit'
+  arm 7; gui_press button 'Key Document › limit'; late 7 Number
+  shows limit; not_refused
+  save; json_is "${JSON/12/127}"
+}
+
+json-number-undo() {
+  start j.json "$JSON"; shows name
+  search count 'Key Document › count'; gui_press button 'Key Document › count'; shows count; close_search
+  settle; field Number; gui_key End; type_ 5; save; json_is "${JSON/12/125}"
+  arm 7; gui_key ctrl+z; late 7
+  refused
+  save; json_is "${JSON/12/1257}"
+  gui_key ctrl+z; sleep 1.5; save; json_is "${JSON/12/125}"
+}
+
+json-group-move() {
+  start j.json "$JSON"; shows name
+  search box 'Key Document › box'; gui_press button 'Key Document › box'; shows box; close_search
+  gui_press button 'Show this part as text'
+  gui_wait_until "the group's text" gui_tree_has "[entry]"
+  local entry; entry=$(gui_tree | grep -o "\[entry\] '[^']*'" | head -1 | sed "s/\[entry\] '//; s/'$//")
+  field "$entry"; gui_key ctrl+Home; gui_key --delay 40 Right Right Right Right Right Right Right
+  search crate 'Key Document › crate'
+  arm 7; gui_press button 'Key Document › crate'; late 7 "$entry"
+  shows crate; not_refused
+  save; json_is "${JSON/\"a\": 1/\"a\": 71}"
+}
+
+# ── no late key: no false refusals, and nothing rewritten ────────────────────
+
+quiet() { # NAME NEWLINE — moves, undo and redo on a file with these line endings
+  local text=${MD//$'\n'/$2}
+  start "$1.md" "$text"; body
+  search beta 'Document › Two'; gui_press button 'Document › Two'; shows Two; close_search
+  body; gui_key alt+Left; sleep 1.5; shows One
+  gui_key alt+Right; sleep 1.5; shows Two
+  gui_key Escape; sleep 1.5
+  gui_press button 'H1 Two'; sleep 1.5; shows Two
+  gui_key ctrl+shift+p; sleep 1.5; gui_key ctrl+shift+p; sleep 1.5
+  gui_key ctrl+grave; sleep 1.5; gui_key ctrl+grave; sleep 1.5
+  not_refused; save; holds "$text"
+  body; gui_key ctrl+End; type_ z; save
+  gui_check "the typing is saved" grep -q z "$file"
+  gui_key ctrl+z; sleep 1.5; not_refused; save; holds "$text"
+  gui_key ctrl+y; sleep 1.5; not_refused; save
+  gui_check "redo brought it back" grep -q z "$file"
+}
+crlf() { quiet crlf $'\r\n'; }
+cr() { quiet cr $'\r'; }
+
+# Every write is answered: typing after many undos still reaches the draft. (An answer
+# lost with its finished script left the field deaf; WebKit collects at its own times, so
+# this repeats.)
+stress() {
+  start s.md $'# One\n\n'; body
+  local i n=${OMRISS_STRESS:-30}
+  for i in $(seq "$n"); do
+    gui_key m; sleep 0.3; gui_key ctrl+s; sleep 0.4
+    gui_key k; sleep 0.3; gui_key ctrl+z; sleep 0.5
+  done
+  save
+  local got; got=$(python3 -I -c 'import sys; t=open(sys.argv[1]).read(); print(t.count("m"), t.count("k"))' "$file")
+  [ "$got" = "$n 0" ] || gui_abort "of $n typed, (kept, not undone) = ($got): $(gui_bytes "$file")"
+  gui_log "ok: $n of $n kept, every undo ran"
+}
+
+inject_only=(commit move-pending leave-overview leave-preview leave-raw leave-raw-editor json-text-leave json-group-move)
+both=(move-section move-back undo redo raw-undo structure add-section reload json-text-move json-number-move json-number-undo)
+neutral=(crlf cr stress)
+if [ "$#" -gt 0 ]; then cases=("$@")
+elif [ "$mode" = delay ]; then cases=("${both[@]}")
+else cases=("${inject_only[@]}" "${both[@]}" "${neutral[@]}")
+fi
+
+for c in "${cases[@]}"; do
+  echo "== $c"
+  "$c"
+  gui_quit >/dev/null
+  echo "PASS $c"
+done
+echo "regress-late-typing: done (${#cases[@]} cases, late key: $mode)"

@@ -13,6 +13,10 @@
 # by default rather than by remembering them. scripts/gui/README.md explains
 # each function and lists the prerequisites.
 #
+# By default a run is in a private session of its own (private.sh): the screen and the
+# keyboard of the machine are not used. OMRISS_GUI_MODE=session runs it in the running
+# niri session instead, as the harness did until RFC-090.
+#
 # Every function is prefixed `gui_`: an earlier copy of this file defined
 # `tree`, which silently shadowed /usr/bin/tree in any script that sourced it.
 
@@ -22,14 +26,24 @@ GUI_REPO=$(cd "$GUI_DIR/../.." && pwd)
 : "${OMRISS_BIN:=$GUI_REPO/target/release/omriss}"
 : "${OMRISS_GUI_WORK:=$GUI_REPO/.git-exclude/tmp/gui}"
 : "${OMRISS_GUI_EVIDENCE:=$OMRISS_GUI_WORK/evidence}"
+: "${OMRISS_GUI_MODE:=private}"
+# The session's X server in `session` mode. A private run sets its own (private.sh); a
+# shell that a private run starts inherits it.
 : "${OMRISS_GUI_DISPLAY:=:1}"
 : "${OMRISS_GUI_LANG:=en_US.UTF-8}"
 : "${OMRISS_GUI_TIMEOUT:=15}"
 : "${OMRISS_GUI_THEME:=light}"
 
 GUI_PID=""        # the omriss process this run launched
-GUI_NIRI_ID=""    # its window, as niri knows it
+GUI_NIRI_ID=""    # its window, as niri knows it (session mode)
 GUI_X_WINDOW=""   # its X11 window, for keyboard input (resolved on first use)
+
+case "$OMRISS_GUI_MODE" in
+  private|session) ;;
+  *) echo "  ABORT: OMRISS_GUI_MODE must be 'private' or 'session', not '$OMRISS_GUI_MODE'" >&2; exit 1 ;;
+esac
+. "$GUI_DIR/private.sh"
+gui__private() { [ "$OMRISS_GUI_MODE" = private ]; }
 
 # ── reporting and failure ────────────────────────────────────────────────────
 
@@ -69,11 +83,15 @@ gui_wait_until() {
 # a run; this makes it surface as a sentence before anything starts.
 gui_require() {
   local missing=()
-  command -v niri >/dev/null 2>&1 || missing+=("niri — window ids, focus checks, screenshots")
+  if gui__private; then
+    gui__private_require
+  else
+    command -v niri >/dev/null 2>&1 || missing+=("niri — window ids, focus checks, screenshots")
+    [ -S "/tmp/.X11-unix/X${OMRISS_GUI_DISPLAY#:}" ] \
+      || missing+=("an X server on $OMRISS_GUI_DISPLAY — the app runs under XWayland so input reaches it")
+  fi
   python3 -I -c 'import gi; gi.require_version("Atspi", "2.0"); from gi.repository import Atspi' \
     >/dev/null 2>&1 || missing+=("python3 with gi and Atspi 2.0 — python-gobject, at-spi2-core")
-  [ -S "/tmp/.X11-unix/X${OMRISS_GUI_DISPLAY#:}" ] \
-    || missing+=("an X server on $OMRISS_GUI_DISPLAY — the app runs under XWayland so input reaches it")
   [ -x "$OMRISS_BIN" ] || missing+=("the binary $OMRISS_BIN — cargo build --release -p omriss")
   if [ ${#missing[@]} -ne 0 ]; then
     printf '  ABORT: missing prerequisites:\n' >&2
@@ -109,10 +127,28 @@ gui_init() {
   rm -rf "${OMRISS_GUI_WORK:?}/xdg"
   mkdir -p "$OMRISS_GUI_WORK"/xdg/config "$OMRISS_GUI_WORK"/xdg/state \
            "$OMRISS_GUI_WORK"/xdg/cache "$OMRISS_GUI_WORK"/xdg/data "$OMRISS_GUI_EVIDENCE"
-  trap 'gui__stop_ours' EXIT
+  trap 'gui__cleanup' EXIT
+  if gui__private; then gui__private_start; fi
 }
 
-gui__process_count() { pgrep -c -x omriss || true; }
+# What a run leaves behind it: nothing. A scenario with a trap of its own calls this in it.
+gui__cleanup() {
+  gui__stop_ours
+  gui__private_stop
+}
+
+# The omriss processes a run has to reckon with: in a private session, only its own (an
+# omriss open on the desktop is not in the way, and is never touched).
+gui__pids() {
+  local p
+  for p in $(pgrep -x omriss); do
+    if ! gui__private || { tr '\0' '\n' < "/proc/$p/environ"; } 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}"; then
+      printf '%s\n' "$p"
+    fi
+  done
+}
+
+gui__process_count() { gui__pids | grep -c . || true; }
 
 # The niri ids of every Omriss window.
 #
@@ -128,6 +164,17 @@ gui__process_count() { pgrep -c -x omriss || true; }
 # chosen by the real pid (gui_require_input), because X clients set
 # _NET_WM_PID themselves.
 gui__omriss_windows() {
+  if gui__private; then
+    local pid w g found=""
+    for pid in $(gui__pids); do
+      for w in $(DISPLAY=$OMRISS_GUI_DISPLAY xdotool search --onlyvisible --pid "$pid" 2>/dev/null); do
+        g=$(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowgeometry "$w" | tail -1)
+        case "$g" in *10x10*) ;; *) found="${found:+$found }$w" ;; esac
+      done
+    done
+    printf '%s' "$found"
+    return 0
+  fi
   niri msg --json windows | python3 -I -c '
 import json, sys
 print(" ".join(str(w["id"]) for w in json.load(sys.stdin) if w.get("app_id") == "Omriss"))'
@@ -150,6 +197,7 @@ gui_launch() {
   esac
   # Rule "One instance only": require zero before starting. Refusing here also
   # protects an omriss the user has open — this harness never stops that one.
+  ! gui__private || [ -n "$GUI_PRIVATE" ] || gui_abort "call gui_init before gui_launch"
   gui__no_process || gui_abort "an omriss process is already running; close it first"
   gui__no_window  || gui_abort "an Omriss window already exists; close it first"
 
@@ -162,7 +210,9 @@ gui_launch() {
   # XDG_CONFIG_HOME hides — so without this an instance is always light, whatever the
   # desktop says. GTK_THEME overrides those settings for this one process and
   # touches nothing outside it (Task 025).
-  env -u WAYLAND_DISPLAY -u LC_ALL -u LC_MESSAGES -u LANGUAGE \
+  local home=()
+  if gui__private; then home=(HOME="$GUI_PRIVATE/home"); fi
+  env -u WAYLAND_DISPLAY -u LC_ALL -u LC_MESSAGES -u LANGUAGE "${home[@]}" \
     XDG_CONFIG_HOME="$OMRISS_GUI_WORK/xdg/config" \
     XDG_STATE_HOME="$OMRISS_GUI_WORK/xdg/state" \
     XDG_CACHE_HOME="$OMRISS_GUI_WORK/xdg/cache" \
@@ -172,11 +222,12 @@ gui_launch() {
     setsid "$OMRISS_BIN" ${file:+"$file"} >"$OMRISS_GUI_WORK/omriss.log" 2>&1 &
 
   gui_wait_until "exactly one omriss process" gui__one_process
-  GUI_PID=$(pgrep -x omriss)
+  GUI_PID=$(gui__pids)
   # Zero before and exactly one after: the window is provably this run's.
   gui_wait_until "exactly one Omriss window" gui__one_window
-  GUI_NIRI_ID=$(gui__omriss_windows)
-  GUI_X_WINDOW=""
+  if gui__private; then GUI_X_WINDOW=$(gui__omriss_windows)
+  else GUI_NIRI_ID=$(gui__omriss_windows); GUI_X_WINDOW=""
+  fi
   # Registration on the accessibility bus can lag the window.
   local rc=0
   python3 -I "$GUI_DIR/atspi_text.py" omriss frame '' >/dev/null 2>&1 || rc=$?
@@ -191,7 +242,13 @@ gui_launch() {
   # toolbar in the accessible tree: a modal hides everything behind it. It names what
   # to wait for instead, in OMRISS_GUI_READY (e.g. "[dialog]").
   gui_wait_until "the application's content is in the accessible tree" gui_tree_has "${OMRISS_GUI_READY:-[tool bar]}"
-  gui_log "launched: zero instances before, pid $GUI_PID, niri window $GUI_NIRI_ID"
+  # With no window manager nothing puts the new window on the screen or gives it the
+  # keyboard.
+  if gui__private; then
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool windowmove --sync "$GUI_X_WINDOW" 0 0
+    gui_focus_window
+  fi
+  gui_log "launched: zero instances before, pid $GUI_PID, window ${GUI_NIRI_ID:-$GUI_X_WINDOW}"
 }
 
 gui__stop_ours() {
@@ -238,9 +295,76 @@ gui_bytes() {
 gui_shot() {
   local path="$OMRISS_GUI_EVIDENCE/$1.png"
   rm -f "$path"
-  niri msg action screenshot-window --id "$GUI_NIRI_ID" --path "$path" >/dev/null
+  if gui__private; then
+    command -v import >/dev/null 2>&1 || gui_abort "ImageMagick's import is needed for a screenshot"
+    DISPLAY=$OMRISS_GUI_DISPLAY import -window "$GUI_X_WINDOW" "$path"
+  else
+    niri msg action screenshot-window --id "$GUI_NIRI_ID" --path "$path" >/dev/null
+  fi
   gui_wait_until "screenshot written: $path" test -s "$path"
   gui_log "captured $path"
+}
+
+# gui_window_title — the title of this run's window.
+gui_window_title() {
+  if gui__private; then
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowname "$GUI_X_WINDOW"
+    return
+  fi
+  niri msg --json windows | python3 -I -c 'import json,sys; ids=sys.argv[1]; print(next((w["title"] for w in json.load(sys.stdin) if str(w["id"])==ids), ""))' "$GUI_NIRI_ID"
+}
+
+# ── the native file chooser ──────────────────────────────────────────────────
+
+# The chooser is the xdg portal's: GTK's in a private session, whatever the desktop
+# provides in `session` mode (needs wtype there: it is a native Wayland window).
+gui__chooser_window() {
+  if gui__private; then
+    local w g
+    # By class: the portal's chooser has no title that `search --name` can see.
+    for w in $(DISPLAY=$OMRISS_GUI_DISPLAY xdotool search --onlyvisible --class '.' 2>/dev/null); do
+      [ "$w" != "$GUI_X_WINDOW" ] || continue
+      g=$(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowgeometry "$w" | tail -1)
+      case "$g" in *10x10*) ;; *) printf '%s' "$w"; return 0 ;; esac
+    done
+    return 1
+  fi
+  local id
+  id=$(niri msg --json windows | python3 -I -c 'import json,sys; ids=[w["id"] for w in json.load(sys.stdin) if w["title"]=="Files" and w["is_focused"]]; print(ids[0] if ids else "")')
+  [ -n "$id" ] && printf '%s' "$id"
+}
+
+gui__chooser_return() {
+  if gui__private; then DISPLAY=$OMRISS_GUI_DISPLAY xdotool key Return; else wtype -k Return; fi
+}
+
+# gui_choose_file PATH TITLE_PART — after the chooser was asked for: type PATH into it
+# and wait for omriss's title to contain TITLE_PART.
+gui_choose_file() {
+  local path=$1 want=$2 chooser=""
+  for _ in $(seq 60); do
+    chooser=$(gui__chooser_window) && break
+    sleep 0.25
+  done
+  [ -n "$chooser" ] || gui_abort "no file chooser window opened (a portal is needed)"
+  sleep 1
+  if gui__private; then
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool windowfocus --sync "$chooser"
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool key ctrl+l; sleep 0.7
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool type --delay 40 -- "$path"; sleep 0.7
+  else
+    wtype -M ctrl l -m ctrl; sleep 0.7
+    wtype "$path"; sleep 0.7
+  fi
+  gui__chooser_return
+  local tries=0
+  until [[ "$(gui_window_title)" == *"$want"* ]]; do
+    tries=$((tries + 1))
+    [ "$tries" -ne 12 ] || gui__chooser_return   # the first Return accepted the completion only
+    [ "$tries" -lt 80 ] || gui_abort "the chooser did not open $path (title now: $(gui_window_title))"
+    sleep 0.25
+  done
+  if gui__private; then gui_focus_window; fi
 }
 
 # ── acting on the application ────────────────────────────────────────────────
@@ -256,6 +380,12 @@ gui_press() {
 # gui_focus_window — give this run's window keyboard focus, and verify it got
 # it, before any keystroke (rule: input must reach the window under test).
 gui_focus_window() {
+  if gui__private; then
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool windowfocus --sync "$GUI_X_WINDOW"
+    [ "$(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowfocus)" = "$GUI_X_WINDOW" ] \
+      || gui_abort "the window under test has no focus"
+    return 0
+  fi
   niri msg action focus-window --id "$GUI_NIRI_ID" >/dev/null
   local focused
   focused=$(niri msg --json focused-window | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])')

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # RELEASE_CHECKLIST.md's "Reduced Run for a CI-Covered Platform", checks A to G and I, on Linux, with real
-# input: xdotool into the WebView, wtype into the native Open dialog, AT-SPI to read what is on screen.
+# input: xdotool into the WebView and into the native Open dialog (wtype in `session` mode), AT-SPI to read what is on screen.
 # Check H (Japanese Windows) and check J (scripts/gui/regress-large-input.sh) are not here; the Linux variant
 # of H is run at the end and labelled as such.
 #
@@ -13,7 +13,7 @@
 # A check that fails aborts the run (a finding; this script does not fix anything). Check D is a RECORD of
 # what happened, as the checklist says, not a pass or fail.
 #
-# The native file dialog is the xdg portal's (GNOME Files here). Ctrl+L opens its location bar and the typed
+# The native file dialog is the xdg portal's (GTK's in a private session). Ctrl+L opens its location bar and the typed
 # path is committed with Return, twice if the first only accepts the completion. If no portal chooser opens
 # the script says so and stops: it does not fall back to the command line, because B and E exist to prove the dialog.
 set -uo pipefail
@@ -39,7 +39,6 @@ cat > "$RR/raw-html.md" <<'MD'
 MD
 
 result() { printf 'RESULT %-3s %-5s %s\n' "$1" "$2" "$3"; }
-title_of_window() { niri msg --json windows | python3 -I -c 'import json,sys; ids=sys.argv[1]; print(next((w["title"] for w in json.load(sys.stdin) if str(w["id"])==ids), ""))' "$GUI_NIRI_ID"; }
 count_of() { gui_tree | grep -c -F -- "$1" || true; }
 file_has() { python3 -I -c 'import sys; sys.exit(0 if sys.argv[2] in open(sys.argv[1], encoding="utf-8").read() else 1)' "$1" "$2"; }
 # only_added FILE ORIGINAL NEEDLE — every difference from the original is a line containing NEEDLE (an insertion or a one-line edit).
@@ -59,25 +58,9 @@ PY
 
 # open_via_dialog FILE TITLE-PART — Ctrl+O, type the path into the portal chooser, wait for the window title.
 open_via_dialog() {
-  local path=$1 want=$2 fid=""
   gui_key ctrl+o
-  for _ in $(seq 60); do
-    fid=$(niri msg --json windows | python3 -I -c 'import json,sys; ids=[w["id"] for w in json.load(sys.stdin) if w["title"]=="Files" and w["is_focused"]]; print(ids[0] if ids else "")')
-    [ -n "$fid" ] && break; sleep 0.25
-  done
-  [ -n "$fid" ] || gui_abort "Ctrl+O opened no file chooser window (a portal is needed; see this script's header)"
-  sleep 1
-  wtype -M ctrl l -m ctrl; sleep 0.7
-  wtype "$path"; sleep 0.7
-  wtype -k Return
-  local tries=0
-  until [[ "$(title_of_window)" == *"$want"* ]]; do
-    tries=$((tries + 1))
-    [ "$tries" -ne 12 ] || { wtype -k Return; }   # the first Return accepted the completion only
-    [ "$tries" -lt 80 ] || gui_abort "the chooser did not open $path (title now: $(title_of_window))"
-    sleep 0.25
-  done
-  gui_log "opened through the real file dialog: $path"
+  gui_choose_file "$1" "$2"
+  gui_log "opened through the real file dialog: $1"
 }
 
 echo "== A: launch"
@@ -194,7 +177,7 @@ for f in raw-html.md html_content.md; do
   gui_press button 'Preview' 2>/dev/null || { gui_press button "$(gui_tree | grep -o "\[heading\] '[^']*'" | head -1 | sed "s/\[heading\] '//; s/'$//")"; }
   gui_wait_until "the preview is open" gui_tree_has "Preview"
   sleep 2
-  t=$(title_of_window)
+  t=$(gui_window_title)
   case "$t" in *XSS*) gui_abort "the onerror payload ran: the window title is '$t'" ;; esac
   gui_log "window title after the preview of $f: '$t' (no XSS)"
   if [ "$f" = raw-html.md ]; then
