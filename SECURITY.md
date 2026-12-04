@@ -86,8 +86,9 @@ WebView there without them (they are your system's libraries, or the Flatpak run
 LGPL" is a statement about the crates, not about them.
 
 **Third-party notices.** [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) holds the licence
-texts of the crates omriss is built from, on Linux, Windows and macOS. It is generated from
+texts of the crates omriss is built from, on Linux, Windows and macOS, and of the Rust standard
+library. It is generated from
 `Cargo.lock` by `cargo-about`, CI fails when it is not current, and the Linux tarball and the
 Windows package carry it beside omriss's own `LICENSE`. Crates that ship no licence file of
-their own are listed with the standard text of the licence they declare. The file also carries
+their own are listed with the permission text of the licence they declare. The file also carries
 Microsoft's notice for the WebView2 loader, which is linked into the Windows executable.

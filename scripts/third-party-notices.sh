@@ -13,9 +13,15 @@
 #   - a crate that ships a licence file of its own is shown with the standard text instead;
 #   - a crate ships a NOTICE file, which Apache-2.0 asks to be passed on and this does not carry;
 #   - the WebView2 loader inside `webview2-com-sys` is not the one whose licence about.hbs prints.
-#     It is Microsoft's code, linked into the Windows executable, and no crate's metadata says so.
+#     It is Microsoft's code, linked into the Windows executable, and no crate's metadata says so;
+#   - the section for the Rust standard library is missing, or its two texts are not Rust's own
+#     LICENSE-MIT and LICENSE-APACHE (a copy in about.hbs, pinned here by hash). The standard
+#     library is linked into every build and is not a crate of Cargo.lock (§9.3.2);
+#   - a placeholder copyright line is left in the file (§9.3.3). The standard MIT text, shown for
+#     crates that publish no copyright line, comes with one; it is taken out.
 #
-# ABOUT_CONFIG, ABOUT_TEMPLATE and NOTICES_FILE name other files, for the self-test.
+# ABOUT_CONFIG, ABOUT_TEMPLATE and NOTICES_FILE name other files, and RUST_MIT_SHA256,
+# RUST_APACHE_SHA256, LOADER_SHA256 and DROP_LINE change what is expected, for the self-test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +35,15 @@ targets="x86_64-unknown-linux-gnu x86_64-pc-windows-msvc x86_64-apple-darwin aar
 # x64/WebView2LoaderStatic.lib of the WebView2 SDK 1.0.3650.58, whose LICENSE.txt about.hbs quotes.
 # When it changes: read that SDK version's LICENSE.txt, update about.hbs, then this.
 loader_sha256=${LOADER_SHA256:-0659b741bde6348d4c4a6ec4ceb9af50e3d0048ed9cd3c8659bccbb61fde55ee}
+
+# LICENSE-MIT and LICENSE-APACHE of rust-lang/rust at tag 1.100.1, which about.hbs quotes. A
+# committed copy rather than the installed toolchain's files: the file must come out the same on
+# every toolchain, and the toolchain ships only SPDX templates. When Rust changes its licence
+# files, update about.hbs, then these.
+rust_mit_sha256=${RUST_MIT_SHA256:-b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1}
+rust_apache_sha256=${RUST_APACHE_SHA256:-62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a}
+# The template line of the standard MIT text.
+placeholder_line='Copyright (c) <year> <copyright holders>'
 
 die() { echo "third-party-notices: $*" >&2; exit 1; }
 
@@ -52,7 +67,16 @@ generate() { # $1 = where to write the notices
   about "$tmp/raw.md" "$template"
   # Unix line endings (some crates' licence files have CR LF), and no e-mail addresses from the
   # manifests' author fields in the list lines.
-  sed -e 's/\r$//' -e '/^- /s/ <[^<>@ ]*@[^<>@ ]*>//g' "$tmp/raw.md" > "$1"
+  sed -e 's/\r$//' -e '/^- /s/ <[^<>@ ]*@[^<>@ ]*>//g' "$tmp/raw.md" > "$tmp/lines.md"
+  # The placeholder copyright line, with the blank line after it (§9.3.3).
+  python3 -I - "$tmp/lines.md" "$1" "${DROP_LINE-$placeholder_line}" <<'PY'
+import sys
+src, dst, line = sys.argv[1:4]
+s = open(src, encoding="utf-8").read()
+if line:
+    s = s.replace("\n" + line + "\n\n", "\n")
+open(dst, "w", encoding="utf-8", newline="").write(s)
+PY
 }
 
 # What the file claims, checked against cargo's own view of a build and against the crates' folders.
@@ -64,10 +88,10 @@ verify() { # $1 = the generated notices
     cargo tree --locked --offline -p omriss -e normal --target "$t" --prefix none -f '{p}' >> "$tmp/tree.txt" \
       || die "cargo tree failed for $t"
   done
-  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" <<'PY'
+  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" "$rust_mit_sha256" "$rust_apache_sha256" <<'PY'
 import hashlib, json, os, re, sys
 
-notices, tree, about, loader_sha256 = sys.argv[1:5]
+notices, tree, about, loader_sha256, rust_mit_sha256, rust_apache_sha256 = sys.argv[1:7]
 OWN = {"omriss", "omriss-components", "omriss-core", "omriss-ui"}
 # cargo-about evaluates cfg() against all the targets at once, so it lists these although no single
 # target builds them. More notices than needed, never fewer; a new name here is looked at first.
@@ -133,6 +157,23 @@ for (name, ver), root in sorted(folder.items()):
         if hashlib.sha256(lib.read()).hexdigest() != loader_sha256:
             problems.append(f"{name} {ver} carries another WebView2 loader than the one whose licence about.hbs "
                             "prints: read that SDK version's LICENSE.txt, update about.hbs and loader_sha256")
+
+whole = open(notices, encoding="utf-8").read()
+rust = re.search(r"^## The Rust standard library\n(.*?)(?=^## |\Z)", whole, re.M | re.S)
+if not rust:
+    problems.append("the section for the Rust standard library is missing")
+else:
+    # The first two blocks of the section. A heading inside a licence text would end it early and
+    # fail here.
+    blocks = re.findall(r"^~~~~text\n(.*?\n)~~~~$", rust.group(1), re.M | re.S)
+    found = [hashlib.sha256(b.encode()).hexdigest() for b in blocks]
+    for name, want in (("LICENSE-MIT", rust_mit_sha256), ("LICENSE-APACHE", rust_apache_sha256)):
+        if want not in found:
+            problems.append(f"the Rust standard library section does not carry Rust's {name} as pinned")
+
+for number, line in enumerate(whole.splitlines(), 1):
+    if re.search(r"<year>|<copyright holders?>|<owner>|<COPYRIGHT HOLDER>", line, re.I):
+        problems.append(f"line {number} has a placeholder: {line.strip()}")
 
 if problems:
     print("\n".join(problems))
@@ -203,6 +244,18 @@ PY
   edit about.hbs "$tmp/own.hbs" '(eq crate.name "omriss-core") ' ''
   expect "a crate no build uses in the list" "omriss-core .* is in the file and no build" ABOUT_TEMPLATE="$tmp/own.hbs"
 
+  python3 -I - about.hbs "$tmp/norust.hbs" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding="utf-8").read()
+s, n = re.subn(r"## The Rust standard library\n.*?(?=---\n\n## Microsoft)", "", s, flags=re.S)
+assert n == 1
+open(sys.argv[2], "w", encoding="utf-8").write(s)
+PY
+  expect "no section for the Rust standard library" "section for the Rust standard library is missing" ABOUT_TEMPLATE="$tmp/norust.hbs"
+  edit about.hbs "$tmp/rustmit.hbs" "Copyright (c) The Rust Project Contributors" "Copyright (c) Somebody"
+  expect "a Rust licence text that is not Rust's" "does not carry Rust's LICENSE-MIT as pinned" ABOUT_TEMPLATE="$tmp/rustmit.hbs"
+  expect "Rust's Apache text not the pinned one" "does not carry Rust's LICENSE-APACHE as pinned" RUST_APACHE_SHA256=0000
+  expect "the placeholder copyright line left in" "has a placeholder: Copyright (c) <year>" DROP_LINE=
   expect "a WebView2 loader other than the quoted licence's" "carries another WebView2 loader" LOADER_SHA256=0000
 
   [ "$fails" -eq 0 ] && { echo "all third-party-notices self-tests passed"; exit 0; }
