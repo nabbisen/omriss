@@ -23,10 +23,10 @@
 //!
 //! **Early and late.** The page also says, 300 ms after the last input (when the interpreter's
 //! own handler has long finished), what the box holds. If that was never received, the text is
-//! read back at once and quietly: the draft is whole before anything can reset the box (a text
-//! area's `value` is applied from the draft on every render of the component holding it, so a
-//! render is all it takes), and the user never notices. The commit-time check below is the net
-//! under that, for a commit that comes sooner or a read-back that failed.
+//! read back at once and quietly: the draft is whole before anything is done with it, and the
+//! user never notices. (No render writes a text area's text, RFC-090: only `field::show_text`
+//! does, and what leads to it passes the check below first.) The commit-time check is the net
+//! under the early read-back, for a commit that comes sooner or a read-back that failed.
 //!
 //! * **They agree:** commit as before.
 //! * **They differ:** the commit is refused (the draft is [pending](crate::draft_sync::is_pending)
@@ -198,8 +198,8 @@ pub fn received(mut draft: Signal<String>, value: String) {
 /// The hidden element the page's reports are sent to. One, in the application's root.
 /// `digest` is a report, made before the input's own event; `!digest` says the input has
 /// been handled and the box holds that. A settled report that Rust has not matched is a
-/// lost event: the text is read back now, quietly, so nothing later (any re-render sets a
-/// text area's value from the draft) can reset the box over it.
+/// lost event: the text is read back now, quietly, so that the draft holds what the box
+/// holds before anything is done with it.
 #[component]
 pub fn InputReportSink(draft: Signal<String>, status: Signal<String>) -> Element {
     rsx! {
