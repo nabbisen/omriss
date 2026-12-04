@@ -1,6 +1,6 @@
 # RFC-069 — Acceptance and QA Checklist
 
-Related RFC: `../../proposed/069-draft-lifecycle-and-session-guards.md`
+Related RFC: `../../done/069-draft-lifecycle-and-session-guards.md`
 
 Lifecycle status: inherited from RFC-069.
 

@@ -1,6 +1,6 @@
 # RFC-071 — Task Breakdown and PR Plan
 
-Related RFC: `../../proposed/071-structure-change-warning-on-body-commit.md`
+Related RFC: `../../done/071-structure-change-warning-on-body-commit.md`
 
 Lifecycle status: inherited from RFC-071.
 

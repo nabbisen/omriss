@@ -90,14 +90,14 @@ RFC-059, RFC-060, and RFC-061, which remain Proposed.
 | 060 | [Accessibility and Screen-Reader Validation Plan](./proposed/060-accessibility-screen-reader-validation-plan.md) | M15 |
 | 061 | [Non-Technical User Role-Split Validation Plan](./proposed/061-non-technical-user-role-split-validation-plan.md) | M15 |
 | 068 | [Durable File Writes and Path Integrity](./done/068-durable-file-writes-and-path-integrity.md) | M13 |
-| 069 | [Draft Lifecycle and Session Guards](./proposed/069-draft-lifecycle-and-session-guards.md) | M13 |
+| 069 | [Draft Lifecycle and Session Guards](./done/069-draft-lifecycle-and-session-guards.md) | M13 |
 | 070 | [`split_section` Input Validation](./done/070-split-section-input-validation.md) | M13 |
-| 071 | [Structure-Change Warning on Body Commit](./proposed/071-structure-change-warning-on-body-commit.md) | M13 |
+| 071 | [Structure-Change Warning on Body Commit](./done/071-structure-change-warning-on-body-commit.md) | M13 |
 | 072 | [Linux Distribution Artifacts and AUR Publishing](./done/072-linux-distribution-artifacts-and-aur-publishing.md) | M13 |
 | 073 | [Complete Localization and Locale Persistence](./done/073-complete-localization-and-locale-persistence.md) | M13 |
 | 074 | [Flatpak Packaging and Flathub Publishing](./proposed/074-flatpak-packaging-and-flathub-publishing.md) | M13 |
 | 075 | [Component Crate Extraction and Renderer Portability](./done/075-component-crate-extraction-and-renderer-portability.md) | M13 |
-| 076 | [Editable Plain File Text](./proposed/076-editable-plain-file-text.md) | M13 |
+| 076 | [Editable Plain File Text](./done/076-editable-plain-file-text.md) | M13 |
 | 077 | [Search Covers Heading Text](./done/077-search-covers-heading-text.md) | M13 |
 | 078 | [Setext Heading Level Changes](./proposed/078-setext-heading-level-changes.md) | M13 |
 | 079 | [Presentation Foundation — Language, Direction, Scalable CSS, Layout Check](./proposed/079-presentation-foundation.md) | M16 |

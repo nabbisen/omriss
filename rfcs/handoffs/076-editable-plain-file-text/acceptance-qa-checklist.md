@@ -1,6 +1,6 @@
 # RFC-076 — Acceptance and QA Checklist
 
-Related RFC: `../../proposed/076-editable-plain-file-text.md`
+Related RFC: `../../done/076-editable-plain-file-text.md`
 
 Lifecycle status: inherited from RFC-076.
 

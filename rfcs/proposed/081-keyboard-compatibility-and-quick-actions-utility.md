@@ -158,8 +158,11 @@ Linux; owner on Windows and JIS.
 
 ### 3.6 RFC-059's remainder
 
-- **§6.3, undo with a pending draft:** a stated contract — what Ctrl+Z does
-  while an edit is not yet applied, shown to the user, never discarding text.
+- **§6.3, undo with a pending draft: settled in 0.18.0** (release section
+  E.1, `act_on_history`). Typing not yet applied is applied as one step and
+  that step is undone; redo brings it back; nothing is discarded; the keys and
+  the toolbar take the same path. What remains here is only to **state** the
+  contract where the user looks: the keyboard reference and "Keys here".
 - **The Document Map's double-handled keys:** a key the tree handles does not
   also reach the application's shortcuts.
 

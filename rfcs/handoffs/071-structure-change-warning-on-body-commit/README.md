@@ -1,6 +1,6 @@
 # Handoff: RFC-071 — Structure-Change Warning
 
-Related RFC: `../../proposed/071-structure-change-warning-on-body-commit.md`
+Related RFC: `../../done/071-structure-change-warning-on-body-commit.md`
 
 Lifecycle status: inherited from RFC-071.
 

@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M16 — Readable and operable (0.19.0); **a 0.18.0 slice by the owner's decision of 2026-12-03 (§6)**
-**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); PR 1–4 landed (the 0.18.0 slice complete, `54cedb6`); decisions in §9–§10. The rest (§6's list) is 0.19.0.
+**Status.** Proposed — the §6 slice is built (`84353de`), decisions in §7–§8; PR 2 landed (`0e1d3e5`); PR 1–4 landed (the 0.18.0 slice complete, `54cedb6`); decisions in §9–§10. The rest (§6's list) is 0.19.0, **built inside RFC-081 and RFC-079, not as a separate item** (ROADMAP 0.19.0 scope): the shortcut and "Go to Document Map" by RFC-081, the layout check over the hidden state by RFC-079. This RFC moves to `done/` when both have landed.
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, UI/UX designer, Rust developer, QA engineer
 **Depends on:** RFC-049, RFC-059, RFC-079, RFC-083

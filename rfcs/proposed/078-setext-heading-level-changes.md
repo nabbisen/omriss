@@ -1,7 +1,7 @@
 # RFC-078: Setext Heading Level Changes
 
 **Project:** omriss — Omriss Editor
-**Milestone:** M13 — editing completeness (0.18.0)
+**Milestone:** M16 — 0.19.0 (moved from 0.18.0 by the owner's decision of 2026-11-29)
 **Status.** Proposed
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, UI/UX designer
