@@ -22,6 +22,8 @@ mod draft_set_tests;
 #[cfg(test)]
 mod eval_path_tests;
 #[cfg(test)]
+mod field_rule_tests;
+#[cfg(test)]
 mod focus_path_tests;
 #[cfg(test)]
 mod gate_path_tests;

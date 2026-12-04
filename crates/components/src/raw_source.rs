@@ -104,17 +104,7 @@ pub fn RawSourceView(
                 }
             }
             if editing {
-                textarea {
-                    class: "raw-editor",
-                    "data-focus-primary": "true",
-                    "aria-label": t(lang, "raw.editor_label"),
-                    spellcheck: "false",
-                    autofocus: true,
-                    "data-draft-area": "true",
-                    value: "{draft}",
-                    oninput: move |event| crate::input_ledger::received(draft, event.value()),
-                    onblur: apply,
-                }
+                RawField { locale, draft, onblur: apply }
             } else {
                 pre {
                     class: "raw-pre",
@@ -128,6 +118,30 @@ pub fn RawSourceView(
                     code { class: "raw-code", {source} }
                 }
             }
+        }
+    }
+}
+
+/// The plain file text's text area, created with the draft of that moment (RFC-090 §3.1).
+#[component]
+fn RawField(
+    locale: Signal<Locale>,
+    draft: Signal<String>,
+    onblur: EventHandler<Event<FocusData>>,
+) -> Element {
+    let lang = *locale.read();
+    let first = use_hook(|| draft.peek().clone());
+    rsx! {
+        textarea {
+            class: "raw-editor",
+            "data-focus-primary": "true",
+            "aria-label": t(lang, "raw.editor_label"),
+            spellcheck: "false",
+            autofocus: true,
+            "data-draft-area": "true",
+            initial_value: "{first}",
+            oninput: move |event| crate::input_ledger::received(draft, event.value()),
+            onblur: move |event| onblur.call(event),
         }
     }
 }

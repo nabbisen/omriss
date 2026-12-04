@@ -84,29 +84,19 @@ pub fn StructuredFocusView(
                         div {
                             class: "structured-value-grow",
                             "data-replicated-value": "{normalize_to_lf(&draft.read())}",
-                            textarea {
-                                "data-focus-primary": "true",
-                                class: "structured-value-input",
-                                rows: "1",
-                                "aria-label": "{kind_label(lang, value_kind)}",
-                                "data-draft-area": "true",
-                                value: "{draft}",
-                                oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
+                            StringField {
+                                draft,
+                                label: kind_label(lang, value_kind),
                                 onblur: do_blur,
                             }
                         }
                     },
                     // A number keeps its one-line field.
                     _ => rsx! {
-                        input {
-                            r#type: "text",
-                            "data-focus-primary": "true",
-                            class: if is_invalid { "structured-value-input invalid" } else { "structured-value-input" },
-                            "aria-label": "{kind_label(lang, value_kind)}",
-                            "aria-invalid": if is_invalid { "true" } else { "false" },
-                            "data-draft-area": "true",
-                            value: "{draft}",
-                            oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
+                        NumberField {
+                            draft,
+                            label: kind_label(lang, value_kind),
+                            is_invalid,
                             onblur: do_blur,
                         }
                         if is_invalid {
@@ -138,14 +128,10 @@ pub fn StructuredFocusView(
                     "{t(lang, \"focused_content.json.item_count_label\")}: {child_count}"
                 }
                 if *raw_open.read() {
-                    textarea {
-                        "data-focus-primary": "true",
-                        class: if is_invalid { "structured-raw-editor invalid" } else { "structured-raw-editor" },
-                        "aria-label": t(lang, "focused_content.json.raw_text_label"),
-                        "aria-invalid": if is_invalid { "true" } else { "false" },
-                        "data-draft-area": "true",
-                        value: "{draft}",
-                        oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
+                    GroupField {
+                        draft,
+                        label: t(lang, "focused_content.json.raw_text_label"),
+                        is_invalid,
                         onblur: do_blur,
                     }
                     if is_invalid {
@@ -171,6 +157,78 @@ pub fn StructuredFocusView(
         FocusedContent::Unsupported { reason, .. } => rsx! {
             p { class: "focused-content-empty-hint", "{t(lang, reason.catalog_key())}" }
         },
+    }
+}
+
+// The fields are components of their own so that the text each is created with is taken
+// when it is created, and never again (RFC-090 §3.1).
+
+/// A JSON string's text area.
+#[component]
+fn StringField(
+    draft: Signal<String>,
+    label: &'static str,
+    onblur: EventHandler<Event<FocusData>>,
+) -> Element {
+    let first = use_hook(|| draft.peek().clone());
+    rsx! {
+        textarea {
+            "data-focus-primary": "true",
+            class: "structured-value-input",
+            rows: "1",
+            "aria-label": "{label}",
+            "data-draft-area": "true",
+            initial_value: "{first}",
+            oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
+            onblur: move |event| onblur.call(event),
+        }
+    }
+}
+
+/// A JSON number's one-line field.
+#[component]
+fn NumberField(
+    draft: Signal<String>,
+    label: &'static str,
+    is_invalid: bool,
+    onblur: EventHandler<Event<FocusData>>,
+) -> Element {
+    let first = use_hook(|| draft.peek().clone());
+    rsx! {
+        input {
+            r#type: "text",
+            "data-focus-primary": "true",
+            class: if is_invalid { "structured-value-input invalid" } else { "structured-value-input" },
+            "aria-label": "{label}",
+            "aria-invalid": if is_invalid { "true" } else { "false" },
+            "data-draft-area": "true",
+            initial_value: "{first}",
+            oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
+            onblur: move |event| onblur.call(event),
+        }
+    }
+}
+
+/// A JSON object's or list's own text.
+#[component]
+fn GroupField(
+    draft: Signal<String>,
+    label: &'static str,
+    is_invalid: bool,
+    onblur: EventHandler<Event<FocusData>>,
+) -> Element {
+    let first = use_hook(|| draft.peek().clone());
+    rsx! {
+        textarea {
+            "data-focus-primary": "true",
+            class: if is_invalid { "structured-raw-editor invalid" } else { "structured-raw-editor" },
+            "aria-label": "{label}",
+            "aria-invalid": if is_invalid { "true" } else { "false" },
+            "data-draft-area": "true",
+            initial_value: "{first}",
+            oninput: move |ev| crate::input_ledger::received(draft, ev.value()),
+            onblur: move |event| onblur.call(event),
+        }
     }
 }
 

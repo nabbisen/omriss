@@ -96,7 +96,8 @@ pub fn CommandPalette(
                     r#type: "search",
                     placeholder: t(lang, "palette.placeholder"),
                     autofocus: true,
-                    value: "{query}",
+                    // No text of its own: it is created empty, and only typing changes
+                    // it (RFC-090 §3.1).
                     oninput: move |evt| {
                         query.set(evt.value());
                         active_index.set(0);

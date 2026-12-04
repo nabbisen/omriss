@@ -173,9 +173,14 @@ pub(crate) fn press(dom: &mut VirtualDom, element: ElementId, code: Code) -> boo
 /// Clicks `element`. Nothing is rendered before the handler runs, so a handler made at
 /// the last render is the one clicked, as with a click that beats the next frame.
 pub(crate) fn click(dom: &mut VirtualDom, element: ElementId) {
+    click_without_rendering(dom, element);
+    settle(dom);
+}
+
+/// [`click`], leaving what it changed unrendered, for a test that reads the render.
+pub(crate) fn click_without_rendering(dom: &mut VirtualDom, element: ElementId) {
     set_event_converter(Box::new(KeysOnly));
     let data = PlatformEventData::new(Box::new(Clicked));
     let event: Event<dyn Any> = Event::new(Rc::new(data), true);
     dom.runtime().handle_event("click", event, element);
-    settle(dom);
 }

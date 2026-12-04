@@ -13,9 +13,11 @@ use omriss_core::{DocumentFormat, NodeId};
 use omriss_ui::i18n::Locale;
 use omriss_ui::{EditorSession, FileTextProfile};
 
-use super::{Caret, shown};
+use super::{Caret, show_committed, shown};
 use crate::draft_sync::{commit_and_resync, open_node, open_overview, zoom_out};
-use crate::{FocusedContentPane, HistoryKey, RawSourceView, act_on_history};
+use crate::test_keys::click_without_rendering;
+use crate::test_texts::elements_in;
+use crate::{FocusedContentPane, HistoryKey, RawSourceView, SearchPanel, act_on_history};
 
 const MARKDOWN: &str = "# One\n\nalpha\n\n## Inner\n\ndeep\n\n# Two\n\nalpha\n\n# Three\n\ntail\n";
 
@@ -24,6 +26,11 @@ struct Opening {
     format: DocumentFormat,
     source: &'static str,
 }
+
+const JSON: Opening = Opening {
+    format: DocumentFormat::Json,
+    source: "{\"name\": \"alpha\", \"other\": \"alpha\", \"count\": 12, \"more\": 34, \"on\": false, \"box\": {\"a\": 1}, \"bag\": {\"b\": 2}}\n",
+};
 
 const SECTIONS: Opening = Opening {
     format: DocumentFormat::Markdown,
@@ -143,6 +150,20 @@ impl Page {
 
     fn history(&mut self, key: HistoryKey) {
         self.run(|s| act_on_history(key, s.session, s.draft, s.status));
+    }
+
+    /// Presses the first element with this class.
+    fn press(&mut self, class: &str) {
+        let id = elements_in(&self.dom)
+            .into_iter()
+            .find(|e| {
+                e.attr("class")
+                    .is_some_and(|c| c.split_whitespace().any(|c| c == class))
+            })
+            .unwrap_or_else(|| panic!("no .{class}"))
+            .id
+            .expect("it listens");
+        click_without_rendering(&mut self.dom, id);
     }
 
     fn draft(&mut self) -> String {
@@ -310,4 +331,136 @@ fn a_reload_writes_the_text_read_again() {
     });
     let now = page.draft();
     assert_eq!(shown::take(), vec![moved(&now)]);
+}
+
+// ── The other fields ───────────────────────────────────────────────────────
+
+/// The plain file text: entering the editor writes (and creates the field with) the file's
+/// text; typing and a commit that stores write nothing.
+#[test]
+fn the_plain_file_text_is_written_on_entering_and_never_by_a_render() {
+    let mut page = Page::open(SECTIONS);
+    page.run(|mut s| s.session.write().show_raw());
+    let _ = page.render();
+    let _ = shown::take();
+
+    page.press("raw-edit-toggle");
+    assert_eq!(shown::take(), vec![moved(MARKDOWN)]);
+    let created = page.render();
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert_eq!(created[0].0, "initial_value");
+
+    page.type_text("# Typed\n");
+    assert_eq!(page.render(), vec![]);
+    page.commit();
+    assert_eq!(page.render(), vec![]);
+    assert_eq!(
+        shown::take(),
+        vec![],
+        "the raw commit stored what was typed"
+    );
+}
+
+/// A JSON string's text area, a number's field and a group's text: created once, written
+/// by no render, and reused for the next node of the same kind, which `show_text` writes,
+/// also when the two hold the same text.
+#[test]
+fn the_json_fields_are_written_by_no_render_and_by_show_text_between_nodes() {
+    for (first, second, typed) in [
+        ("name", "other", "alphab"),
+        ("count", "more", "123"),
+        ("box", "bag", "{\"a\": 10}"),
+    ] {
+        let mut page = Page::open(JSON);
+        page.open_node(first);
+        let mut created = page.render();
+        if first == "box" {
+            page.press("btn-show-raw");
+            created.extend(page.render());
+        }
+        assert_eq!(created.len(), 1, "{first}: {created:?}");
+        assert_eq!(created[0].0, "initial_value", "{first}");
+        let _ = shown::take();
+
+        page.type_text(typed);
+        assert_eq!(page.render(), vec![], "{first}: while typing");
+
+        page.open_node(second);
+        let now = page.draft();
+        assert_eq!(page.render(), vec![], "{second}: the same field");
+        assert_eq!(shown::take(), vec![moved(&now)], "{second}");
+    }
+}
+
+#[test]
+fn the_on_off_buttons_write() {
+    let mut page = Page::open(JSON);
+    page.open_node("on");
+    let _ = page.render();
+    let _ = shown::take();
+    // The first button is On.
+    page.press("btn-onoff");
+    assert_eq!(shown::take(), vec![moved("true")]);
+}
+
+/// `show_committed`: line endings are not a change of what a field shows; anything else is.
+#[test]
+fn a_committed_text_that_differs_only_in_line_endings_is_not_written() {
+    let mut page = Page::open(SECTIONS);
+    page.type_text("a\nb\n");
+    let _ = shown::take();
+    page.run(|mut s| show_committed(&mut s.draft, "a\r\nb\r\n".to_string()));
+    assert_eq!(
+        page.draft(),
+        "a\r\nb\r\n",
+        "the draft takes the file's spelling"
+    );
+    assert_eq!(shown::take(), vec![]);
+    page.run(|mut s| show_committed(&mut s.draft, "a\r\nc\r\n".to_string()));
+    assert_eq!(shown::take(), vec![("a\r\nc\r\n".to_string(), Caret::Kept)]);
+}
+
+// ── The search field ───────────────────────────────────────────────────────
+
+fn search_page() -> Element {
+    let session = use_signal(EditorSession::new_document);
+    let locale = use_signal(|| Locale::En);
+    let query = use_signal(|| "kept from before".to_string());
+    SIGNALS.with(|s| {
+        s.set(Some(Signals {
+            session,
+            draft: query,
+            status: query,
+            preview_open: Signal::new(false),
+        }))
+    });
+    rsx! {
+        SearchPanel { session, locale, on_close: move |()| {}, on_navigate: move |_| {}, query }
+    }
+}
+
+/// A reopened Search shows the last query: the field is created with it, and no render
+/// writes it while the user types.
+#[test]
+fn the_search_field_is_created_with_the_last_query_and_not_written_again() {
+    let mut dom = VirtualDom::new(search_page);
+    let created = text_writes(&dom.rebuild_to_vec());
+    let initial: Vec<_> = created
+        .iter()
+        .filter(|(name, _)| *name == "initial_value")
+        .collect();
+    assert_eq!(initial.len(), 1, "{created:?}");
+    assert!(initial[0].1.contains("kept from before"), "{created:?}");
+
+    let mut query = SIGNALS.with(Cell::get).unwrap().draft;
+    dom.in_scope(ScopeId::ROOT, || query.set("typed".to_string()));
+    let mut edits = Mutations::default();
+    dom.render_immediate(&mut edits);
+    assert!(
+        text_writes(&edits)
+            .iter()
+            .all(|(name, text)| *name != "initial_value" && !text.contains("typed")),
+        "{:?}",
+        text_writes(&edits)
+    );
 }

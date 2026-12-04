@@ -46,6 +46,8 @@ pub fn SectionTitleDialog(
 ) -> Element {
     let lang = *locale.read();
     let mut title = use_signal(move || initial_title);
+    // The field is created with the title, and no render writes it again (RFC-090 §3.1).
+    let first = use_hook(|| title.peek().clone());
 
     rsx! {
         div {
@@ -62,7 +64,7 @@ pub fn SectionTitleDialog(
                     class: "search-input split-dialog-input",
                     r#type: "text",
                     placeholder: t(lang, "dialog.section_title.placeholder"),
-                    value: "{title}",
+                    initial_value: "{first}",
                     oninput: move |evt| title.set(evt.value()),
                     onkeydown: move |evt| {
                         use keyboard_types::Code;

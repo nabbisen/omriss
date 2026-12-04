@@ -46,14 +46,7 @@ pub fn SearchPanel(
                 }
             }
             div { class: "search-controls",
-                input {
-                    class: "search-input",
-                    r#type: "search",
-                    placeholder: t(lang, "search.placeholder"),
-                    autofocus: true,
-                    value: "{query}",
-                    oninput: move |evt| query.set(evt.value()),
-                }
+                SearchField { locale, query }
                 div { class: "search-scope",
                     label {
                         input {
@@ -94,6 +87,23 @@ pub fn SearchPanel(
                     }
                 }
             }
+        }
+    }
+}
+
+/// The search field, created with the last query (RFC-090 §3.1).
+#[component]
+fn SearchField(locale: Signal<Locale>, query: Signal<String>) -> Element {
+    let lang = *locale.read();
+    let first = use_hook(|| query.peek().clone());
+    rsx! {
+        input {
+            class: "search-input",
+            r#type: "search",
+            placeholder: t(lang, "search.placeholder"),
+            autofocus: true,
+            initial_value: "{first}",
+            oninput: move |evt| query.set(evt.value()),
         }
     }
 }
