@@ -138,3 +138,11 @@ Turning remembering off also clears the list, and the confirmation says so.
 The default stays on, as today. Where the list is shown (the Welcome screen)
 is unchanged. The settings file stores paths in plain text, and
 `SECURITY.md` says so.
+
+**Owner's finding, 2026-12-04 (the 0.18.0 Windows run):** the recent-files list
+appears only on the Welcome screen. Once a file is open, there is no way to
+reach it. 0.19.0 gives it a place that stays reachable while a document is
+open: a visible "Open recent" next to Open in the toolbar, and the same in
+Quick Actions. It is subject to the Privacy group above: if remembering is
+off, there is nothing to show, and the control says so instead of
+disappearing (RFC-080 §5.4 rule 11).
