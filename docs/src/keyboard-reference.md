@@ -55,14 +55,19 @@ See [Structural Editing](structural-editing.md) for details.
 
 | Keys | Action |
 |------|--------|
-| Ctrl+Z | Undo the most recent committed section edit |
+| Ctrl+Z | Undo the most recent edit |
 | Ctrl+Y | Redo the most recently undone edit |
 | Ctrl+Shift+Z | Redo (alternative binding) |
 
-> **Note — undo and your text editor:**  
-> While the Writing Area holds uncommitted text, **Ctrl+Z** applies the
-> textarea's own undo. Once you save or move away, document-level undo restores
-> the applied section text in one step.
+Undo and redo are the document's, in every text box that shows part of it:
+
+- **Typing you have not saved yet** counts as one edit. **Ctrl+Z** takes all of it
+  back, and **Ctrl+Y** brings it back. There is no word-by-word undo. If the
+  typing cannot be applied (an unfinished number, say), nothing changes and the
+  status bar says why.
+- These keys work from the Writing Area, the Document Map, the cards, and when
+  the keyboard is on no control. In the Search box, in a dialog, or on a toolbar
+  button they do nothing; use the toolbar's **Undo** and **Redo** buttons there.
 
 ## Search and Commands
 
@@ -76,7 +81,8 @@ See [Structural Editing](structural-editing.md) for details.
 **Search panel** — open it from the header Search button or with **Ctrl+F**.
 Type to search case-insensitively (headings and keys as well as text) across the
 whole document or only the focused section and what is under it. Click a result to focus its section (in a JSON
-file, its value).
+file, its value). The panel closes when you open, create or reload a document;
+opening it again shows your last search, run against the document now open.
 
 **Quick Actions** — floating overlay; type to filter all actions by name.
 Click or press Enter on a result to run the command.

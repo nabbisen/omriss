@@ -191,6 +191,7 @@ pub(crate) fn host() -> Element {
                     session, locale,
                     on_close: move |()| {},
                     on_navigate: move |_| {},
+                    query: use_signal(String::new),
                 }
             }
         }

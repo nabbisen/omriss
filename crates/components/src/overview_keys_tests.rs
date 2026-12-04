@@ -10,130 +10,23 @@
 //! What is not run here is the WebView's own part: that Enter on a focused button clicks
 //! it. What is checked is that nothing prevents it, and the GUI run presses it.
 
-use std::any::Any;
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 
-use dioxus::dioxus_core::{ElementId, NoOpMutations};
-use dioxus::html::{
-    HasKeyboardData, HtmlEventConverter, ModifiersInteraction, PlatformEventData,
-    set_event_converter,
-};
+use dioxus::dioxus_core::ElementId;
 use dioxus::prelude::*;
-use keyboard_types::{Code, Location, Modifiers};
+use keyboard_types::{Code, Modifiers};
 use omriss_core::DocumentFormat;
 use omriss_ui::i18n::Locale;
 use omriss_ui::{EditorSession, FileTextProfile, ViewMode};
 
 use crate::overview_keys::overview_key_of;
 use crate::source_scan::production_code;
+use crate::test_keys::{press, send, settle};
 use crate::test_texts::{Rendered, elements_in};
 use crate::{
-    DocumentMapPane, FocusedContentPane, OverviewKey, OverviewKeysEndHere, OverviewPane, StatusBar,
-    Toolbar, act_on_overview, overview_key,
+    DocumentMapPane, DocumentSurfaces, FocusedContentPane, OverviewKey, OverviewPane,
+    RootKeysEndHere, StatusBar, Toolbar, act_on_overview, overview_key,
 };
-
-// ── Sending a key ───────────────────────────────────────────────────────────
-
-#[derive(Clone)]
-struct Pressed {
-    code: Code,
-    modifiers: Modifiers,
-}
-
-impl ModifiersInteraction for Pressed {
-    fn modifiers(&self) -> Modifiers {
-        self.modifiers
-    }
-}
-
-impl HasKeyboardData for Pressed {
-    fn key(&self) -> Key {
-        match self.code {
-            Code::Enter => Key::Enter,
-            Code::ArrowUp => Key::ArrowUp,
-            Code::ArrowDown => Key::ArrowDown,
-            Code::Escape => Key::Escape,
-            _ => Key::Unidentified,
-        }
-    }
-    fn code(&self) -> Code {
-        self.code
-    }
-    fn location(&self) -> Location {
-        Location::Standard
-    }
-    fn is_auto_repeating(&self) -> bool {
-        false
-    }
-    fn is_composing(&self) -> bool {
-        false
-    }
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-}
-
-/// The event converter a renderer supplies; these tests send key presses only.
-struct KeysOnly;
-
-macro_rules! not_sent {
-    ($($method:ident => $data:ty),* $(,)?) => {
-        $(fn $method(&self, _: &PlatformEventData) -> $data {
-            unimplemented!("only key presses are sent")
-        })*
-    };
-}
-
-impl HtmlEventConverter for KeysOnly {
-    fn convert_keyboard_data(&self, event: &PlatformEventData) -> KeyboardData {
-        KeyboardData::new(event.downcast::<Pressed>().expect("a key press").clone())
-    }
-    not_sent!(
-        convert_animation_data => AnimationData,
-        convert_cancel_data => CancelData,
-        convert_clipboard_data => ClipboardData,
-        convert_composition_data => CompositionData,
-        convert_drag_data => DragData,
-        convert_focus_data => FocusData,
-        convert_form_data => FormData,
-        convert_image_data => ImageData,
-        convert_media_data => MediaData,
-        convert_mounted_data => MountedData,
-        convert_mouse_data => MouseData,
-        convert_pointer_data => PointerData,
-        convert_resize_data => ResizeData,
-        convert_scroll_data => ScrollData,
-        convert_selection_data => SelectionData,
-        convert_toggle_data => ToggleData,
-        convert_touch_data => TouchData,
-        convert_transition_data => TransitionData,
-        convert_visible_data => VisibleData,
-        convert_wheel_data => WheelData,
-    );
-}
-
-fn settle(dom: &mut VirtualDom) {
-    for _ in 0..5 {
-        dom.render_immediate(&mut NoOpMutations);
-    }
-}
-
-/// Sends `keydown` to `element`, as with focus there. Returns whether the element's own
-/// default (a button's click, for Enter) is still to happen.
-fn send(dom: &mut VirtualDom, element: ElementId, code: Code, modifiers: Modifiers) -> bool {
-    set_event_converter(Box::new(KeysOnly));
-    let data = PlatformEventData::new(Box::new(Pressed { code, modifiers }));
-    let event: Event<dyn Any> = Event::new(Rc::new(data), true);
-    dom.runtime()
-        .handle_event("keydown", event.clone(), element);
-    settle(dom);
-    event.default_action_enabled()
-}
-
-fn press(dom: &mut VirtualDom, element: ElementId, code: Code) -> bool {
-    send(dom, element, code, Modifiers::empty())
-}
 
 // ── The page ────────────────────────────────────────────────────────────────
 
@@ -179,7 +72,7 @@ fn page() -> Element {
                     act_on_overview(key, session, draft, status, selected_card);
                 }
             },
-            OverviewKeysEndHere {
+            RootKeysEndHere {
                 Toolbar {
                     session, locale, draft, status,
                     on_open: move |()| {},
@@ -188,7 +81,8 @@ fn page() -> Element {
                     search_available: true,
                     on_search: move |()| {},
                 }
-                div { class: "body",
+                DocumentSurfaces {
+                    class: "body", session, draft, status,
                     DocumentMapPane {
                         session, locale, draft, status, request,
                         visible: *map_visible.read(),
@@ -440,7 +334,7 @@ fn the_shell_has_nothing_under_its_root_outside_the_wrapper() {
         .iter()
         .position(|l| l == "onkeydown: move |event| on_keydown.call(event),")
         .expect("the root's handler");
-    assert_eq!(lines[handler + 1], "OverviewKeysEndHere {");
+    assert_eq!(lines[handler + 1], "RootKeysEndHere {");
     let mut depth = 0i32;
     let close = (handler + 1..lines.len())
         .find(|&i| {

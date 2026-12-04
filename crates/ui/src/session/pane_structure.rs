@@ -10,10 +10,13 @@
 //! The Markdown outline is read in exactly one place in this file: a section's
 //! heading level, for the card label "H2" — a Markdown-only label (RFC-085 §3.1).
 
+use std::sync::atomic::Ordering;
+
 use omriss_core::{DocumentFormat, DocumentStructure, NodeId, StructureNode, StructureNodeKind};
 
 use std::collections::{HashMap, HashSet};
 
+use super::NEXT_OPENING;
 use crate::editor::node_text::subtree;
 use crate::editor::search::{SearchEntry, SearchMatch, search_entries};
 use crate::editor::stats::{DocumentStats, compute_stats};
@@ -131,9 +134,18 @@ impl super::EditorSession {
             self.show_raw();
             return;
         }
-        if let Some(first) = self.outline_items().first().map(|i| i.id) {
-            let _ = self.focus(first);
+        if let Some(first) = self.outline_items().first().map(|i| i.id)
+            && self.focus(first).is_ok()
+        {
+            self.opening = Some((NEXT_OPENING.fetch_add(1, Ordering::Relaxed), first));
         }
+    }
+
+    /// The node the last opening focused, with a number that is new each time: the
+    /// Document Map expands that branch once, so that it shows the level the Writing Area
+    /// shows (0.18.0 D.3). `None` before any opening, and when there was nothing to focus.
+    pub fn opening(&self) -> Option<(u64, NodeId)> {
+        self.opening
     }
 
     /// Why the Document Map has no rows, or `None` when it has some.
@@ -235,7 +247,14 @@ impl super::EditorSession {
                 text: e.text.map(|i| &texts.all[i]),
                 start: e.start,
             });
-        search_entries(in_scope, query, |id| self.path_to(id))
+        search_entries(in_scope, query, self.identity(), |id| self.path_to(id))
+    }
+
+    /// The node a search result opens, if the result was made from the text this
+    /// session holds now. A result from another document, or from before an edit,
+    /// opens nothing: its id may name a different node here (0.18.0 D.2).
+    pub fn result_node(&self, result: &SearchMatch) -> Option<NodeId> {
+        (result.from == self.identity()).then_some(result.containing_node)
     }
 
     /// Returns document statistics (RFC-046, RFC-085 §3.3 item 6): word counts

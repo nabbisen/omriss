@@ -9,11 +9,9 @@ use omriss_ui::{StatsUnit, TOGGLE_DOCUMENT_MAP, ViewMode};
 
 use crate::input::keyboard::AppCommand;
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
-use crate::shell::app_ctx::{
-    AppCtx, commit_pending, has_pending_draft, leave_raw_guarded, sync_draft,
-};
+use crate::shell::app_ctx::{AppCtx, commit_pending, leave_raw_guarded, sync_draft};
 use crate::storage::settings::AppSettings;
-use omriss_components::{CommandId, OverviewKey, act_on_overview};
+use omriss_components::{CommandId, HistoryKey, OverviewKey, act_on_history, act_on_overview};
 
 pub(crate) fn open_search_if_available(ctx: AppCtx, mut search_open: Signal<bool>) {
     if !ctx.session.read().document_open() {
@@ -90,20 +88,10 @@ pub(crate) fn dispatch_command(
             let v = !*preview_open.read();
             preview_open.set(v);
         }
-        AppCommand::Undo => {
-            if has_pending_draft(ctx) {
-                status.set("status.unsaved".into());
-            } else if session.write().undo().is_ok() {
-                sync_draft(ctx);
-            }
-        }
-        AppCommand::Redo => {
-            if has_pending_draft(ctx) {
-                status.set("status.unsaved".into());
-            } else if session.write().redo().is_ok() {
-                sync_draft(ctx);
-            }
-        }
+        // Like the overview's keys below, these reach the root only when it has focus
+        // itself; the document's surfaces handle theirs the same way.
+        AppCommand::Undo => history(ctx, HistoryKey::Undo),
+        AppCommand::Redo => history(ctx, HistoryKey::Redo),
         AppCommand::Back => {
             if !commit_pending(ctx) {
                 return;
@@ -148,6 +136,10 @@ pub(crate) fn dispatch_command(
         AppCommand::SelectUp => overview(ctx, OverviewKey::Previous),
         AppCommand::SelectDown => overview(ctx, OverviewKey::Next),
     }
+}
+
+fn history(ctx: AppCtx, key: HistoryKey) {
+    act_on_history(key, ctx.session, ctx.draft, ctx.status);
 }
 
 fn overview(ctx: AppCtx, key: OverviewKey) {

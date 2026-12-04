@@ -134,3 +134,28 @@ fn the_overviews_keys_are_the_ones_the_application_maps_to_it() {
         }
     }
 }
+
+/// 0.18.0 D.1: what the surfaces take to be undo and redo is exactly what the application
+/// maps to them. A chord in one and not the other would either do nothing from the root, or
+/// undo from a place that must not.
+#[test]
+fn the_history_keys_are_the_ones_the_application_maps_to_undo_and_redo() {
+    use omriss_components::{HistoryKey, history_key};
+
+    let codes = [Code::KeyZ, Code::KeyY, Code::KeyX, Code::KeyS, Code::Enter];
+    for code in codes {
+        for held in 0..8 {
+            let (ctrl, shift, alt) = (held & 1 != 0, held & 2 != 0, held & 4 != 0);
+            let application = match interpret_code(code, ctrl, shift, alt) {
+                Some(AppCommand::Undo) => Some(HistoryKey::Undo),
+                Some(AppCommand::Redo) => Some(HistoryKey::Redo),
+                _ => None,
+            };
+            assert_eq!(
+                application,
+                history_key(code, ctrl, shift, alt),
+                "{code:?} ctrl={ctrl} shift={shift} alt={alt}"
+            );
+        }
+    }
+}

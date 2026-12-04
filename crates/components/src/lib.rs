@@ -25,6 +25,8 @@ mod focus_path_tests;
 #[cfg(test)]
 mod gate_path_tests;
 #[cfg(test)]
+mod history_keys_tests;
+#[cfg(test)]
 mod landmark_tests;
 #[cfg(test)]
 mod map_hidden_why_tests;
@@ -41,6 +43,8 @@ mod size_limits_tests;
 #[cfg(test)]
 mod source_scan;
 #[cfg(test)]
+mod test_keys;
+#[cfg(test)]
 mod test_texts;
 #[cfg(test)]
 mod text_area_sites_tests;
@@ -55,10 +59,12 @@ mod document_title;
 mod error_dialog;
 mod ext_modified_dialog;
 mod focused_content_pane;
+mod history_keys;
 mod overview_keys;
 mod overview_pane;
 mod preview_pane;
 mod raw_source;
+mod root_keys;
 mod search_panel;
 mod split_dialog;
 mod status_bar;
@@ -77,10 +83,15 @@ pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
 pub use focus::use_focus_script;
 pub use focused_content_pane::FocusedContentPane;
-pub use overview_keys::{OverviewKey, OverviewKeysEndHere, act_on_overview, overview_key};
+pub use history_keys::{
+    DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,
+    is_history_key,
+};
+pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;
 pub use preview_pane::PreviewPane;
 pub use raw_source::RawSourceView;
+pub use root_keys::RootKeysEndHere;
 pub use search_panel::SearchPanel;
 pub use split_dialog::{SectionTitleAction, SectionTitleChoice, SectionTitleDialog};
 pub use status_bar::StatusBar;

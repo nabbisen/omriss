@@ -22,11 +22,12 @@ use crate::shell::open_error::OpenErrorDialog;
 use crate::storage::settings::AppSettings;
 use omriss_components::draft_sync;
 use omriss_components::{
-    CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentTitle,
-    ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, OverviewKeysEndHere, OverviewPane,
-    RawSourceView, SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog,
-    StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice,
-    UnsavedDialog, WelcomeScreen, use_focus_script, use_structure_requests,
+    CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentSurfaces,
+    DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, OverviewPane,
+    RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction, SectionTitleChoice,
+    SectionTitleDialog, StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane,
+    UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_focus_script,
+    use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -58,6 +59,8 @@ pub fn App() -> Element {
     let modal: Signal<Modal> = use_signal(Modal::default);
     let recent_files = use_signal(move || initial_settings.valid_recent_files());
     let search_open = use_signal(|| false);
+    // Kept while the panel is closed (RFC-080 §5.4 rule 9).
+    let search_query = use_signal(String::new);
     let palette_open = use_signal(|| false);
     let preview_open = use_signal(|| false);
     let structure_request: Signal<Option<StructureRequest>> = use_signal(|| None);
@@ -71,6 +74,7 @@ pub fn App() -> Element {
         recent_files,
         locale,
         map_visible,
+        search_open,
     };
 
     // ── callbacks — thin wrappers around free functions ───────────────────────
@@ -129,6 +133,10 @@ pub fn App() -> Element {
     );
 
     let on_keydown = use_callback(move |event: Event<KeyboardData>| {
+        // Undo and redo are the application's: the engine's own never runs (0.18.0 D.1).
+        if is_history_key(&event.data()) {
+            event.prevent_default();
+        }
         let active_modal = modal.read().clone();
         if !matches!(active_modal, Modal::None) {
             if matches!(event.key(), Key::Escape) {
@@ -231,8 +239,9 @@ pub fn App() -> Element {
             onkeydown: move |event| on_keydown.call(event),
 
             // Everything under the root goes in here: the overview's Enter and arrow keys
-            // reach the handler above only when the root itself has focus (RFC-087 §9.4).
-            OverviewKeysEndHere {
+            // (RFC-087 §9.4), and undo and redo (0.18.0 D.1), reach the handler above
+            // only when the root itself has focus.
+            RootKeysEndHere {
                 Toolbar {
                     session, locale, draft, status,
                     on_open: move |()| do_open_guarded.call(()),
@@ -257,7 +266,9 @@ pub fn App() -> Element {
                 } else {
                     // RFC-087: hidden, the map renders nothing and the Writing Area takes the
                     // width, up to a readable column (`.map-hidden` in the style sheet).
-                    div { class: if *map_visible.read() { "body" } else { "body map-hidden" },
+                    DocumentSurfaces {
+                        class: if *map_visible.read() { "body" } else { "body map-hidden" },
+                        session, draft, status,
                         // RFC-049: Document Map is the single structure-organization surface.
                         DocumentMapPane {
                             session, locale, draft, status,
@@ -300,6 +311,7 @@ pub fn App() -> Element {
                 if *search_open.read() {
                     SearchPanel {
                         session, locale,
+                        query: search_query,
                         on_close: move |()| { let mut so = search_open; so.set(false); },
                         on_navigate: move |id| {
                             let mut session = session;

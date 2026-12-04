@@ -7,10 +7,21 @@
 //! path and open it. Titles are RFC-077's: one more kind of result, found on the
 //! same walk.
 
-use omriss_core::{ByteRange, NodeId};
+use omriss_core::{ByteRange, DocumentRevision, NodeId};
 
 use crate::editor::node_text::{NodeText, TitleKind};
 use crate::interface::node_item::NodeItem;
+
+/// Which text of which document something was made from. Node ids are positions in the
+/// document's tree: the same id in another document, or after an edit, can name a
+/// different node, so what holds an id holds this beside it (0.18.0 D.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DocumentIdentity {
+    /// Different for every document opened or created while the program runs.
+    pub document: u64,
+    /// The text of that document.
+    pub revision: DocumentRevision,
+}
 
 /// What a search result is a match of (RFC-077 §4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +51,8 @@ pub struct SearchMatch {
     pub path: Vec<NodeItem>,
     /// Short text snippet around the match for display.
     pub preview: String,
+    /// What the search was run on: `containing_node` means nothing elsewhere.
+    pub from: DocumentIdentity,
 }
 
 // ── UTF-8–safe case-insensitive substring search ─────────────────────────────
@@ -126,6 +139,7 @@ pub struct SearchEntry<'a> {
 pub fn search_entries<'a>(
     entries: impl IntoIterator<Item = SearchEntry<'a>>,
     query: &str,
+    from: DocumentIdentity,
     path_of: impl Fn(NodeId) -> Vec<NodeItem>,
 ) -> Vec<SearchMatch> {
     if query.trim().is_empty() {
@@ -158,6 +172,7 @@ pub fn search_entries<'a>(
                 containing_node: entry.id,
                 path: path.clone(),
                 preview: make_preview(title, first),
+                from,
             });
         }
         if let Some((node, hits)) = text_hits {
@@ -174,6 +189,7 @@ pub fn search_entries<'a>(
                     containing_node: node.id,
                     path: path.clone(),
                     preview: make_preview(&node.text, start),
+                    from,
                 });
             }
         }
@@ -186,6 +202,7 @@ pub fn search_entries<'a>(
 pub fn search_texts<'a>(
     texts: impl IntoIterator<Item = &'a NodeText>,
     query: &str,
+    from: DocumentIdentity,
     path_of: impl Fn(NodeId) -> Vec<NodeItem>,
 ) -> Vec<SearchMatch> {
     search_entries(
@@ -196,6 +213,7 @@ pub fn search_texts<'a>(
             start: text.range.start,
         }),
         query,
+        from,
         path_of,
     )
 }
@@ -226,7 +244,11 @@ mod tests {
             None => preorder(&structure, &index),
         };
         let texts = node_texts(d.source(), &structure, &index, &ids);
-        search_texts(&texts, query, |_| Vec::new())
+        let from = DocumentIdentity {
+            document: 1,
+            revision: d.revision(),
+        };
+        search_texts(&texts, query, from, |_| Vec::new())
     }
 
     fn search_document(d: &Document, query: &str) -> Vec<SearchMatch> {

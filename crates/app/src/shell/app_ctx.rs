@@ -56,6 +56,8 @@ pub(crate) struct AppCtx {
     pub locale: Signal<Locale>,
     /// Whether the Document Map is shown (RFC-087).
     pub map_visible: Signal<bool>,
+    /// Whether the search panel is open: it closes when the document is replaced.
+    pub search_open: Signal<bool>,
 }
 
 impl AppCtx {
@@ -79,13 +81,6 @@ impl AppCtx {
 /// current editable/raw text.
 pub(crate) fn sync_draft(mut ctx: AppCtx) {
     draft_sync::sync(&ctx.session, &mut ctx.draft);
-}
-
-/// True when the Writing Area contains text that has not yet been applied
-/// to the canonical document session — Markdown's body, or (RFC-054 J7b)
-/// a focused JSON node's draft.
-pub(crate) fn has_pending_draft(ctx: AppCtx) -> bool {
-    draft_sync::is_pending(&ctx.session, &ctx.draft)
 }
 
 /// The one rule for "unsaved" (RFC-088 §10): anything that is not in the file.

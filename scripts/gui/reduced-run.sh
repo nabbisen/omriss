@@ -92,7 +92,10 @@ echo "== B: Ctrl+O, academic-paper.md, through the dialog"
 open_via_dialog "$RR/academic-paper.md" "academic-paper.md"
 # The landmark, not the words: the buttons that hide and show it have them too (RFC-087).
 gui_wait_until "the Document Map is there" gui_tree_has "[landmark] 'Document Map'"
-gui_check "the sections are listed" gui_tree_has "Abstract"
+# In the map itself, not anywhere on the page: the Writing Area's cards have these names too,
+# and hid a collapsed map from this check until 0.18.0 (D.3).
+map_lists() { gui_tree | awk "/\[landmark\] 'Document Map'/{m=1;next} /\[landmark\]/{m=0} m" | grep -qF -- "$1"; }
+gui_wait_until "the Document Map lists the sections under the title" map_lists "Abstract"
 gui_shot B-opened
 result B pass "opened through the native dialog; the Document Map lists the sections"
 

@@ -60,6 +60,11 @@ undo or redo, and is only shown for Markdown files.
 
 ## Undo and redo
 
+**Ctrl+Z** and **Ctrl+Y** always undo and redo the document, never just the text box
+you are in: typing you have not saved yet is first applied as one edit and then
+undone, so Ctrl+Y can bring it back. See
+[Keyboard Reference](keyboard-reference.md#editing).
+
 Undo restores the previous text **byte-exactly**, and redo re-applies the
 edit byte-exactly. History is bounded (100 entries) and survives structural
 changes: undoing an edit that introduced new headings also retracts those

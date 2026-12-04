@@ -162,6 +162,7 @@ These features are intentionally absent in this release:
 | Web / browser version | Out of scope by design |
 | Multi-document workspace | Deferred — RFC-057 |
 | TUI / CLI companion | Deferred — see Future RFC-F |
+| Word-by-word undo while typing | Deferred — RFC-081. Ctrl+Z takes back all typing since the last save or change of place, and Ctrl+Y brings it back |
 
 ---
 

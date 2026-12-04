@@ -11,9 +11,11 @@ pub fn SearchPanel(
     locale: Signal<Locale>,
     on_close: EventHandler<()>,
     on_navigate: EventHandler<omriss_core::NodeId>,
+    /// The host's, so that it outlives the panel: reopening shows the last query, run
+    /// against whatever document is open then (RFC-080 §5.4 rule 9).
+    query: Signal<String>,
 ) -> Element {
     let lang = *locale.read();
-    let mut query = use_signal(String::new);
     let mut whole_doc = use_signal(|| true);
 
     // Derive results from query + scope.
@@ -85,6 +87,7 @@ pub fn SearchPanel(
                     }
                     SearchResultList {
                         results: results.clone(),
+                        session,
                         locale,
                         on_navigate,
                         on_close,
@@ -97,10 +100,12 @@ pub fn SearchPanel(
 
 /// The results of a search, one button each: the word for what matched (a title
 /// says "Heading" or "Key"; text says nothing), the path, and a preview. A result
-/// opens its node; a title result opens it with no offset inside any text.
+/// opens its node; a title result opens it with no offset inside any text. One made
+/// from a text the session no longer holds does nothing (0.18.0 D.2).
 #[component]
 pub fn SearchResultList(
     results: Vec<SearchMatch>,
+    session: Signal<EditorSession>,
     locale: Signal<Locale>,
     on_navigate: EventHandler<omriss_core::NodeId>,
     on_close: EventHandler<()>,
@@ -116,7 +121,7 @@ pub fn SearchResultList(
                     .collect::<Vec<_>>()
                     .join(" › ");
                 let preview = result.preview.clone();
-                let node_id = result.containing_node;
+                let chosen = result.clone();
                 let kind_word = match result.kind {
                     SearchMatchKind::Heading => Some(t(lang, "search.kind.heading")),
                     SearchMatchKind::Key => Some(t(lang, "search.kind.key")),
@@ -129,6 +134,9 @@ pub fn SearchResultList(
                         // the position in the list is the identity.
                         key: "{idx}",
                         onclick: move |_| {
+                            let Some(node_id) = session.peek().result_node(&chosen) else {
+                                return;
+                            };
                             on_navigate.call(node_id);
                             on_close.call(());
                         },

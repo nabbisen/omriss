@@ -9,21 +9,30 @@
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use omriss_core::{
     Document, DocumentError, DocumentFormat, DocumentRevision, EditError, EditResult,
-    FocusSnapshot, ReplaceSectionBody, document_newline,
+    FocusSnapshot, NodeId, ReplaceSectionBody, document_newline,
 };
 
 use self::structure_bridge::StructureCache;
 
 use crate::editor::raw_text::{apply_text_area_draft_after, text_area_edit};
+use crate::editor::search::DocumentIdentity;
 use crate::editor::structure_change::{
     ExpectedChange, Operation, OutlineSummary, StructureChange, detect, expected_change,
 };
 use crate::editor::view_state::{ViewMode, ViewState};
 use crate::file::content_stamp::ContentStamp;
 use crate::file::file_profile::FileTextProfile;
+
+/// The next opening's number ([`EditorSession::opening`]).
+static NEXT_OPENING: AtomicU64 = AtomicU64::new(1);
+
+/// The next document's number ([`DocumentIdentity::document`]). Revisions start again
+/// at zero in every document, so they alone do not tell two documents apart.
+static NEXT_DOCUMENT: AtomicU64 = AtomicU64::new(1);
 
 /// The text at the last save, kept whole. Undo and redo mint fresh revisions
 /// (RFC-044), so "back to the saved bytes" must be detected by content, not by
@@ -57,6 +66,10 @@ impl SavedFingerprint {
 /// One open document and its surrounding editor state.
 #[derive(Debug, Clone)]
 pub struct EditorSession {
+    /// Which document this is, for [`EditorSession::identity`].
+    number: u64,
+    /// What the last opening focused, for [`EditorSession::opening`].
+    opening: Option<(u64, NodeId)>,
     document: Document,
     view: ViewState,
     saved: SavedFingerprint,
@@ -157,6 +170,8 @@ impl EditorSession {
         let document = Document::parse(text)?;
         let saved = SavedFingerprint::of(document.source(), document.revision());
         Ok(Self {
+            number: NEXT_DOCUMENT.fetch_add(1, Ordering::Relaxed),
+            opening: None,
             document,
             view: ViewState::new(),
             saved,
@@ -171,6 +186,14 @@ impl EditorSession {
             disk_stamp: None,
             disk_states: Vec::new(),
         })
+    }
+
+    /// Which text of which document this session holds now.
+    pub fn identity(&self) -> DocumentIdentity {
+        DocumentIdentity {
+            document: self.number,
+            revision: self.document.revision(),
+        }
     }
 
     /// The format this session's structure is projected as (RFC-054 J3).

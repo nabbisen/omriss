@@ -36,8 +36,13 @@ fn main() {
             Config::new()
                 .with_window(window)
                 .with_menu(None)
-                // The page is named before any effect runs (RFC-060 §11 item 2).
-                .with_custom_head(omriss_components::STARTUP_HEAD.to_string()),
+                // The page is named before any effect runs (RFC-060 §11 item 2), and the
+                // engine's own undo is off from the first keystroke (0.18.0 D.1).
+                .with_custom_head(format!(
+                    "{}{}",
+                    omriss_components::STARTUP_HEAD,
+                    omriss_components::NO_ENGINE_HISTORY_HEAD
+                )),
         )
         .with_context(detect_locale())
         .with_context(settings)

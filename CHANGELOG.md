@@ -109,6 +109,20 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Ctrl+Z could leave a wrong value, and a save wrote it.** In 0.17.0 and
+  earlier on Windows, Ctrl+Z after an edit could leave a different value in the
+  box than the one undone (`2` where `1.50` had been), and a later save wrote it.
+  The window's own text undo ran after omriss's; it no longer runs at all.
+- **Ctrl+Z no longer reaches the document from the Search box or a dialog.**
+  Typing there and pressing Ctrl+Z undid your last edit to the file.
+- **Ctrl+Z with typing not yet saved** now takes the typing back, and Ctrl+Y
+  brings it back. Before, omriss only said "Unsaved changes".
+- **Search no longer stays open on the previous document.** Its results could
+  open a different section of the new one. The panel now closes when you open,
+  create or reload a document, and reopening it runs your last search again.
+- **A document opens with its first section unfolded in the Document Map.** A
+  paper with one title showed only the title, with Abstract and the rest hidden
+  under it.
 - **Pressing Enter on a button in the overview no longer also opens a card**
   (RFC-087 §9). Enter on Search, say, opened Search and also the selected
   section. The overview's Enter, ↑ and ↓ now act only on a card, or when the

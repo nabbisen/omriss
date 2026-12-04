@@ -63,6 +63,8 @@ pub fn DocumentMapPane(
     let mut menu_open_for: Signal<Option<u64>> = use_signal(|| None);
     let mut menu_node_sig: Signal<Option<DocumentMapNode>> = use_signal(|| None);
     let mut is_raw_sig = use_signal(|| false);
+    // The opening whose branch has been expanded: once each (0.18.0 D.3).
+    let mut opening_shown: Signal<Option<u64>> = use_signal(|| None);
     // RFC-054 J3F-IMPL-001: the top-level "+ Add section" button below is a
     // panel-level control, not a row action -- it is not driven by
     // `NodeCapabilities` at all (the root's own capabilities are always
@@ -94,6 +96,7 @@ pub fn DocumentMapPane(
         let view = session.read().view_mode();
         let is_raw = session.read().is_raw();
         let format = session.read().format();
+        let opening = session.read().opening();
 
         // The item tree and the row menus' tree are rebuilt only when the
         // structure changed. A focus change alters only which row is selected
@@ -153,6 +156,19 @@ pub fn DocumentMapPane(
             item_tree
                 .write()
                 .on_selected(root_sw_id, SelectionMode::Replace);
+        }
+
+        // A document that opens shows, in the map, the level the Writing Area shows:
+        // the opened section's branch is expanded. At the opening only, so a branch
+        // the user collapses stays collapsed.
+        if let Some((number, node)) = opening
+            && *opening_shown.peek() != Some(number)
+        {
+            let node = SwNodeId(node.0);
+            if item_tree.peek().is_expanded(node) == Some(false) {
+                item_tree.write().on_toggled(node);
+            }
+            opening_shown.set(Some(number));
         }
 
         // A write wakes every reader, so write only what changed.
@@ -583,5 +599,7 @@ pub fn DocumentMapPane(
 
 #[cfg(test)]
 mod empty_tests;
+#[cfg(test)]
+mod opening_tests;
 #[cfg(test)]
 mod rfc086_tests;

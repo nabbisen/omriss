@@ -43,6 +43,8 @@ dropped automatically and the view falls back to the Document Map.
 ## Searching
 
 Click **Search** in the header, or press **Ctrl+F**, to open the search panel.
+It closes when you open, create or reload a document, and keeps your last search
+for the next time.
 Search runs case-insensitively across either the focused section and what is
 under it, or the whole document. Selecting a result applies any valid pending
 draft first, then navigates directly to the matching section.

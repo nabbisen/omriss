@@ -182,6 +182,7 @@ fn the_search_panel_is_drawn_over_the_page_so_it_contains_focus() {
                 locale: use_signal(Locale::default),
                 on_close: |_| {},
                 on_navigate: |_| {},
+                query: use_signal(String::new),
             }
         }
     }

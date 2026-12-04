@@ -19,6 +19,15 @@ use omriss_components::{
 
 // ── File operations ──────────────────────────────────────────────────────────
 
+/// What belonged to the document that was just replaced, by Open, New, Reload or a
+/// recent file. What the old text area held is moot (RFC-088; the user chose to discard
+/// it, or it was saved), and the search panel's results were made from it, so the panel
+/// closes (0.18.0 D.2).
+fn document_replaced(mut ctx: AppCtx) {
+    omriss_components::input_ledger::forget();
+    ctx.search_open.set(false);
+}
+
 /// Handle the result of an open-file operation.
 pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
     match outcome {
@@ -50,9 +59,7 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
                     // editor is ready and the Document Map's highlighted row is
                     // the node the Writing Area shows.
                     ctx.session.write().settle_on_open();
-                    // The document under the draft is replaced: what the old text area
-                    // held is moot (RFC-088; the user chose to discard it, or it was saved).
-                    omriss_components::input_ledger::forget();
+                    document_replaced(ctx);
                     sync_draft(ctx);
                     // What a later save compares the file with (RFC-068 §7.6).
                     ctx.session.write().set_disk_stamp(Some(stamp));
@@ -142,7 +149,7 @@ fn finish_save(outcome: SaveOutcome, ctx: &mut AppCtx) {
 pub(crate) fn handle_new(mut ctx: AppCtx) {
     ctx.session.set(EditorSession::new_document());
     ctx.selected_card.set(0);
-    omriss_components::input_ledger::forget();
+    document_replaced(ctx);
     ctx.draft.set(String::new());
     ctx.status.set("status.ready".into());
 }
@@ -238,7 +245,7 @@ pub(crate) fn handle_reload(mut ctx: AppCtx) {
                     // The same opening rule as any open (RFC-085 §3.3).
                     ctx.session.write().settle_on_open();
                     ctx.selected_card.set(0);
-                    omriss_components::input_ledger::forget();
+                    document_replaced(ctx);
                     sync_draft(ctx);
                     ctx.status.set("status.reloaded".into());
                 }
@@ -338,3 +345,6 @@ pub(crate) fn handle_section_title_choice(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -191,7 +191,7 @@ The full 1–21 run remains required for a platform **without** CI coverage
 | **C** | Click a card, type a word in the body, Ctrl+S. Status shows "Saved". | 4, 5, 6 |
 | **D** | Try Esc, Ctrl+\`, and Ctrl+F, then type into the search field. Note which work. This checks `known-limitations.md`, so record what happened rather than pass/fail. | 8–11 |
 | **E** | Without restarting, Ctrl+O and open `structured-sample.json`. Both `duplicate` keys show as separate rows. | 13, 14, 21 |
-| **F** | Click **`scale`** (its value is `1e3`), change it to `2500`, Ctrl+S, then Ctrl+Z. The old value returns and stays selected. Then check the file in a text editor: **`version` still reads `1.50` and `offset` still reads `-0`.** Those two are deliberately odd and are the canaries — an editor that reserialized the file instead of patching one value would have normalised them. | 15, 17, 18 |
+| **F** | Click **`scale`** (its value is `1e3`), change it to `2500`, Ctrl+S, then Ctrl+Z. The old value returns and stays selected. **Save again** and check the file in a text editor: `scale` reads `1e3` (a box that shows the old value is not proof; what a save writes is). Do the same once in a Markdown section. Type in the Search box and press Ctrl+Z: the document is unchanged. In the file, **`version` still reads `1.50` and `offset` still reads `-0`.** Those two are deliberately odd and are the canaries — an editor that reserialized the file instead of patching one value would have normalised them. | 15, 17, 18 |
 | **G** | Close the app, reopen both files. The saved changes are there. | 12 |
 | **I** | Open `crates/core/tests/fixtures/html_content.md` — a tracked fixture containing an HTML comment, `<em>` and a `<div>` block — and view the preview. The markup must show as **visible text**, never rendered. Live markup here is release-blocking (RFC-064). | — |
 | **H** | Only on a Japanese-language Windows install: omriss starts in Japanese. Otherwise record as not run. | 22 |
@@ -200,6 +200,14 @@ The full 1–21 run remains required for a platform **without** CI coverage
 Steps 7, 16, 19 and 20 have no human check here: CI covers them on this
 platform. Step 17's byte inspection moves to an automated round-trip test
 through `open_markdown_path` and `save_markdown`, run on `windows-latest`.
+
+### Undo is the application's alone (0.18.0 D.1)
+
+A WebView's own undo, run after the application's, changed what was in a text box, and the next
+save wrote it. WebKitGTK has no such undo on Ctrl+Z, so an ordinary Linux run cannot see it:
+`bash scripts/gui/build-engine-undo.sh /tmp/omriss-engine-undo`, then
+`OMRISS_BIN=/tmp/omriss-engine-undo/omriss bash scripts/gui/regress-engine-undo.sh`.
+On Windows, check F is the one that sees it.
 
 ### Check J — typing in a large text area reaches the file (RFC-088, from 0.18.0)
 
@@ -296,7 +304,8 @@ Sign-off: nabbisen (owner), 2026-11-03
 ```
 OS: Arch-based (CachyOS), Linux 7.3.x x86_64, niri (Wayland) with XWayland; the app on the X11 backend
 Version: omriss 0.18.0, release build (`cargo build --release -p omriss --locked`) of the release
-         candidate (the commit "RFC-087 §9.4: the overview's Enter and arrow keys act only on its own focus")
+         candidate (the commit "0.18.0 D: undo is the application's alone; Search closes with its document;
+         the opened section is unfolded")
 Artifact: target/release/omriss, a source build, not the packaged tarball
 Fixtures: copies of crates/core/tests/fixtures/{academic-paper.md, structured-sample.json, html_content.md},
           plus the hand-made raw-HTML file of check I. The tracked originals were never opened: `sha256sum` before
@@ -315,6 +324,10 @@ Steps completed: A, B, C, D, E, F, G, I (all through the real Open dialog where 
                  why above its text, once.
                  In the overview (RFC-087 §9.4), by real keys: Enter on each toolbar button, « Hide and the strip
                  did that button's job and opened no card; Enter on a card and on the window opens the selected one.
+                 Section D: the engine-undo check (`scripts/gui/regress-engine-undo.sh`, on its scratch build, all
+                 four steps; on the code before the fix with the same engine undo, steps 1 and 4 fail and the file
+                 holds 1.50 where the application restored 25); the paper opens with its title unfolded in the map;
+                 Search closes on a new document and reopens with its query.
 Failures (if any): none. Check D, recorded: Esc zooms out one level; Ctrl+` opens and closes the plain file
                  text; Ctrl+F opens Search with focus in the field and typing reaches it without a click
                  (the 0.17.0 limitations of §6.2a and §6.2b are gone). Three reduced runs, all clean; no WebKit core dump in any of these runs.

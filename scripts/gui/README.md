@@ -143,6 +143,7 @@ another.
 | `selftest.sh` | the harness itself, against a copy of a tracked fixture |
 | `measure-large-input.sh MB [raw\|section]` | RFC-088 PR 2: the seconds from one real keystroke plus Ctrl+S until the file holds it, for reading numbers; not a pass or fail |
 | `regress-large-input.sh [MB…]` | RFC-088: one real keystroke reaches the file after Ctrl+S, in the plain file text (0.9 MB, the largest round size it still lets you edit: above 1 MB it is read-only) and in a section of 1 MB and 5 MB; above the editing limit it checks the read-only view says why and has no Edit button. It fails on a build without the vendored interpreter patch (the `input` event of a text area over about 624 KB never arrived, Task 030) and passes with it. About three minutes; needs `niri` focus on the window for each keystroke, like every scenario that types. `OMRISS_EXPECT=refused` expects the guard's refusal instead (PR 2: run it on a scratch build in which events are lost and the read-back fails; the guard itself is also proved without any OS input, by the in-page driver in `.git-exclude/review-request/088-text-area-input-2/evidence/`) |
+| `regress-engine-undo.sh` | 0.18.0 D.1: after Ctrl+Z, a save writes what the application's undo restored (a JSON number, a Markdown section, typing not yet saved with Ctrl+Y, and Ctrl+Z in the Search box). **Run it on the build from `build-engine-undo.sh OUT_DIR`**, in which the WebView's own undo runs as WebView2's does; on an ordinary Linux build WebKitGTK has none on Ctrl+Z and the check cannot fail |
 
 ## Starting on a modal
 
