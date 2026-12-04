@@ -9,6 +9,7 @@
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use omriss_core::{
@@ -44,14 +45,14 @@ static NEXT_DOCUMENT: AtomicU64 = AtomicU64::new(1);
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SavedFingerprint {
     revision: DocumentRevision,
-    text: String,
+    text: Arc<str>,
 }
 
 impl SavedFingerprint {
     fn of(text: &str, revision: DocumentRevision) -> Self {
         Self {
             revision,
-            text: text.to_owned(),
+            text: text.into(),
         }
     }
 
@@ -59,7 +60,7 @@ impl SavedFingerprint {
         if revision == self.revision {
             return true; // fast path: nothing committed since the save
         }
-        self.text == text
+        *self.text == *text
     }
 }
 
@@ -73,6 +74,9 @@ pub struct EditorSession {
     document: Document,
     view: ViewState,
     saved: SavedFingerprint,
+    /// How often the document has been saved: going back from an action
+    /// ([`EditorSession::revert`]) never forgets a save made since.
+    saves: u64,
     /// The backing file, if any: its own path, byte for byte (RFC-068 §7.5). It is what
     /// a save writes to, so it is never converted to text; what is shown comes from
     /// it, lossily, at the point of showing.
@@ -128,6 +132,8 @@ mod pane_structure;
 pub use pane_structure::EmptyMap;
 pub use raw_edit::MAX_EDITABLE_PLAIN_TEXT_BYTES;
 mod raw_edit;
+mod revert;
+pub use revert::{Checkpoint, HistoryStep, Place};
 mod structural;
 mod structure_bridge;
 mod structured_edit;
@@ -175,6 +181,7 @@ impl EditorSession {
             document,
             view: ViewState::new(),
             saved,
+            saves: 0,
             file_path,
             profile,
             document_open: true,
@@ -253,6 +260,7 @@ impl EditorSession {
     /// Records that the current text was written out successfully.
     pub fn mark_saved(&mut self, file_path: Option<PathBuf>) {
         self.saved = SavedFingerprint::of(self.document.source(), self.document.revision());
+        self.saves += 1;
         if file_path.is_some() {
             self.file_path = file_path;
         }
