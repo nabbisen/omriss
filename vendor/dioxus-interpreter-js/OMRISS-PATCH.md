@@ -1,5 +1,7 @@
 # This is a patched copy
 
+Upstream issue: https://github.com/DioxusLabs/dioxus/issues/6188 (filed 2026-12-04).
+
 `dioxus-interpreter-js` **0.7.9**, from crates.io (checksum in
 `scripts/check-vendored.sh`), with **one change**, for omriss (RFC-088).
 
