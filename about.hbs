@@ -1,0 +1,34 @@
+# Third-party licences
+
+omriss is licensed under the Apache License 2.0 (see `LICENSE`). It is built from the
+Rust crates listed here, which other people wrote and which keep their own licences.
+This file gives each licence's text, with the crates it applies to, for the builds of
+omriss on Linux, Windows and macOS. Crates used only to build or to test omriss are
+not part of it.
+
+One crate, `dioxus-interpreter-js`, is carried in omriss's repository with one change
+of omriss's own (`vendor/dioxus-interpreter-js/OMRISS-PATCH.md`).
+
+This file is generated from `Cargo.lock`. Do not edit it: run
+`scripts/third-party-notices.sh`.
+{{#each licenses}}
+
+---
+
+## {{{name}}} (`{{{id}}}`)
+
+{{#each used_by}}
+{{#unless (or (eq crate.name "omriss") (eq crate.name "omriss-components") (eq crate.name "omriss-core") (eq crate.name "omriss-ui"))}}
+- {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} <{{{crate.repository}}}>{{/if}}{{#unless ../source_path}}{{#if crate.authors}}, by {{#each crate.authors}}{{#unless @first}}; {{/unless}}{{{this}}}{{/each}}{{/if}}{{/unless}}
+{{/unless}}
+{{/each}}
+{{#unless source_path}}
+
+These crates ship no licence file of their own. What follows is the standard text of the
+licence each one declares.
+{{/unless}}
+
+~~~~text
+{{{text}}}
+~~~~
+{{/each}}

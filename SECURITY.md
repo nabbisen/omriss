@@ -83,6 +83,10 @@ for the maintainers' decision.
 not govern the platform's own libraries, which omriss links at run time and does not ship: on
 Linux the system WebView (WebKitGTK) and GTK are LGPL-2.1-or-later, and omriss cannot use a
 WebView there without them (they are your system's libraries, or the Flatpak runtime's). "No
-LGPL" is a statement about the crates, not about them. It also does not yet generate the
-third-party licence notices that MIT, BSD and Apache ask to accompany redistributed copies;
-the Linux tarball and the Windows package carry omriss's own `LICENSE` today.
+LGPL" is a statement about the crates, not about them.
+
+**Third-party notices.** [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) holds the licence
+texts of the crates omriss is built from, on Linux, Windows and macOS. It is generated from
+`Cargo.lock` by `cargo-about`, CI fails when it is not current, and the Linux tarball and the
+Windows package carry it beside omriss's own `LICENSE`. Crates that ship no licence file of
+their own are listed with the standard text of the licence they declare.

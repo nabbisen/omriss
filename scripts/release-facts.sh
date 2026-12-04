@@ -13,12 +13,21 @@
 # to be non-empty (the notes the tag will carry), and `metainfo` reports a missing entry as a
 # notice, not an error. RELEASE_DRY_RUN=true says it is one (the workflow passes the input).
 #
+# And one fact about a package, the same in a dry run and a real one (RFC-089 §9.1):
+#
+#   scripts/release-facts.sh package DIR       DIR, the folder about to be packed (the tarball's,
+#                                              or the MSIX staging folder), holds omriss's LICENSE
+#                                              and THIRD-PARTY-LICENSES.md as the repository has them
+#
 # CHANGELOG_FILE and METAINFO_FILE name other files, for the tests.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+repo=$(cd "$(dirname "$0")/.." && pwd)
 
-what=${1:?changelog or metainfo}
-version=${2:?version, X.Y.Z}
+what=${1:?changelog, metainfo or package}
+version=${2:?version, X.Y.Z (for package: the folder)}
+# Resolve the folder before leaving the caller's directory.
+[ "$what" != package ] || dir=$(cd "$version" && pwd)
+cd "$repo"
 dry=false
 [ "${RELEASE_DRY_RUN:-}" = "true" ] && dry=true
 changelog=${CHANGELOG_FILE:-CHANGELOG.md}
@@ -46,5 +55,15 @@ case "$what" in
       exit 1
     fi
     ;;
-  *) echo "usage: release-facts.sh changelog|metainfo X.Y.Z" >&2; exit 2 ;;
+  package)
+    missing=0
+    for file in LICENSE THIRD-PARTY-LICENSES.md; do
+      if ! cmp -s "$repo/$file" "$dir/$file"; then
+        echo "release-facts: the package lacks $file, or its copy is not the repository's ($dir)" >&2
+        missing=1
+      fi
+    done
+    exit "$missing"
+    ;;
+  *) echo "usage: release-facts.sh changelog|metainfo X.Y.Z, or package DIR" >&2; exit 2 ;;
 esac

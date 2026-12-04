@@ -51,6 +51,20 @@ jobs:
           bash scripts/test-release-facts.sh
           bash scripts/test-release-tag-commit.sh
 
+      # RFC-089 §9.1: THIRD-PARTY-LICENSES.md is committed and is what ships. A change of
+      # dependencies without it cannot merge: the file is regenerated and compared, and the
+      # failure names the one command that fixes it. The self-test first, which breaks the
+      # inputs on purpose. cargo-about is pinned, installed from crates.io.
+      - name: Install cargo-about, pinned
+        env:
+          RUSTFLAGS: "" # the workflow's -D warnings is for omriss's own code
+        run: cargo install --locked cargo-about --version 0.9.3 --features cli
+
+      - name: Third-party notices
+        run: |
+          bash scripts/third-party-notices.sh --self-test
+          bash scripts/third-party-notices.sh --check
+
       # RFC-072 §12: no `${{ }}` in any `run:` text, and every action pinned to a
       # commit SHA, in all of .github/workflows/. The self-test first, so a checker
       # that stopped checking cannot pass.

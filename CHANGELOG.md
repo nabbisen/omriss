@@ -6,6 +6,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **The licences of what omriss is built from now come with it.**
+  `THIRD-PARTY-LICENSES.md` holds the licence texts of the Rust crates in a build of
+  omriss. The Linux tarball and the Windows package carry it, and the Windows
+  package now carries omriss's own `LICENSE` too, which it did not before.
+
 ## [0.18.0] - 2026-12-04
 
 ### Added

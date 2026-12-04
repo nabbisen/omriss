@@ -140,8 +140,18 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path staging | Out-Null
           Copy-Item target/release/omriss.exe staging/
+          # omriss's licence, and those of what it is built from (RFC-089 §9.1).
+          Copy-Item LICENSE, THIRD-PARTY-LICENSES.md staging/
           Copy-Item packaging/windows/AppxManifest.xml staging/
           Copy-Item -Recurse packaging/windows/Assets staging/Assets
+
+      # Fails the job if either licence file is not in what is about to be packed,
+      # and lists everything that is.
+      - name: The licence files are in the package
+        shell: bash
+        run: |
+          bash scripts/release-facts.sh package staging
+          find staging -type f | sort
 
       # The version reaches the script as an environment variable, never as
       # expression text (scripts/check-workflows.sh enforces this for all of CI).

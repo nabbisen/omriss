@@ -1,2 +1,9 @@
 packaging/** linguist-detectable=false
 vendor/** linguist-vendored
+
+# bash runs these, on the Windows runner too (release.yml), where a checkout converts line endings.
+*.sh text eol=lf
+# Generated and compared byte for byte (scripts/third-party-notices.sh); the vendored crate's licence
+# texts are among its inputs, and CR LF would change what is generated (RFC-089 §9.1).
+THIRD-PARTY-LICENSES.md text eol=lf
+vendor/dioxus-interpreter-js/LICENSE-* text eol=lf

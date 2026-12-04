@@ -12,7 +12,8 @@
 #   omriss-VERSION-x86_64-unknown-linux-gnu.tar.gz.sha256   ("<hash>  <file>")
 #
 # The tarball holds one directory of the same name: the release binary, LICENSE,
-# README.md, the .desktop file, the 256x256 icon and the AppStream metainfo.
+# THIRD-PARTY-LICENSES.md, README.md, the .desktop file, the 256x256 icon and the AppStream
+# metainfo. The finished tarball is unpacked and checked for the two licence files (RFC-089 §9.1).
 # Set SKIP_BUILD=1 to package an existing target/release/omriss (local checks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,7 +43,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/$name"
 install -m755 target/release/omriss "$stage/$name/omriss"
-install -m644 LICENSE README.md "$stage/$name/"
+install -m644 LICENSE THIRD-PARTY-LICENSES.md README.md "$stage/$name/"
 install -m644 packaging/linux/io.github.nabbisen.omriss.desktop \
               packaging/linux/io.github.nabbisen.omriss.png \
               packaging/linux/io.github.nabbisen.omriss.metainfo.xml "$stage/$name/"
@@ -53,6 +54,11 @@ mkdir -p "$out_dir"
 mtime=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$mtime" \
     -C "$stage" -cf - "$name" | gzip -n -9 > "$out_dir/$name.tar.gz"
+
+# The check is on the tarball itself, not on the folder it was made from.
+mkdir "$stage/unpacked"
+tar -xzf "$out_dir/$name.tar.gz" -C "$stage/unpacked"
+bash scripts/release-facts.sh package "$stage/unpacked/$name" || { rm -f "$out_dir/$name.tar.gz"; fail "the tarball is incomplete"; }
 (cd "$out_dir" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 
 echo "$out_dir/$name.tar.gz"
