@@ -6,7 +6,7 @@ breakdown live in the design documents:
 - RFC index: [`rfcs/README.md`](rfcs/README.md)
 - Lifecycle policy: [`rfcs/done/000-rfc-lifecycle-policy.md`](rfcs/done/000-rfc-lifecycle-policy.md)
 
-Status snapshot (**v0.18.0 release candidate**; v0.17.0 was released 2026-11-03):
+Status snapshot (**v0.18.0 released 2026-12-04**; 0.19.0's scope is below):
 0.18.0's scope — items 1–14 below and the two stretch items, RFC-072 and RFC-068 —
 is done, with RFC-078 moved to 0.19.0 (item 2 was withdrawn, and the window-close
 guard of item 5 left the scope; both are recorded where they are listed). At
@@ -42,7 +42,7 @@ Four small fixes were taken after the feature work was "done" and before the
 tag, then the scope was frozen. `RELEASE_CHECKLIST.md` carries the reviewer's
 record of what was verified and what was not.
 
-## 0.18.0 — scope
+## 0.18.0 — released 2026-12-04
 
 **Theme: close what 0.17.0's own validation found.**
 
@@ -134,7 +134,126 @@ That is the right shape after a feature release whose own validation produced
 this much — but it should be called what it is, so nobody opens the changelog
 expecting a headline.
 
+## 0.19.0 — scope (owner approval, 2026-12-04)
+
+**Theme: M16, "Readable and operable" — after correcting what is wrong today.**
+
+The rule is 0.18.0's: every item traces to a finding, and nothing is here
+because it would be nice to have. Within that, the owner's philosophy sets the
+order. What the shipped app gets wrong comes before what it does not yet do:
+an obligation unmet, a privacy leak, settings lost without a word, a key that
+does the opposite of its label, a command that does nothing. Then the
+foundation. Then what stands on it, because a pass over the whole stylesheet
+is safe only behind the check that proves it changed nothing.
+
+### Part 1 — correct what is wrong today
+
+Small and independent; each is its own handoff, in this order.
+
+| # | Work | Why it is in, and why here |
+|---|---|---|
+| 1 | **Third-party licence notices** (RFC-089 §5) | Every binary shipped so far, 0.17.0 and 0.18.0, omits notices that its dependencies' MIT, BSD and Apache licences require. A `THIRD-PARTY-LICENSES` file generated from `Cargo.lock`, in the tarball and the MSIX, and CI checks it is there. First, because it is an obligation already unmet. It is release-pipeline work, so it carries the pipeline's debt with it: `test-release-tag-commit.sh` still names 0.18.0 and would fail at 0.19.0's tag commit |
+| 2 | **`rfd` 0.18** (RFC-089 §8) | Clears three unmaintained-crate warnings. It changes the file dialog every user goes through, so it lands early enough for both Windows runs to exercise it |
+| 3 | **RFC-064 §9d, H4**: remote images wait for the reader | Previewing a document someone sent you tells them your IP address and when you opened it. It is the only way viewing reaches the network, and it has been open since 0.17.0. The design was settled on 2026-11-04: a visible placeholder with the URL, and a per-document "Load remote images" |
+| 4 | **RFC-083 §5**: settings never lost silently | An unparsable settings file resets every setting without a word, and `fs::write` can truncate the file mid-write, which then triggers that reset. Writes go through RFC-068's `write_durably`; a bad value resets only itself; an unreadable file is kept and the user is told. The language is remembered (RFC-073 §4.5). Storage only: the dialog is item 9 |
+| 5 | **RFC-081 §3.1–§3.2**, and no dead commands | On German QWERTZ the key labelled Z performs Redo; on French AZERTY other letters move. Quick Actions lists Back, Forward, the parent command and itself, and they do nothing. One binding table declares each command's keys, and the interpreter, Quick Actions and the keyboard reference derive from it; letters match what is printed on the key; a guard requires every listed command to have a handler. **No new key is assigned here:** that waits for item 11's study |
+| 6 | **RFC-078** setext H1/H2 level changes | A safe change is refused, and the documented reason is not the real one. Small and designed; moved from 0.18.0 |
+| 7 | **Investigation: letters lost in very fast typing** | From 0.18.0's release run: keys typed 12 ms apart lost about 1 in 20 letters in a section's text area, while every input event arrived. That is faster than any person or auto-repeat, but "nobody types that fast" is not a cause. The dev team finds the cause, and whether any input a person can produce loses text (an input-method commit, auto-repeat, paste, a slow machine), then stops and reports. **If any does, it is a file-integrity defect and is fixed in this release**, as RFC-088 was |
+
+### Part 2 — the foundation
+
+| # | Work | Why |
+|---|---|---|
+| 8 | **RFC-079** presentation foundation | No `lang` anywhere: a screen reader reads the Japanese UI in an English voice. Then `dir`, and one pass over `style.css` (69 `font-size` values in `px`, physical sides), behind a layout check that proves the default look did not move. The spike comes first, and stops the moment it would need a browser driver, Node or a new runtime dependency. The GUI harness also learns to detect a new `WebKitWebProcess` core dump directly (RFC-087 §10) |
+
+### Part 3 — what stands on it
+
+| # | Work | Why |
+|---|---|---|
+| 9 | **RFC-083** the Settings dialog | Replaces the unlabelled gear popover. With it: the Privacy group (remember recent files on or off; clear the list), and **recent files reachable while a document is open**, as "Open recent" beside Open and in Quick Actions (owner's finding, 2026-12-04). The window size is remembered (GitHub #10) |
+| 10 | **RFC-080**, except §5.6 | Text size, four palettes, Windows contrast themes, and the clarity rules: the unsaved marker in words, words beside icons, no grey for information, larger targets, feedback beside the work, the user's place kept, and "zoom" used for nothing (it is still in the overview's hint and the keyboard reference). Whether the WebViews follow the OS text size is measured first |
+| 11 | **RFC-081**, the rest | The key study; Quick Actions as the help utility (a description per command, disabled with its reason, "Keys here"); moving between areas. RFC-087's remainder is built here: its shortcut, and "Go to Document Map" showing a hidden map. Also the overview's card focus and Space (RFC-087 §10). RFC-059 §6.3 only needs stating: 0.18.0 settled its behaviour |
+
+**RFC-087 is not a separate item.** Its remainder is item 11's, and its layout
+check over the hidden map is part of item 8's matrix. It moves to `done/` when
+both land.
+
+Eleven items: the capacity 0.18.0 named.
+
+### Stretch — RFC-074, Flathub
+
+Linux's distribution channel since the owner withdrew AUR (2026-11-30). Today
+Linux users have only a tarball. It follows item 1, because Flathub reviews
+licence metadata; RFC-072's assets already exist. It is stretch, not core,
+because Flathub's review is an external queue that the release must not wait
+on.
+
+### Moved out: large structures and the cheap editor (owner, 2026-12-04)
+
+Planned for 0.19.0 on 2026-11-26 and 2026-11-29. Moved by the owner to its own
+release after 0.19.0, with its RFC (RFC-090) written during 0.19.0 so that it
+starts designed.
+
+- **Today's behaviour is slow, but correct and honest.** Plain file text over
+  1 MB is read-only and says why. A 10 MB section takes about 0.6 s per
+  keystroke, and RFC-088 guarantees its input arrives. The map and the
+  overview at 8,000 nodes are slow, not wrong. Nothing misleads and nothing is
+  lost.
+- **It replaces the input path that RFC-088 has just made safe.** 0.19.0
+  already carries one change that touches everything, the stylesheet pass. Two
+  in one release would make a regression harder to place and the owner's
+  Windows runs longer.
+- **Its design does not exist yet.** RFC-086 §5 left it to an RFC of its own.
+
+**The exception is item 7.** If the investigation finds that a person can lose
+text, and the cure is the cheap editor, the cheap editor comes in.
+
+### Where the owner is needed
+
+Two Windows runs, as in 0.18.0. Each comes with a checklist and needs no setup.
+
+1. **Mid-release**, after Part 1 and item 8:
+   - the new file dialog;
+   - Z and Y on the JIS keyboard;
+   - the remote-image placeholder;
+   - Narrator reading each locale in its own voice;
+   - two measurements only Windows can give, needed before item 10 is built:
+     whether WebView2 follows the OS text size, and `forced-colors`.
+2. **End:** the reduced run against the release candidate, including the four
+   Windows contrast themes.
+
+RFC-061's older and low-vision participants, whom the owner is arranging,
+validate item 10 when they are available. The release does not wait on them.
+
+### The freeze, and its one exception
+
+The freeze applies from the start, as in 0.18.0. **The exception is file
+integrity**, the owner's precedent from RFC-084 and RFC-088: a defect that
+loses or alters the user's text is taken in at any point.
+
+### Out of scope, with reasons
+
+| Deferred | Reason |
+|---|---|
+| Large structures and the cheap editor | Above |
+| RFC-080 §5.6, the large-size layout | 0.20.0, as planned. It needs this release's text size first |
+| RFC-082, right-to-left; RFC-073 §4.2, plurals | 0.20.0, as planned |
+| RFC-055 and RFC-056, formats; RFC-057 and RFC-058, capability | Not a capability release |
+| RFC-060 F-1 | It lives in `dioxus-swdir-tree`, on its own cadence |
+| RFC-069 §2.2, the window-close guard | dioxus-desktop cannot veto a close |
+| A Dioxus upgrade | Pinned at 0.7.9 until DioxusLabs/dioxus#6188 is fixed upstream: the vendored patch's removal condition |
+| Microsoft Store publishing automation | Unchanged: submission stays a manual step |
+
+### What this release is, named honestly
+
+**0.19.0 is the accessibility release.** Most of it can be seen: Settings, text
+size, palettes, and a Quick Actions that teaches its keys. Its riskiest part is
+invisible: the stylesheet pass, which must change nothing at the default size.
+
 ## 0.19.0 and 0.20.0 — planned (owner approval, 2026-11-26)
+
+*The plan as approved, kept as the record. For 0.19.0, the scope above
+supersedes it.*
 
 From the owner's request to serve older and visually impaired users, improve
 keyboard compatibility, and prepare for right-to-left languages. Studied
