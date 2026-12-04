@@ -231,20 +231,23 @@ fn resolve(refused: Vec<Entry>) {
         return;
     };
 
-    let moved = changes.iter().any(|m| matches!(m.kind, Kind::Move(_)));
-    // Where the last of these actions went, and where the typing was made.
-    let destination = session.peek().place();
+    // Where the typing was made.
     let origin = match &changes[0].kind {
         Kind::Move(place) => place.clone(),
         Kind::Action(checkpoint, _) => checkpoint.place().clone(),
         Kind::Replaced(old) => old.place(),
     };
 
-    // Take back what was done to the history and the structure, the latest first.
+    // Take back what was done to the history and the structure, the latest first. Where the
+    // last move went is where the view is once what followed that move is taken back: not
+    // where an action that now has not happened would have gone.
+    let mut destination = None;
     let mut taken_back = false;
     while let Some(change) = changes.pop() {
         match change.kind {
-            Kind::Move(_) => {}
+            Kind::Move(_) => {
+                destination.get_or_insert_with(|| session.peek().place());
+            }
             Kind::Action(checkpoint, step) => {
                 taken_back |= session.write().revert(&checkpoint, step);
             }
@@ -258,12 +261,12 @@ fn resolve(refused: Vec<Entry>) {
         status.set(NOT_RUN.into());
     }
 
-    if !moved {
-        // The typing stays where it was made: the field's text is the draft.
+    let Some(destination) = destination else {
+        // No move: the typing stays where it was made, and the field's text is the draft.
         draft.set(held);
         super::settle(draft, field, generation);
         return;
-    }
+    };
 
     // The move stands: commit the typing where it was made, then show where it went.
     session.write().return_to(&origin);

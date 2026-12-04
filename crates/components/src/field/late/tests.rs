@@ -471,6 +471,32 @@ fn a_refused_move_and_undo_keep_the_move_only() {
     assert_eq!(page.status(), NOT_RUN);
 }
 
+/// A move (a Document Map press writes the section it is already on), then a structural
+/// edit made from a dialog, before the page answers: the edit is taken back, and the view is
+/// where the move went, not where the edit that did not happen would have gone.
+#[test]
+fn a_refused_edit_after_a_pending_move_leaves_the_view_where_the_move_went() {
+    let mut page = Page::on(SECTIONS, "Two");
+    page.go("Two"); // the same section again
+    page.run(|mut s| {
+        let before = Before::editing(&s.session);
+        assert!(s.session.write().add_after_focused("New").is_ok());
+        // The view goes to the new section, as the title dialog's handler does.
+        let next = s.session.peek().sibling_info().next_sibling;
+        assert!(s.session.write().focus(next.unwrap()).is_ok());
+        sync(&s.session, &mut s.draft, s.status, before);
+    });
+    let _ = page.render();
+    let sent = take();
+    assert_eq!(sent.len(), 2);
+    page.answer(&sent[0], changed("\nalpha kept\n\n"));
+    page.answer(&sent[1], changed("\nalpha kept\n\n"));
+    assert!(page.source().contains("# Two\n\nalpha kept\n\n# Three"));
+    assert!(!page.source().contains("# New"));
+    assert_eq!(page.title(), "Two");
+    assert_eq!(page.status(), NOT_RUN);
+}
+
 /// Applied writes are done with: a later refusal does not reach back past them.
 #[test]
 fn an_applied_write_is_not_taken_back_by_a_later_refusal() {
