@@ -136,6 +136,77 @@ than about five main choices overload [COGA 4.6.3]. Presented by RFC-083.
 11. **Stability.** Controls stay where they are; additions go where users
     already look [NNG; COGA 4.2.2].
 
+### 5.4a Icons beside words (owner, 2026-12-04)
+
+The owner's request: icons on buttons, "as gentle and easy guides for users,
+especially the unskilled around technologies". The research agrees on one
+condition: **an icon helps recognition only beside its word.** Most icons have
+no standard meaning, so an icon alone is a puzzle [NNG-ICON]. Older users have
+more trouble with icons whose meaning is close to another's [UBC]. Larger
+icons and text read better for them [AGE-SIZE].
+
+1. **Every icon sits beside its word,** before it. Rule 2 is unchanged:
+   never an icon alone, and never a tooltip as the only name.
+2. **Only where a familiar picture exists:**
+   - open (a folder);
+   - save;
+   - undo and redo;
+   - search (a magnifier);
+   - settings (a gear);
+   - up one level;
+   - preview;
+   - plain file text;
+   - hide and show the Document Map;
+   - add, rename, move and delete a section.
+
+   **A command with no familiar picture gets no icon,** rather than an
+   invented one: an icon the user must learn is not a guide. The list is
+   settled in the PR, one row per command with its reason, and Quick Actions
+   has the same icons as the buttons.
+3. **One meaning per icon, one icon per meaning,** across the whole app. The
+   icons are one table in code, and a test forbids an icon on two commands.
+4. **One set: Fluent UI System Icons, Regular style** (Microsoft, MIT):
+   - it is drawn for interface sizes;
+   - it is complete for the list above;
+   - it looks native on Windows, where most users are.
+
+   Only the icons used are vendored as SVG, and they are covered by
+   `THIRD-PARTY-LICENSES.md` under RFC-089 §9.3.1's rule. **Not Adwaita**:
+   its licence (CC BY-SA) is outside RFC-089's policy. **Not the Unicode
+   glyphs used today** (⌕, ⚙, ↑): how they look depends on the installed
+   fonts, and some fonts lack them.
+5. **Drawn so every other rule holds:**
+   - inline SVG in `currentColor`, so it follows every palette and Windows
+     contrast themes (§5.3);
+   - sized in `em`, so it grows with the text size;
+   - at least 3:1 against its background (WCAG 1.4.11), checked per palette;
+   - `aria-hidden`, because the word is the name;
+   - placed on the start side. Icons with a direction (undo, redo, up) are
+     reviewed for right-to-left in RFC-082.
+6. **Commands only.** No icons in body text, messages or the status bar,
+   where they would be decoration.
+7. **This changes today's look for everyone.** It is a deliberate exception
+   to §4 rule 3, by the owner's decision: it helps the people this release
+   is for, and costs others nothing, because the words stay. Where the
+   toolbar runs out of room, RFC-081 §3.3a's order applies.
+8. **Validation:**
+   - the layout check with icon and word at every size;
+   - the 3:1 check per palette;
+   - `forced-colors`;
+   - the icon-table test;
+   - **RFC-061's older participants are asked what each icon means before
+     reading its word.** The research says to test icons with users of all
+     ages. An icon that most of them misread is removed.
+
+Sources: [NNG-ICON] Nielsen Norman Group, *Icon Usability*,
+https://www.nngroup.com/articles/icon-usability/, and *Yes, Icons Need Text
+Labels*, https://www.nngroup.com/videos/icon-text-labels/; [UBC] Leung et
+al., older adults and mobile device icons (UBC, 2011),
+https://www.cs.ubc.ca/labs/edapt/papers/leung2011.pdf; [AGE-SIZE] icon and
+text size for older adults (Human Factors, 2021),
+https://api.crossref.org/works/10.1177%2F00187208211061938; Fluent's
+licence: https://fluent2.microsoft.design/iconography.
+
 ### 5.5 Plain file text
 
 The plain file text view follows the text size, uses RFC-083's font and line
