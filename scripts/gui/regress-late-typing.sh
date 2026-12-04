@@ -110,6 +110,18 @@ move-section() {
   save; holds "${MD/alpha$'\n\n'/alpha$'\n\nz\nQ\n'}"
 }
 
+# Delay mode only: Ctrl+S while the move's write is still waiting. The late typing is for
+# the section before; it must not be in the draft that this save commits to the new one.
+save-while-waiting() {
+  [ "$mode" = delay ] || gui_abort "save-while-waiting needs OMRISS_LATE=delay"
+  start m.md "$MD"; body; type_ z; save; holds "$ONE_Z"
+  search beta 'Document › Two'
+  gui_press button 'Document › Two'
+  gui_focus_node entry 'Edit section text'; gui_key ctrl+End; gui_key shift+q; sleep 0.3
+  gui_key ctrl+s
+  sleep 8; save; holds "${MD/alpha$'\n\n'/alpha$'\n\nz\nQ\n'}"
+}
+
 move-pending() { # typing not yet saved: the commit's write and the move's are both refused
   start m.md "$MD"; body; type_ z
   search beta 'Document › Two'
@@ -302,7 +314,7 @@ inject_only=(commit move-pending leave-overview leave-preview leave-raw leave-ra
 both=(move-section move-back undo redo raw-undo structure add-section reload json-text-move json-number-move json-number-undo)
 neutral=(crlf cr stress)
 if [ "$#" -gt 0 ]; then cases=("$@")
-elif [ "$mode" = delay ]; then cases=("${both[@]}")
+elif [ "$mode" = delay ]; then cases=("${both[@]}" save-while-waiting)
 else cases=("${inject_only[@]}" "${both[@]}" "${neutral[@]}")
 fi
 
