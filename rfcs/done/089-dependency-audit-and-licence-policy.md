@@ -219,3 +219,36 @@ so they are designed here rather than in a new one.
    the dev team stops and reports, with the options; the architect decides.
 4. **The Windows filter rule still holds:** the first extension of the first
    filter remains Save As's default. `filter_tests.rs` keeps guarding it.
+
+### 9.3 Decisions on PR 1 (2026-12-04)
+
+Accepted:
+- 442 crates built, 446 listed. The four extra are named, and any other
+  extra fails.
+- 28 standard texts were replaced by the crates' own files, Microsoft's
+  copyright line among them.
+- Line endings are pinned.
+- Every mutation is caught.
+
+1. **The WebView2 loader: kept** (`7bb8c94`). The rule §9.1.3 meant is
+   **"what is in the binary is covered, whatever carries it"**: code a crate
+   brings under other terms is covered too. Releases up to 0.18.0 lacked
+   this notice; the next release corrects it.
+2. **The Rust standard library is in the binary too**, by the same rule. It
+   gets its own section with Rust's licence texts (MIT and Apache-2.0), and
+   the script fails if the section is missing. The source of the text (the
+   installed toolchain's files, or a committed copy pinned by hash) is the
+   dev team's choice, recorded in the report.
+3. **No placeholder copyright line.** The block for crates that ship no
+   licence file does not print `Copyright (c) <year> <copyright holders>`.
+   Instead it says, in one sentence, that these crates publish no copyright
+   line and their authors are named above, then gives the licence's
+   permission text. Nothing is invented and nothing reads as unfinished.
+   Options 2 and 3 of the report are not taken.
+4. **"Each licence's full text appears once" means each distinct text once.**
+   Copyright lines are kept, so there are several MIT blocks. Accepted.
+5. **cargo-about in CI:** compiling it on every lint run is accepted for now.
+   A pinned release binary verified by SHA-256 is a later improvement, not a
+   requirement.
+6. `dioxus-swdir-tree` and `-core` publishing no licence file is the
+   owner's. It is recorded in the review, not in this release's gate.

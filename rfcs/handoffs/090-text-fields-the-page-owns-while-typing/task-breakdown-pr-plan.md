@@ -1,0 +1,62 @@
+# RFC-090 — Task Breakdown and PR Plan
+
+Related RFC: `../../proposed/090-text-fields-the-page-owns-while-typing.md`
+
+Lifecycle status: inherited from RFC-090.
+
+Constraints:
+- RFC-088's ledger, the commit gate and its tests are unchanged.
+- Undo and redo behave exactly as 0.18.0 E.1 defines.
+- Page scripts are constants; data goes through the eval channel. The eval
+  guard holds.
+- `omriss-core` is unchanged.
+
+## PR 1 — the mechanism, on the section body
+
+- Find out how the field is created with its text, and check it: is
+  `initial_value` applied once at creation? Is it ever written again when
+  the component is reused for another section? Answer from the
+  interpreter's code and with a probe, before building on it.
+- `show_text(field, text, caret)`: one constant script, the data through the
+  eval channel.
+- The external sources for the section body, listed by construction (every
+  writer of the draft other than `oninput`). Each one goes through
+  `show_text`.
+- **Proof first, on this one field:** the 0.18.0 failing case (slow machine,
+  caret at the start, 40 and 60 ms): 0.18.0 fails, and this build has zero
+  lost and zero misplaced letters.
+
+## PR 2 — every field
+
+- The other seven (§3.5). The short fields have the same mechanism, not a
+  variant of it.
+- Source tests:
+  - no `value:` on any field omriss edits;
+  - no draft writer outside `oninput` and `show_text`.
+- The external-source tests (§5), one per source, including:
+  - undo and redo with typing not yet applied;
+  - Reload after an external change;
+  - opening another section with the same text as the last one (the
+    equal-text case).
+
+## PR 3 — the proof and the docs
+
+- The full matrix (§5) on the fix, every cell zero, and the 0.18.0 build in
+  the cells that failed, for comparison.
+- **Run it without the owner's screen** if at all possible. `Xwayland` is
+  installed: try a rootful `Xwayland` on its own display, and say whether
+  WebKit renders and xdotool types into it while the session's screen is
+  locked. Do not install anything with `sudo`. If no way works, say how long
+  the run needs the screen. The architect will ask the owner once.
+- Input method: with the owner's consent only. The architect asks; until
+  then, the synthetic multi-character insertion stands in.
+- `RELEASE_CHECKLIST.md`: one Windows step. Open a long section, put the
+  caret at the start, type a sentence quickly; it is exactly where it was
+  typed.
+- CHANGELOG under [Unreleased], in plain words: what could happen, and when.
+- Mutations (§5), each caught.
+
+Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
+--workspace --locked` with its counts, `check-rfcs`, `check-input-digest`,
+`mdbook build docs`, `check-workflows.sh`, the wasm32 build, and Windows
+clippy `-D warnings`.

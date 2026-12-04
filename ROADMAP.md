@@ -192,7 +192,7 @@ on.
 ### Moved out: large structures and the cheap editor (owner, 2026-12-04)
 
 Planned for 0.19.0 on 2026-11-26 and 2026-11-29. Moved by the owner to its own
-release after 0.19.0, with its RFC (RFC-090) written during 0.19.0 so that it
+release after 0.19.0, with its own RFC written during 0.19.0 so that it
 starts designed.
 
 - **Today's behaviour is slow, but correct and honest.** Plain file text over
@@ -208,6 +208,13 @@ starts designed.
 
 **The exception is item 7.** If the investigation finds that a person can lose
 text, and the cure is the cheap editor, the cheap editor comes in.
+
+**Item 7's answer (2026-12-04): a person can lose text,** and the cure is not
+the cheap editor. On a busy or slow machine, typing at 40–60 ms between keys
+lost letters and moved the caret to the end of the field. A render writes an
+older value back into the field. **RFC-090** stops that write: the page owns a
+field's text while it is on screen. It is taken in under the file-integrity
+exception, ahead of items 3–6. The cheap editor stays out.
 
 ### Where the owner is needed
 

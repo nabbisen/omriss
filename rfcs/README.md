@@ -111,11 +111,12 @@ RFC-059, RFC-060, and RFC-061, which remain Proposed.
 | 087 | [Hide the Document Map](./proposed/087-hide-the-document-map.md) | M16 |
 | 088 | [Text Area Input That Never Arrives](./done/088-text-area-input-that-never-arrives.md) | M13 |
 | 089 | [Dependency Audit and Licence Policy](./done/089-dependency-audit-and-licence-policy.md) | M13 |
+| 090 | [Text Fields the Page Owns While the User Types](./proposed/090-text-fields-the-page-owns-while-typing.md) | file integrity |
 
 ## Archive
 
 No RFCs withdrawn or superseded yet.
 
-Next free RFC number: **090**.
+Next free RFC number: **091**.
 
 Run `scripts/check-rfcs.sh` to verify invariants.

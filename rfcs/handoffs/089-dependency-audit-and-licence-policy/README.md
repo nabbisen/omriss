@@ -4,11 +4,12 @@ Related RFC: `../../done/089-dependency-audit-and-licence-policy.md` (§9 is the
 
 Lifecycle status: inherited from RFC-089.
 
-0.19.0's first two items (ROADMAP, "0.19.0 — scope"). PR 1 first: every
+0.19.0's first two items (ROADMAP, "0.19.0 — scope"). **PR 1 accepted and pushed (2026-12-04).** PR 1 first: every
 binary shipped so far lacks notices its dependencies' licences require.
 
 Reports:
 - PR 1: `.git-exclude/review-request/089-notices/README.md`
+- PR 1b (decisions on PR 1, RFC §9.3): `.git-exclude/review-request/089-notices-2/README.md`
 - PR 2: `.git-exclude/review-request/089-rfd-018/README.md`
 
 Files:

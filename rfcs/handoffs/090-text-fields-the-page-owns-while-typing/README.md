@@ -1,0 +1,15 @@
+# Handoff: RFC-090 — Text Fields the Page Owns While the User Types
+
+Related RFC: `../../proposed/090-text-fields-the-page-owns-while-typing.md`
+
+Lifecycle status: inherited from RFC-090.
+
+**File integrity: before everything else that is not yet done.** From Task
+031. Typing at a normal pace on a busy machine loses letters or moves them,
+and Save says "Saved".
+
+Report: `.git-exclude/review-request/090-fields/README.md`
+
+Files:
+
+- `task-breakdown-pr-plan.md` — the PRs, constraints, gates and proofs

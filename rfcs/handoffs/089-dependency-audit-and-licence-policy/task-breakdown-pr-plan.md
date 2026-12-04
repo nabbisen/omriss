@@ -43,6 +43,16 @@ Constraints for every PR:
   `RELEASE_CHECKLIST.md`: the file is in both packages.
 - CHANGELOG under [Unreleased].
 
+## PR 1b — the decisions on PR 1 (§9.3)
+
+PR 1 is accepted and pushed. This follow-up:
+- the Rust standard library section (§9.3.2), with its guard and a break that
+  fails it;
+- the placeholder copyright line replaced by the sentence (§9.3.3);
+- regenerate, `--check`, self-test; mutations for both.
+
+Report: `.git-exclude/review-request/089-notices-2/README.md`
+
 ## PR 2 — `rfd` 0.18 (§9.2)
 
 - The update; the three zbus ignores removed from `deny.toml`; `audit.sh` and
