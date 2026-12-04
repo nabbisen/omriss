@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Typing could lose letters, or put them in the wrong place.** On a busy or slow
+  computer, or in a long text, omriss could write the text as it was a moment
+  earlier back into the box while you were still typing. The newest letter
+  disappeared and the cursor jumped to the end, so what you typed next landed there.
+  It could happen at an ordinary typing speed, and also when you pressed Ctrl+S or
+  Ctrl+Z and went straight on typing. The box and the file then agreed, so omriss
+  showed "Saved". This happened in 0.17.0 and 0.18.0, in the writing area and also
+  in smaller boxes such as Search. If you wrote with one of them, it is worth reading
+  through what you typed, and looking at the end of those sections for words that
+  belong earlier.
+  A box now keeps its own text while you type in it, and omriss writes into it only
+  when the text changes for another reason: you open something else, undo, redo or
+  reload. `omriss-core` is unchanged.
+
 ### Added
 
 - **The licences of what omriss is built from now come with it.**

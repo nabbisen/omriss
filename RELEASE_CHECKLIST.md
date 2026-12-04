@@ -259,6 +259,21 @@ $line = "lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod
 - Record the largest section size at which typing still arrived without the guard having to step in,
   if you have the time to look (try about 150 KB first). It settles the CHANGELOG's Windows sentence.
 
+### Typing stays where it was typed (RFC-090, from 0.18.1)
+
+A render could write an older text back into a box while the user typed: letters were lost or
+landed at the end, and the file said the same, so nothing showed it. Linux is checked on the
+release candidate by the matrix in RFC-090 §5; Windows by this one step, by the owner. Make the
+file with PowerShell:
+
+```powershell
+"# Long section`n`n" + ("lorem ipsum dolor sit amet, consectetur adipiscing elit.`n" * 4000) | Set-Content -NoNewline -Encoding utf8 long.md
+```
+
+- Open `long.md`, click into the section's text, press **Ctrl+Home**, and type a sentence as
+  fast as you comfortably can. **The sentence is at the start, whole and in order, and the cursor
+  is right after it.** Press Ctrl+S, close the app and reopen the file: the same.
+
 ### Windows-Only Step (from 0.17.0)
 
 22. **OS language** — on a Windows install whose display language is Japanese,

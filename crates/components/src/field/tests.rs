@@ -246,6 +246,14 @@ fn opening_a_section_writes_its_text_even_when_it_is_the_same_text() {
     let two = page.draft();
     assert_eq!(shown::take(), vec![moved(&two)]);
 
+    // One holds the same text: the draft does not change, and the write is made all the
+    // same. It is a command, not a comparison (RFC-090 §3.2).
+    page.open_node("One");
+    assert_eq!(page.draft(), two);
+    assert_eq!(shown::take(), vec![moved(&two)]);
+    page.open_node("Two");
+    let _ = shown::take();
+
     // The user types, and goes to a section whose committed text equals what this field
     // was created with: a comparison would skip the write, and show the typing.
     page.type_text("something else\n\n");

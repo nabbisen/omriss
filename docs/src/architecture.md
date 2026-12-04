@@ -91,11 +91,28 @@ keystroke. This is the main debounce boundary (RFC-032).
 
 ---
 
+## Text Fields (RFC-090)
+
+**While a field is on screen, its text belongs to the page.** A `value:` attribute is
+written again by every render of its component, so a render made before the newest
+keystroke would overwrite it. So:
+
+- A field is created with its text: `initial_value`, bound to a text frozen when the field
+  is created (Dioxus writes `initial_value` again whenever it changes), and marked
+  `data-created-with-text`, by which the page puts its caret at the end.
+- While the user types, the draft follows the field through `oninput`. Nothing comes back.
+- Every other change of the draft goes through `field::show_text`, which writes the draft
+  and the field. `field::show_committed` calls it only when a commit changed the text.
+
+Source tests refuse a `value:` on a field that takes text, and a draft set anywhere else.
+
+---
+
 ## Re-index Lifecycle (RFC-032)
 
 ```
 User types in textarea
-    → draft.set(new_value)          ← local signal only; no re-index
+    → draft.set(new_value)          ← local signal only; no re-index, nothing written back
 
 User blurs / saves / navigates
     → session.write().commit_focused_body(snapshot, draft)
@@ -104,7 +121,7 @@ User blurs / saves / navigates
                 → re-index (full, synchronous)
                 → increment revision
                 → record undo entry
-    → sync_draft(session, draft)    ← draft re-synced from committed source
+    → show_committed(draft, text)   ← the field is written only if the commit changed the text
 ```
 
 Re-indexing is **synchronous and full** for M7. The document is small enough
