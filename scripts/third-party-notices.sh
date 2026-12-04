@@ -11,7 +11,9 @@
 #     changed): nothing is skipped or guessed quietly;
 #   - the crates listed are not the crates a build of omriss uses, on the targets below;
 #   - a crate that ships a licence file of its own is shown with the standard text instead;
-#   - a crate ships a NOTICE file, which Apache-2.0 asks to be passed on and this does not carry.
+#   - a crate ships a NOTICE file, which Apache-2.0 asks to be passed on and this does not carry;
+#   - the WebView2 loader inside `webview2-com-sys` is not the one whose licence about.hbs prints.
+#     It is Microsoft's code, linked into the Windows executable, and no crate's metadata says so.
 #
 # ABOUT_CONFIG, ABOUT_TEMPLATE and NOTICES_FILE name other files, for the self-test.
 set -euo pipefail
@@ -23,6 +25,10 @@ template=${ABOUT_TEMPLATE:-about.hbs}
 file=${NOTICES_FILE:-THIRD-PARTY-LICENSES.md}
 # The same targets as about.toml's, for `cargo tree`.
 targets="x86_64-unknown-linux-gnu x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin"
+
+# x64/WebView2LoaderStatic.lib of the WebView2 SDK 1.0.3650.58, whose LICENSE.txt about.hbs quotes.
+# When it changes: read that SDK version's LICENSE.txt, update about.hbs, then this.
+loader_sha256=${LOADER_SHA256:-0659b741bde6348d4c4a6ec4ceb9af50e3d0048ed9cd3c8659bccbb61fde55ee}
 
 die() { echo "third-party-notices: $*" >&2; exit 1; }
 
@@ -58,10 +64,10 @@ verify() { # $1 = the generated notices
     cargo tree --locked --offline -p omriss -e normal --target "$t" --prefix none -f '{p}' >> "$tmp/tree.txt" \
       || die "cargo tree failed for $t"
   done
-  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" <<'PY'
-import json, os, re, sys
+  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" <<'PY'
+import hashlib, json, os, re, sys
 
-notices, tree, about = sys.argv[1:4]
+notices, tree, about, loader_sha256 = sys.argv[1:5]
 OWN = {"omriss", "omriss-components", "omriss-core", "omriss-ui"}
 # cargo-about evaluates cfg() against all the targets at once, so it lists these although no single
 # target builds them. More notices than needed, never fewer; a new name here is looked at first.
@@ -119,6 +125,14 @@ for key, root in sorted(folder.items()):
         continue
     for notice in ships(root, r"notice([-._].*)?$"):
         problems.append(f"{key[0]} {key[1]} ships {notice}: Apache-2.0 asks for it to be passed on")
+
+for (name, ver), root in sorted(folder.items()):
+    if name != "webview2-com-sys":
+        continue
+    with open(os.path.join(root, "x64", "WebView2LoaderStatic.lib"), "rb") as lib:
+        if hashlib.sha256(lib.read()).hexdigest() != loader_sha256:
+            problems.append(f"{name} {ver} carries another WebView2 loader than the one whose licence about.hbs "
+                            "prints: read that SDK version's LICENSE.txt, update about.hbs and loader_sha256")
 
 if problems:
     print("\n".join(problems))
@@ -188,6 +202,8 @@ PY
   expect "a crate dropped from the list" "anyhow .* is built into omriss and is not in the file" ABOUT_TEMPLATE="$tmp/drop.hbs"
   edit about.hbs "$tmp/own.hbs" '(eq crate.name "omriss-core") ' ''
   expect "a crate no build uses in the list" "omriss-core .* is in the file and no build" ABOUT_TEMPLATE="$tmp/own.hbs"
+
+  expect "a WebView2 loader other than the quoted licence's" "carries another WebView2 loader" LOADER_SHA256=0000
 
   [ "$fails" -eq 0 ] && { echo "all third-party-notices self-tests passed"; exit 0; }
   echo "$fails self-test(s) FAILED"; exit 1

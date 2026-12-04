@@ -89,4 +89,5 @@ LGPL" is a statement about the crates, not about them.
 texts of the crates omriss is built from, on Linux, Windows and macOS. It is generated from
 `Cargo.lock` by `cargo-about`, CI fails when it is not current, and the Linux tarball and the
 Windows package carry it beside omriss's own `LICENSE`. Crates that ship no licence file of
-their own are listed with the standard text of the licence they declare.
+their own are listed with the standard text of the licence they declare. The file also carries
+Microsoft's notice for the WebView2 loader, which is linked into the Windows executable.
