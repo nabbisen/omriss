@@ -520,3 +520,16 @@ fn the_read_only_text_has_a_translated_accessible_name_in_both_locales() {
         t(Locale::Ja, "raw.source_label")
     );
 }
+
+// ── 0.18.0 E.1: a control that disables itself loses focus too ──────────────
+
+/// A toolbar button that disables itself while focused (Undo with its last step taken)
+/// leaves Chromium sending keys to `<body>`, where no shortcut is heard. The script
+/// watches for it. What a WebView does with it is a GUI matter; this keeps the two
+/// halves from being dropped.
+#[test]
+fn the_script_treats_a_disabled_focused_control_as_lost() {
+    let script = super::FOCUS_SCRIPT;
+    assert!(script.contains("attributes: true, attributeFilter: ['disabled']"));
+    assert!(script.contains("if (active && active !== document.body && !active.disabled) return;"));
+}

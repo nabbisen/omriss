@@ -17,7 +17,7 @@ use omriss_ui::{EditorSession, FileTextProfile, ViewMode};
 
 use crate::history_keys::history_key_of;
 use crate::source_scan::production_code;
-use crate::test_keys::{send, settle};
+use crate::test_keys::{click, send, settle};
 use crate::test_texts::{Rendered, elements_in};
 use crate::{
     CommandPalette, DocumentMapPane, DocumentSurfaces, FocusedContentPane, HistoryKey,
@@ -335,15 +335,10 @@ fn the_history_keys_are_prevented_from_every_kind_of_surface() {
 
 // ── Where they act ──────────────────────────────────────────────────────────
 
-/// From Search, Quick Actions, a dialog, the toolbar: the document stays as it is.
+/// From Search, Quick Actions, a dialog: the document stays as it is.
 #[test]
 fn off_the_documents_surfaces_they_do_nothing() {
-    for class in [
-        "search-input",
-        "palette-input",
-        "split-dialog-input",
-        "toolbar-icon-btn",
-    ] {
+    for class in ["search-input", "palette-input", "split-dialog-input"] {
         let mut dom = mounted(SECTION);
         apply(&mut dom, "changed\n");
         let after = source(&mut dom);
@@ -360,13 +355,14 @@ fn off_the_documents_surfaces_they_do_nothing() {
     }
 }
 
-/// From the text area, the map's tree, the application root and the overview, they undo
-/// and redo the document.
+/// From the text area, the map's tree, the toolbar, the application root and the overview,
+/// they undo and redo the document.
 #[test]
 fn on_the_documents_surfaces_and_the_root_they_undo_and_redo() {
     for (opening, class) in [
         (SECTION, "body-editor"),
         (SECTION, "document-map-tree"),
+        (SECTION, "toolbar-icon-btn"),
         (SECTION, "app"),
         (OVERVIEW, "overview-card"),
         (OVERVIEW, "document-map-hide"),
@@ -405,6 +401,27 @@ fn on_the_documents_surfaces_and_the_root_they_undo_and_redo() {
             (Code::KeyZ, Modifiers::CONTROL | Modifiers::SHIFT),
         );
         assert_eq!(source(&mut dom), changed, "{class}: Ctrl+Shift+Z");
+    }
+}
+
+/// The settings popover is the toolbar's, but drawn over the page like a dialog: there
+/// the keys do nothing, and the engine's undo is still prevented.
+#[test]
+fn in_the_settings_popover_they_do_nothing() {
+    let mut dom = mounted(SECTION);
+    apply(&mut dom, "changed\n");
+    let after = source(&mut dom);
+    let gear = elements_in(&dom)
+        .into_iter()
+        .find(|e| e.attr("id") == Some("toolbar-settings-btn"))
+        .and_then(|e| e.id)
+        .expect("the settings button");
+    click(&mut dom, gear);
+    settle(&mut dom);
+    let select = with_class(&dom, "toolbar-locale");
+    for chord in chords() {
+        assert!(!key(&mut dom, select, chord), "{chord:?} not prevented");
+        assert_eq!(source(&mut dom), after, "{chord:?}");
     }
 }
 
@@ -518,19 +535,78 @@ fn a_refused_apply_changes_nothing_and_says_so() {
     assert!(!status_key(&mut dom).is_empty());
 }
 
-/// Redo with typing not yet applied does nothing: applying it would discard what there is
-/// to redo.
+/// Redo with typing not yet applied does nothing and says nothing, although there is a
+/// step that could have been redone before the typing.
 #[test]
-fn redo_over_pending_typing_leaves_it_and_says_unsaved() {
+fn redo_over_pending_typing_does_nothing_and_says_nothing() {
     let mut dom = mounted(SECTION);
     apply(&mut dom, "applied\n");
+    let area = with_class(&dom, "body-editor");
+    key(&mut dom, area, UNDO);
     let before = source(&mut dom);
     type_into(&mut dom, "typed\n");
-    let area = with_class(&dom, "body-editor");
-    key(&mut dom, area, REDO);
-    assert_eq!(source(&mut dom), before);
-    assert_eq!(draft_text(&mut dom), "typed\n");
-    assert_eq!(status_key(&mut dom), "status.unsaved");
+    let status = status_key(&mut dom);
+    assert!(button(&dom, "Redo").1, "the button is not offered either");
+    for class in ["body-editor", "toolbar-icon-btn"] {
+        let element = with_class(&dom, class);
+        key(&mut dom, element, REDO);
+        assert_eq!(source(&mut dom), before, "{class}");
+        assert_eq!(draft_text(&mut dom), "typed\n", "{class}");
+        assert_eq!(status_key(&mut dom), status, "{class}");
+    }
+}
+
+// ── The toolbar's buttons ───────────────────────────────────────────────────
+
+/// The toolbar's button of this name, and whether it is disabled.
+fn button(dom: &VirtualDom, name: &str) -> (ElementId, bool) {
+    let button = elements_in(dom)
+        .into_iter()
+        .find(|e| e.tag == "button" && e.text == name)
+        .unwrap_or_else(|| panic!("no button {name}"));
+    let disabled = button.attr("disabled") == Some("true");
+    (button.id.expect("it has a handler"), disabled)
+}
+
+/// Undo with typing not yet applied is the same step from the button as from Ctrl+Z,
+/// whether or not anything was applied before; Redo then brings the typing back, and is
+/// not offered while there is typing to be lost.
+#[test]
+fn the_toolbars_undo_and_redo_are_the_keys_own() {
+    for applied_first in [true, false] {
+        let mut dom = mounted(SECTION);
+        if applied_first {
+            apply(&mut dom, "applied\n");
+        }
+        let before = source(&mut dom);
+        let shown = draft_text(&mut dom);
+        type_into(&mut dom, "typed\n");
+        let (undo, disabled) = button(&dom, "Undo");
+        assert!(!disabled, "applied before: {applied_first}");
+        assert!(button(&dom, "Redo").1, "no redo over typing");
+
+        click(&mut dom, undo);
+        settle(&mut dom);
+        assert_eq!(source(&mut dom), before, "the document");
+        assert_eq!(draft_text(&mut dom), shown, "the box");
+        assert!(!pending(&mut dom));
+
+        let (redo, disabled) = button(&dom, "Redo");
+        assert!(!disabled);
+        click(&mut dom, redo);
+        settle(&mut dom);
+        assert!(source(&mut dom).contains("typed"));
+        assert_eq!(draft_text(&mut dom), "typed\n");
+    }
+}
+
+/// With nothing applied and nothing typed there is nothing to do, and neither button
+/// offers to.
+#[test]
+fn an_untouched_document_offers_neither() {
+    let dom = mounted(SECTION);
+    assert!(button(&dom, "Undo").1);
+    assert!(button(&dom, "Redo").1);
 }
 
 // ── The chords, the shell and the head ──────────────────────────────────────
@@ -548,6 +624,37 @@ fn only_the_three_chords_are_history_keys() {
         (Code::KeyX, true, false, false),
     ] {
         assert_eq!(history_key(code, ctrl, shift, alt), None, "{code:?}");
+    }
+}
+
+/// One function behind the keys, the toolbar and Quick Actions: nothing else in the
+/// toolbar or the shell calls the session's undo or redo.
+#[test]
+fn there_is_one_way_to_undo_and_redo() {
+    let code = |path: &str| {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path);
+        production_code(&std::fs::read_to_string(path).unwrap())
+            .iter()
+            .map(|(_, l)| l.trim().to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    for path in [
+        "src/toolbar.rs",
+        "../app/src/shell/dispatch.rs",
+        "../app/src/shell/app.rs",
+    ] {
+        let code = code(path);
+        assert!(!code.contains(".undo()"), "{path}");
+        assert!(!code.contains(".redo()"), "{path}");
+    }
+    let dispatch = code("../app/src/shell/dispatch.rs");
+    for arm in [
+        "\"edit.undo\" => history(ctx, HistoryKey::Undo),",
+        "\"edit.redo\" => history(ctx, HistoryKey::Redo),",
+        "act_on_history(key, ctx.session, ctx.draft, ctx.status);",
+    ] {
+        assert!(dispatch.contains(arm), "{arm}");
     }
 }
 

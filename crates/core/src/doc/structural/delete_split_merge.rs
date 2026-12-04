@@ -1,12 +1,13 @@
 //! Delete, split, and merge section operations (RFC-025).
 
-use crate::Document;
 use crate::doc::edit::EditResult;
 use crate::doc::history::EditRecord;
 use crate::doc::revision::DocumentRevision;
-use crate::index::outline::{HeadingLevel, NodeId};
+use crate::index::builder::build_outline;
+use crate::index::outline::{HeadingLevel, NodeId, SectionNode};
 use crate::newline::split_first_line;
 use crate::range::ByteRange;
+use crate::{Document, Outline};
 
 use super::error::StructuralEditError;
 use super::preflight::{
@@ -61,6 +62,9 @@ pub(crate) fn delete_section(
 /// section, strictly inside any heading line (which covers a setext title and its
 /// underline), inside a character, or between the CR and the LF of one line ending.
 /// An insertion never cuts through existing heading syntax.
+///
+/// It is refused with `UnsafePreservation`, changing nothing, when it would not
+/// produce exactly its section ([`adds_exactly_its_section`]).
 pub(crate) fn split_section(
     doc: &mut Document,
     id: NodeId,
@@ -107,7 +111,20 @@ pub(crate) fn split_section(
     // CRLF file with one LF-terminated line among its CRLF ones.
     let newline = document_newline(doc.source());
     let marker = "#".repeat(new_level.as_u8() as usize);
-    let heading_text = format!("{newline}{marker} {new_title}{newline}{newline}");
+    let heading_line = format!("{marker} {new_title}");
+    let heading_text = format!("{newline}{heading_line}{newline}{newline}");
+    // The post-condition is asked of the text this would produce, before anything is
+    // changed, so that a refusal leaves the text, the revision and the history as they are.
+    let source = doc.source();
+    let after = [&source[..insert_pos], &heading_text, &source[insert_pos..]].concat();
+    let expected = Inserted {
+        at: insert_pos + newline.len(),
+        line: &heading_line,
+        level: new_level,
+    };
+    if !adds_exactly_its_section(doc.outline(), &after, &expected)? {
+        return Err(StructuralEditError::UnsafePreservation);
+    }
     let insertion = ByteRange::empty_at(insert_pos);
     let result = doc.apply_replacement(insertion, &heading_text)?;
     doc.record_history(EditRecord {
@@ -119,6 +136,45 @@ pub(crate) fn split_section(
         revision_after: result.new_revision,
     });
     Ok(result)
+}
+
+/// The section an insertion is meant to produce.
+struct Inserted<'a> {
+    /// Where its heading line starts.
+    at: usize,
+    /// The line as written: marker, space, title.
+    line: &'a str,
+    level: HeadingLevel,
+}
+
+/// Whether the outline of `after` is `before` plus exactly one section: the heading
+/// written, at its level, at the place written, with every other heading's level and
+/// title as they were, in their order.
+///
+/// It is not so where the new line would be read as part of something else (an unclosed
+/// code fence, comment or HTML block), and where the text after it would then open such a
+/// thing and swallow the headings that follow. The title is compared as the bytes of the
+/// line, since the outline's title has its markup removed.
+fn adds_exactly_its_section(
+    before: &Outline,
+    after: &str,
+    new: &Inserted<'_>,
+) -> Result<bool, StructuralEditError> {
+    let outline = build_outline(after)?;
+    let (added, others): (Vec<&SectionNode>, Vec<&SectionNode>) = outline
+        .iter()
+        .filter(|n| !n.is_root())
+        .partition(|n| n.heading_range.start == new.at);
+    let [added] = added[..] else {
+        return Ok(false);
+    };
+    let (line, _, _) = split_first_line(&after[added.heading_range.as_range()]);
+    Ok(added.level == Some(new.level)
+        && line == new.line
+        && others.iter().map(|n| (n.level, &n.title)).eq(before
+            .iter()
+            .filter(|n| !n.is_root())
+            .map(|n| (n.level, &n.title))))
 }
 
 /// Removes the heading marker of `id`, preserving its title as plain leading
@@ -290,5 +346,37 @@ mod strip_heading_marker_tests {
     #[test]
     fn setext_title_followed_by_extra_content_is_not_recognised() {
         assert_eq!(strip_heading_marker("Title\n===\nextra\n"), None);
+    }
+}
+
+#[cfg(test)]
+mod adds_exactly_its_section_tests {
+    use super::{Inserted, adds_exactly_its_section};
+    use crate::index::builder::build_outline;
+    use crate::index::outline::HeadingLevel::{self, H2, H3};
+
+    /// `# A`, then `## T` written at byte 5: is that what was asked for?
+    fn asked(before: &str, at: usize, line: &str, level: HeadingLevel) -> bool {
+        let before = build_outline(before).unwrap();
+        let inserted = Inserted { at, line, level };
+        adds_exactly_its_section(&before, "# A\n\n## T\n\ntext\n", &inserted).unwrap()
+    }
+
+    #[test]
+    fn it_is_the_heading_written_at_its_place_and_level_and_nothing_else_changed() {
+        assert!(asked("# A\n\ntext\n", 5, "## T", H2));
+        assert!(!asked("# A\n\ntext\n", 5, "## T", H3), "another level");
+        assert!(!asked("# A\n\ntext\n", 5, "## U", H2), "another title");
+        assert!(!asked("# A\n\ntext\n", 4, "## T", H2), "another place");
+        assert!(
+            !asked("# B\n\ntext\n", 5, "## T", H2),
+            "another heading renamed"
+        );
+        assert!(
+            !asked("## A\n\ntext\n", 5, "## T", H2),
+            "another heading's level"
+        );
+        assert!(!asked("# A\n\n# C\n", 5, "## T", H2), "a heading lost");
+        assert!(!asked("", 5, "## T", H2), "a second heading gained");
     }
 }

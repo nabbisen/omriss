@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use dioxus::prelude::*;
-use omriss_ui::EditorSession;
+use omriss_ui::{EditorSession, StructuralEditError};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::{self, OpenOutcome, SaveOutcome};
@@ -341,8 +341,17 @@ pub(crate) fn handle_section_title_choice(
                 sync_draft(ctx);
                 ctx.status.set("status.unsaved".into());
             }
-            Err(_) => ctx.status.set("error.struct.stale_node".into()),
+            Err(error) => ctx.status.set(section_title_failure_key(&error).into()),
         }
+    }
+}
+
+/// The words for a refused add or rename. An add that would not produce its section
+/// (0.18.0 E.2: the place is inside a code block, a comment or an HTML block) says so.
+fn section_title_failure_key(error: &StructuralEditError) -> &'static str {
+    match error {
+        StructuralEditError::UnsafePreservation => "error.struct.inside_block",
+        _ => "error.struct.stale_node",
     }
 }
 

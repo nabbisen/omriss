@@ -8,8 +8,11 @@
 //!   whichever of the three handlers sees them: the document's surfaces
 //!   ([`DocumentSurfaces`]), everything else under the root
 //!   ([`crate::RootKeysEndHere`]), and the root itself.
-//! * They undo or redo the document only from its own surfaces, or the root. From
-//!   anywhere else (the Search field, a dialog, the toolbar) they do nothing.
+//! * They undo or redo the document only from its own surfaces (the toolbar among
+//!   them, 0.18.0 E.1), or the root. From anywhere else (the Search field, Quick
+//!   Actions, a dialog) they do nothing.
+//! * There is one way to undo and to redo, [`act_on_history`]: the keys, the toolbar's
+//!   buttons and Quick Actions all call it.
 //! * [`NO_ENGINE_HISTORY_HEAD`] covers what no key handler can: a key pressed with focus
 //!   on nothing, another binding, a menu.
 
@@ -63,13 +66,13 @@ pub fn is_history_key(data: &KeyboardData) -> bool {
     history_key_of(data).is_some()
 }
 
-/// Undoes or redoes the document, for a history key.
+/// Undoes or redoes the document: for a history key, a toolbar button or Quick Actions.
 ///
 /// With typing not yet applied, Undo first applies it as one step and then undoes that
 /// step: the box returns to the last applied text and Redo brings the typing back. If
 /// applying is refused (stale, invalid, or an input that has not arrived), nothing
 /// changes and the status says why. Redo with typing not yet applied does nothing and
-/// says "unsaved": applying it would discard what there is to redo.
+/// says nothing: new typing ends the redo history, here as anywhere.
 pub fn act_on_history(
     key: HistoryKey,
     mut session: Signal<EditorSession>,
@@ -96,18 +99,30 @@ pub fn act_on_history(
             }
         }
         HistoryKey::Redo => {
-            if pending {
-                status.set("status.unsaved".into());
-            } else if session.write().redo().is_ok() {
+            if !pending && session.write().redo().is_ok() {
                 sync(&session, &mut draft);
             }
         }
     }
 }
 
-/// The element that holds the document's surfaces: the Document Map (or its strip), the
-/// Writing Area, the overview and the preview. The history keys act when they come from
-/// inside it, and go no further.
+/// `keydown` on a document surface: a history key acts here and goes no further.
+pub(crate) fn surface_keydown(
+    event: &Event<KeyboardData>,
+    session: Signal<EditorSession>,
+    draft: Signal<String>,
+    status: Signal<String>,
+) {
+    if let Some(key) = history_key_of(&event.data()) {
+        event.prevent_default();
+        event.stop_propagation();
+        act_on_history(key, session, draft, status);
+    }
+}
+
+/// The element that holds the document's surfaces below the toolbar: the Document Map
+/// (or its strip), the Writing Area, the overview and the preview. The history keys act
+/// when they come from inside it, and go no further. The toolbar does the same itself.
 #[component]
 pub fn DocumentSurfaces(
     class: String,
@@ -119,13 +134,7 @@ pub fn DocumentSurfaces(
     rsx! {
         div {
             class: "{class}",
-            onkeydown: move |event| {
-                if let Some(key) = history_key_of(&event.data()) {
-                    event.prevent_default();
-                    event.stop_propagation();
-                    act_on_history(key, session, draft, status);
-                }
-            },
+            onkeydown: move |event| surface_keydown(&event, session, draft, status),
             {children}
         }
     }

@@ -235,6 +235,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Cannot move a section into its own descendant.",
     ),
     (
+        "error.struct.inside_block",
+        "Nothing was added: a heading here would fall inside a code block, comment or HTML block.",
+    ),
+    (
         "error.struct.invalid_level",
         "This section can't move any deeper.",
     ),

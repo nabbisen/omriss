@@ -175,6 +175,9 @@ pub(crate) fn dispatch_palette(
                 preview_open.set(v);
             }
         }
+        // The same function as the keys and the toolbar (0.18.0 E.1).
+        "edit.undo" => history(ctx, HistoryKey::Undo),
+        "edit.redo" => history(ctx, HistoryKey::Redo),
         "search.open" => open_search_if_available(ctx, search_open),
         TOGGLE_DOCUMENT_MAP => toggle_document_map(ctx),
         "view.stats" => {

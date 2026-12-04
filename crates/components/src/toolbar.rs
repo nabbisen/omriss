@@ -5,6 +5,7 @@ use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
 
 use crate::draft_sync;
+use crate::history_keys::{HistoryKey, act_on_history, history_key_of, surface_keydown};
 
 #[component]
 pub fn Toolbar(
@@ -20,8 +21,11 @@ pub fn Toolbar(
 ) -> Element {
     let lang = *locale.read();
     let dirty = draft_sync::is_unsaved(&session, &draft);
-    let can_undo = session.read().can_undo();
-    let can_redo = session.read().can_redo();
+    // Typing not yet applied is a step Undo can take back, and ends the redo history
+    // (0.18.0 E.1): the buttons say so.
+    let pending = draft_sync::is_pending(&session, &draft);
+    let can_undo = session.read().can_undo() || pending;
+    let can_redo = session.read().can_redo() && !pending;
     let can_back = session.read().can_go_back();
     let can_forward = session.read().can_go_forward();
     let mut settings_open = use_signal(|| false);
@@ -32,28 +36,8 @@ pub fn Toolbar(
         t(lang, "search.unavailable")
     };
 
-    // Undo/Redo intentionally *block* on a pending draft rather than
-    // committing it first (unlike Back/Forward/Save below) — undoing
-    // while there's an uncommitted edit is ambiguous, so the user resolves
-    // it first.
-    let undo = move |_| {
-        if draft_sync::is_pending(&session, &draft) {
-            status.set("status.unsaved".into());
-            return;
-        }
-        if session.write().undo().is_ok() {
-            draft_sync::sync(&session, &mut draft);
-        }
-    };
-    let redo = move |_| {
-        if draft_sync::is_pending(&session, &draft) {
-            status.set("status.unsaved".into());
-            return;
-        }
-        if session.write().redo().is_ok() {
-            draft_sync::sync(&session, &mut draft);
-        }
-    };
+    let undo = move |_| act_on_history(HistoryKey::Undo, session, draft, status);
+    let redo = move |_| act_on_history(HistoryKey::Redo, session, draft, status);
     let back = move |_| {
         if !draft_sync::commit_or_block(&mut session, &mut draft, &mut status) {
             return;
@@ -71,6 +55,8 @@ pub fn Toolbar(
 
     rsx! {
         header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"),
+            // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
+            onkeydown: move |event| surface_keydown(&event, session, draft, status),
             if settings_expanded {
                 div {
                     class: "toolbar-menu-backdrop",
@@ -152,6 +138,11 @@ pub(crate) fn SettingsPopover(locale: Signal<Locale>, on_close: EventHandler<()>
                     event.stop_propagation();
                     event.prevent_default();
                     on_close.call(());
+                } else if history_key_of(&event.data()).is_some() {
+                    // Drawn over the page, like a dialog: although it is the toolbar's, no
+                    // undo of the document happens behind it.
+                    event.stop_propagation();
+                    event.prevent_default();
                 }
             },
             label { class: "toolbar-settings-label", {t(lang, "menu.language")} }

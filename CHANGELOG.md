@@ -116,7 +116,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **Ctrl+Z no longer reaches the document from the Search box or a dialog.**
   Typing there and pressing Ctrl+Z undid your last edit to the file.
 - **Ctrl+Z with typing not yet saved** now takes the typing back, and Ctrl+Y
-  brings it back. Before, omriss only said "Unsaved changes".
+  brings it back. Before, omriss only said "Unsaved changes". The toolbar's
+  **Undo** button does the same, and after clicking it Ctrl+Y redoes.
+- **Undo and Redo in Quick Actions did nothing.** They now work.
+- **Shortcuts could go quiet after a toolbar button greyed itself out.** Taking
+  the last step with Undo, Redo, Back or Forward left the keyboard nowhere until
+  you clicked something. It now returns to the text.
+- **"Add section" could add a section that never appeared.** In a file ending
+  inside an unclosed code block, comment or HTML block, 0.17.0 wrote the heading
+  into that block and reported success. omriss now adds nothing and says why.
 - **Search no longer stays open on the previous document.** Its results could
   open a different section of the new one. The panel now closes when you open,
   create or reload a document, and reopening it runs your last search again.

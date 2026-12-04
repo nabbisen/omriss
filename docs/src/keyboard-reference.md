@@ -65,9 +65,13 @@ Undo and redo are the document's, in every text box that shows part of it:
   back, and **Ctrl+Y** brings it back. There is no word-by-word undo. If the
   typing cannot be applied (an unfinished number, say), nothing changes and the
   status bar says why.
-- These keys work from the Writing Area, the Document Map, the cards, and when
-  the keyboard is on no control. In the Search box, in a dialog, or on a toolbar
-  button they do nothing; use the toolbar's **Undo** and **Redo** buttons there.
+- **Redo** does nothing while there is typing not yet saved: new typing ends what
+  could be redone.
+- The toolbar's **Undo** and **Redo** buttons and the same two commands in Quick
+  Actions do exactly what the keys do.
+- These keys work from the Writing Area, the Document Map, the cards, the toolbar,
+  and when the keyboard is on no control. In the Search box, in Quick Actions, in
+  a dialog or in the settings menu they do nothing.
 
 ## Search and Commands
 

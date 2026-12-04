@@ -65,6 +65,10 @@ of the selected section at the next depth level. `+ After` creates a sibling
 after the selected section and its child sections. You can then move or
 redistribute body text by editing normally.
 
+If the heading would not become a section there — the place is inside a code block,
+a comment or an HTML block that has not been closed — nothing is added, and the
+status bar says so. Close the block in the text, then add the section.
+
 ---
 
 ## Rename

@@ -30,7 +30,8 @@ pub enum StructuralEditError {
     CannotDeleteRoot,
     /// No adjacent sibling of the right kind to merge with.
     NoAdjacentSibling,
-    /// Operation would risk moving content under the wrong section.
+    /// Operation would risk moving content under the wrong section, or, for an
+    /// insertion, would not produce exactly the section asked for.
     UnsafePreservation,
     /// The split offset is not a legal insertion point: it is outside the section
     /// (past the end of its last subsection), strictly inside a heading line, inside

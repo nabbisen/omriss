@@ -23,7 +23,7 @@
 use dioxus::prelude::*;
 
 /// The installed script. A `MutationObserver` gives a newly added scope its
-/// initial focus; a capture-phase `keydown` listener keeps Tab (and, where the
+/// initial focus and restores focus that was lost; a capture-phase `keydown` listener keeps Tab (and, where the
 /// scope asks, the arrow keys) inside the topmost `contain` scope.
 const FOCUS_SCRIPT: &str = r#"
 (() => {
@@ -77,6 +77,11 @@ const FOCUS_SCRIPT: &str = r#"
   // ── Restoration (§12.2 step 2) ──────────────────────────────────────────
   // The WebView leaves focus on <body> when the focused element is removed and
   // fires no blur or focusout, so removal is what the observer watches.
+  //
+  // A focused control that becomes `disabled` is lost the same way: a toolbar
+  // button whose last step has just been taken (Undo, Redo, Back, Forward). Chromium
+  // then sends keys to <body>, where no shortcut is heard, so the observer watches
+  // that attribute too. It may not have blurred the control yet when this looks.
 
   // The element that had focus, kept from `focusin`: by the time a scope is
   // added its opener may already be gone (a menu item, when the menu closes in
@@ -116,7 +121,7 @@ const FOCUS_SCRIPT: &str = r#"
     const closed = justClosed;
     justClosed = null;
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if (active && active !== document.body && !active.disabled) return;
     if (!document.hasFocus()) return;
     const scope = topmost();
     if (scope) {
@@ -195,7 +200,9 @@ const FOCUS_SCRIPT: &str = r#"
     settle();
     scheduleCheck();
     requestAnimationFrame(() => restoreSelection(false));
-  }).observe(document.body, { childList: true, subtree: true });
+  }).observe(document.body, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'],
+  });
 
   // The script is installed after the first render, so a scope that is already
   // in the document (a dialog opened at start-up) is never "added" to the

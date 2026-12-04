@@ -389,6 +389,10 @@ impl Document {
     /// [`StructuralEditError::InvalidSplitOffset`] when the offset is outside the
     /// section, strictly inside a heading line, inside a character, or between the
     /// CR and the LF of one line ending.
+    ///
+    /// Refused with [`StructuralEditError::UnsafePreservation`], changing nothing, when
+    /// the insertion would not produce exactly its section: inside an unclosed code
+    /// fence, comment or HTML block, or where the text after it would then open one.
     pub fn split_section(
         &mut self,
         id: NodeId,

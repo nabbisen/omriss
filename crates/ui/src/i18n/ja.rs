@@ -236,6 +236,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "セクションを自身の子セクションに移動することはできません。",
     ),
     (
+        "error.struct.inside_block",
+        "追加しませんでした。この位置の見出しは、コードブロック、コメント、HTMLブロックの中になります。",
+    ),
+    (
         "error.struct.invalid_level",
         "これ以上深い階層には移動できません。",
     ),

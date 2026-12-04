@@ -209,6 +209,10 @@ save wrote it. WebKitGTK has no such undo on Ctrl+Z, so an ordinary Linux run ca
 `OMRISS_BIN=/tmp/omriss-engine-undo/omriss bash scripts/gui/regress-engine-undo.sh`.
 On Windows, check F is the one that sees it.
 
+From 0.18.0 E.1 the toolbar counts too. Click **Undo** when it has one step left, then press
+**Ctrl+Y**: it redoes. A WebView that leaves the keyboard on nothing when a button disables
+itself fails here; Linux's does not, so this is worth doing on Windows.
+
 ### Check J — typing in a large text area reaches the file (RFC-088, from 0.18.0)
 
 Until 0.17.0, typing in a text area holding more than about 624 KB (less on Windows, where the
@@ -304,8 +308,8 @@ Sign-off: nabbisen (owner), 2026-11-03
 ```
 OS: Arch-based (CachyOS), Linux 7.3.x x86_64, niri (Wayland) with XWayland; the app on the X11 backend
 Version: omriss 0.18.0, release build (`cargo build --release -p omriss --locked`) of the release
-         candidate (the commit "0.18.0 D: undo is the application's alone; Search closes with its document;
-         the opened section is unfolded")
+         candidate (the commit "0.18.0 E: the toolbar undoes like the keys; an insertion that would not
+         add its section is refused")
 Artifact: target/release/omriss, a source build, not the packaged tarball
 Fixtures: copies of crates/core/tests/fixtures/{academic-paper.md, structured-sample.json, html_content.md},
           plus the hand-made raw-HTML file of check I. The tracked originals were never opened: `sha256sum` before
@@ -328,6 +332,9 @@ Steps completed: A, B, C, D, E, F, G, I (all through the real Open dialog where 
                  four steps; on the code before the fix with the same engine undo, steps 1 and 4 fail and the file
                  holds 1.50 where the application restored 25); the paper opens with its title unfolded in the map;
                  Search closes on a new document and reopens with its query.
+                 Section E: Undo clicked (and entered) on the toolbar until it greys out, then Ctrl+Y redoes;
+                 Ctrl+Z on a toolbar button; Quick Actions' Undo and Redo; "Add section" in a file ending inside
+                 an unclosed fence says why, in both languages, and the file is untouched.
 Failures (if any): none. Check D, recorded: Esc zooms out one level; Ctrl+` opens and closes the plain file
                  text; Ctrl+F opens Search with focus in the field and typing reaches it without a click
                  (the 0.17.0 limitations of §6.2a and §6.2b are gone). Three reduced runs, all clean; no WebKit core dump in any of these runs.

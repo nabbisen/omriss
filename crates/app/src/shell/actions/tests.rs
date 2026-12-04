@@ -7,10 +7,11 @@ use std::cell::Cell;
 
 use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
+use omriss_components::{SectionTitleAction, SectionTitleChoice};
 use omriss_ui::EditorSession;
-use omriss_ui::i18n::Locale;
+use omriss_ui::i18n::{Locale, t};
 
-use super::{handle_new, handle_reload};
+use super::{handle_new, handle_reload, handle_section_title_choice};
 use crate::shell::app_ctx::{AppCtx, Modal};
 
 thread_local! {
@@ -77,4 +78,37 @@ fn every_replacement_of_the_document_goes_through_one_function() {
         assert!(body.contains("document_replaced(ctx);"), "{name}");
     }
     assert_eq!(code.matches("input_ledger::forget()").count(), 1);
+}
+
+// ── 0.18.0 E.2: an add that would not produce its section ───────────────────
+
+/// Each add command, from the title dialog, in a document ending inside an unclosed code
+/// fence: nothing changes, and the status says why, in words each language has.
+#[test]
+fn an_add_inside_an_unclosed_block_changes_nothing_and_says_why() {
+    const SOURCE: &str = "# One\n\n```\nunclosed\n";
+    for action in [
+        SectionTitleAction::AddTopLevel,
+        SectionTitleAction::AddInside,
+        SectionTitleAction::AddAfter,
+    ] {
+        open_after(|mut ctx| {
+            ctx.session
+                .set(EditorSession::open(SOURCE.to_string(), None).unwrap());
+            let first = ctx.session.peek().outline_items()[0].id;
+            ctx.session.write().focus(first).unwrap();
+            handle_section_title_choice(action, SectionTitleChoice::Confirm("New".into()), ctx);
+            assert_eq!(ctx.session.peek().source(), SOURCE, "{action:?}");
+            assert!(!ctx.session.peek().can_undo(), "{action:?}");
+            assert_eq!(
+                *ctx.status.peek(),
+                "error.struct.inside_block",
+                "{action:?}"
+            );
+        });
+    }
+    for locale in Locale::ALL {
+        let words = t(*locale, "error.struct.inside_block");
+        assert_ne!(words, "error.struct.inside_block", "{locale:?}");
+    }
 }
