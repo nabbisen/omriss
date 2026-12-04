@@ -134,7 +134,8 @@ fn the_funnel_and_the_resync_open_with_the_ledger() {
     );
 
     let sync = code.split("pub fn sync(").nth(1).expect("sync");
-    let first_set = sync.find("draft.set(").expect("sync sets the draft");
+    // RFC-090: the draft, and its field, are reset by `show_text`.
+    let first_set = sync.find("show_text(").expect("sync resets the draft");
     let agrees = sync
         .find("input_ledger::agrees()")
         .expect("sync asks the ledger");

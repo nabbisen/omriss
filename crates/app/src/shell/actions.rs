@@ -13,6 +13,7 @@ use crate::file::file_dialog::{self, OpenOutcome, SaveOutcome};
 use crate::shell::app_ctx::{AppCtx, Modal, commit_pending, has_unsaved, sync_draft};
 use crate::shell::save_outcome::apply_save_outcome;
 use crate::storage::settings::AppSettings;
+use omriss_components::{Caret, show_text};
 use omriss_components::{
     ConfirmDeleteChoice, ExtModifiedChoice, SectionTitleAction, SectionTitleChoice, UnsavedChoice,
 };
@@ -150,7 +151,7 @@ pub(crate) fn handle_new(mut ctx: AppCtx) {
     ctx.session.set(EditorSession::new_document());
     ctx.selected_card.set(0);
     document_replaced(ctx);
-    ctx.draft.set(String::new());
+    show_text(&mut ctx.draft, String::new(), Caret::Moved);
     ctx.status.set("status.ready".into());
 }
 

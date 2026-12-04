@@ -7,6 +7,7 @@
 //! host be written without untangling this crate.
 
 pub mod draft_sync;
+mod field;
 mod focus;
 pub mod input_ledger;
 
@@ -81,6 +82,7 @@ pub use document_map_pane::DocumentMapPane;
 pub use document_title::{DocumentTitle, STARTUP_HEAD};
 pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
+pub use field::{Caret, show_text};
 pub use focus::use_focus_script;
 pub use focused_content_pane::FocusedContentPane;
 pub use history_keys::{

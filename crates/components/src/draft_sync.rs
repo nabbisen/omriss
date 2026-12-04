@@ -14,6 +14,8 @@ use dioxus::prelude::*;
 use omriss_core::{DocumentFormat, FocusedContent};
 use omriss_ui::{EditorSession, StructureErrorKindCatalogKey};
 
+use crate::field::{Caret, show_committed, show_text};
+
 /// RFC-054 §10's context-specific message for a JSON edit failure, chosen
 /// generically — without value-kind context, since every caller here is a
 /// "commit whatever's pending before navigating" safety net, not the
@@ -124,8 +126,8 @@ pub fn commit_or_block(
     true
 }
 
-/// [`commit_or_block`], then — on success — [`sync`] the draft to what was
-/// actually committed (RFC-069 §2.1).
+/// [`commit_or_block`], then — on success — set the draft to what was actually
+/// committed (RFC-069 §2.1).
 ///
 /// The resync is the point. A commit stores the body the *session* decided on —
 /// a non-last section's body gets the separator that keeps the next heading on its own line — while the draft signal
@@ -140,15 +142,15 @@ pub fn commit_and_resync(
     draft: &mut Signal<String>,
     status: &mut Signal<String>,
 ) -> bool {
-    // The resync below replaces the text area's value, which would put the caret
-    // at the end; the script puts it back (RFC-084 §4.4).
-    if is_pending(session, draft) {
-        crate::focus::hold_selection();
-    }
     if !commit_or_block(session, draft, status) {
         return false;
     }
-    sync(session, draft);
+    // The field is written only if the commit changed its text, and the caret stays
+    // (RFC-084 §4.4, RFC-090 §3.2).
+    if crate::input_ledger::agrees() {
+        let committed = document_text(session);
+        show_committed(draft, committed);
+    }
     true
 }
 
@@ -220,9 +222,8 @@ pub fn zoom_out(
     true
 }
 
-/// Syncs `draft` to the focused node's current committed content —
-/// Markdown's section body, or (RFC-054 J7b) a JSON node's editable text
-/// (a value) or full raw text (a container).
+/// Shows the focused node's committed content: the draft, and its field, take
+/// [`document_text`]. For a change the field did not make itself (RFC-090 §3.2).
 pub fn sync(session: &Signal<EditorSession>, draft: &mut Signal<String>) {
     // RFC-088 §3.3: the draft is never reset over text the page holds and Rust never
     // received. Every path here commits first, which refuses on a disagreement; this is
@@ -230,13 +231,18 @@ pub fn sync(session: &Signal<EditorSession>, draft: &mut Signal<String>) {
     if !crate::input_ledger::agrees() {
         return;
     }
+    let text = document_text(session);
+    show_text(draft, text, Caret::Moved);
+}
+
+/// What the draft of the current view holds when nothing is pending: Markdown's section
+/// body, (RFC-054 J7b) a JSON node's editable text (a value) or full raw text (a
+/// container), or the plain file text.
+fn document_text(session: &Signal<EditorSession>) -> String {
     if session.read().raw_editing() {
-        // Reset the raw draft to the document and record the revision it is
-        // now composed against.
+        // The raw text, and the revision the raw draft is now composed against.
         let mut session = *session;
-        let text = session.write().reload_raw_draft();
-        draft.set(text);
-        return;
+        return session.write().reload_raw_draft();
     }
     let s = session.read();
     let text = if s.format() == DocumentFormat::Markdown {
@@ -248,8 +254,7 @@ pub fn sync(session: &Signal<EditorSession>, draft: &mut Signal<String>) {
             _ => None,
         }
     };
-    drop(s);
-    draft.set(text.unwrap_or_default());
+    text.unwrap_or_default()
 }
 
 #[cfg(test)]

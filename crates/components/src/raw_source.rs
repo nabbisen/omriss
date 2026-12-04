@@ -17,6 +17,7 @@ use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t, t_args};
 
 use crate::draft_sync::{commit_and_resync, commit_or_block, sync};
+use crate::field::{Caret, show_text};
 use crate::unreadable::WhyNoStructureWhileMapHidden;
 
 /// The editing limit in the words the notice uses: "1 MB".
@@ -47,7 +48,7 @@ pub fn RawSourceView(
     let toggle_editing = move |_| {
         if !editing {
             let text = session.write().begin_raw_edit();
-            draft.set(text);
+            show_text(&mut draft.clone(), text, Caret::Moved);
             return;
         }
         // Commit first; a refused commit keeps the user in the editor.

@@ -118,6 +118,11 @@ pub struct Digest {
 }
 
 impl Digest {
+    /// As a page spells it, for a script that compares with its own.
+    pub(crate) fn wire(self) -> String {
+        format!("{}:{:x}", self.len, self.hash)
+    }
+
     /// The text a page sends: `length:hash-in-hex`.
     fn parse(wire: &str) -> Option<Self> {
         let (len, hash) = wire.split_once(':')?;

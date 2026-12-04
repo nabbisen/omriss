@@ -20,6 +20,7 @@ use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{EditorSession, StructureErrorKindCatalogKey};
 
 use crate::draft_sync::json_edit_error_key;
+use crate::field::{Caret, show_committed, show_text};
 
 #[component]
 pub fn StructuredFocusView(
@@ -174,7 +175,7 @@ pub fn StructuredFocusView(
 }
 
 /// Commits `draft` as the focused value's new text (Text/Number), no-op
-/// if unchanged. Refreshes `draft` to the freshly committed
+/// if unchanged. Shows the freshly committed
 /// `editable_text` on success (e.g. a Text draft is re-decoded through
 /// the same escaping `focused_content` used to show it); leaves `draft`
 /// as-is on failure so the user's invalid input stays visible to fix.
@@ -193,10 +194,9 @@ fn commit_value_draft(
     let result = session.write().commit_structured_draft(&d);
     match result {
         Ok(_) => {
-            if let Some(FocusedContent::StructuredValue { editable_text, .. }) =
-                session.read().focused_structured_content()
-            {
-                draft.set(editable_text);
+            let content = session.read().focused_structured_content();
+            if let Some(FocusedContent::StructuredValue { editable_text, .. }) = content {
+                show_committed(&mut draft, editable_text);
             }
         }
         Err(kind) => status.set(json_edit_error_key(kind).into()),
@@ -216,7 +216,7 @@ fn commit_onoff(
     if !crate::input_ledger::gate(draft, status, None) {
         return;
     }
-    draft.set(literal.to_string());
+    show_text(&mut draft, literal.to_string(), Caret::Moved);
     let result = session.write().commit_structured_draft(literal);
     if let Err(kind) = result {
         status.set(json_edit_error_key(kind).into());
@@ -241,8 +241,9 @@ fn commit_raw_draft(
     let result = session.write().commit_structured_draft(&d);
     match result {
         Ok(_) => {
-            if let Some(text) = session.read().focused_structured_raw_text() {
-                draft.set(text);
+            let text = session.read().focused_structured_raw_text();
+            if let Some(text) = text {
+                show_committed(&mut draft, text);
             }
         }
         Err(kind) => status.set(json_edit_error_key(kind).into()),

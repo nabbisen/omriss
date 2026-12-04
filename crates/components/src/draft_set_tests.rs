@@ -9,41 +9,34 @@
 //! is a decision, not an accident. The existing guards do not cover this:
 //! `commit_path_tests` scans for the commit call, `text_area_sites_tests` for
 //! text areas that deliver a typed value.
+//!
+//! RFC-090 §3.4 narrows it: the draft has a field in the page, and only `field::show_text`
+//! changes both. `draft_sync` is no longer exempt; it calls that.
 
 use crate::source_scan::scan;
 
 /// `(file, text that must be in the line, why it may set the draft)`.
+///
+/// RFC-090 §3.4: a draft changes by typing in its field, or by `field::show_text`, which
+/// writes the field too. A writer that does neither leaves the field showing something
+/// else than the draft holds.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
         "input_ledger.rs",
         "draft.set(value)",
         "what a text area delivered (`received`, which every typed value goes through, \
-         RFC-088), and what the page was read back to hold once it matched its report",
+         RFC-088), and what the page was read back to hold once it matched its report: the \
+         field already holds both",
     ),
     (
-        "raw_source.rs",
-        "draft.set(text)",
-        "entering raw edit: the raw view's own draft (RFC-076), not a node's",
+        "field.rs",
+        "draft.set(text.clone())",
+        "`show_text`, the one external write",
     ),
     (
-        "structured.rs",
-        "draft.set(editable_text)",
-        "after this field's own commit: the same node's committed text",
-    ),
-    (
-        "structured.rs",
-        "draft.set(literal.to_string())",
-        "the on/off buttons: the literal just committed to this node",
-    ),
-    (
-        "structured.rs",
-        "draft.set(text)",
-        "after the raw-text field's own commit: the same node's committed text",
-    ),
-    (
-        "actions.rs",
-        "draft.set(String::new())",
-        "a new document: no node is open",
+        "field.rs",
+        "draft.set(committed)",
+        "a commit that only stored the text: the field holds the same, line endings aside",
     ),
 ];
 
@@ -63,18 +56,17 @@ fn is_allowed(offender: &str) -> bool {
 }
 
 #[test]
-fn nothing_sets_the_draft_but_draft_sync_and_the_listed_places() {
-    let (scanned, offenders) = scan(&["draft.set("], |p| {
-        p.components().any(|c| c.as_os_str() == "draft_sync")
-            || p.file_name().is_some_and(|n| n == "draft_sync.rs")
+fn nothing_sets_the_draft_but_show_text_and_the_listed_places() {
+    let (scanned, offenders) = scan(&["draft.set(", "draft.write(", "draft.with_mut("], |_| {
+        false
     });
     assert!(scanned > 30, "scan looks wrong: only {scanned} files read");
     let unlisted: Vec<_> = offenders.iter().filter(|o| !is_allowed(o)).collect();
     assert!(
         unlisted.is_empty(),
-        "these set the draft outside draft_sync (RFC-085 §3.2). Open a node with \
-         draft_sync::open_node / open_overview / zoom_out; if the place really is not \
-         opening a node, list it in ALLOWED with its reason:\n{}",
+        "these set the draft past its field (RFC-085 §3.2, RFC-090 §3.4). Open a node with \
+         draft_sync::open_node / open_overview / zoom_out, or write both with \
+         field::show_text; if neither fits, list the place in ALLOWED with its reason:\n{}",
         unlisted
             .iter()
             .map(|s| s.as_str())

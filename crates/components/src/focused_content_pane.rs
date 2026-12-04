@@ -102,17 +102,7 @@ pub fn FocusedContentPane(
                     }
                 }
 
-                textarea {
-                    class: "body-editor",
-                    "data-focus-primary": "true",
-                    "aria-label": t(lang, "aria.editor"),
-                    placeholder: t(lang, "editor.body.placeholder"),
-                    autofocus: true,
-                    "data-draft-area": "true",
-                    value: "{draft}",
-                    oninput: move |event| crate::input_ledger::received(draft, event.value()),
-                    onblur: do_blur,
-                }
+                BodyField { locale, draft, onblur: do_blur }
 
                 // ── Editor footer: preview toggle + save status ───────────
                 div { class: "focused-content-footer",
@@ -170,11 +160,35 @@ pub fn FocusedContentPane(
     }
 }
 
+/// The section body's text area. Its own component, so that the text it is created with
+/// is taken when it is created, and never again (RFC-090 §3.1).
+#[component]
+fn BodyField(
+    locale: Signal<Locale>,
+    draft: Signal<String>,
+    onblur: EventHandler<Event<FocusData>>,
+) -> Element {
+    let lang = *locale.read();
+    let first = use_hook(|| draft.peek().clone());
+    rsx! {
+        textarea {
+            class: "body-editor",
+            "data-focus-primary": "true",
+            "aria-label": t(lang, "aria.editor"),
+            placeholder: t(lang, "editor.body.placeholder"),
+            autofocus: true,
+            "data-draft-area": "true",
+            initial_value: "{first}",
+            oninput: move |event| crate::input_ledger::received(draft, event.value()),
+            onblur: move |event| onblur.call(event),
+        }
+    }
+}
+
 /// The word "Saved" or "Unsaved" at the right of the editor's footer.
 ///
-/// Its own component, and that is the point: a text area's `value` is re-applied from the draft
-/// on *every* render of the component that holds it, so this label must not be read in the
-/// Writing Area's own render. It is decided by `draft_sync::is_unsaved` (RFC-088 §10): the
+/// Its own component, so that typing renders this label and not the whole Writing Area
+/// again. It is decided by `draft_sync::is_unsaved` (RFC-088 §10): the
 /// word "Saved" is never shown while the document differs from the file, the box holds typing
 /// that is not in the document yet, or an input in the box was lost.
 #[component]
