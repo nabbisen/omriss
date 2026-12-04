@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — distribution (0.18.0)
-**Status.** Proposed — **AUR publishing withdrawn by the owner (2026-11-30, §14); Linux distribution goes through Flathub (RFC-074).** What remains of this RFC, and ships in 0.18.0: the Linux tarball with its checksum on a GitHub Release created by CI, and the desktop entry, icon and AppStream metainfo (which Flathub reuses). Moves to `done/` when the 0.18.0 tag produces that release.
+**Status.** Implemented (0.18.0) — the Linux tarball and its checksum on a GitHub Release created by CI (first: `0.18.0`, run 47259567348); the desktop entry, icon and metainfo. AUR publishing withdrawn by the owner (§14); Linux distribution continues with RFC-074 (Flathub).
 **Document type:** Detailed RFC design
 **Primary audience:** Architect, Rust developer, release engineer
 **Depends on:** RFC-037, RFC-042

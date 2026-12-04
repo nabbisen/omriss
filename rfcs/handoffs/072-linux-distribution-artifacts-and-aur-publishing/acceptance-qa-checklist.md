@@ -1,6 +1,6 @@
 # RFC-072 — Acceptance and QA Checklist
 
-Related RFC: `../../proposed/072-linux-distribution-artifacts-and-aur-publishing.md`
+Related RFC: `../../done/072-linux-distribution-artifacts-and-aur-publishing.md`
 
 Lifecycle status: inherited from RFC-072.
 

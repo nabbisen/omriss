@@ -1,6 +1,6 @@
 # RFC-088 — Task Breakdown and PR Plan
 
-Related RFC: `../../proposed/088-text-area-input-that-never-arrives.md`
+Related RFC: `../../done/088-text-area-input-that-never-arrives.md`
 
 Lifecycle status: inherited from RFC-088.
 

@@ -1,6 +1,6 @@
 # RFC-072 — Task Breakdown and PR Plan
 
-Related RFC: `../../proposed/072-linux-distribution-artifacts-and-aur-publishing.md`
+Related RFC: `../../done/072-linux-distribution-artifacts-and-aur-publishing.md`
 
 Lifecycle status: inherited from RFC-072.
 

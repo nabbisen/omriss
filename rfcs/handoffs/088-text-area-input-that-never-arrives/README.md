@@ -1,6 +1,6 @@
 # Handoff: RFC-088 — Text Area Input That Never Arrives
 
-Related RFC: `../../proposed/088-text-area-input-that-never-arrives.md`
+Related RFC: `../../done/088-text-area-input-that-never-arrives.md`
 
 Lifecycle status: inherited from RFC-088.
 

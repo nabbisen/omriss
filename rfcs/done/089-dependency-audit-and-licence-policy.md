@@ -2,7 +2,7 @@
 
 **Project:** omriss — Omriss Editor
 **Milestone:** M13 — release gate (0.18.0, by the owner's decision of 2026-12-02)
-**Status.** Proposed — built in `b3d84ad` (0.18.0 B.10); decisions in §8. Moves to `done/` with the 0.18.0 tag.
+**Status.** Implemented (0.18.0) — `deny.toml`, the Dependencies workflow (push, PR, weekly), the policy guard. Third-party notices (§5) and `rfd` 0.18 (§8) are 0.19.0.
 **Document type:** Policy and implementation design
 **Primary audience:** Architect, Rust developer, release engineer
 **Depends on:** RFC-037, RFC-064
