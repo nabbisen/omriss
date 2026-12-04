@@ -106,6 +106,30 @@ keystroke would overwrite it. So:
 
 Source tests refuse a `value:` on a field that takes text, and a draft set anywhere else.
 
+### A write never replaces typing omriss has not received
+
+The write is one page script that compares and writes: it writes only if the field still
+holds what omriss believes it holds. Every draft field has an identity
+(`data-draft-field`) and a generation, raised by every write that is applied; the page's
+input reports carry both, and an input from before the generation never enters the new
+draft. A field that is about to leave the page is made read-only by the same script.
+
+A script that answers stays until omriss says it has the answer (`field/answer.js`): the
+page can collect a finished script's channel within milliseconds, and Dioxus then drops
+the query with the answer unread.
+
+When a write is refused (`field/late.rs`):
+
+- **a commit's own write** is skipped: the typing stays and is the draft's;
+- **a move** stands: the typing is committed where it was typed, and the new content is
+  shown, compared again;
+- **an action on the history or the structure, or another document**, is taken back
+  (`omriss-ui`'s `session/revert.rs`), and the status says it did not run.
+
+Writes made before the page has answered are dealt with together, when the last has
+answered. `scripts/gui/regress-late-typing.sh` checks each case in the running
+application.
+
 ---
 
 ## Re-index Lifecycle (RFC-032)

@@ -263,8 +263,9 @@ $line = "lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod
 
 A render could write an older text back into a box while the user typed: letters were lost or
 landed at the end, and the file said the same, so nothing showed it. Linux is checked on the
-release candidate by the matrix in RFC-090 §5; Windows by this one step, by the owner. Make the
-file with PowerShell:
+release candidate by the matrix in RFC-090 §5, and typing that crosses a write (§8.1) by
+`regress-late-typing.sh` on both builds of `build-late-typing.sh` (see `scripts/gui/README.md`);
+Windows by this one step, by the owner. Make the file with PowerShell:
 
 ```powershell
 "# Long section`n`n" + ("lorem ipsum dolor sit amet, consectetur adipiscing elit.`n" * 4000) | Set-Content -NoNewline -Encoding utf8 long.md

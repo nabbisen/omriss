@@ -20,7 +20,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
   belong earlier.
   A box now keeps its own text while you type in it, and omriss writes into it only
   when the text changes for another reason: you open something else, undo, redo or
-  reload. `omriss-core` is unchanged.
+  reload. It also never writes over typing it has not yet received. If you type at
+  the very moment you open something else, your typing stays in the place where you
+  typed it. If you type at the very moment of an undo, a redo, a reload, a change to
+  the sections, or opening another document, omriss keeps your typing, does not do
+  that action, and says so in the status bar: you can do it again.
+  `omriss-core` is unchanged.
 
 ### Added
 
