@@ -1,7 +1,7 @@
 # RFC-090: Text Fields the Page Owns While the User Types
 
 **Project:** omriss — Omriss Editor
-**Milestone:** file integrity, taken in under the 0.19.0 freeze's exception (owner's rule); shipped as 0.18.1 if the owner chooses (§7)
+**Milestone:** file integrity, taken in under the 0.19.0 freeze's exception (owner's rule); 0.18.1 (owner, 2026-12-04; §7)
 **Status.** Proposed
 **Document type:** Defect design
 **Primary audience:** Architect, Rust developer, QA engineer
@@ -148,5 +148,5 @@ key falls inside it.
 0.17.0 and 0.18.0 carry this defect. Under the freeze's file-integrity
 exception it is taken in now, ahead of 0.19.0's remaining items.
 
-**Whether it ships as 0.18.1** (with 0.19.0 item 1, the licence notices,
-which is also a correction) **or waits for 0.19.0 is the owner's decision.**
+**Owner's decision, 2026-12-04: it ships as 0.18.1**, with 0.19.0 item 1 (the
+licence notices, which is also a correction). Nothing else goes into 0.18.1.

@@ -216,6 +216,9 @@ older value back into the field. **RFC-090** stops that write: the page owns a
 field's text while it is on screen. It is taken in under the file-integrity
 exception, ahead of items 3–6. The cheap editor stays out.
 
+**0.18.1 (owner, 2026-12-04):** RFC-090 and item 1, the licence notices, ship
+first as 0.18.1. Both correct what 0.18.0 got wrong, and nothing else goes in.
+
 ### Where the owner is needed
 
 Two Windows runs, as in 0.18.0. Each comes with a checklist and needs no setup.
