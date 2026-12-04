@@ -38,12 +38,13 @@ for _ in $(seq "$reps"); do
   gui_key Escape; gui_wait_until "the overview" gui_tree_has "[button] 'H1 Small'"; settle
 done
 
-# back and forward: Big, then Small in the same field (a search result opens it directly).
+# back and forward: Big, then Small in the same field. Small is clicked in the Document Map (its
+# rows are not buttons to the accessibility tree, and Search is no way here: at 1 MB typing into it
+# lists every hit). The private display's window is at the origin and has one size.
+[ "$OMRISS_GUI_MODE" = private ] || gui_abort "the click on the map needs the private mode"
 gui_press button 'H1 Big'; gui_wait_until "Big" gui_tree_has "[heading] 'Big"; settle
-gui_key ctrl+f; sleep 1; gui_key --delay 40 s h o r t
-gui_wait_until "the search result" gui_tree_has "[button] 'Document › Small"
-gui_press button 'Document › Small'; gui_wait_until "Small" gui_tree_has "[heading] 'Small"; settle
-! gui_tree_has "[landmark] 'Search'" || gui_press button 'Close'
+DISPLAY=$OMRISS_GUI_DISPLAY xdotool mousemove 60 177 click 1
+gui_wait_until "Small" gui_tree_has "[heading] 'Small"; settle
 sleep 1; gui_focus_node entry 'Edit section text'
 specs=()
 for _ in $(seq "$reps"); do specs+=(back=alt+Left forward=alt+Right); done
