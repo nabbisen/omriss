@@ -26,6 +26,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
   the sections, or opening another document, omriss keeps your typing, does not do
   that action, and says so in the status bar: you can do it again.
   `omriss-core` is unchanged.
+- **omriss could say your typing had not reached it when it had.** When something
+  typed in a text box does not arrive, omriss reads the box back. The result of that
+  reading could be thrown away before omriss had taken it, and omriss then said your
+  latest typing had not reached it, and did not save, although the reading had
+  worked. This could happen in 0.18.0.
 
 ### Added
 
