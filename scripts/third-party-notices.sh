@@ -17,6 +17,7 @@
 #   - the section for the Rust standard library is missing, or its two texts are not Rust's own
 #     LICENSE-MIT and LICENSE-APACHE (a copy in about.hbs, pinned here by hash). The standard
 #     library is linked into every build and is not a crate of Cargo.lock (§9.3.2);
+#   - that section does not name COPYRIGHT-library.html, which the packages carry (§9.4);
 #   - a placeholder copyright line is left in the file (§9.3.3). The standard MIT text, shown for
 #     crates that publish no copyright line, comes with one; it is taken out.
 #
@@ -170,6 +171,8 @@ else:
     for name, want in (("LICENSE-MIT", rust_mit_sha256), ("LICENSE-APACHE", rust_apache_sha256)):
         if want not in found:
             problems.append(f"the Rust standard library section does not carry Rust's {name} as pinned")
+    if "`COPYRIGHT-library.html`" not in rust.group(1):
+        problems.append("the Rust standard library section does not name COPYRIGHT-library.html")
 
 for number, line in enumerate(whole.splitlines(), 1):
     if re.search(r"<year>|<copyright holders?>|<owner>|<COPYRIGHT HOLDER>", line, re.I):
@@ -254,6 +257,8 @@ PY
   expect "no section for the Rust standard library" "section for the Rust standard library is missing" ABOUT_TEMPLATE="$tmp/norust.hbs"
   edit about.hbs "$tmp/rustmit.hbs" "Copyright (c) The Rust Project Contributors" "Copyright (c) Somebody"
   expect "a Rust licence text that is not Rust's" "does not carry Rust's LICENSE-MIT as pinned" ABOUT_TEMPLATE="$tmp/rustmit.hbs"
+  edit about.hbs "$tmp/nofile.hbs" '`COPYRIGHT-library.html`' 'a file'
+  expect "the standard library's own list not named" "does not name COPYRIGHT-library.html" ABOUT_TEMPLATE="$tmp/nofile.hbs"
   expect "Rust's Apache text not the pinned one" "does not carry Rust's LICENSE-APACHE as pinned" RUST_APACHE_SHA256=0000
   expect "the placeholder copyright line left in" "has a placeholder: Copyright (c) <year>" DROP_LINE=
   expect "a WebView2 loader other than the quoted licence's" "carries another WebView2 loader" LOADER_SHA256=0000

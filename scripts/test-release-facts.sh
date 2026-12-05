@@ -93,12 +93,17 @@ RELEASE_DRY_RUN=true METAINFO_FILE=$tmp/metainfo-before.xml bash $F metainfo 0.1
 expect "dry run, with the entry: passes" pass METAINFO_FILE=$tmp/metainfo-after.xml RELEASE_DRY_RUN=true -- bash $F metainfo 0.18.0
 
 echo "-- the licence files in a package (RFC-089 §9.1)"
-packed() { rm -rf "$tmp/pkg"; mkdir "$tmp/pkg"; cp LICENSE THIRD-PARTY-LICENSES.md "$tmp/pkg/"; }
-packed; expect "a folder with both files passes" pass X=x -- bash $F package "$tmp/pkg"
+std_notices="$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
+packed() { rm -rf "$tmp/pkg"; mkdir "$tmp/pkg"; cp LICENSE THIRD-PARTY-LICENSES.md "$std_notices" "$tmp/pkg/"; }
+packed; expect "a folder with the three files passes" pass X=x -- bash $F package "$tmp/pkg"
 packed; rm "$tmp/pkg/LICENSE"; expect "without LICENSE: refused" fail X=x -- bash $F package "$tmp/pkg"
 packed; rm "$tmp/pkg/THIRD-PARTY-LICENSES.md"; expect "without THIRD-PARTY-LICENSES.md: refused" fail X=x -- bash $F package "$tmp/pkg"
 packed; : > "$tmp/pkg/THIRD-PARTY-LICENSES.md"; expect "an empty one: refused" fail X=x -- bash $F package "$tmp/pkg"
 packed; echo more >> "$tmp/pkg/LICENSE"; expect "a LICENSE that is not the repository's: refused" fail X=x -- bash $F package "$tmp/pkg"
+packed; rm "$tmp/pkg/COPYRIGHT-library.html"; expect "without COPYRIGHT-library.html: refused" fail X=x -- bash $F package "$tmp/pkg"
+packed; : > "$tmp/pkg/COPYRIGHT-library.html"; expect "an empty COPYRIGHT-library.html: refused" fail X=x -- bash $F package "$tmp/pkg"
+packed; echo more >> "$tmp/pkg/COPYRIGHT-library.html"; expect "a COPYRIGHT-library.html that is not this toolchain's: refused" fail X=x -- bash $F package "$tmp/pkg"
+packed; expect "a toolchain without the file: refused, not passed over" fail STD_NOTICES_FILE=$tmp/none.html -- bash $F package "$tmp/pkg"
 packed; expect "a dry run is just as strict" fail RELEASE_DRY_RUN=true -- bash $F package "$tmp"
 packed; (cd "$tmp" && bash "$OLDPWD/$F" package pkg) >/dev/null 2>&1 && ok "a folder named from where the caller stands" || fail "a relative folder is not found"
 
@@ -106,6 +111,8 @@ echo "-- the packaging uses it"
 grep -q 'release-facts.sh package "$stage/unpacked/$name"' scripts/build-linux-tarball.sh && ok "build-linux-tarball.sh checks the tarball it made" || fail "the tarball is not checked"
 grep -q 'release-facts.sh package staging' .github/workflows/release.yml && ok "the MSIX staging folder is checked before packing" || fail "the MSIX staging folder is not checked"
 grep -q 'Copy-Item LICENSE, THIRD-PARTY-LICENSES.md staging/' .github/workflows/release.yml && ok "the MSIX stage copies both files" || fail "the MSIX stage does not copy both"
+grep -q "Copy-Item (Join-Path \$sysroot 'share/doc/rust/COPYRIGHT-library.html') staging/" .github/workflows/release.yml && ok "the MSIX stage copies the toolchain's COPYRIGHT-library.html" || fail "the MSIX stage does not copy COPYRIGHT-library.html"
+grep -q 'install -m644 LICENSE THIRD-PARTY-LICENSES.md "$std_notices"' scripts/build-linux-tarball.sh && ok "the tarball gets the toolchain's COPYRIGHT-library.html" || fail "the tarball does not get COPYRIGHT-library.html"
 
 echo "-- the tarball script uses it, and the workflow passes the input"
 grep -q 'scripts/release-facts.sh metainfo' scripts/build-linux-tarball.sh && ok "build-linux-tarball.sh checks the metainfo through release-facts.sh" || fail "build-linux-tarball.sh has its own check"

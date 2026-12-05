@@ -17,9 +17,12 @@
 #
 #   scripts/release-facts.sh package DIR       DIR, the folder about to be packed (the tarball's,
 #                                              or the MSIX staging folder), holds omriss's LICENSE
-#                                              and THIRD-PARTY-LICENSES.md as the repository has them
+#                                              and THIRD-PARTY-LICENSES.md as the repository has them,
+#                                              and the standard library's COPYRIGHT-library.html as
+#                                              the toolchain here has it, which is the one that built
+#                                              the binary (RFC-089 §9.4)
 #
-# CHANGELOG_FILE and METAINFO_FILE name other files, for the tests.
+# CHANGELOG_FILE, METAINFO_FILE and STD_NOTICES_FILE name other files, for the tests.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -63,6 +66,16 @@ case "$what" in
         missing=1
       fi
     done
+    # The toolchain's own file, so it fits the standard library in this binary. (On Windows
+    # the sysroot comes with backslashes.)
+    std_notices=${STD_NOTICES_FILE:-$(rustc --print sysroot | tr '\\' '/')/share/doc/rust/COPYRIGHT-library.html}
+    if [ ! -s "$std_notices" ]; then
+      echo "release-facts: this toolchain has no COPYRIGHT-library.html ($std_notices)" >&2
+      missing=1
+    elif ! cmp -s "$std_notices" "$dir/COPYRIGHT-library.html"; then
+      echo "release-facts: the package lacks COPYRIGHT-library.html, or its copy is not this toolchain's ($dir)" >&2
+      missing=1
+    fi
     exit "$missing"
     ;;
   *) echo "usage: release-facts.sh changelog|metainfo X.Y.Z, or package DIR" >&2; exit 2 ;;

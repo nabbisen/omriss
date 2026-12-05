@@ -12,8 +12,9 @@
 #   omriss-VERSION-x86_64-unknown-linux-gnu.tar.gz.sha256   ("<hash>  <file>")
 #
 # The tarball holds one directory of the same name: the release binary, LICENSE,
-# THIRD-PARTY-LICENSES.md, README.md, the .desktop file, the 256x256 icon and the AppStream
-# metainfo. The finished tarball is unpacked and checked for the two licence files (RFC-089 §9.1).
+# THIRD-PARTY-LICENSES.md, COPYRIGHT-library.html (the standard library's notices, from the
+# toolchain that builds: RFC-089 §9.4), README.md, the .desktop file, the 256x256 icon and the
+# AppStream metainfo. The finished tarball is unpacked and checked for the three licence files.
 # Set SKIP_BUILD=1 to package an existing target/release/omriss (local checks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,12 +39,15 @@ if [ "${SKIP_BUILD:-}" != 1 ]; then
 fi
 [ -x target/release/omriss ] || fail "target/release/omriss is missing"
 
+std_notices="$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
+[ -f "$std_notices" ] || fail "the toolchain has no COPYRIGHT-library.html ($std_notices)"
+
 name="omriss-$version-$triple"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/$name"
 install -m755 target/release/omriss "$stage/$name/omriss"
-install -m644 LICENSE THIRD-PARTY-LICENSES.md README.md "$stage/$name/"
+install -m644 LICENSE THIRD-PARTY-LICENSES.md "$std_notices" README.md "$stage/$name/"
 install -m644 packaging/linux/io.github.nabbisen.omriss.desktop \
               packaging/linux/io.github.nabbisen.omriss.png \
               packaging/linux/io.github.nabbisen.omriss.metainfo.xml "$stage/$name/"

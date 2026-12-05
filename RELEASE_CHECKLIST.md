@@ -29,10 +29,11 @@ product owner. No automated process may bypass this gate.
       interface the release no longer has (RFC-072 §10).
 - [ ] Version bumped in `Cargo.toml` workspace package
 - [ ] RFC index up to date: `./scripts/check-rfcs.sh`
-- [ ] **Both packages carry the licences** (RFC-089 §9.1): `THIRD-PARTY-LICENSES.md`
+- [ ] **Both packages carry the licences** (RFC-089 §9.1, §9.4): `THIRD-PARTY-LICENSES.md`
       is current (CI's lint job; `scripts/third-party-notices.sh --check`), and in the
       dry run the Windows job's step "The licence files are in the package" and the
-      Linux job's tarball listing show `LICENSE` and `THIRD-PARTY-LICENSES.md`.
+      Linux job's tarball listing show `LICENSE`, `THIRD-PARTY-LICENSES.md` and
+      `COPYRIGHT-library.html`.
 - [ ] Internal dependency versions match the release: the `version` of
       `omriss-core` and `omriss-ui` in `[workspace.dependencies]` is the minor
       being released, not `"0"`. That field is what a published package
@@ -93,11 +94,11 @@ what was once intended — the previous version of this table promised an
 
 | Target | Artifact | How |
 |---|---|---|
-| Windows | `omriss-X.Y.Z.msix` | **built automatically** by `release.yml` on a bare-semver tag, after `cargo test --workspace` passes, and uploaded as a run artifact. **Submitted to the Store by hand** — automated publishing is deferred (owner decision, 2026-11-03); the `publish` job is skipped unless the repository variable `STORE_PUBLISH` is `true`, and it waits for the Linux job and the GitHub release: a version is published everywhere CI publishes it or nowhere. The package holds the executable, the manifest, the assets, `LICENSE` and `THIRD-PARTY-LICENSES.md`; the job lists them and fails without the last two |
+| Windows | `omriss-X.Y.Z.msix` | **built automatically** by `release.yml` on a bare-semver tag, after `cargo test --workspace` passes, and uploaded as a run artifact. **Submitted to the Store by hand** — automated publishing is deferred (owner decision, 2026-11-03); the `publish` job is skipped unless the repository variable `STORE_PUBLISH` is `true`, and it waits for the Linux job and the GitHub release: a version is published everywhere CI publishes it or nowhere. The package holds the executable, the manifest, the assets, `LICENSE`, `THIRD-PARTY-LICENSES.md` and the toolchain's `COPYRIGHT-library.html`; the job lists them and fails without the last three |
 | Any | crates.io: `omriss-core`, then `omriss-ui` | **by hand** at the tag, in that order (RFC-062 §10.1) |
 | Any | source archive of the tag | GitHub serves one for every tag; the release process does not build it |
 | Any | GitHub release | **created by `release.yml`** (the `release` job) once `verify`, the Windows `package` job and the Linux job have passed and the `github-release` environment is approved. Its title is the bare version, `X.Y.Z` — the same as the tag, with no product name and no label — and its notes are the tag's `CHANGELOG.md` section. Skipped in a dry run |
-| Linux | `omriss-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` and its `.sha256` | **built automatically** by the `linux` job (`scripts/build-linux-tarball.sh`, after `cargo test --workspace --locked`), uploaded as a run artifact and attached to the GitHub release. The binary, `LICENSE`, `THIRD-PARTY-LICENSES.md`, `README.md`, the desktop entry, the 256×256 icon and the AppStream metainfo. The script unpacks the finished tarball and fails without the two licence files |
+| Linux | `omriss-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` and its `.sha256` | **built automatically** by the `linux` job (`scripts/build-linux-tarball.sh`, after `cargo test --workspace --locked`), uploaded as a run artifact and attached to the GitHub release. The binary, `LICENSE`, `THIRD-PARTY-LICENSES.md`, the toolchain's `COPYRIGHT-library.html`, `README.md`, the desktop entry, the 256×256 icon and the AppStream metainfo. The script unpacks the finished tarball and fails without the three licence files |
 | Linux | Flatpak via Flathub | planned — RFC-074 |
 | macOS | app bundle | **not planned.** No Mac has been available to build or test on, and RFC-038 forbids claiming a platform that has not been run |
 
