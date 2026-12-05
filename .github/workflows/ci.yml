@@ -35,7 +35,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       - name: Install Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt
+        # rust-src: the standard library's lock file and licence files, for its notices below.
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component rust-src
 
       - name: cargo fmt --check
         run: cargo fmt --all --check
@@ -64,6 +65,14 @@ jobs:
         run: |
           bash scripts/third-party-notices.sh --self-test
           bash scripts/third-party-notices.sh --check
+
+      # RFC-089 §9.5: the standard library is no part of Cargo.lock. Whatever its source is built
+      # from must be named in Rust's own list or in the file above, so that a new toolchain
+      # cannot open a gap without failing here. The self-test first.
+      - name: Standard library notices
+        run: |
+          bash scripts/check-std-notices.sh --self-test
+          bash scripts/check-std-notices.sh
 
       # RFC-072 §12: no `${{ }}` in any `run:` text, and every action pinned to a
       # commit SHA, in all of .github/workflows/. The self-test first, so a checker

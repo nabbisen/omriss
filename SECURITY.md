@@ -91,5 +91,8 @@ library. It is generated from
 `Cargo.lock` by `cargo-about`, CI fails when it is not current, and the Linux tarball and the
 Windows package carry it beside omriss's own `LICENSE` and the standard library's own list of
 notices, `COPYRIGHT-library.html`, as the Rust toolchain that built them ships it. Crates that ship no licence file of
-their own are listed with the permission text of the licence they declare. The file also carries
+their own are listed with the permission text of the licence they declare. What the standard
+library is built from and Rust's list does not name is quoted in the file's section for the
+standard library; CI compares the library's source (`rust-src`) with both
+(`scripts/check-std-notices.sh`) and fails naming anything in neither. The file also carries
 Microsoft's notice for the WebView2 loader, which is linked into the Windows executable.

@@ -18,11 +18,15 @@
 #     LICENSE-MIT and LICENSE-APACHE (a copy in about.hbs, pinned here by hash). The standard
 #     library is linked into every build and is not a crate of Cargo.lock (§9.3.2);
 #   - that section does not name COPYRIGHT-library.html, which the packages carry (§9.4);
+#   - that section does not carry, as pinned here by hash, the licence files of what Rust's list
+#     does not name: addr2line, object, compiler_builtins and libm (§9.5). Whether that is still
+#     the whole of it is scripts/check-std-notices.sh's question;
 #   - a placeholder copyright line is left in the file (§9.3.3). The standard MIT text, shown for
 #     crates that publish no copyright line, comes with one; it is taken out.
 #
 # ABOUT_CONFIG, ABOUT_TEMPLATE and NOTICES_FILE name other files, and RUST_MIT_SHA256,
-# RUST_APACHE_SHA256, LOADER_SHA256 and DROP_LINE change what is expected, for the self-test.
+# RUST_APACHE_SHA256, STD_ADDR2LINE_SHA256, LOADER_SHA256 and DROP_LINE change what is expected,
+# for the self-test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,6 +47,13 @@ loader_sha256=${LOADER_SHA256:-0659b741bde6348d4c4a6ec4ceb9af50e3d0048ed9cd3c865
 # files, update about.hbs, then these.
 rust_mit_sha256=${RUST_MIT_SHA256:-b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1}
 rust_apache_sha256=${RUST_APACHE_SHA256:-62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a}
+# The licence files, as the standard library's source of release 1.100.1 (rust-src) ships them:
+# vendor/addr2line-0.27.1/LICENSE-MIT, vendor/object-0.39.1/LICENSE-MIT,
+# compiler-builtins/LICENSE.txt, compiler-builtins/libm/LICENSE.txt.
+std_addr2line_sha256=${STD_ADDR2LINE_SHA256:-e99d88d232bf57d70f0fb87f6b496d44b6653f99f8a63d250a54c61ea4bcde40}
+std_object_sha256=0b74dfa0bcee5c420c6b7f67b4b2658f9ab8388c97b8e733975f2cecbdd668a6
+std_builtins_sha256=ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b
+std_libm_sha256=3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7
 # The template line of the standard MIT text.
 placeholder_line='Copyright (c) <year> <copyright holders>'
 
@@ -89,10 +100,13 @@ verify() { # $1 = the generated notices
     cargo tree --locked --offline -p omriss -e normal --target "$t" --prefix none -f '{p}' >> "$tmp/tree.txt" \
       || die "cargo tree failed for $t"
   done
-  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" "$rust_mit_sha256" "$rust_apache_sha256" <<'PY'
+  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" "$rust_mit_sha256" "$rust_apache_sha256" \
+    "$std_addr2line_sha256" "$std_object_sha256" "$std_builtins_sha256" "$std_libm_sha256" <<'PY'
 import hashlib, json, os, re, sys
 
 notices, tree, about, loader_sha256, rust_mit_sha256, rust_apache_sha256 = sys.argv[1:7]
+std_parts = dict(zip(("addr2line's LICENSE-MIT", "object's LICENSE-MIT", "compiler_builtins' LICENSE.txt",
+                      "libm's LICENSE.txt"), sys.argv[7:11]))
 OWN = {"omriss", "omriss-components", "omriss-core", "omriss-ui"}
 # cargo-about evaluates cfg() against all the targets at once, so it lists these although no single
 # target builds them. More notices than needed, never fewer; a new name here is looked at first.
@@ -105,9 +119,12 @@ for line in open(tree, encoding="utf-8"):
     if len(parts) >= 2 and parts[1].startswith("v") and parts[0] not in OWN:
         built.add((parts[0], parts[1][1:]))
 
-# The list lines of the file itself: "- name version ...", above each licence text.
+# The list lines of the file itself: "- name version ...", above each licence text. The standard
+# library's section is left out: what it names is no crate of Cargo.lock.
 listed, in_text = set(), False
-for line in open(notices, encoding="utf-8"):
+without_std = re.sub(r"^## The Rust standard library\n.*?(?=^## |\Z)", "",
+                     open(notices, encoding="utf-8").read(), flags=re.M | re.S)
+for line in without_std.splitlines():
     if line.startswith("~~~~"):
         in_text = not in_text
     elif not in_text:
@@ -164,13 +181,13 @@ rust = re.search(r"^## The Rust standard library\n(.*?)(?=^## |\Z)", whole, re.M
 if not rust:
     problems.append("the section for the Rust standard library is missing")
 else:
-    # The first two blocks of the section. A heading inside a licence text would end it early and
-    # fail here.
+    # The section's blocks. A "## " heading inside a licence text would end it early and fail here.
     blocks = re.findall(r"^~~~~text\n(.*?\n)~~~~$", rust.group(1), re.M | re.S)
     found = [hashlib.sha256(b.encode()).hexdigest() for b in blocks]
-    for name, want in (("LICENSE-MIT", rust_mit_sha256), ("LICENSE-APACHE", rust_apache_sha256)):
+    for name, want in (("Rust's LICENSE-MIT", rust_mit_sha256), ("Rust's LICENSE-APACHE", rust_apache_sha256),
+                       *std_parts.items()):
         if want not in found:
-            problems.append(f"the Rust standard library section does not carry Rust's {name} as pinned")
+            problems.append(f"the Rust standard library section does not carry {name} as pinned")
     if "`COPYRIGHT-library.html`" not in rust.group(1):
         problems.append("the Rust standard library section does not name COPYRIGHT-library.html")
 
@@ -260,6 +277,8 @@ PY
   edit about.hbs "$tmp/nofile.hbs" '`COPYRIGHT-library.html`' 'a file'
   expect "the standard library's own list not named" "does not name COPYRIGHT-library.html" ABOUT_TEMPLATE="$tmp/nofile.hbs"
   expect "Rust's Apache text not the pinned one" "does not carry Rust's LICENSE-APACHE as pinned" RUST_APACHE_SHA256=0000
+  edit about.hbs "$tmp/gimli.hbs" "Copyright (c) 2016-2018 The gimli Developers" "Copyright (c) Somebody"
+  expect "a standard library part's licence text changed" "does not carry addr2line's LICENSE-MIT as pinned" ABOUT_TEMPLATE="$tmp/gimli.hbs"
   expect "the placeholder copyright line left in" "has a placeholder: Copyright (c) <year>" DROP_LINE=
   expect "a WebView2 loader other than the quoted licence's" "carries another WebView2 loader" LOADER_SHA256=0000
 

@@ -41,7 +41,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
   `THIRD-PARTY-LICENSES.md` holds the licence texts of the Rust crates in a build of
   omriss and of the Rust standard library. The Linux tarball and the Windows package carry it,
   together with `COPYRIGHT-library.html`, Rust's own list of notices for its standard
-  library. The Windows package now carries omriss's own `LICENSE` too, which it did not
+  library. Where that list leaves out something the standard library is built from,
+  `THIRD-PARTY-LICENSES.md` quotes its licence file. The Windows package now carries omriss's own `LICENSE` too, which it did not
   before.
 
 ## [0.18.0] - 2026-12-04
