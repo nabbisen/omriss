@@ -319,3 +319,14 @@ it adds.
    unnecessary and goes.
 4. **One list for every target:** accepted. The Windows package carries a
    little more than it needs, which errs towards more.
+
+### 9.7 PR 1e accepted (2026-12-05)
+
+Pushed (`e034b68`).
+- `verify` runs the standard-library guard and its self-test, and publishes
+  `rustc --version`. The `linux` and `package` jobs refuse a different
+  `rustc` before testing.
+- 13 of 13 mutants are caught.
+- The choices are accepted: the self-test also runs in `verify`, and a
+  mismatch tells the user to re-run the whole workflow.
+- `release` and `publish` build nothing, so they do not compare.
