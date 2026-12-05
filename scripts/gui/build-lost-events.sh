@@ -99,7 +99,7 @@ edit(query, """                        let _ = sender.send(Ok(data.unwrap_or_def
 edit("Cargo.toml", "[patch.crates-io]\n",
      '[patch.crates-io]\ndioxus-desktop = { path = "vendor/dioxus-desktop" }\n')
 PY
-  cargo tree --offline -i dioxus-desktop | head -1 | grep -q 'vendor/dioxus-desktop' \
+  cargo tree --offline -p omriss -i dioxus-desktop | head -1 | grep -q 'vendor/dioxus-desktop' \
     || { echo "the patched dioxus-desktop is not the one that would be built" >&2; exit 1; }
 fi
 
