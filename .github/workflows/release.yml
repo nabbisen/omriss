@@ -18,7 +18,7 @@ name: Release
 #
 # Since RFC-072 the same tag also builds the Linux tarball (and its checksum) and
 # creates the GitHub Release that carries it. The release is created only after
-# `verify`, the Windows `package` job and the Linux job have all passed, on the
+# `verify`, the Windows `package` job, the Windows checks (RFC-090 §11) and the Linux job have all passed, on the
 # `github-release` environment, and never in dry-run mode. A version is published
 # everywhere CI publishes it or nowhere: the Store job waits for that release.
 #
@@ -159,6 +159,19 @@ jobs:
       - name: Build release binary
         run: cargo build --release -p omriss
 
+      # The file that goes into the MSIX is the file the Windows checks type into (RFC-090 §11):
+      # the same bytes, uploaded here and downloaded there. Its hash is in both logs.
+      - name: Keep the binary for the Windows checks
+        shell: bash
+        run: sha256sum target/release/omriss.exe
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: omriss-windows-exe
+          path: target/release/omriss.exe
+          if-no-files-found: error
+
       # NOTE: this reproduces what has until now been a manual, undocumented
       # step on the maintainer's machine. It must be confirmed against that
       # process before the first automated publish -- see the readiness report.
@@ -206,6 +219,14 @@ jobs:
           name: omriss-msix
           path: omriss-*.msix
           if-no-files-found: error
+
+  # RFC-090 §11: the Windows checks, by machine, in the binary the package job built. The
+  # release waits for them; they run in a dry run too.
+  windows-checks:
+    needs: [verify, package]
+    uses: ./.github/workflows/windows-checks.yml
+    with:
+      exe-artifact: omriss-windows-exe
 
   # RFC-072 §5.1. The script (scripts/build-linux-tarball.sh) can be run locally, so the
   # artifact cannot drift from what was checked. Tests first, as the Windows job does: nothing ships that failed them.
@@ -270,7 +291,7 @@ jobs:
   # give it required reviewers, as `microsoft-store` has. A rerun of a release that
   # exists uploads the files again and leaves its title and notes alone.
   release:
-    needs: [verify, package, linux]
+    needs: [verify, package, linux, windows-checks]
     if: ${{ github.event.inputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
     environment: github-release

@@ -186,7 +186,7 @@ The full 1–21 run remains required for a platform **without** CI coverage
 | Fixtures | `crates/core/tests/fixtures/academic-paper.md` and `crates/core/tests/fixtures/structured-sample.json` |
 | **Work on copies** | Checks C and F write to the file. Copy both fixtures somewhere scratch and open the copies. The tracked fixtures are the baseline every later run compares against, and `structured_fixture_smoke` fails if the JSON one is tidied |
 | Check I needs a file you make | A small `.md` containing raw HTML — `<b>bold</b>`, a `<table>`, and ideally `<img src=x onerror="document.title='XSS'">`. If the window title stays "Omriss", no script ran |
-| Check H | Only on a Japanese-language Windows install. Otherwise record "not run" — not "passed" |
+| Check H | Run on Windows by the `windows-checks` job (see "Windows checks, by machine" below); nobody installs a Japanese Windows. If the job says `not-run` for it, record "not run" — not "passed" |
 | Settings | Point the app at a throwaway config directory if you can, so the run does not read or write your real recent-files list |
 
 | Check | What to do | Replaces |
@@ -199,8 +199,8 @@ The full 1–21 run remains required for a platform **without** CI coverage
 | **F** | Click **`scale`** (its value is `1e3`), change it to `2500`, Ctrl+S, then Ctrl+Z. The old value returns and stays selected. **Save again** and check the file in a text editor: `scale` reads `1e3` (a box that shows the old value is not proof; what a save writes is). Do the same once in a Markdown section. Type in the Search box and press Ctrl+Z: the document is unchanged. In the file, **`version` still reads `1.50` and `offset` still reads `-0`.** Those two are deliberately odd and are the canaries — an editor that reserialized the file instead of patching one value would have normalised them. | 15, 17, 18 |
 | **G** | Close the app, reopen both files. The saved changes are there. | 12 |
 | **I** | Open `crates/core/tests/fixtures/html_content.md` — a tracked fixture containing an HTML comment, `<em>` and a `<div>` block — and view the preview. The markup must show as **visible text**, never rendered. Live markup here is release-blocking (RFC-064). | — |
-| **H** | Only on a Japanese-language Windows install: omriss starts in Japanese. Otherwise record as not run. | 22 |
-| **J** | Typing in a large text area reaches the file (RFC-088; the loss was silent). Linux: see "Check J" below. Windows: see "Check J, Windows" below. | — |
+| **H** | omriss starts in Japanese when the display language is Japanese. **Windows: run by the `windows-checks` job** (below). | 22 |
+| **J** | Typing in a large text area reaches the file (RFC-088; the loss was silent). Linux: see "Check J" below. **Windows: run by the `windows-checks` job** (below). | — |
 
 Steps 7, 16, 19 and 20 have no human check here: CI covers them on this
 platform. Step 17's byte inspection moves to an automated round-trip test
@@ -243,22 +243,10 @@ candidate's `target/release/omriss`, from a clean checkout of the tag candidate:
    `OMRISS_EXPECT=refused OMRISS_BIN=/tmp/omriss-lost-nofix/omriss bash scripts/gui/regress-large-input.sh 1`
    (Save is refused with the message, the file is untouched, nothing says "Saved").
 
-**Check J, Windows** (by hand; the owner, as for check H). Make two files with PowerShell:
-
-```powershell
-$line = "lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.`n"
-"# Large input`n`n" + ($line * 13000) | Set-Content -NoNewline -Encoding utf8 big.md     # about 1 MB
-"# Normal input`n`n" + ($line * 1300)  | Set-Content -NoNewline -Encoding utf8 normal.md  # about 100 KB
-```
-
-- `big.md`: open it, click into the section's text area, type a few characters, Ctrl+S, close the
-  app, reopen the file. **The characters are there.** (If the text area is slow, wait: it holds 1 MB.)
-- `normal.md`: type a paragraph with pauses, Ctrl+S. **The message "Your latest typing has not
-  reached omriss" never appears**, and the file has what you typed. A message here, at 100 KB, is a
-  false alarm of the guard or a loss below the limit this RFC measured on Linux: record it with the
-  Windows version.
-- Record the largest section size at which typing still arrived without the guard having to step in,
-  if you have the time to look (try about 150 KB first). It settles the CHANGELOG's Windows sentence.
+**Check J, Windows** is run by the `windows-checks` job, "Check J, a large text": a 1 MB and a 100 KB
+text; real keystrokes; the characters are in the saved file once, after close and reopen too, and
+"Your latest typing has not reached omriss" never appears (see "Windows checks, by machine"). No one
+types.
 
 ### Typing stays where it was typed (RFC-090, from 0.18.1)
 
@@ -266,25 +254,40 @@ A render could write an older text back into a box while the user typed: letters
 landed at the end, and the file said the same, so nothing showed it. Linux is checked on the
 release candidate by the matrix in RFC-090 §5, and typing that crosses a write (§8.1) by
 `regress-late-typing.sh` on both builds of `build-late-typing.sh` (see `scripts/gui/README.md`);
-Windows by these two steps, by the owner. Make the file with PowerShell:
+Windows by the `windows-checks` job (see "Windows checks, by machine"): the fast-typing step (a
+sentence at the start of a long section at 12, 40 and 60 ms between keys, idle and held to one busy
+core; the saved file compared byte for byte, also after close and reopen) and the Japanese step (a
+word started at the start of a section, converted with Space, Ctrl+S, and typing on; whole and in
+order). No one types.
 
-```powershell
-"# Long section`n`n" + ("lorem ipsum dolor sit amet, consectetur adipiscing elit.`n" * 4000) | Set-Content -NoNewline -Encoding utf8 long.md
-```
+### Windows checks, by machine (RFC-090 §11, from 0.18.1)
 
-1. Open `long.md`, click into the section's text, press **Ctrl+Home**, and type a sentence as
-   fast as you comfortably can. **The sentence is at the start, whole and in order, and the cursor
-   is right after it.** Press Ctrl+S, close the app and reopen the file: the same.
-2. With the same file and the Japanese input method on, press **Ctrl+Home**, start a word,
-   convert it with **Space**, press **Ctrl+S**, and go on typing. **The word and what you typed
-   after it are at the start of the section, whole and in order.**
+`release.yml` calls `.github/workflows/windows-checks.yml` on `windows-latest` with the `omriss.exe`
+its `package` job built and put in the MSIX (the same bytes: the hash is in both logs). **The release
+waits for it**, a dry run runs it too, and a failed step stops the release. Nothing here asks the
+owner to type; the owner's part of a release is the authorisation and the Store submission.
+
+| Step of the job | RFC-090 §11 | What a pass means |
+|---|---|---|
+| Fast typing stays where it was typed | 1 | six runs (12, 40, 60 ms; idle and one busy core): the file is the original with the sentence at the start, byte for byte, also after close and reopen |
+| Check J, a large text | 3 | `big.md` (1 MB) and `normal.md` (100 KB): the typed characters are in the file once; the refusal never shows |
+| Japanese typed through the input method | 2 | the Microsoft Japanese input method installed by the job: the word and what follows are at the start, whole, in order |
+| With Japanese as the display language, omriss starts in Japanese | 4 (check H, step 22) | the start screen is in Japanese with no saved language |
+
+**How to read it.** The run's summary lists each check with `pass`, `FAIL` or `not-run` and what was
+seen; the artifact `windows-checks` holds a log and a screenshot of each run. `FAIL` and a `not-run`
+of the first three block the release. `not-run` of the last (the runner cannot be given a Japanese
+display language) is for the architect to decide; it is not a hand step.
+
+**The proof that it can fail:** run the workflow by hand (`workflow_dispatch`) with `binary-ref`
+`0.18.0`: the fast-typing step must fail. When it does not, the load is too light: raise `loops`.
 
 ### Windows-Only Step (from 0.17.0)
 
-22. **OS language** — on a Windows install whose display language is Japanese,
-    with no saved language preference, omriss starts in Japanese. If no Japanese
-    Windows installation is available, record the step as not run rather than
-    passed.
+22. **OS language** — with Japanese as the display language and no saved language
+    preference, omriss starts in Japanese. **Run by the `windows-checks` job**, the
+    last step (see "Windows checks, by machine"); if the runner cannot be given the
+    language it says `not-run`, and the step is not recorded as passed.
 
 ### Release-Blocking Failures (RFC-038 §4)
 

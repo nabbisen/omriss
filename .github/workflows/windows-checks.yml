@@ -1,0 +1,143 @@
+name: Windows checks
+
+# RFC-090 §11. The checks that were the owner's hand steps (typing on Windows, Japanese through the
+# input method, check J, the display language), run by machine on a Windows runner: real key events
+# (SendInput) into the release binary, the saved file compared byte for byte, the status read through
+# UI Automation, a screenshot of each run kept. No one sits at a keyboard.
+#
+# `release.yml` calls this with the `omriss.exe` its `package` job built and staged into the MSIX, so
+# what is checked is the file that ships. Nothing is released unless this passes.
+#
+# A manual run checks any ref's binary, built here: `binary-ref` 0.18.0 must FAIL the typing item. That
+# is the proof that the checks can fail (RFC-090 §11); main's candidate must pass.
+
+on:
+  workflow_call:
+    inputs:
+      exe-artifact:
+        description: 'The artifact that holds omriss.exe; empty: build binary-ref'
+        type: string
+        default: ''
+      binary-ref:
+        description: 'Git ref whose omriss.exe is built here and checked (e.g. 0.18.0); empty: the ref this runs from'
+        type: string
+        default: ''
+      loops:
+        description: 'Busy loops on the core the application is held to, in the loaded runs'
+        type: string
+        default: '3'
+  workflow_dispatch:
+    inputs:
+      binary-ref:
+        description: 'Git ref whose omriss.exe is built here and checked (e.g. 0.18.0); empty: the ref this runs from'
+        type: string
+        default: ''
+      loops:
+        description: 'Busy loops on the core the application is held to, in the loaded runs'
+        type: string
+        default: '3'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      # The scripts: the ref this workflow runs from, whatever binary is checked.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Take the binary the release built
+        if: ${{ inputs.exe-artifact != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.exe-artifact }}
+          path: exe
+
+      - name: Check out the source of the binary to build
+        if: ${{ inputs.exe-artifact == '' }}
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ inputs.binary-ref || github.ref }}
+          path: binary-src
+
+      - name: Install Rust toolchain
+        if: ${{ inputs.exe-artifact == '' }}
+        run: rustup toolchain install stable --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ inputs.exe-artifact == '' }}
+        with:
+          workspaces: binary-src
+          key: windows-checks
+
+      - name: Build the binary to check
+        if: ${{ inputs.exe-artifact == '' }}
+        working-directory: binary-src
+        run: cargo build --release -p omriss
+
+      - name: Which binary
+        id: exe
+        shell: bash
+        env:
+          ARTIFACT: ${{ inputs.exe-artifact }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ARTIFACT" ]; then exe=exe/omriss.exe; else exe=binary-src/target/release/omriss.exe; fi
+          test -s "$exe"
+          echo "path=$exe" >> "$GITHUB_OUTPUT"
+          sha256sum "$exe"
+
+      # Typing at three speeds, idle and held to one busy core; Ctrl+S, close, reopen (RFC-090 §11 item 1).
+      - name: Fast typing stays where it was typed
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+          LOOPS: ${{ inputs.loops }}
+        run: |
+          $loops = if ($env:LOOPS) { [int]$env:LOOPS } else { 3 }
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/typing -Items typing -Loops $loops
+
+      # Check J, Windows (RFC-088): 1 MB and 100 KB.
+      - name: Check J, a large text
+        if: ${{ !cancelled() }}
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/large -Items large
+
+      - name: Install the Japanese input method
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: |
+          & ./scripts/windows-checks/install-japanese.ps1
+
+      - name: Japanese typed through the input method
+        if: ${{ !cancelled() }}
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/japanese -Items japanese
+
+      # Check H and step 22. Last: it changes the display language of the runner.
+      - name: With Japanese as the display language, omriss starts in Japanese
+        if: ${{ !cancelled() }}
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/language -Items language
+
+      - name: Upload the logs, results and screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-checks
+          path: out
+          if-no-files-found: warn

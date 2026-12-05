@@ -120,12 +120,12 @@ expect "no argument: refused" fail -- bash $F toolchain
 expect "nothing said by verify, and a rustc that says nothing: still refused" fail RUSTC="$tmp/fake-rustc" FAKE_RUSTC="" -- bash $F toolchain ""
 said=$(bash $F toolchain "rustc 0.0.1 (aaaaaaaaa 2000-01-01)" 2>&1); [[ "$said" == *"stable moved"* && "$said" == *"rustc 0.0.1"* ]] && ok "the failure says what happened" || fail "the failure does not say what happened"
 
-echo "-- release.yml: verify checks and says, and both build jobs compare (RFC-089 §9.6)"
+echo "-- release.yml: verify checks and says, both build jobs compare (RFC-089 §9.6), and the Windows checks gate the release (RFC-090 §11)"
 WORKFLOW=${WORKFLOW:-.github/workflows/release.yml}
 python3 -I - "$WORKFLOW" <<'WIRING'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read().replace("\r\n", "\n")
-jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
+jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
 problems = []
 def has(job, pattern, what):
     if not re.search(pattern, jobs.get(job, ""), re.M):
@@ -147,6 +147,24 @@ for job in ("package", "linux"):
     has(job, r'bash scripts/release-facts\.sh toolchain "\$VERIFIED_RUSTC"$', "does not compare its toolchain with it")
     before(job, "release-facts.sh toolchain", "Test before packaging", "compares only after it has tested")
     before(job, "rustup toolchain install stable", "release-facts.sh toolchain", "compares before it installs the toolchain")
+# RFC-090 §11: the Windows checks gate the release, in the file that ships.
+has("package", r"^          name: omriss-windows-exe$", "does not keep the binary for the Windows checks")
+has("package", r"^          path: target/release/omriss\.exe$", "keeps another file than the one it stages")
+has("windows-checks", r"^    needs: \[verify, package\]$", "does not wait for the binary")
+has("windows-checks", r"^    uses: \./\.github/workflows/windows-checks\.yml$", "does not call the Windows checks")
+has("windows-checks", r"^      exe-artifact: omriss-windows-exe$", "does not check the binary that package built")
+has("release", r"^    needs: \[[^\]]*windows-checks[^\]]*\]$", "does not wait for the Windows checks")
+checks = open(".github/workflows/windows-checks.yml", encoding="utf-8").read().replace("\r\n", "\n")
+for item in ("typing", "large", "japanese", "language"):
+    if not re.search(r"checks\.ps1 -Exe \$env:EXE -Out out/\w+ -Items " + item + r"\b", checks):
+        problems.append("windows-checks.yml does not run the item " + item)
+for what, pattern in (("workflow_call", r"^  workflow_call:$"), ("workflow_dispatch", r"^  workflow_dispatch:$"),
+                      ("the Japanese input method's installation", r"install-japanese\.ps1"),
+                      ("the upload of the evidence", r"name: windows-checks$")):
+    if not re.search(pattern, checks, re.M):
+        problems.append("windows-checks.yml has no " + what)
+if len(re.findall(r"^        if: \$\{\{ !cancelled\(\) \}\}$", checks, re.M)) < 4:
+    problems.append("windows-checks.yml: an item stops the ones after it")
 print("\n".join(problems))
 sys.exit(1 if problems else 0)
 WIRING
