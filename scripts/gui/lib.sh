@@ -297,12 +297,22 @@ gui_shot() {
   rm -f "$path"
   if gui__private; then
     command -v import >/dev/null 2>&1 || gui_abort "ImageMagick's import is needed for a screenshot"
+    gui__window_on_display || gui_abort "a screenshot would be cut: the window is not wholly on the display \
+($(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowgeometry "$GUI_X_WINDOW" | tr '\n' ' '), display $(gui__display_size))"
     DISPLAY=$OMRISS_GUI_DISPLAY import -window "$GUI_X_WINDOW" "$path"
   else
     niri msg action screenshot-window --id "$GUI_NIRI_ID" --path "$path" >/dev/null
   fi
   gui_wait_until "screenshot written: $path" test -s "$path"
   gui_log "captured $path"
+}
+
+# gui__window_on_display — the window under test lies wholly on the private display.
+gui__window_on_display() {
+  local X Y WIDTH HEIGHT W H
+  eval "$(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowgeometry --shell "$GUI_X_WINDOW" | grep -E '^(X|Y|WIDTH|HEIGHT)=[0-9-]+$')"
+  read -r W H <<<"$(gui__display_size)"
+  [ "$X" -ge 0 ] && [ "$Y" -ge 0 ] && [ $((X + WIDTH)) -le "$W" ] && [ $((Y + HEIGHT)) -le "$H" ]
 }
 
 # gui_window_title — the title of this run's window.

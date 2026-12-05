@@ -6,6 +6,11 @@
 # clipboard. Keys go only to the private X server, so the run needs neither the screen
 # nor the keyboard of the session, and works while that is locked.
 #
+# The display is 1280×900. A tiling compositor gives the window a size of its own, and the
+# display followed it: 1042 px wide, with the 1080 px application cut off at the right. So
+# the size is set again through the compositor (niri; elsewhere, resize that window), and
+# gui_shot refuses a window that is not wholly on the display.
+#
 # What it still takes from the session: Xwayland is a Wayland client of it, so ONE window
 # opens on the desktop, and the compositor focuses it. Keys typed at the desktop would then
 # go to the application under test (and be missing where they were meant): runs did fail
@@ -70,6 +75,33 @@ print("" if not mine else "focused" if mine[0].get("is_focused") else "open")' "
   done
 }
 
+GUI__DISPLAY_W=1280
+GUI__DISPLAY_H=900
+
+gui__display_size() { DISPLAY=$OMRISS_GUI_DISPLAY xdotool getdisplaygeometry; }
+gui__display_sized() { [ "$(gui__display_size)" = "$GUI__DISPLAY_W $GUI__DISPLAY_H" ]; }
+
+# The display's own window, given the display's size through the compositor.
+gui__session_size_display() {
+  local i id=""
+  if command -v niri >/dev/null 2>&1; then
+    for i in $(seq 50); do
+      id=$(niri msg --json windows 2>/dev/null | python3 -I -c '
+import json, sys
+print(next((w["id"] for w in json.load(sys.stdin) if w.get("pid") == int(sys.argv[1])), ""))' "$GUI__XWAYLAND" 2>/dev/null)
+      [ -z "$id" ] || break
+      sleep 0.05
+    done
+  fi
+  if [ -n "$id" ]; then
+    niri msg action set-window-width --id "$id" "$GUI__DISPLAY_W" >/dev/null 2>&1
+    niri msg action set-window-height --id "$id" "$GUI__DISPLAY_H" >/dev/null 2>&1
+    for i in $(seq 40); do ! gui__display_sized || return 0; sleep 0.05; done
+  fi
+  gui__display_sized \
+    || gui_log "the private display is $(gui__display_size | tr ' ' x), not ${GUI__DISPLAY_W}x$GUI__DISPLAY_H: resize its window before a screenshot"
+}
+
 # Starts the private session and points this shell at it. Once per run.
 gui__private_start() {
   [ -z "$GUI_PRIVATE" ] || return 0
@@ -99,7 +131,7 @@ XML
   local focused
   focused=$(gui__session_focus)
   : > "$GUI_PRIVATE/display"
-  setsid Xwayland -displayfd 3 -geometry 1280x900 -shm -noreset -nolisten tcp \
+  setsid Xwayland -displayfd 3 -geometry "${GUI__DISPLAY_W}x$GUI__DISPLAY_H" -shm -noreset -nolisten tcp \
     3>"$GUI_PRIVATE/display" >"$GUI_PRIVATE/xwayland.log" 2>&1 &
   GUI__XWAYLAND=$!
   gui_wait_until "the private X server" test -s "$GUI_PRIVATE/display"
@@ -109,6 +141,7 @@ XML
   esac
   export OMRISS_GUI_DISPLAY
   gui__session_give_focus_back "$focused"
+  gui__session_size_display
 
   # From here on this shell, and everything it starts, is in the private session.
   unset WAYLAND_DISPLAY NIRI_SOCKET XMODIFIERS QT_IM_MODULE

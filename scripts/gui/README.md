@@ -39,6 +39,10 @@ What it still takes from the desktop:
   appears, before omriss starts. Do not click into that window.
 - **One invocation, one window.** Run a script once with all its cases, not once
   per case in a loop.
+- **The window's size on your desktop** is the display's, 1280×900. A tiling
+  compositor would give it another (it gave 1042 px, and the application's 1080 px
+  window was cut), so with `niri` the harness sets it. Elsewhere it says so, and
+  `gui_shot` refuses a window that is not wholly on the display.
 - The private bus offers only the services a run needs. With the system's own
   list, a file chooser started an installed sync client.
 - No input method, unless asked for: `GTK_IM_MODULE=gtk-im-context-simple`.
