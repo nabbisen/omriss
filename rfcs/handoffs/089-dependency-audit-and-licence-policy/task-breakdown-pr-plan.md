@@ -84,3 +84,18 @@ Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
 --workspace --locked` with its counts, `check-rfcs`, `mdbook build docs`,
 `check-workflows.sh`, `check-deny-policy.sh`, `audit.sh`, the wasm32 build,
 and Windows clippy `-D warnings`.
+
+**PR 1b accepted and pushed (2026-12-05; RFC §9.4).**
+
+## PR 1c — the standard library's own notices (§9.4)
+
+- The tarball and the MSIX staging copy
+  `$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html` from the
+  toolchain that built the binary.
+- `release-facts.sh package` requires it; `test-release-facts.sh` gets the
+  cases.
+- The notices' standard-library section names the file.
+- Run the release dry run's package jobs logic locally where possible, and
+  say what only CI can prove.
+
+Report: `.git-exclude/review-request/089-notices-3/README.md`

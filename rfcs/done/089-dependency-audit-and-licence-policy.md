@@ -252,3 +252,25 @@ Accepted:
    requirement.
 6. `dioxus-swdir-tree` and `-core` publishing no licence file is the
    owner's. It is recorded in the review, not in this release's gate.
+
+### 9.4 Decisions on PR 1b (2026-12-05)
+
+**Accepted and pushed** (`540b060`):
+- Rust's MIT and Apache texts are a committed copy pinned by SHA-256. The
+  toolchain's SPDX templates carry the very placeholder this forbids.
+- The sentence is reworded truthfully: eleven crates name no author.
+- The Apache appendix's `[yyyy]` is left alone, because it is licence text.
+
+**The standard library's own dependencies** (gimli, addr2line,
+rustc-demangle, compiler_builtins, Unicode data, and others) are in the
+binary, so §9.3.1's rule covers them.
+
+**Decision: ship the toolchain's `COPYRIGHT-library.html` beside the notices**,
+taken from the toolchain that built the release:
+- `$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html`;
+- it is part of the `rustc` component, so the minimal profile has it;
+- it is exact for the binary it ships with, and needs no upkeep.
+
+`THIRD-PARTY-LICENSES.md`'s standard-library section names the file.
+`release-facts.sh package` fails a tarball or MSIX staging folder without
+it. Rust's own two texts stay in the notices.

@@ -78,3 +78,18 @@ clippy `-D warnings`.
 - CHANGELOG checked against the late-typing behaviour.
 
 Report: `.git-exclude/review-request/090-fields-2/README.md`
+
+**PR 4 accepted and pushed (2026-12-05; RFC §9).**
+
+## PR 5 — RFC-088's scripts acknowledged; the Windows Japanese step
+
+- `READ_SCRIPT` and `DEADLINE_SCRIPT` keep their channel until omriss
+  acknowledges the answer, by the same mechanism as the write script (one
+  mechanism, not a copy). Test: a collected channel no longer turns an
+  arrived input into a refusal. Mutation: the acknowledgement removed.
+- `RELEASE_CHECKLIST.md`, the owner's Windows minute (RFC §9.4): with the
+  Japanese input method, start a word at the start of a section, convert,
+  press Ctrl+S, and type on. The text is whole and in place. One numbered
+  step, its expected result, and nothing to set up.
+
+Report: `.git-exclude/review-request/090-fields-3/README.md`

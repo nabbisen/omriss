@@ -9,7 +9,8 @@ binary shipped so far lacks notices its dependencies' licences require.
 
 Reports:
 - PR 1: `.git-exclude/review-request/089-notices/README.md`
-- PR 1b (decisions on PR 1, RFC §9.3): `.git-exclude/review-request/089-notices-2/README.md`
+- PR 1b (decisions on PR 1, RFC §9.3): `.git-exclude/review-request/089-notices-2/README.md` (accepted)
+- PR 1c (RFC §9.4): `.git-exclude/review-request/089-notices-3/README.md`
 - PR 2: `.git-exclude/review-request/089-rfd-018/README.md`
 
 Files:

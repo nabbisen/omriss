@@ -234,3 +234,67 @@ then let the draft follow".
    A regression is reported, not accepted silently.
 7. **The CHANGELOG wording is right:** honest, plain, and it tells users
    what to look for. It also has to be true of the late-typing case (rule 2).
+
+## 9. Decisions on PR 4 (2026-12-05)
+
+**Accepted and pushed** (`3403dac` … `5586405`):
+- typing that arrives between omriss's decision and its write is never
+  overwritten: 22 of 22 with a key injected, and 12 of 12 with writes
+  delayed and real keys;
+- 36 of 36 breaks caught.
+
+Testing found two real defects of PR 4's own, both fixed before any push:
+an answer lost when WebKit collected a finished script's channel, and a
+refused edit showing the wrong place.
+
+**The choices of §4 of the report:**
+1. **Accepted as made:**
+   - late input reaches its owner through the refused write's answer;
+   - writes sent before the page answered are resolved together;
+   - New and Open are taken back by restoring the old session whole;
+   - a move whose late typing cannot be committed is taken back;
+   - the classification of moves (preview, plain file text, the row presses
+     that open a dialog);
+   - an Undo taken back keeps the commit step it made for pending typing;
+   - a save made in between is kept as what is on disk;
+   - the input reports carry the field and generation.
+2. **A leaving field made `readOnly` for one frame: accepted.** All typing in
+   the field before the compare is kept. A key after it was typed once the
+   move had taken effect in the page. It is the same as a key pressed on a
+   view with no field, which goes nowhere in any application.
+3. **A redo history that the action cleared does not come back when the
+   action is taken back.** Accepted as a stated limit. No text is involved,
+   it needs a key in a window of milliseconds, and the redo entries the user
+   still had are reachable through the text they produced. It is recorded
+   here, and "taken back exactly" is read as **exactly for the document,
+   the session and the user's text**.
+4. **A word still being composed, with a move pending (§5): accepted as a
+   stated limit on Linux.** In the private fcitx5 with Mozc, the page sees
+   no composition. The committed word arrives as one `input`, into the
+   field it then belongs to. It is visible and undoable, and nothing is
+   lost. **Windows' input method puts the composition into the page**, so it
+   is the case that matters most, and it is unmeasured. The owner's Windows
+   minute therefore gains a Japanese step:
+   - start a word at the start of a section;
+   - convert it, press Ctrl+S, and type on;
+   - the text is whole and in place.
+5. **Forward's extra 30 ms at size: accepted for 0.18.1.** Correctness comes
+   first. The cause, likely the whole-text digest, goes to the
+   large-structures RFC with the other costs measured here.
+
+**Before 0.18.1, also (PR 5):** RFC-088's `READ_SCRIPT` and `DEADLINE_SCRIPT`
+get the same acknowledgement as the write script. Today a lost answer fails
+closed, but the user is then told their input did not arrive when it did.
+That is a misleading message, so it is fixed in the same release as its
+cause.
+
+**Recorded, not in 0.18.1** (all also in 0.18.0):
+- **Search at 1 MB:** a five-letter word costs about 40 s of processor time.
+  Every hit becomes a row. This goes to the large-structures RFC.
+- **A large text on screen** keeps the processor busy (36–60 ms every
+  0.6 s). This goes to the large-structures RFC.
+- **A row menu** focuses its node before its operation, and the view is not
+  re-synced when the operation fails. This goes to 0.19.0, with RFC-078's
+  Document Map work.
+- `large-input.sh`'s single timeout at "1 MB, raw-limit": it is watched. A
+  second occurrence is investigated.
