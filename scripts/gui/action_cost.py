@@ -1,19 +1,28 @@
 #!/usr/bin/env python3
-"""Seconds from a key to idle, for an action that makes omriss write a field (RFC-090 §8.2.6).
+"""What an action that makes omriss write a field costs, from its key (RFC-090 §8.2.6).
 
     action_cost.py APP_PID X11_WINDOW DISPLAY LABEL=KEY [LABEL=KEY ...]
 
-Sends each KEY in turn (an `xdotool key` name), and samples the CPU time of the application and
-every process under it (the WebView's) every 5 ms. The action is *done* at the last 20 ms window in
-which those processes used at least 20% of one core before 1 s in which they did not: unlike
-`keystroke_cost.py`'s first burst, this does not stop at a pause between the application's work
-and the page's. Prints one `LABEL milliseconds` line for each. Not shipped code.
+Sends each KEY in turn (an `xdotool key` name) and, for 12 s after it, samples the CPU time of the
+application and every process under it (the WebView's) every 5 ms. A 20 ms window in which they
+used at least 20% of one core is busy; busy windows less than 100 ms apart make one stretch.
+Prints one line for each KEY:
+
+    LABEL first F ms, settled S ms, cpu C s
+
+first    the end of the first stretch.
+settled  the end of the last stretch of at least 100 ms, or `first` if that is later.
+cpu      CPU seconds over the 12 s.
+
+"Idle" cannot be waited for: with a large text on screen the processes do 36–60 ms of work about
+every 0.6 s for as long as it is there, so they are never quiet. Stretches that short do not count
+towards `settled`. Not shipped code.
 """
 import os, subprocess, sys, time
 
 app_pid, window, display = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 TICK = os.sysconf("SC_CLK_TCK")
-QUIET, LIMIT = 1.0, 120.0
+WINDOW, GAP, LONG = 12.0, 0.100, 0.100
 
 
 def descendants(root):
@@ -46,10 +55,10 @@ def cpu_ticks(pids):
     return total
 
 
-def idle_after(pids, t0):
-    """The time of the last busy window before QUIET seconds without one."""
-    samples, last, j = [(time.monotonic(), cpu_ticks(pids))], None, 0
-    while True:
+def busy_stretches(pids, t0):
+    """The busy stretches in the WINDOW seconds after `t0`, as [start, end] seconds from it."""
+    samples, j, stretches = [(time.monotonic(), cpu_ticks(pids))], 0, []
+    while samples[-1][0] - t0 < WINDOW:
         time.sleep(0.005)
         samples.append((time.monotonic(), cpu_ticks(pids)))
         now, ticks = samples[-1]
@@ -57,17 +66,23 @@ def idle_after(pids, t0):
             j += 1
         span = now - samples[j][0]
         if span >= 0.020 and (ticks - samples[j][1]) / TICK / span >= 0.20:
-            last = now
-        if (last is not None and now - last >= QUIET) or now - t0 >= LIMIT:
-            return last or now
-        if last is None and now - t0 >= 5.0:
-            return t0
+            start = samples[j][0] - t0
+            if stretches and start - stretches[-1][1] < GAP:
+                stretches[-1][1] = now - t0
+            else:
+                stretches.append([start, now - t0])
+    return stretches
 
 
 for spec in sys.argv[4:]:
     label, key = spec.split("=", 1)
     pids = descendants(app_pid)
     time.sleep(1.0)
+    before = cpu_ticks(pids)
     t0 = time.monotonic()
     subprocess.run(["xdotool", "key", "--window", window, key], env={**os.environ, "DISPLAY": display}, check=True)
-    print(f"{label} {(idle_after(pids, t0) - t0) * 1000:.0f}", flush=True)
+    stretches = busy_stretches(pids, t0)
+    cpu = (cpu_ticks(pids) - before) / TICK
+    first = stretches[0][1] if stretches else 0.0
+    settled = max([first] + [end for start, end in stretches if end - start >= LONG])
+    print(f"{label} first {first * 1000:.0f} ms, settled {settled * 1000:.0f} ms, cpu {cpu:.2f} s", flush=True)

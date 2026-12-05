@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# RFC-090 §8.2.6: what it costs when omriss writes a large text into a field, from the key to
-# idle, with real keys. For reading numbers, not for passing or failing.
+# RFC-090 §8.2.6: what it costs when omriss writes a large text into a field, from the key on,
+# with real keys. For reading numbers, not for passing or failing.
 #
 #     bash scripts/gui/measure-external-write.sh SIZE_MB [REPS]     (OMRISS_BIN names the build)
 #
 # A Markdown file with a section "Big" of SIZE_MB and a small section. Measured, REPS times each
 # (default 5): `open` (Enter on Big's card in the overview), `back` and `forward` (Alt+Left to
 # Big and Alt+Right away from it: the field on screen is given another text), `undo` and `redo`
-# (Ctrl+Z and Ctrl+Y of a saved one-letter edit in Big). Prints one line for each measurement.
+# (Ctrl+Z and Ctrl+Y of a saved one-letter edit in Big). Prints one line for each measurement;
+# `action_cost.py` says what its three numbers are. Each takes 13 s.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 mb=${1:?size in MB}; reps=${2:-5}
@@ -31,7 +32,9 @@ measure() { # LABEL=KEY…
 }
 settle() { sleep 3; }
 
-# open: the overview's selected card is Big.
+# open: the overview's selected card is Big. The file opens in Big's editor; an Escape sent
+# before that large text area has the caret is lost, so wait for it.
+gui_wait_until "Big's editor" gui_tree_has "[entry] 'Edit section text'"; settle
 gui_key Escape; gui_wait_until "the overview" gui_tree_has "[button] 'H1 Small'"; settle
 for _ in $(seq "$reps"); do
   measure open=Return; settle
