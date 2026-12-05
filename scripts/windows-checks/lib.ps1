@@ -159,6 +159,10 @@ function Reset-Profile {
     if (Test-Path $settings) { Remove-Item -Recurse -Force $settings }
     $script:WebViewData = Join-Path $env:RUNNER_TEMP ('webview2-' + [guid]::NewGuid().ToString('N'))
     $env:WEBVIEW2_USER_DATA_FOLDER = $script:WebViewData
+    # WebView2 builds its accessibility tree only when it believes an assistive technology is
+    # running; the first run on windows-latest saw no names in the page at all. Ask for it here,
+    # for the checks' process only. No application code knows of this.
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 }
 
 function Start-Omriss([string]$Exe, [string]$File, [string]$Out) {

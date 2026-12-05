@@ -36,7 +36,7 @@ Start-Sleep -Seconds 3
 
 $after = Get-WinUserLanguageList
 Say ('language list after: ' + (($after | ForEach-Object { $_.LanguageTag + ' [' + ($_.InputMethodTips -join ',') + ']' }) -join '; '))
-Say ('default input method: ' + (Get-WinDefaultInputMethodOverride))
+try { Say ('default input method: ' + (Get-WinDefaultInputMethodOverride)) } catch { Say ('default input method: not readable (' + $_.Exception.Message + ')') }
 $ja = $after | Where-Object { $_.LanguageTag -like 'ja*' }
 if (-not $ja -or -not (($ja.InputMethodTips -join ',') -match '0411:')) {
     Say 'the Japanese input method is not on the language list: the Japanese check cannot run'
