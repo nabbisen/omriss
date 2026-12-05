@@ -3352,7 +3352,7 @@ dependencies = [
 
 [[package]]
 name = "omriss"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "dioxus",
  "dioxus-swdir-tree",
@@ -3369,7 +3369,7 @@ dependencies = [
 
 [[package]]
 name = "omriss-components"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "dioxus",
  "dioxus-swdir-tree",
@@ -3381,7 +3381,7 @@ dependencies = [
 
 [[package]]
 name = "omriss-core"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "criterion",
  "proptest",
@@ -3390,7 +3390,7 @@ dependencies = [
 
 [[package]]
 name = "omriss-ui"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "omriss-core",
 ]

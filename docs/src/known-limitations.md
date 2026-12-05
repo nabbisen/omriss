@@ -148,6 +148,25 @@ affected — only edits you have not yet committed are lost.
 
 ---
 
+## Typing Limitations
+
+### On Linux, a Word Still Being Composed Can Arrive in the Section You Open
+
+If you open another section while an input method (Japanese, for example) is still
+composing a word, and the word is begun in the instant between your click and the
+new text appearing, the word goes into the section you opened, not the one you
+began it in. It is on screen there, and Ctrl+Z takes it back. That instant is
+normally a few milliseconds.
+
+**Why:** omriss checks, before it changes what a box shows, that the box holds
+nothing it has not received. On Linux, the web view does not show a word that is
+still being composed to that check. Seen with fcitx5 and Mozc. Windows was not
+checked for this case.
+
+**By design** (RFC-090 §9) — no change planned.
+
+---
+
 ## Feature Limitations
 
 These features are intentionally absent in this release:

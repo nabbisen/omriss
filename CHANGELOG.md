@@ -25,6 +25,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
   typed it. If you type at the very moment of an undo, a redo, a reload, a change to
   the sections, or opening another document, omriss keeps your typing, does not do
   that action, and says so in the status bar: you can do it again.
+  One case is different, on Linux: a word you are still composing with an input method
+  (Japanese, for example) at that very moment goes into the place you opened. It is on
+  screen there, and Ctrl+Z takes it back.
   `omriss-core` is unchanged.
 - **omriss could say your typing had not reached it when it had.** When something
   typed in a text box does not arrive, omriss reads the box back. The result of that
