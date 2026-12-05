@@ -120,3 +120,16 @@ Report: `.git-exclude/review-request/089-notices-3/README.md`
   one list for all targets is acceptable if it errs on the side of more.
 
 Report: in the 0.18.1 candidate's second report (`.git-exclude/review-request/0.18.1-rc-2/README.md`).
+
+**PR 1d accepted and pushed (2026-12-05; RFC §9.6).**
+
+## PR 1e — the guard where the release is built (§9.6.3)
+
+- `release.yml`'s `verify` job installs `rust-src`, runs
+  `check-std-notices.sh`, and publishes `rustc --version` as a job output.
+- The `linux` and `package` jobs fail if their own `rustc --version` differs
+  from it, saying so.
+- The checklist line PR 1d added goes.
+- `check-workflows.sh` passes. A dry run proves it; the architect runs it.
+
+Report: `.git-exclude/review-request/0.18.1-rc-3/README.md`

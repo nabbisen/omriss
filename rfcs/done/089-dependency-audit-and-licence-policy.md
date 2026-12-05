@@ -297,3 +297,25 @@ it adds.
    same.
 3. **Option 3, reporting the gap to `rust-lang/rust`,** is outward-facing.
    It is offered to the owner, not done by default.
+
+### 9.6 Decisions on PR 1d (2026-12-05)
+
+**Accepted and pushed** (`e5f74e0`).
+- `addr2line`, `object`, `compiler_builtins` and `libm` are quoted from
+  `rust-src` and pinned.
+- `scripts/check-std-notices.sh` runs in the lint job and checks the
+  standard library's lock file and its in-tree licence files.
+- 7 of 7 mutants are caught.
+
+1. **`compiler_builtins` named, beyond §9.5:** accepted. Erring towards more
+   is the rule's direction.
+2. **The guard reads licence files as well as the lock file:** accepted.
+   Without that, `libm` is invisible.
+3. **The guard must also run where the release is built.** A `stable` update
+   between the last CI run and the tag build would otherwise ship a toolchain
+   no guard has seen. `release.yml`'s `verify` job runs
+   `check-std-notices.sh` and records `rustc --version`. Each build job
+   fails if its own `rustc --version` differs. The checklist line becomes
+   unnecessary and goes.
+4. **One list for every target:** accepted. The Windows package carries a
+   little more than it needs, which errs towards more.
