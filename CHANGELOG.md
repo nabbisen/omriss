@@ -27,7 +27,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
   that action, and says so in the status bar: you can do it again.
   One case is different, on Linux: a word you are still composing with an input method
   (Japanese, for example) at that very moment goes into the place you opened. It is on
-  screen there, and Ctrl+Z takes it back.
+  screen there. In a section's text or a JSON text value, Ctrl+Z takes it back; if you
+  typed on there without saving, the same Ctrl+Z takes that typing back too, and Ctrl+Y
+  brings both back. Where the word makes the value invalid (a JSON number, or a part of
+  a JSON file shown as text), omriss says so and does not write it to the file, and
+  Ctrl+Z does nothing there: delete the word.
   `omriss-core` is unchanged.
 - **omriss could say your typing had not reached it when it had.** When something
   typed in a text box does not arrive, omriss reads the box back. The result of that

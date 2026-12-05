@@ -155,8 +155,17 @@ affected — only edits you have not yet committed are lost.
 If you open another section while an input method (Japanese, for example) is still
 composing a word, and the word is begun in the instant between your click and the
 new text appearing, the word goes into the section you opened, not the one you
-began it in. It is on screen there, and Ctrl+Z takes it back. That instant is
-normally a few milliseconds.
+began it in. It is on screen there. That instant is normally a few milliseconds.
+
+- **In a section's text, or a JSON text value,** Ctrl+Z takes the word back. If
+  you typed on in that box without saving, the same Ctrl+Z takes that typing back
+  too, and Ctrl+Y brings both back.
+- **Where the word makes the value invalid** (a JSON number, or a part of a JSON
+  file shown as text), omriss says so and does not write it to the file, and
+  Ctrl+Z does nothing there: delete the word.
+
+While the word is still unfinished, Ctrl+Z is the input method's, and the word is
+dropped.
 
 **Why:** omriss checks, before it changes what a box shows, that the box holds
 nothing it has not received. On Linux, the web view does not show a word that is
