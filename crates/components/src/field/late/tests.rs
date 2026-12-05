@@ -623,9 +623,11 @@ fn a_script_stays_until_its_answer_is_read() {
             .unwrap();
         assert!(last.starts_with("return answer("), "{body}");
     }
-    assert!(ANSWER.contains("dioxus.send(message);\n  return dioxus.recv();"));
+    // A checkout on Windows has CRLF line endings, and `include_str!` keeps them.
+    let lf = |source: &str| source.replace("\r\n", "\n");
+    assert!(lf(ANSWER).contains("dioxus.send(message);\n  return dioxus.recv();"));
     assert!(
-        include_str!("../../field.rs")
+        lf(include_str!("../../field.rs"))
             .contains("let answer = eval.recv::<T>().await;\n    let _ = eval.send(true);")
     );
 }
