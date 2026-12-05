@@ -135,4 +135,8 @@ for mb in "${sizes[@]}"; do
     run_case "$mb" raw-limit
   fi
 done
-echo "ok: typing reached the file in every case"
+if [ "${OMRISS_EXPECT:-saved}" = refused ]; then
+  echo "ok: every case was refused, and nothing was written"
+else
+  echo "ok: typing reached the file in every case"
+fi
