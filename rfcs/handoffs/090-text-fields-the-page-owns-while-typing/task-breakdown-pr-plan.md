@@ -93,3 +93,43 @@ Report: `.git-exclude/review-request/090-fields-2/README.md`
   step, its expected result, and nothing to set up.
 
 Report: `.git-exclude/review-request/090-fields-3/README.md`
+
+**PR 5 accepted and pushed (2026-12-05; RFC §10).**
+
+## PR 6 — the Windows checks by machine (RFC §11)
+
+The owner's Windows hand steps are withdrawn. The same checks run on
+`windows-latest`, every release, with no one at a keyboard.
+
+- **Where:** a reusable workflow (`workflow_call` and `workflow_dispatch`).
+  `release.yml` calls it, and nothing is published unless it passes. It tests
+  the release binary that ships, built under `release-facts.sh toolchain`'s
+  comparison, or a byte-identical one. Say which.
+- **How:** real key events (`SendInput`) into the running app, not scripts
+  run in the page. Results are read from the saved file's bytes. Status
+  messages are read through UI Automation. A screenshot of each check is
+  uploaded as an artifact. Use PowerShell and what Windows ships, and add no
+  crate dependency. The runner is disposable, so `scripts/gui`'s
+  private-session rules do not apply there. Every launch uses a throwaway
+  config directory.
+- **Checks:** RFC §11 items 1–4, each with its expected result.
+  - Item 1 runs idle and loaded: the app's affinity set to one core, with
+    busy loops on that core, as in Task 031's slow machine.
+  - Item 2 installs the Japanese input method on the runner.
+  - Item 4 only if the runner's display language can be set for a fresh
+    launch.
+- **Proof it can fail:** run the job once on 0.18.0's binary. Item 1 must
+  fail. If it passes, make the load heavier until it fails, and report the
+  setting.
+- **`RELEASE_CHECKLIST.md`:** "Check J, Windows", "Typing stays where it was
+  typed"'s Windows steps, check H and step 22 say they are run by this job,
+  and how to read its result. No step asks the owner to type. The owner's
+  part is the authorisation and the Store submission.
+- **What cannot be automated:** say which, and why it cannot. The architect
+  decides; it does not go back to the owner as a hand step.
+- No change to application code. If one seems needed, stop and report.
+
+Gates: `check-workflows.sh`, `check-rfcs`, and the workflow green on `main`'s
+candidate and red on 0.18.0's binary (both run links).
+
+Report: `.git-exclude/review-request/090-windows-checks/README.md`

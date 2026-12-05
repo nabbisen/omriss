@@ -133,8 +133,8 @@ key falls inside it.
   - `value:` restored on one field;
   - a draft writer that bypasses `show_text`;
   - `show_text` skipped when the text is equal.
-- **Windows:** the owner types quickly into a section at the start of its
-  text, once, in the next Windows run.
+- **Windows:** the same checks by machine on `windows-latest`, as a release
+  gate (§11; the owner's hand step is withdrawn).
 
 ## 6. Acceptance criteria
 
@@ -311,3 +311,38 @@ test).
 Recorded for 0.19.0: a read-back whose component leaves the screen before
 its answer leaves one script waiting in the page. Its verdict was never
 applied anyway. Read from the code, not observed.
+
+## 11. The Windows checks are the machine's (owner, 2026-12-05)
+
+The owner withdrew the Windows minute (§5, §9.4): "too many steps to me
+which others could do … I don't have the time to build a Windows environment
+and manually enter the keys each time it's released." The steps were asked
+because the typing proofs ran only on Linux (WebKitGTK), while this fix
+changes how text reaches the page in WebView2 too. That gap is closed by
+machine, not by the owner.
+
+**Decision.** Every Windows check in `RELEASE_CHECKLIST.md` that asks the
+owner to type runs on GitHub's `windows-latest` instead, with real key
+events into the release binary, and it gates the release:
+1. **Fast typing** (§5's failing case): `Ctrl+Home` in a long section, a
+   sentence at 12, 40 and 60 ms between keys, idle and with the app held to
+   one busy core. Then Ctrl+S, close, reopen. The file is compared byte for
+   byte.
+2. **Japanese** (§9.4): the Microsoft Japanese input method on the runner. A
+   word started at the start of a section, converted with Space, then Ctrl+S
+   and more typing. The file is compared.
+3. **Check J, Windows** (RFC-088): `big.md` and `normal.md`. The characters
+   reach the file, and "has not reached omriss" never appears at 100 KB.
+4. **Check H and step 22** (Japanese Windows starts omriss in Japanese), if
+   the runner's display language can be set for a fresh launch.
+
+**The proof that it can fail:** the same job on 0.18.0's binary must fail
+step 1. If it does not, the load is not heavy enough, and the check proves
+nothing yet.
+
+**What the machine cannot do** is reported with the reason, and the
+architect decides it. It does not return to the owner as a hand step. The
+owner's part of a release is the authorisation and the Store submission.
+
+0.18.1 is tagged after this check passes on the candidate. The check touches
+no application code, so the binary stays the one already reviewed.
