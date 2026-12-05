@@ -41,6 +41,8 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use crate::field::answer_of;
+
 // Both scripts are constants, with the digest function in front of them: data reaches a
 // script as data, never as source (RFC-060 §12; `eval_path_tests`).
 
@@ -77,26 +79,23 @@ const LEDGER_SCRIPT: &str = concat!(
 "#
 );
 
-/// Reads the draft text area back: how many there are, then (when exactly one) its value
-/// and the digest of that value, taken here. Three messages, in this order. A script that
-/// fails answers with something that is not a count, so the wait ends at once.
-const READ_SCRIPT: &str = concat!(
+/// Reads the draft text area back. It answers how many there are and, when exactly one, its
+/// value and the digest of that value, taken here. A script that fails answers with
+/// something that is not a count, so the wait ends at once. Like every script that answers,
+/// it stays until omriss has the answer (`field/answer.js`).
+pub(crate) const READ_SCRIPT: &str = concat!(
     include_str!("input_ledger/digest.js"),
+    include_str!("field/answer.js"),
     r#"
 try {
   const areas = document.querySelectorAll('[data-draft-area]');
   if (areas.length === 1) {
     const value = areas[0].value;
-    dioxus.send(1);
-    dioxus.send(value);
-    dioxus.send(omrissDigest(value));
-  } else {
-    dioxus.send(areas.length);
-    dioxus.send('');
-    dioxus.send('');
+    return answer(1, value, omrissDigest(value));
   }
+  return answer(areas.length, '', '');
 } catch (error) {
-  dioxus.send('the read failed');
+  return answer('the read failed');
 }
 "#
 );
@@ -106,10 +105,13 @@ try {
 /// one that hangs, or whose message never arrives. The script must stay alive to be a timer:
 /// an eval whose script has finished ends its `recv` too.) Thirty seconds, because the value of a very large text area crosses the eval
 /// channel as one message (measured in RFC-088 PR 2's report).
-const DEADLINE_SCRIPT: &str = r#"
+pub(crate) const DEADLINE_SCRIPT: &str = concat!(
+    include_str!("field/answer.js"),
+    r#"
 await new Promise((resolve) => setTimeout(resolve, 30000));
-dioxus.send(1);
-"#;
+return answer(1);
+"#
+);
 
 /// A text's length in UTF-16 code units and a 53-bit hash of them (cyrb53). The same
 /// function as `digest.js`, on `encode_utf16`; `vectors.json` pins the two together.
@@ -376,8 +378,8 @@ fn start(
         );
     });
     spawn(async move {
-        let mut timer = document::eval(DEADLINE_SCRIPT);
-        let _ = timer.recv::<u8>().await;
+        let timer = document::eval(DEADLINE_SCRIPT);
+        let _ = answer_of::<(u8,)>(timer).await;
         if done.replace(true) || stale() {
             return;
         }
@@ -386,10 +388,8 @@ fn start(
 }
 
 async fn read_page() -> Option<PageRead> {
-    let mut eval = document::eval(READ_SCRIPT);
-    let count = eval.recv::<usize>().await.ok()?;
-    let value = eval.recv::<String>().await.ok()?;
-    let digest = eval.recv::<String>().await.ok()?;
+    let eval = document::eval(READ_SCRIPT);
+    let (count, value, digest) = answer_of::<(usize, String, String)>(eval).await.ok()?;
     Some(PageRead {
         count,
         value,

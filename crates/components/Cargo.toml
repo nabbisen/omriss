@@ -24,3 +24,4 @@ omriss-ui           = { workspace = true }
 dioxus              = { workspace = true }
 dioxus-swdir-tree   = { workspace = true }
 keyboard-types      = { workspace = true }
+serde               = { workspace = true }

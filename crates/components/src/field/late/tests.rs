@@ -596,30 +596,66 @@ fn the_write_script_compares_before_it_writes_without_waiting() {
 /// A script that has ended can be collected, with its channel and the unread answer: every
 /// way out of a script that answers goes through `answer`, which waits for the word that
 /// omriss has it, and the word is sent. (Without it, writes the page made were taken for
-/// failed, and typing after them never reached the draft.)
+/// failed, and typing after them never reached the draft; a read-back that had succeeded
+/// told the user their typing had not arrived.) The proof in the running application is the
+/// `--answers-collected` build of `scripts/gui/build-lost-events.sh`.
 #[test]
 fn a_script_stays_until_its_answer_is_read() {
     const ANSWER: &str = include_str!("../answer.js");
-    for script in [crate::field::WRITE_SCRIPT, crate::field::SETTLE_SCRIPT] {
+    // Each script that answers, and the number of ways out of it.
+    for (script, exits) in [
+        (crate::field::WRITE_SCRIPT, 3),
+        (crate::field::SETTLE_SCRIPT, 2),
+        (crate::input_ledger::READ_SCRIPT, 3),
+        (crate::input_ledger::DEADLINE_SCRIPT, 1),
+    ] {
         assert!(script.contains(ANSWER));
         let body = &script[script.find(ANSWER).unwrap() + ANSWER.len()..];
         assert!(!body.contains("dioxus.send("), "send through answer()");
-        let exits = body.matches("return").count();
-        assert_eq!(exits, body.matches("return answer(").count());
-        assert!(
-            body.trim_end()
-                .rsplit('\n')
-                .next()
-                .unwrap()
-                .starts_with("return answer(")
-        );
+        assert_eq!(body.matches("return answer(").count(), exits, "{body}");
+        // No other way out: no other `return`, and the last thing said is an answer.
+        assert_eq!(body.matches("return").count(), exits, "{body}");
+        let last = body
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|l| !l.is_empty() && *l != "}")
+            .unwrap();
+        assert!(last.starts_with("return answer("), "{body}");
     }
-    assert!(ANSWER.contains("dioxus.send([kind, held]);\n  return dioxus.recv();"));
-    let source = include_str!("../../field.rs");
-    assert_eq!(source.matches(".recv::<").count(), 1, "only in answer_of");
-    assert!(source.contains(
-        "let answer = eval.recv::<(String, String)>().await;\n    let _ = eval.send(true);"
-    ));
+    assert!(ANSWER.contains("dioxus.send(message);\n  return dioxus.recv();"));
+    assert!(
+        include_str!("../../field.rs")
+            .contains("let answer = eval.recv::<T>().await;\n    let _ = eval.send(true);")
+    );
+}
+
+/// One mechanism: no script written in the UI layer's sources sends for itself, and no
+/// answer is received but in `answer_of`, so a new script cannot answer another way.
+#[test]
+fn every_answer_is_sent_and_read_one_way() {
+    let mut received = Vec::new();
+    let files = crate::source_scan::ui_layer_files();
+    assert!(files.len() > 30, "scan looks wrong: {} files", files.len());
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap();
+        for (line, code) in crate::source_scan::production_code(&text) {
+            let at = format!("{}:{line}", path.display());
+            assert!(
+                !code.contains("dioxus.send("),
+                "{at}: send through answer()"
+            );
+            let rust = code.replace("dioxus.recv(", "");
+            if [".recv(", ".recv::<", ".join::<"]
+                .iter()
+                .any(|call| rust.contains(call))
+            {
+                received.push(at);
+            }
+        }
+    }
+    assert_eq!(received.len(), 1, "only in answer_of: {received:?}");
+    assert!(received[0].contains("field.rs:"), "{received:?}");
 }
 
 #[test]

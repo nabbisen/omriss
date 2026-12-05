@@ -30,6 +30,7 @@ use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 use omriss_core::{DocumentFormat, FocusedContent, ValueKind, normalize_to_lf};
 use omriss_ui::{EditorSession, ViewMode};
+use serde::de::DeserializeOwned;
 
 use crate::input_ledger::digest_of;
 
@@ -303,6 +304,12 @@ pub(crate) enum Answer {
 }
 
 impl Answer {
+    /// What the write script and the settle script answered.
+    #[cfg(not(test))]
+    async fn read(eval: document::Eval) -> Self {
+        answer_of(eval).await.map_or(Self::Failed, Self::from_page)
+    }
+
     fn from_page((kind, held): (String, String)) -> Self {
         match kind.as_str() {
             "changed" => Self::Changed(held),
@@ -341,16 +348,19 @@ fn send_write(seq: u64, write: &Write) {
         WRITE_DELAY_MS,
     ));
     spawn_forever(async move {
-        late::answered(seq, answer_of(eval).await);
+        late::answered(seq, Answer::read(eval).await);
     });
 }
 
-/// Reads a script's answer and tells it so (`field/answer.js`).
-#[cfg(not(test))]
-async fn answer_of(mut eval: document::Eval) -> Answer {
-    let answer = eval.recv::<(String, String)>().await;
+/// Reads a script's answer and tells the script so: the other side of `field/answer.js`,
+/// and **the one way a script's answer is read**. The word is sent whatever was read, so
+/// that a script whose answer is not what was expected ends too.
+pub(crate) async fn answer_of<T: DeserializeOwned>(
+    mut eval: document::Eval,
+) -> Result<T, document::EvalError> {
+    let answer = eval.recv::<T>().await;
     let _ = eval.send(true);
-    answer.map_or(Answer::Failed, Answer::from_page)
+    answer
 }
 
 #[cfg(not(test))]
@@ -358,7 +368,7 @@ fn send_settle(draft: Signal<String>, field: u32, page: u32, to: u32, seen: u64)
     let eval = document::eval(SETTLE_SCRIPT);
     let _ = eval.send((field, to));
     spawn_forever(async move {
-        let answer = answer_of(eval).await;
+        let answer = Answer::read(eval).await;
         settled(draft, field, page, to, seen, answer);
     });
 }
