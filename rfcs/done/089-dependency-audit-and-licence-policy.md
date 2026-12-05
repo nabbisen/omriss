@@ -274,3 +274,26 @@ taken from the toolchain that built the release:
 `THIRD-PARTY-LICENSES.md`'s standard-library section names the file.
 `release-facts.sh package` fails a tarball or MSIX staging folder without
 it. Rust's own two texts stay in the notices.
+
+### 9.5 Decisions on PR 1c (2026-12-05)
+
+**Accepted and pushed** (`6d18d60`): the toolchain's file is shipped and
+checked to be that toolchain's. The notices call it Rust's list, never a
+complete one.
+
+**The gap: `addr2line` and `object`** are linked into the Linux build and
+named nowhere. **0.18.1 does not ship with a known gap** in the very notices
+it adds.
+1. **Option 1:** the standard-library section names `addr2line` and `object`
+   with their licence and copyright lines, pinned like Rust's two texts. The
+   same goes for `compiler-builtins`' `libm`, if the check below finds it
+   uncovered.
+2. **A guard instead of a promise to recheck.** CI gets the `rust-src`
+   component and compares the standard library's `library/Cargo.lock` with
+   what `COPYRIGHT-library.html` and our standard-library section cover. A
+   crate covered by neither fails, naming itself. Then a new toolchain
+   cannot open a gap silently. A crate covered by our own graph at another
+   version (`miniz_oxide`) counts as covered when its licence text is the
+   same.
+3. **Option 3, reporting the gap to `rust-lang/rust`,** is outward-facing.
+   It is offered to the owner, not done by default.

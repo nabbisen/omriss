@@ -298,3 +298,16 @@ cause.
   Document Map work.
 - `large-input.sh`'s single timeout at "1 MB, raw-limit": it is watched. A
   second occurrence is investigated.
+
+## 10. PR 5 accepted (2026-12-05)
+
+**Pushed** (`86236a9` … `958c0af`, and `a8ae607`'s line-ending fix to a PR 4
+test).
+- One `answer` mechanism serves all four scripts that answer.
+- With every finished script collected at once, the false "has not reached
+  omriss" is reproduced on the old build and gone on the new.
+- 5 of 5 breaks are caught.
+
+Recorded for 0.19.0: a read-back whose component leaves the screen before
+its answer leaves one script waiting in the page. Its verdict was never
+applied anyway. Read from the code, not observed.

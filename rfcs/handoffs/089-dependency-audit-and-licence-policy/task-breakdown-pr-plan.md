@@ -99,3 +99,24 @@ and Windows clippy `-D warnings`.
   say what only CI can prove.
 
 Report: `.git-exclude/review-request/089-notices-3/README.md`
+
+**PR 1c accepted and pushed (2026-12-05; RFC §9.5).**
+
+## PR 1d — the standard library's gap closed, and guarded (§9.5)
+
+- The standard-library section names `addr2line` and `object` (std's
+  versions) with their licence and copyright lines, pinned by SHA-256. The
+  same for `libm`, if the guard finds it uncovered; say which way it went.
+- The guard: in the lint job, with the `rust-src` component, compare
+  `library/Cargo.lock` with what `COPYRIGHT-library.html` and our section
+  cover. Any crate covered by neither fails, naming itself. A different
+  version of a crate we list counts as covered when the licence text is the
+  same.
+- Breaks:
+  - remove `addr2line` from the section;
+  - add a fake crate to a copy of the lock file;
+  - make the `miniz_oxide` text differ.
+- Say what the guard does on Windows (MSVC), where std links fewer crates:
+  one list for all targets is acceptable if it errs on the side of more.
+
+Report: in the 0.18.1 candidate's second report (`.git-exclude/review-request/0.18.1-rc-2/README.md`).
