@@ -107,6 +107,51 @@ packed; expect "a toolchain without the file: refused, not passed over" fail STD
 packed; expect "a dry run is just as strict" fail RELEASE_DRY_RUN=true -- bash $F package "$tmp"
 packed; (cd "$tmp" && bash "$OLDPWD/$F" package pkg) >/dev/null 2>&1 && ok "a folder named from where the caller stands" || fail "a relative folder is not found"
 
+echo "-- the toolchain a build job has is the one the standard library's notices were checked with (RFC-089 §9.6)"
+here=$(rustc --version)
+printf '#!/bin/sh\nprintf "%%s\\r\\n" "$FAKE_RUSTC"\n' > "$tmp/fake-rustc"; chmod +x "$tmp/fake-rustc"
+expect "the same toolchain passes" pass -- bash $F toolchain "$here"
+expect "another toolchain: refused" fail -- bash $F toolchain "rustc 0.0.1 (aaaaaaaaa 2000-01-01)"
+expect "a dry run is just as strict" fail RELEASE_DRY_RUN=true -- bash $F toolchain "rustc 0.0.1 (aaaaaaaaa 2000-01-01)"
+expect "the same version at another commit: refused" fail RUSTC="$tmp/fake-rustc" FAKE_RUSTC="rustc 1.100.1 (bbbbbbbbb 2026-11-25)" -- bash $F toolchain "rustc 1.100.1 (aaaaaaaaa 2026-11-25)"
+expect "a line ending in CR LF (Windows) still matches" pass RUSTC="$tmp/fake-rustc" FAKE_RUSTC="rustc 1.100.1 (aaaaaaaaa 2026-11-25)" -- bash $F toolchain "rustc 1.100.1 (aaaaaaaaa 2026-11-25)"
+expect "nothing said by verify: refused, not passed over" fail -- bash $F toolchain ""
+expect "no argument: refused" fail -- bash $F toolchain
+expect "nothing said by verify, and a rustc that says nothing: still refused" fail RUSTC="$tmp/fake-rustc" FAKE_RUSTC="" -- bash $F toolchain ""
+said=$(bash $F toolchain "rustc 0.0.1 (aaaaaaaaa 2000-01-01)" 2>&1); [[ "$said" == *"stable moved"* && "$said" == *"rustc 0.0.1"* ]] && ok "the failure says what happened" || fail "the failure does not say what happened"
+
+echo "-- release.yml: verify checks and says, and both build jobs compare (RFC-089 §9.6)"
+WORKFLOW=${WORKFLOW:-.github/workflows/release.yml}
+python3 -I - "$WORKFLOW" <<'WIRING'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read().replace("\r\n", "\n")
+jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z]+):\n(.*?)(?=^  [a-z]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
+problems = []
+def has(job, pattern, what):
+    if not re.search(pattern, jobs.get(job, ""), re.M):
+        problems.append(f"{job}: {what}")
+def before(job, first, second, what):
+    body = jobs.get(job, "")
+    a, b = body.find(first), body.find(second)
+    if a < 0 or b < 0 or a > b:
+        problems.append(f"{job}: {what}")
+has("verify", r"^      rustc: \$\{\{ steps\.std\.outputs\.rustc \}\}$", "does not publish the toolchain as an output")
+has("verify", r"--component rust-src", "does not install rust-src")
+has("verify", r"^        id: std$", "the guard's step has no id")
+has("verify", r"^          bash scripts/check-std-notices\.sh$", "does not run the guard")
+has("verify", r"^          bash scripts/check-std-notices\.sh --self-test$", "does not run the guard's self-test")
+has("verify", r'echo "rustc=\$\(rustc --version[^\n]*>> "\$GITHUB_OUTPUT"', "does not write rustc --version to its output")
+before("verify", "check-std-notices.sh --self-test", "check-std-notices.sh\n", "runs the guard before its self-test")
+for job in ("package", "linux"):
+    has(job, r"^          VERIFIED_RUSTC: \$\{\{ needs\.verify\.outputs\.rustc \}\}$", "does not take the toolchain from verify")
+    has(job, r'bash scripts/release-facts\.sh toolchain "\$VERIFIED_RUSTC"$', "does not compare its toolchain with it")
+    before(job, "release-facts.sh toolchain", "Test before packaging", "compares only after it has tested")
+    before(job, "rustup toolchain install stable", "release-facts.sh toolchain", "compares before it installs the toolchain")
+print("\n".join(problems))
+sys.exit(1 if problems else 0)
+WIRING
+[ $? -eq 0 ] && ok "release.yml: verify and both build jobs are wired" || fail "release.yml is not wired (above)"
+
 echo "-- the packaging uses it"
 grep -q 'release-facts.sh package "$stage/unpacked/$name"' scripts/build-linux-tarball.sh && ok "build-linux-tarball.sh checks the tarball it made" || fail "the tarball is not checked"
 grep -q 'release-facts.sh package staging' .github/workflows/release.yml && ok "the MSIX staging folder is checked before packing" || fail "the MSIX staging folder is not checked"

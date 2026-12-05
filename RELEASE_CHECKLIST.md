@@ -34,10 +34,6 @@ product owner. No automated process may bypass this gate.
       dry run the Windows job's step "The licence files are in the package" and the
       Linux job's tarball listing show `LICENSE`, `THIRD-PARTY-LICENSES.md` and
       `COPYRIGHT-library.html`.
-- [ ] **Nothing in the standard library lacks a notice** (RFC-089 §9.5): CI's lint job
-      step "Standard library notices" is green for the commit to be tagged, on the Rust
-      version the release is built with. If `stable` has moved since, run
-      `scripts/check-std-notices.sh` on it (`rustup component add rust-src`).
 - [ ] Internal dependency versions match the release: the `version` of
       `omriss-core` and `omriss-ui` in `[workspace.dependencies]` is the minor
       being released, not `"0"`. That field is what a published package

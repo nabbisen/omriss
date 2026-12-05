@@ -6,7 +6,9 @@ name: Release
 # trigger only *proposes* a release; three things gate it:
 #
 #   1. `verify` refuses tags whose commit is not on main, and refuses tags whose
-#      version does not match Cargo.toml and AppxManifest.xml.
+#      version does not match Cargo.toml and AppxManifest.xml. It also checks that
+#      nothing in the Rust standard library lacks a notice, and the jobs that build
+#      must use the Rust it checked (RFC-089 §9.6).
 #   2. `publish` targets the `microsoft-store` environment, which must be
 #      configured with required reviewers. That approval is RFC-042 section 5's
 #      "explicit confirmation from the product owner", encoded rather than
@@ -59,6 +61,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
+      # The toolchain the standard library's notices were checked with (RFC-089 §9.6). The
+      # jobs that build must have the same one.
+      rustc: ${{ steps.std.outputs.rustc }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -115,6 +120,21 @@ jobs:
             exit 1
           fi
 
+      # RFC-089 §9.6: the standard library is in every binary and is no part of Cargo.lock. Its
+      # source (rust-src) is compared with the notices that ship, here, where the release is
+      # built, not only in CI: a `stable` that moved since the last CI run is checked too. The
+      # self-test first, so a guard that stopped guarding cannot pass. In a dry run as well.
+      - name: Install Rust toolchain, with the standard library's source
+        run: rustup toolchain install stable --profile minimal --component rust-src
+
+      - name: Nothing in the standard library lacks a notice
+        id: std
+        run: |
+          set -euo pipefail
+          bash scripts/check-std-notices.sh --self-test
+          bash scripts/check-std-notices.sh
+          echo "rustc=$(rustc --version | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
   package:
     needs: verify
     runs-on: windows-latest
@@ -125,6 +145,13 @@ jobs:
 
       - name: Install Rust toolchain
         run: rustup toolchain install stable --profile minimal
+
+      # The toolchain verify checked (RFC-089 §9.6). If stable moved in between, fail here, saying so.
+      - name: The toolchain is the one that was checked
+        shell: bash
+        env:
+          VERIFIED_RUSTC: ${{ needs.verify.outputs.rustc }}
+        run: bash scripts/release-facts.sh toolchain "$VERIFIED_RUSTC"
 
       - name: Test before packaging
         run: cargo test --workspace --no-fail-fast
@@ -192,6 +219,12 @@ jobs:
 
       - name: Install Rust toolchain
         run: rustup toolchain install stable --profile minimal
+
+      # The toolchain verify checked (RFC-089 §9.6). If stable moved in between, fail here, saying so.
+      - name: The toolchain is the one that was checked
+        env:
+          VERIFIED_RUSTC: ${{ needs.verify.outputs.rustc }}
+        run: bash scripts/release-facts.sh toolchain "$VERIFIED_RUSTC"
 
       # The same packages ci.yml installs; crates/app links the system WebView.
       - name: Install Linux WebView build dependencies

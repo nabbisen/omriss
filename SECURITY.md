@@ -94,5 +94,6 @@ notices, `COPYRIGHT-library.html`, as the Rust toolchain that built them ships i
 their own are listed with the permission text of the licence they declare. What the standard
 library is built from and Rust's list does not name is quoted in the file's section for the
 standard library; CI compares the library's source (`rust-src`) with both
-(`scripts/check-std-notices.sh`) and fails naming anything in neither. The file also carries
+(`scripts/check-std-notices.sh`) and fails naming anything in neither, and the release
+workflow does the same with the toolchain it builds with: a build with another one fails. The file also carries
 Microsoft's notice for the WebView2 loader, which is linked into the Windows executable.

@@ -22,12 +22,23 @@
 #                                              the toolchain here has it, which is the one that built
 #                                              the binary (RFC-089 §9.4)
 #
-# CHANGELOG_FILE, METAINFO_FILE and STD_NOTICES_FILE name other files, for the tests.
+# And one about the toolchain, in a dry run and a real one alike (RFC-089 §9.6):
+#
+#   scripts/release-facts.sh toolchain "rustc 1.100.1 (...)"
+#                                              this machine's `rustc --version` is exactly that. The
+#                                              `verify` job checks the standard library's notices with
+#                                              a toolchain and says which; each job that builds
+#                                              calls this with it, so nothing ships built with
+#                                              a toolchain the check has not seen
+#
+# CHANGELOG_FILE, METAINFO_FILE and STD_NOTICES_FILE name other files, for the tests; RUSTC names
+# another `rustc`.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 
-what=${1:?changelog, metainfo or package}
-version=${2:?version, X.Y.Z (for package: the folder)}
+what=${1:?changelog, metainfo, package or toolchain}
+version=${2:-}
+[ -n "$version" ] || { echo "release-facts: $what needs its argument: X.Y.Z, the folder, or the rustc --version to match (an empty one is never a match)" >&2; exit 2; }
 # Resolve the folder before leaving the caller's directory.
 [ "$what" != package ] || dir=$(cd "$version" && pwd)
 cd "$repo"
@@ -78,5 +89,15 @@ case "$what" in
     fi
     exit "$missing"
     ;;
-  *) echo "usage: release-facts.sh changelog|metainfo X.Y.Z, or package DIR" >&2; exit 2 ;;
+  toolchain)
+    # $version is the toolchain `verify` checked. (`tr`: rustc on Windows may end its line with CR.)
+    have=$("${RUSTC:-rustc}" --version | tr -d '\r')
+    if [ "$have" != "$version" ]; then
+      echo "release-facts: this job builds with '$have', and the standard library's notices were checked with '$version'." >&2
+      echo "release-facts: Rust's stable moved between the two jobs. Run the whole workflow again." >&2
+      exit 1
+    fi
+    echo "release-facts: built with the toolchain that was checked: $have"
+    ;;
+  *) echo "usage: release-facts.sh changelog|metainfo X.Y.Z, package DIR, or toolchain 'rustc --version'" >&2; exit 2 ;;
 esac
