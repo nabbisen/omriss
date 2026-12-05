@@ -133,3 +133,48 @@ Gates: `check-workflows.sh`, `check-rfcs`, and the workflow green on `main`'s
 candidate and red on 0.18.0's binary (both run links).
 
 Report: `.git-exclude/review-request/090-windows-checks/README.md`
+
+## PR 6, round 2 — make the checks run (2026-12-06)
+
+PR 6 is pushed (`11f4b93`), with two fixes from the architect (`8f83f3f`: WebView2's `--force-renderer-accessibility` through
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, and a missing input-method override
+that is no longer fatal). Four runs:
+
+| Run | Binary | What happened |
+|---|---|---|
+| 47523091279 | main | the runner lost contact with GitHub during item 1; no log |
+| 47523093968 | 0.18.0 | every item: "no 'Edit section text' in the window"; Japanese installed (TSF tip, not `E0010411`); `Get-WinDefaultInputMethodOverride` threw |
+| 47530176974 | main | the same "no 'Edit section text'", with the accessibility flag |
+| 47530179381 | 0.18.0 | the same |
+
+What works: the window, its placement and the screenshot (the start screen
+renders, 1024 × 720). The app never had the file's field found, so nothing was
+typed. **No item has run yet.**
+
+**You may push the branch `wip/windows-checks`** and run `windows-checks.yml`
+on it (`gh workflow run windows-checks.yml --ref wip/windows-checks`, with
+`-f binary-ref=0.18.0` for the red run). Read the runs and their artifacts
+yourself. Do not push `main` or any tag. Delete the branch when the round is
+done. The architect pushes the result to `main` after review.
+
+1. **Diagnose first, by one run:**
+   - what UI Automation sees below the window (control types, class names and
+     names, a few levels deep);
+   - the command line of the `msedgewebview2.exe` processes, to show whether
+     the flag reached them;
+   - a screenshot when a field is not found (did the file open?).
+2. **Reading the page.** Keep UI Automation if it can be made to see the
+   page: the flag, or the native `IUIAutomation` COM client instead of the
+   managed one. If it cannot, read through WebView2's DevTools protocol
+   (`--remote-debugging-port` on the runner): an element's rectangle, focus,
+   and the status text. **Reading only.** The field is focused by a real
+   mouse click (`SendInput`) at that rectangle, and every key is still
+   `SendInput`. Report which, and why.
+3. **The lost runner.** Find out whether item 1's load starved it. The load
+   stays on the application's core, and the runner keeps a core of its own.
+4. **Japanese:** the input method on the list is the TSF one
+   (`{03B5835F-…}{A76C93D9-…}`). Activate that, not `E0010411`.
+5. Then the decisive gate as before: green on `main`'s binary, item 1 red on
+   0.18.0's. Give both run links.
+
+Report: `.git-exclude/review-request/090-windows-checks-2/README.md`
