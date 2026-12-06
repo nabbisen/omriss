@@ -94,6 +94,7 @@ jobs:
 
       # Typing at three speeds, idle and held to one busy core; Ctrl+S, close, reopen (RFC-090 §11 item 1).
       - name: Fast typing stays where it was typed
+        timeout-minutes: 40
         shell: powershell
         env:
           EXE: ${{ steps.exe.outputs.path }}
@@ -105,6 +106,7 @@ jobs:
       # Check J, Windows (RFC-088): 1 MB and 100 KB.
       - name: Check J, a large text
         if: ${{ !cancelled() }}
+        timeout-minutes: 25
         shell: powershell
         env:
           EXE: ${{ steps.exe.outputs.path }}
@@ -113,12 +115,14 @@ jobs:
 
       - name: Install the Japanese input method
         if: ${{ !cancelled() }}
+        timeout-minutes: 30
         shell: powershell
         run: |
           & ./scripts/windows-checks/install-japanese.ps1
 
       - name: Japanese typed through the input method
         if: ${{ !cancelled() }}
+        timeout-minutes: 20
         shell: powershell
         env:
           EXE: ${{ steps.exe.outputs.path }}
@@ -128,6 +132,7 @@ jobs:
       # Check H and step 22. Last: it changes the display language of the runner.
       - name: With Japanese as the display language, omriss starts in Japanese
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         shell: powershell
         env:
           EXE: ${{ steps.exe.outputs.path }}

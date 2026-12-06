@@ -11,7 +11,7 @@
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
 Add-Type -TypeDefinition @'
 using System;
@@ -51,6 +51,95 @@ public static class Win
     [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string klid, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+
+    // The top-level windows of these processes: "handle|visible|class|title", one per window.
+    // (Process.MainWindowHandle is not to be trusted: tao has a hidden window of its own.)
+    public static string[] TopWindows(uint[] pids)
+    {
+        System.Collections.Generic.List<string> found = new System.Collections.Generic.List<string>();
+        EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            if (Array.IndexOf(pids, pid) < 0) return true;
+            System.Text.StringBuilder t = new System.Text.StringBuilder(256);
+            System.Text.StringBuilder c = new System.Text.StringBuilder(256);
+            GetWindowText(h, t, 256);
+            GetClassName(h, c, 256);
+            found.Add(h.ToInt64().ToString() + "|" + IsWindowVisible(h) + "|" + c + "|" + t);
+            return true;
+        }, IntPtr.Zero);
+        return found.ToArray();
+    }
+
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc p, IntPtr l);
+
+    // The rectangle "left,top,right,bottom" of the first child window of this class, or "".
+    public static string FindChild(IntPtr parent, string cls)
+    {
+        string found = "";
+        EnumChildWindows(parent, delegate(IntPtr h, IntPtr l)
+        {
+            System.Text.StringBuilder c = new System.Text.StringBuilder(256);
+            GetClassName(h, c, 256);
+            if (c.ToString() == cls && found == "")
+            {
+                RECT r;
+                GetWindowRect(h, out r);
+                found = r.Left + "," + r.Top + "," + r.Right + "," + r.Bottom;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    // The first child window of this class, or zero.
+    public static IntPtr FindChildHandle(IntPtr parent, string cls)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(parent, delegate(IntPtr h, IntPtr l)
+        {
+            System.Text.StringBuilder c = new System.Text.StringBuilder(256);
+            GetClassName(h, c, 256);
+            if (c.ToString() == cls && found == IntPtr.Zero) found = h;
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    // A key sent to a window as a window message (WM_KEYDOWN, WM_KEYUP), not through the input queue:
+    // the input method sees only what goes through the queue. The modifier keys held down with
+    // SendInput are what the page reads as Ctrl.
+    public static void PostKey(IntPtr window, ushort vk)
+    {
+        uint scan = MapVirtualKey(vk, 0);
+        IntPtr down = (IntPtr)(1 | (scan << 16));
+        IntPtr up = (IntPtr)(1 | (scan << 16) | 0xC0000000);
+        PostMessage(window, 0x100, (IntPtr)vk, down);
+        PostMessage(window, 0x101, (IntPtr)vk, up);
+    }
+
+    // A click of the left button at a point of the screen, as a mouse sends it.
+    public static void Click(int x, int y)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        INPUT[] a = new INPUT[3];
+        for (int i = 0; i < 3; i++) a[i].type = 0; // INPUT_MOUSE
+        a[0].u.mi.dx = (int)((x * 65535L) / (w - 1));
+        a[0].u.mi.dy = (int)((y * 65535L) / (h - 1));
+        a[0].u.mi.dwFlags = 0x8001;  // MOVE | ABSOLUTE
+        a[1].u.mi.dwFlags = 0x0002;  // LEFTDOWN
+        a[2].u.mi.dwFlags = 0x0004;  // LEFTUP
+        uint sent = SendInput(3, a, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != 3) throw new Exception("SendInput sent " + sent + " of 3 mouse events, error " + Marshal.GetLastWin32Error());
+    }
+
     // The keyboard layout of the window's thread: the low word is the language, 0x0411 Japanese.
     public static string LayoutOf(IntPtr window)
     {
@@ -134,14 +223,25 @@ function Read-Text([string]$Path) { return $script:Utf8.GetString([IO.File]::Rea
 
 # -- processes ----------------------------------------------------------------
 
-# The ids of a process and all its descendants (the WebView's own processes are the app's).
+# The ids of a process and all its descendants that are omriss or the WebView's own (the only things
+# this script ever closes or holds to a core). Win32_Process names a parent by id, and ids are reused:
+# a system process whose real parent died long ago can look like a child of the omriss that was just
+# given that id. So a child must be younger than its parent, and must be one of those two programs.
+# (Round 2: runs lost the runner or every new process failed with 0xC0000142 after one of these.)
 function Get-Tree([int]$RootId) {
-    $all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId)
+    $all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CreationDate)
+    $born = @{}
+    foreach ($p in $all) { $born[[int]$p.ProcessId] = $p.CreationDate }
     $ids = New-Object System.Collections.ArrayList
     [void]$ids.Add($RootId)
     $i = 0
     while ($i -lt $ids.Count) {
-        foreach ($p in $all) { if ($p.ParentProcessId -eq $ids[$i] -and -not $ids.Contains([int]$p.ProcessId)) { [void]$ids.Add([int]$p.ProcessId) } }
+        foreach ($p in $all) {
+            if ($p.ParentProcessId -ne $ids[$i] -or $ids.Contains([int]$p.ProcessId)) { continue }
+            if ($p.Name -notmatch '^(omriss|msedgewebview2)\.exe$') { continue }
+            if ($born.ContainsKey([int]$ids[$i]) -and $p.CreationDate -lt $born[[int]$ids[$i]]) { continue }
+            [void]$ids.Add([int]$p.ProcessId)
+        }
         $i++
     }
     return @($ids)
@@ -151,6 +251,7 @@ function Get-Tree([int]$RootId) {
 
 $script:App = $null
 $script:Hwnd = [IntPtr]::Zero
+$script:WindowClass = ''
 
 # What a fresh install has: no settings, no profile of the WebView. (dirs::config_dir is the
 # Known Folder, so the environment cannot move it: it is deleted instead.)
@@ -159,13 +260,9 @@ function Reset-Profile {
     if (Test-Path $settings) { Remove-Item -Recurse -Force $settings }
     $script:WebViewData = Join-Path $env:RUNNER_TEMP ('webview2-' + [guid]::NewGuid().ToString('N'))
     $env:WEBVIEW2_USER_DATA_FOLDER = $script:WebViewData
-    # WebView2 builds its accessibility tree only when it believes an assistive technology is
-    # running; the first run on windows-latest saw no names in the page at all. Ask for it here,
-    # for the checks' process only. No application code knows of this.
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
 }
 
-function Start-Omriss([string]$Exe, [string]$File, [string]$Out) {
+function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp) {
     if ($script:App) { throw 'an omriss is already running' }
     Reset-Profile
     if ($File) { $script:App = Start-Process -FilePath $Exe -ArgumentList ('"' + $File + '"') -PassThru }
@@ -174,17 +271,45 @@ function Start-Omriss([string]$Exe, [string]$File, [string]$Out) {
     $script:Hwnd = [IntPtr]::Zero
     while ((Get-Date) -lt $deadline) {
         $script:App.Refresh()
-        if ($script:App.HasExited) { throw ('omriss exited at start, code ' + $script:App.ExitCode) }
-        if ($script:App.MainWindowHandle -ne [IntPtr]::Zero) { $script:Hwnd = $script:App.MainWindowHandle; break }
+        if ($script:App.HasExited) {
+            $code = $script:App.ExitCode
+            $script:App = $null
+            Write-Log ('omriss exited at start, code ' + $code + '; running now: ' + ((Get-Process | Where-Object { $_.ProcessName -match 'omriss|msedge' } | ForEach-Object { $_.ProcessName + ':' + $_.Id }) -join ' '))
+            try { Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 8 -ErrorAction Stop | ForEach-Object { Write-Log ('event ' + $_.ProviderName + ' ' + $_.Id + ': ' + (($_.Message -replace '\s+', ' ') -replace '^(.{300}).*$', '$1')) } } catch { Write-Log ('no events: ' + $_.Exception.Message) }
+            throw ('omriss exited at start, code ' + $code)
+        }
+        $ids = [uint32[]](Get-Tree $script:App.Id)
+        foreach ($w in [Win]::TopWindows($ids)) {
+            $f = $w.Split('|')
+            if ($f[1] -eq 'True' -and $f[3] -match 'Omriss$') { $script:Hwnd = [IntPtr][int64]$f[0]; $script:WindowClass = $f[2]; break }
+        }
+        if ($script:Hwnd -ne [IntPtr]::Zero) { break }
         Start-Sleep -Milliseconds 250
     }
-    if ($script:Hwnd -eq [IntPtr]::Zero) { throw 'no omriss window within 90 s' }
+    if ($script:Hwnd -eq [IntPtr]::Zero) {
+        $all = [Win]::TopWindows([uint32[]](Get-Tree $script:App.Id)) -join ' ; '
+        throw ('no omriss window within 90 s; windows of the process: ' + $all)
+    }
     # The window at the top left, as large as the runner's display lets it be (up to 1280 x 800).
     $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     [void][Win]::MoveWindow($script:Hwnd, 0, 0, [Math]::Min(1280, $area.Width), [Math]::Min(800, $area.Height), $true)
     Write-Log ('display {0} x {1}' -f $area.Width, $area.Height)
     Set-Foreground
     Write-Log ("launched {0} (pid {1}, window {2:X}), file {3}" -f (Split-Path $Exe -Leaf), $script:App.Id, $script:Hwnd.ToInt64(), $File)
+    if (-not $NoCdp) {
+        # The DevTools port answers only once the page has had a real click (round 2: idle for 90 s it
+        # never answered; after one click and a few keys it answered at once). The click is in the
+        # empty lower right of the page, where there is nothing to press.
+        $deadline = (Get-Date).AddSeconds(60)
+        $rect = ''
+        while ((Get-Date) -lt $deadline) { $rect = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND'); if ($rect) { break }; Start-Sleep -Milliseconds 500 }
+        if (-not $rect) { throw 'the WebView2 window did not appear within 60 s' }
+        Start-Sleep -Seconds 5
+        $rc = $rect.Split(',') | ForEach-Object { [int]$_ }
+        [Win]::Click([int]($rc[0] + 0.78 * ($rc[2] - $rc[0])), [int]($rc[1] + 0.88 * ($rc[3] - $rc[1])))
+        Start-Sleep -Seconds 1
+        Open-Cdp
+    }
 }
 
 function Set-Foreground {
@@ -204,9 +329,10 @@ function Set-Foreground {
 function Stop-Omriss {
     if (-not $script:App) { return }
     $app = $script:App
+    Close-Cdp
     $ids = Get-Tree $app.Id
     if (-not $app.HasExited) {
-        [void]$app.CloseMainWindow()
+        [void][Win]::PostMessage($script:Hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE, as the close button sends
         if (-not $app.WaitForExit(20000)) { Write-Log 'omriss did not close within 20 s: killed'; $app.Kill(); [void]$app.WaitForExit(10000) }
     }
     foreach ($id in $ids) { if ($id -ne $app.Id) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } }
@@ -243,40 +369,119 @@ function Send-Text([string]$Text, [int]$DelayMs) {
     }
 }
 
-# -- reading the application: UI Automation ----------------------------------
+# -- reading the application: the DevTools protocol, for reading only -----------
+#
+# UI Automation sees the WebView2 window down to "Chrome Legacy Window" and nothing of the page
+# (round 2's diagnosis), so the page is read through WebView2's DevTools port instead: a
+# rectangle, the focus, the length of the text, the status line. Nothing is written to the page
+# through it, and no key goes through it: every key and click is SendInput. The port is opened by
+# the policy WebView2 reads for AdditionalBrowserArguments (the environment variable was not
+# honoured), set on this disposable runner by Set-WebViewPolicy.
 
-function Get-Root { return [Windows.Automation.AutomationElement]::FromHandle($script:Hwnd) }
+$script:CdpPort = 0
+$script:Ws = $null
+$script:CdpId = 0
 
-# The first element below the window with this exact name; $null if none.
-function Find-Named([string]$Name) {
-    $cond = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)
-    return (Get-Root).FindFirst([Windows.Automation.TreeScope]::Descendants, $cond)
+function Set-WebViewPolicy([bool]$On) {
+    # Port 0: the browser picks a free one and writes it to DevToolsActivePort in its profile. A fixed
+    # port (9222, 9333) was listened on and never answered, and wrote no such file (round 2).
+    $value = '--remote-debugging-port=0 --remote-allow-origins=*'
+    foreach ($hive in 'HKCU:', 'HKLM:') {
+        $k = $hive + '\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+        if ($On) {
+            New-Item -Path $k -Force | Out-Null
+            New-ItemProperty -Path $k -Name 'omriss.exe' -Value $value -PropertyType String -Force | Out-Null
+        }
+        elseif (Test-Path $k) { Remove-Item -Path $k -Recurse -Force }
+    }
 }
 
-function Wait-Named([string]$Name, [int]$Seconds) {
-    $deadline = (Get-Date).AddSeconds($Seconds)
+function Open-Cdp([string]$PortFile = '') {
+    $deadline = (Get-Date).AddSeconds(90)
+    $last = ''
     while ((Get-Date) -lt $deadline) {
-        $e = Find-Named $Name
-        if ($e) { return $e }
+        try {
+            $portFile = if ($PortFile) { $PortFile } else { Join-Path $script:WebViewData 'EBWebView\DevToolsActivePort' }
+            if (-not (Test-Path $portFile)) { $last = 'no DevToolsActivePort yet'; Start-Sleep -Milliseconds 500; continue }
+            $script:CdpPort = [int](Get-Content $portFile)[0]
+            $targets = @(Invoke-RestMethod -UseBasicParsing -Uri ('http://127.0.0.1:{0}/json' -f $script:CdpPort) -TimeoutSec 5)
+            $page = $targets | Where-Object { $_.type -eq 'page' } | Select-Object -First 1
+            if ($page) {
+                $ws = New-Object Net.WebSockets.ClientWebSocket
+                if (-not $ws.ConnectAsync([Uri]$page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait(10000)) { throw 'connect timed out' }
+                $script:Ws = $ws
+                $ready = Invoke-Cdp 'document.readyState'
+                if ($ready -eq 'complete') { Write-Log ('devtools: page ' + $page.url); return }
+                Close-Cdp
+            }
+        }
+        catch { $last = $_.Exception.Message }
         Start-Sleep -Milliseconds 500
     }
-    return $null
+    throw ('the page could not be reached through the DevTools port: ' + $last)
 }
 
-# Every name below the window, joined: what is on the screen, as an assistive technology reads it.
-function Get-AllNames {
-    $all = (Get-Root).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
-    $names = New-Object System.Collections.ArrayList
-    foreach ($e in $all) { try { $n = $e.Current.Name; if ($n) { [void]$names.Add($n) } } catch { } }
-    return ($names -join "`n")
+function Close-Cdp {
+    if ($script:Ws) { try { $script:Ws.Dispose() } catch { } }
+    $script:Ws = $null
 }
 
-function Focus-Field([string]$Name, [int]$Seconds) {
-    $e = Wait-Named $Name $Seconds
-    if (-not $e) { throw ("no '" + $Name + "' in the window within " + $Seconds + " s") }
-    $e.SetFocus()
+# Evaluates an expression in the page and returns its value (for reading: nothing here changes the page).
+function Invoke-Cdp([string]$Expression) {
+    if (-not $script:Ws) { throw 'no DevTools connection' }
+    $script:CdpId++
+    $id = $script:CdpId
+    $msg = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $Expression; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 6
+    $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
+    if (-not $script:Ws.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).Wait(20000)) { throw 'DevTools send timed out' }
+    $buffer = New-Object byte[] 65536
+    while ($true) {
+        $ms = New-Object IO.MemoryStream
+        do {
+            $t = $script:Ws.ReceiveAsync([ArraySegment[byte]]::new($buffer), [Threading.CancellationToken]::None)
+            if (-not $t.Wait(60000)) { throw 'DevTools did not answer within 60 s' }
+            $r = $t.Result
+            if ($r.MessageType -eq [Net.WebSockets.WebSocketMessageType]::Close) { throw 'DevTools closed the connection' }
+            $ms.Write($buffer, 0, $r.Count)
+        } until ($r.EndOfMessage)
+        $o = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json
+        if ($o.PSObject.Properties['id'] -and $o.id -eq $id) {
+            if ($o.PSObject.Properties['error']) { throw ('DevTools: ' + $o.error.message) }
+            if ($o.result.PSObject.Properties['exceptionDetails']) { throw ('the page: ' + $o.result.exceptionDetails.text) }
+            if ($o.result.result.PSObject.Properties['value']) { return $o.result.result.value }
+            return $null
+        }
+    }
+}
+
+# What the page says on the screen (the status line included).
+function Get-AllNames { return [string](Invoke-Cdp 'document.body.innerText') }
+
+function Get-FieldState([string]$Label) {
+    $j = Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Label + '"]'');if(!e)return JSON.stringify({found:false});var r=e.getBoundingClientRect();return JSON.stringify({found:true,x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,dpr:window.devicePixelRatio,focus:document.activeElement===e,len:e.value.length,start:e.selectionStart});})()')
+    return ($j | ConvertFrom-Json)
+}
+
+# The field with this label, clicked with the mouse (SendInput) at its middle, and checked to have the focus.
+function Focus-Field([string]$Label, [int]$Seconds) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    $st = $null
+    while ((Get-Date) -lt $deadline) {
+        try { $st = Get-FieldState $Label; if ($st.found -and $st.w -gt 0) { break } } catch { }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $st -or -not $st.found) { throw ("no field '" + $Label + "' in the page within " + $Seconds + " s") }
+    $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if (-not $host_) { throw 'no WebView2 window to click into' }
+    $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
+    $visibleH = [Math]::Min($st.h, $st.ih - $st.y)
+    $px = [int]($rc[0] + ($st.x + $st.w / 2) * $st.dpr)
+    $py = [int]($rc[1] + ($st.y + $visibleH / 2) * $st.dpr)
+    Write-Log ('click the field at {0},{1} (field {2},{3} {4}x{5}, dpr {6}, page at {7},{8})' -f $px, $py, $st.x, $st.y, $st.w, $st.h, $st.dpr, $rc[0], $rc[1])
+    [Win]::Click($px, $py)
     Start-Sleep -Milliseconds 400
-    if (-not $e.Current.HasKeyboardFocus) { throw ("'" + $Name + "' did not take the keyboard focus") }
+    $st = Get-FieldState $Label
+    if (-not $st.focus) { throw ("'" + $Label + "' did not take the focus when clicked") }
 }
 
 # -- evidence -----------------------------------------------------------------
@@ -301,6 +506,7 @@ function Save-Shot([string]$Out, [string]$Name) {
 # Returns the loops, to be stopped with Stop-Load. Re-applied by Hold-Core after the WebView's
 # own processes have started.
 function Start-Load([int]$Loops) {
+    Free-Core0
     $procs = @()
     for ($i = 0; $i -lt $Loops; $i++) {
         $p = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-Command', 'while ($true) { }' -PassThru -WindowStyle Hidden
@@ -310,7 +516,28 @@ function Start-Load([int]$Loops) {
     return $procs
 }
 
-function Stop-Load($Procs) { foreach ($p in $Procs) { try { $p.Kill() } catch { } } }
+function Stop-Load($Procs) { foreach ($p in $Procs) { try { $p.Kill() } catch { } }; Restore-Cores }
+
+# The core the application is held to is no one else's: the runner's own agent (its worker keeps
+# the job in touch with GitHub; round 1 lost contact with it in a loaded run) and this script
+# (whose key timing is what is being tested) move to the other cores while the load runs.
+$script:FreedProcs = @()
+function Free-Core0 {
+    $n = [Environment]::ProcessorCount
+    if ($n -lt 2) { Write-Log 'one core only: the runner cannot be given a core of its own'; return }
+    $mask = [IntPtr]((1 -shl $n) - 2)
+    $names = @('Runner.Worker', 'Runner.Listener', 'powershell', 'pwsh')
+    foreach ($p in (Get-Process | Where-Object { $names -contains $_.ProcessName })) {
+        try { $p.ProcessorAffinity = $mask; $script:FreedProcs += $p.Id } catch { }
+    }
+    Write-Log ('{0} cores; {1} processes (runner agent, this script) moved off core 0' -f $n, $script:FreedProcs.Count)
+}
+function Restore-Cores {
+    $n = [Environment]::ProcessorCount
+    $all = [IntPtr]((1 -shl $n) - 1)
+    foreach ($id in $script:FreedProcs) { try { $q = Get-Process -Id $id; $q.ProcessorAffinity = $all } catch { } }
+    $script:FreedProcs = @()
+}
 
 function Hold-Core {
     $held = 0; $refused = 0
@@ -376,4 +603,64 @@ public static class L
 '@
     $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
     return ((& powershell.exe -NoProfile -EncodedCommand $enc) -join ' ')
+}
+
+# -- the Japanese input method (Text Services Framework) ------------------------
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class Tsf
+{
+    [ComImport, Guid("71c6e74c-0f28-11d8-a82a-00065b84435c"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITfInputProcessorProfileMgr
+    {
+        [PreserveSig] int ActivateProfile(uint profileType, ushort langId, ref Guid clsid, ref Guid profile, IntPtr hkl, uint flags);
+    }
+
+    // Makes this input method the active one of the session, as the language bar's switch does.
+    // Returns the HRESULT, as text.
+    public static string Activate(string clsid, string profile, ushort langId)
+    {
+        Type t = Type.GetTypeFromCLSID(new Guid("33C53A50-F456-4884-B049-85FD643ECFED"));
+        object o = Activator.CreateInstance(t);
+        ITfInputProcessorProfileMgr mgr = (ITfInputProcessorProfileMgr)o;
+        Guid c = new Guid(clsid);
+        Guid p = new Guid(profile);
+        int hr = mgr.ActivateProfile(1, langId, ref c, ref p, IntPtr.Zero, 0x20000000 | 1);
+        return "0x" + hr.ToString("X8");
+    }
+}
+'@
+
+# The Microsoft Japanese input method: the profile the language list names (round 2: a TSF one).
+function Enable-JapaneseIme {
+    $r = [Tsf]::Activate('{03B5835F-F03C-411B-9CE2-AA23E1171E36}', '{A76C93D9-5523-4E90-AAFA-4DB112F9AC76}', 0x0411)
+    Write-Log ('ActivateProfile (Microsoft IME, Japanese): HRESULT ' + $r)
+}
+
+# What the field holds at its start, as a log line (reading only).
+function Get-FieldHead([string]$Label, [int]$Chars) {
+    return [string](Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Label + '"]'');return e?JSON.stringify({head:e.value.substring(0,' + $Chars + '),len:e.value.length,start:e.selectionStart,end:e.selectionEnd}):"no field";})()'))
+}
+
+# Passive observers on the page (they only record): what the input method and the keys do to the
+# field, for the log of a check that fails. Read back with Get-FieldEvents.
+function Watch-FieldEvents {
+    [void](Invoke-Cdp '(function(){var L=window.__ev=[];function t(){return document.querySelector("textarea");}["compositionstart","compositionupdate","compositionend","keydown","beforeinput","input","focusout"].forEach(function(n){document.addEventListener(n,function(e){var x=t();L.push(n+(e.key?":"+e.key:"")+(e.data!=null?"["+e.data+"]":"")+(e.inputType?"/"+e.inputType:"")+"@"+(x?x.selectionStart+"-"+x.selectionEnd:"?"));},true);});document.addEventListener("selectionchange",function(){var x=t();L.push("sel@"+(x?x.selectionStart+"-"+x.selectionEnd:"?"));});return "ok";})()')
+}
+function Get-FieldEvents { return [string](Invoke-Cdp 'JSON.stringify(window.__ev||[])') }
+
+# Ctrl+S that does not go through the input method: Ctrl is pressed with SendInput (the input method
+# lets it through), S is posted to the page's window. With a conversion in progress the input method
+# takes a real Ctrl+S for itself (it moves its cursor left: the same in a plain Edge page, round 2).
+function Send-CtrlSPosted {
+    $target = [Win]::FindChildHandle($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if ($target -eq [IntPtr]::Zero) { throw 'no WebView2 window to post to' }
+    [Win]::Key(0x11, $false)
+    Start-Sleep -Milliseconds 60
+    [Win]::PostKey($target, 0x53)
+    Start-Sleep -Milliseconds 60
+    [Win]::Key(0x11, $true)
 }

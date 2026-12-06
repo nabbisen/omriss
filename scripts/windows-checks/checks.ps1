@@ -33,6 +33,7 @@ $script:Log = Join-Path $Out ('checks-' + (Get-Date -Format 'HHmmss') + '.log')
 $work = Join-Path $env:RUNNER_TEMP 'omriss-checks'
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
+Set-WebViewPolicy $true      # the DevTools port, to read the page through (lib.ps1)
 
 $Section = 'Edit section text'
 $HeadLine = "# Long section`n"
@@ -51,9 +52,9 @@ function Get-Refusal {
 
 # -- item 1: typing stays where it was typed ----------------------------------
 
-function Test-Typing([int]$Delay, [bool]$Loaded) {
-    $label = ('typing at {0} ms, {1}' -f $Delay, $(if ($Loaded) { 'held to one busy core' } else { 'idle' }))
-    $id = ('typing-{0}-{1}' -f $Delay, $(if ($Loaded) { 'loaded' } else { 'idle' }))
+function Test-Typing([int]$Delay, [bool]$Loaded, [int]$Try) {
+    $label = ('typing at {0} ms, {1}, try {2}' -f $Delay, $(if ($Loaded) { 'held to one busy core' } else { 'idle' }), $Try)
+    $id = ('typing-{0}-{1}-{2}' -f $Delay, $(if ($Loaded) { 'loaded' } else { 'idle' }), $Try)
     $file = Join-Path $work ($id + '.md')
     $original = New-LongText 4000
     Write-Bytes $file $original
@@ -92,7 +93,11 @@ function Test-Typing([int]$Delay, [bool]$Loaded) {
 }
 
 function Run-Typing {
-    foreach ($loaded in @($false, $true)) { foreach ($delay in @(12, 40, 60)) { Test-Typing $delay $loaded } }
+    # Idle: each speed three times. 0.18.0 loses the start of a sentence at 40 ms about seven times in ten, so a
+    # single try would let it through now and then; nine tries do not (round 2: 5 of 7 runs of 0.18.0 failed
+    # with one try, and the current code passed every one of its tries).
+    foreach ($try in 1, 2, 3) { foreach ($delay in @(12, 40, 60)) { Test-Typing $delay $false $try } }
+    foreach ($delay in @(12, 40, 60)) { Test-Typing $delay $true 1 }
 }
 
 # -- item 3: check J, Windows -------------------------------------------------
@@ -167,30 +172,41 @@ function Run-Japanese {
     $desu = ([string][char]0x3067) + [char]0x3059                           # desu
     $allowed = @(($word + $desu), ($kana + $desu))
     try {
+        Enable-JapaneseIme
         Start-Omriss $Exe $file $Out
-        Focus-Field $Section 90
-        Start-Sleep -Seconds 2
-        # The window's keyboard layout: Japanese, with its input method on.
-        $hkl = [Win]::LoadKeyboardLayout('E0010411', 1)
-        [void][Win]::PostMessage($script:Hwnd, 0x50, [IntPtr]::Zero, $hkl)
+        Enable-JapaneseIme
         Start-Sleep -Seconds 1
         Write-Log ('keyboard layout of the window: ' + [Win]::LayoutOf($script:Hwnd))
-        Focus-Field $Section 30
+        Focus-Field $Section 90
+        Watch-FieldEvents
         Send-Chord @('Ctrl', 'Home')
         Start-Sleep -Milliseconds 300
         [Win]::Key(0x16, $false); [Win]::Key(0x16, $true)     # VK_IME_ON
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 700
         Send-Text 'nihongo' 60
-        Start-Sleep -Milliseconds 600
-        Send-Chord @('Space')                                  # convert
         Start-Sleep -Milliseconds 800
+        Write-Log ('composing: ' + (Get-FieldHead $Section 40))
+        Save-Shot $Out 'japanese-composing'
+        Send-Chord @('Space')                                  # convert
+        Start-Sleep -Milliseconds 900
+        Write-Log ('converted, not yet committed: ' + (Get-FieldHead $Section 40))
         Save-Shot $Out 'japanese-converting'
-        Send-Chord @('Ctrl', 'S')
+        # Save while the word is still being composed. A real Ctrl+S cannot be used here: the Microsoft IME
+        # takes it for itself while it is composing or converting (it moves its own cursor left), and the page
+        # never sees an S: the same in a plain Edge page, and the same in 0.18.0 (round 2, RFC-090 PR 6). So Ctrl
+        # is a real key and S is posted to the page's window (Send-CtrlSPosted). The save is proved from the file.
+        Send-CtrlSPosted
+        Start-Sleep -Seconds 2
+        $onDisk = Read-Text $file
+        Write-Log ('file on disk after that Ctrl+S: ' + ($onDisk.Substring(0, [Math]::Min(30, $onDisk.Length)) -replace "`n", '\n'))
         Start-Sleep -Seconds 3
+        Write-Log ('after Ctrl+S: ' + (Get-FieldHead $Section 40))
         Send-Text 'desu' 60                                    # go on typing
-        Start-Sleep -Milliseconds 600
+        Start-Sleep -Milliseconds 800
         Send-Chord @('Enter')
         Start-Sleep -Seconds 2
+        Write-Log ('after typing on: ' + (Get-FieldHead $Section 40))
+        Write-Log ('events seen by the page: ' + (Get-FieldEvents))
         Send-Chord @('Ctrl', 'S')
         $text = Wait-File $file { param($t) $allowed | Where-Object { $t -ceq $original.Insert($HeadLine.Length, $_) } } 40
         Save-Shot $Out 'japanese-saved'
@@ -231,16 +247,27 @@ function Run-Language {
         Write-Log ('display languages before, for a fresh process: ' + (Get-FreshLanguages))
         $english = Get-StartScreenNames
         if (-not $english.Contains('Undo')) { Add-Result $label 'FAIL' 'with the runner as it is, the start screen has no English "Undo": the check cannot tell the languages apart'; return }
-        Set-WinUILanguageOverride -Language ja-JP
-        Start-Sleep -Seconds 2
-        # What the operating system says to a process started now: the call omriss makes.
-        $after = Get-FreshLanguages
-        $seen = (& powershell.exe -NoProfile -Command '[System.Globalization.CultureInfo]::CurrentUICulture.Name') -join ''
-        Write-Log ('display languages after the override, for a fresh process: ' + $after + '; its UI culture: ' + $seen)
+        # Ways to make a process started now be told "ja-JP", tried in turn until one is (GetUserPreferredUILanguages
+        # only names a display language that is installed, so the language pack comes first).
+        $after = ''
+        $seen = ''
+        $how = @(
+            @{ Name = 'Set-WinUILanguageOverride'; Do = { Set-WinUILanguageOverride -Language ja-JP } },
+            @{ Name = 'PreferredUILanguages in the registry'; Do = {
+                New-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'PreferredUILanguages' -PropertyType MultiString -Value @('ja-JP') -Force | Out-Null } }
+        )
+        foreach ($m in $how) {
+            try { & $m.Do } catch { Write-Log ($m.Name + ' stopped: ' + $_.Exception.Message) }
+            Start-Sleep -Seconds 2
+            $after = Get-FreshLanguages
+            $seen = (& powershell.exe -NoProfile -Command '[System.Globalization.CultureInfo]::CurrentUICulture.Name') -join ''
+            Write-Log ('after ' + $m.Name + ', for a fresh process: ' + $after + '; its UI culture: ' + $seen)
+            if ($after -match 'ja') { break }
+        }
         $japanese = Get-StartScreenNames
         if ($japanese.Contains($ja)) { Add-Result $label 'pass' ('the start screen is in Japanese (' + $ja + ') with no saved preference; in English before the override'); return }
         if ($seen -notmatch '^ja' -and $after -notmatch 'ja') {
-            Add-Result $label 'not-run' ('the runner cannot be given a Japanese display language for a fresh launch: after Set-WinUILanguageOverride the system still reports "' + $after + '" (a fresh process: "' + $seen + '")')
+            Add-Result $label 'not-run' ('the runner cannot be given a Japanese display language for a fresh launch: after Set-WinUILanguageOverride and a PreferredUILanguages entry in the registry the system still reports "' + $after + '" (a fresh process: "' + $seen + '")')
             return
         }
         Add-Result $label 'FAIL' ('the system reports "' + $after + '" (a fresh process "' + $seen + '") and omriss still starts in English')
@@ -250,18 +277,21 @@ function Run-Language {
 
 # -- run ----------------------------------------------------------------------
 
-$wanted = @($Items -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-Write-Log ('omriss: ' + $Exe + ' (' + (Get-Item $Exe).Length + ' bytes, sha256 ' + (Get-FileHash $Exe -Algorithm SHA256).Hash + ')')
-Write-Log ('items: ' + ($wanted -join ', '))
-foreach ($item in $wanted) {
-    switch ($item) {
-        'typing' { Run-Typing }
-        'large' { Run-Large }
-        'japanese' { Run-Japanese }
-        'language' { Run-Language }
-        default { throw ('unknown item: ' + $item) }
+try {
+    $wanted = @($Items -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    Write-Log ('omriss: ' + $Exe + ' (' + (Get-Item $Exe).Length + ' bytes, sha256 ' + (Get-FileHash $Exe -Algorithm SHA256).Hash + ')')
+    Write-Log ('items: ' + ($wanted -join ', '))
+    foreach ($item in $wanted) {
+        switch ($item) {
+            'typing' { Run-Typing }
+            'large' { Run-Large }
+            'japanese' { Run-Japanese }
+            'language' { Run-Language }
+            default { throw ('unknown item: ' + $item) }
+        }
     }
 }
+finally { Set-WebViewPolicy $false }
 Save-Results $Out
 
 $failed = @($script:Results | Where-Object { $_.Status -eq 'FAIL' })

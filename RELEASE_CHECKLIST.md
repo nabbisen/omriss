@@ -269,18 +269,29 @@ owner to type; the owner's part of a release is the authorisation and the Store 
 
 | Step of the job | RFC-090 §11 | What a pass means |
 |---|---|---|
-| Fast typing stays where it was typed | 1 | six runs (12, 40, 60 ms; idle and one busy core): the file is the original with the sentence at the start, byte for byte, also after close and reopen |
+| Fast typing stays where it was typed | 1 | twelve runs (12, 40, 60 ms: each three times idle, and once with the application held to one busy core): the file is the original with the sentence at the start, byte for byte, also after close and reopen |
 | Check J, a large text | 3 | `big.md` (1 MB) and `normal.md` (100 KB): the typed characters are in the file once; the refusal never shows |
-| Japanese typed through the input method | 2 | the Microsoft Japanese input method installed by the job: the word and what follows are at the start, whole, in order |
-| With Japanese as the display language, omriss starts in Japanese | 4 (check H, step 22) | the start screen is in Japanese with no saved language |
+| Japanese typed through the input method | 2 | the Microsoft Japanese input method installed by the job: a word composed and converted at the start of a section, saved while it is still being converted, then typing on: the word and what follows are at the start, whole, in order. The save is a posted Ctrl+S (see below) |
+| With Japanese as the display language, omriss starts in Japanese | 4 (check H, step 22) | the start screen is in Japanese with no saved language. **On `windows-latest` this has so far always been `not-run`**: the runner's display language stays English |
+
+**How it types and reads.** Every key and every click is a real input event (`SendInput`). The page is
+read, never written, through WebView2's DevTools port (a rectangle, the focus, the text of the field,
+the status line): UI Automation sees nothing inside the page. The saved file is the proof of every
+check. **One exception:** with the Japanese input method converting a word, a real Ctrl+S never
+reaches the page (the input method takes it and moves its own cursor left; the same in a plain Edge
+page and in 0.18.0), so the job presses Ctrl and posts the S to the page's window.
 
 **How to read it.** The run's summary lists each check with `pass`, `FAIL` or `not-run` and what was
-seen; the artifact `windows-checks` holds a log and a screenshot of each run. `FAIL` and a `not-run`
+seen; the artifact `windows-checks` holds a log and a screenshot of each run (the log has, for the Japanese step, the events the page saw). `FAIL` and a `not-run`
 of the first three block the release. `not-run` of the last (the runner cannot be given a Japanese
 display language) is for the architect to decide; it is not a hand step.
 
 **The proof that it can fail:** run the workflow by hand (`workflow_dispatch`) with `binary-ref`
-`0.18.0`: the fast-typing step must fail. When it does not, the load is too light: raise `loops`.
+`0.18.0`. The fast-typing step fails in every run (three of three, at 40 ms idle each of its three
+tries: only the first letters of the sentence reach the file), and the Japanese step fails in most
+(the caret jumps to the end of the document after the save, so what is typed next lands there). The
+run links are in `.git-exclude/review-request/090-windows-checks-2/README.md`. When the typing step
+ever does not fail on 0.18.0, the checks have lost their teeth.
 
 ### Windows-Only Step (from 0.17.0)
 
