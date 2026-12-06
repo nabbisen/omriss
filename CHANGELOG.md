@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-07
+
 ### Fixed
 
 - **Typing could lose letters, or put them in the wrong place.** On a busy or slow
