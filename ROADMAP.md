@@ -6,7 +6,7 @@ breakdown live in the design documents:
 - RFC index: [`rfcs/README.md`](rfcs/README.md)
 - Lifecycle policy: [`rfcs/done/000-rfc-lifecycle-policy.md`](rfcs/done/000-rfc-lifecycle-policy.md)
 
-Status snapshot (**v0.18.0 released 2026-12-04**; 0.19.0's scope is below):
+Status snapshot (**v0.18.1 released 2026-12-07**; 0.19.0's scope is below):
 0.18.0's scope — items 1–14 below and the two stretch items, RFC-072 and RFC-068 —
 is done, with RFC-078 moved to 0.19.0 (item 2 was withdrawn, and the window-close
 guard of item 5 left the scope; both are recorded where they are listed). At
@@ -41,6 +41,15 @@ Microsoft Store.
 Four small fixes were taken after the feature work was "done" and before the
 tag, then the scope was frozen. `RELEASE_CHECKLIST.md` carries the reviewer's
 record of what was verified and what was not.
+
+## 0.18.1 — released 2026-12-07
+
+A correction release (owner, 2026-12-04):
+- **RFC-090:** typing on a busy or slow machine lost letters. Proven on
+  Windows by machine: 0.18.0 fails and 0.18.1 passes (RFC-090 §12).
+- **RFC-089:** the third-party licence notices.
+
+It also introduced the Windows checks that gate every release (RFC-090 §11).
 
 ## 0.18.0 — released 2026-12-04
 
@@ -134,7 +143,18 @@ That is the right shape after a feature release whose own validation produced
 this much — but it should be called what it is, so nobody opens the changelog
 expecting a headline.
 
-## 0.19.0 — scope (owner approval, 2026-12-04)
+## 0.19.0 — scope (owner approval, 2026-12-04; revised 2026-12-07, awaiting approval)
+
+**The revision (2026-12-07).** Since the scope was approved, 0.18.1 shipped
+items 1 and 7, and the owner set a rule the scope broke: "I don't have the
+time to build a Windows environment and manually enter the keys each time it's
+released" (2026-12-05). The scope gave the owner two Windows runs by hand. Now:
+- every Windows check runs by machine (item 1a), as 0.18.1's typing checks
+  already do;
+- the release's last hand steps, crates.io and the Store, become one approval
+  (item 1b);
+- RFC-090's recorded findings take item 7's place.
+Nothing else changes.
 
 **Theme: M16, "Readable and operable" — after correcting what is wrong today.**
 
@@ -153,13 +173,16 @@ which runs second**: its answer can bring work into the release, so it comes ear
 
 | # | Work | Why it is in, and why here |
 |---|---|---|
-| 1 | **Third-party licence notices** (RFC-089 §5) | Every binary shipped so far, 0.17.0 and 0.18.0, omits notices that its dependencies' MIT, BSD and Apache licences require. A `THIRD-PARTY-LICENSES` file generated from `Cargo.lock`, in the tarball and the MSIX, and CI checks it is there. First, because it is an obligation already unmet. It is release-pipeline work, so it carries the pipeline's debt with it: `test-release-tag-commit.sh` still names 0.18.0 and would fail at 0.19.0's tag commit |
-| 2 | **`rfd` 0.18** (RFC-089 §8) | Clears three unmaintained-crate warnings. It changes the file dialog every user goes through, so it lands early enough for both Windows runs to exercise it |
+| 1 | **Shipped in 0.18.1.** **Third-party licence notices** (RFC-089 §5) | Every binary shipped so far, 0.17.0 and 0.18.0, omits notices that its dependencies' MIT, BSD and Apache licences require. A `THIRD-PARTY-LICENSES` file generated from `Cargo.lock`, in the tarball and the MSIX, and CI checks it is there. First, because it is an obligation already unmet. It is release-pipeline work, so it carries the pipeline's debt with it: `test-release-tag-commit.sh` still names 0.18.0 and would fail at 0.19.0's tag commit |
+| 1a | **Every Windows check by machine** (RFC-090 §11's job, extended) | The owner's two Windows runs are withdrawn (owner, 2026-12-05). `windows-checks.yml` gains, each with a check that fails on a build without the change:<br>- the file dialog, through UI Automation (a native dialog, unlike the page);<br>- Z and Y with the Japanese keyboard layout;<br>- the remote-image placeholder, with no network request made;<br>- `lang` in each locale (what Narrator chooses its voice by);<br>- the text-size and `forced-colors` measurements item 10 needs;<br>- the four contrast themes as screenshots for the architect;<br>- the reduced run A–I.<br>First, so that item 2's dialog is checked from its first push. What a runner cannot do is reported to the architect and decided, never handed to the owner |
+| 1b | **A release with no hand steps** | crates.io publishes from `release.yml` by trusted publishing (no stored token). The Store job, already written and switched off, is compared once with a manual submission, then switched on. Both wait on one approval in the GitHub environment: the owner's authorisation, one click. One-time setup by the owner: the crates.io trusted publisher, and the Partner Center credentials. **Reverses the owner's 2026-11-03 deferral of Store automation, so it needs the owner's decision** |
+| 2 | **`rfd` 0.18** (RFC-089 §8) | Clears three unmaintained-crate warnings. It changes the file dialog every user goes through, so it lands after item 1a, which checks the dialog on Windows |
 | 3 | **RFC-064 §9d, H4**: remote images wait for the reader | Previewing a document someone sent you tells them your IP address and when you opened it. It is the only way viewing reaches the network, and it has been open since 0.17.0. The design was settled on 2026-11-04: a visible placeholder with the URL, and a per-document "Load remote images" |
 | 4 | **RFC-083 §5**: settings never lost silently | One bad value in the settings file resets every setting without a word, and the next ordinary action (opening a file, hiding the map) writes the defaults over the file for good. A bad value resets only itself; an unreadable file is moved aside, never overwritten, and the user is told (RFC-083 §10). Writes are already durable (RFC-068, 0.18.0). The language is remembered (RFC-073 §4.5). Storage only: the dialog is item 9 |
 | 5 | **RFC-081 §3.1–§3.2**, and no dead commands | On German QWERTZ the key labelled Z performs Redo; on French AZERTY other letters move. Quick Actions lists Back, Forward, the parent command and itself, and they do nothing. One binding table declares each command's keys, and the interpreter, Quick Actions and the keyboard reference derive from it; letters match what is printed on the key; a guard requires every listed command to have a handler. **No new key is assigned here:** that waits for item 11's study |
 | 6 | **RFC-078** setext H1/H2 level changes | A safe change is refused, and the documented reason is not the real one. Small and designed; moved from 0.18.0 |
-| 7 | **Investigation: letters lost in very fast typing** | From 0.18.0's release run: keys typed 12 ms apart lost about 1 in 20 letters in a section's text area, while every input event arrived. That is faster than any person or auto-repeat, but "nobody types that fast" is not a cause. The dev team finds the cause, and whether any input a person can produce loses text (an input-method commit, auto-repeat, paste, a slow machine), then stops and reports. **If any does, it is a file-integrity defect and is fixed in this release**, as RFC-088 was |
+| 7 | **RFC-090's recorded findings** (§9, §10) | (a) A row menu's operation that fails leaves the view focused on a node the document did not change to: the screen says something happened that did not. Built with item 6's Document Map work. (b) A read-back whose component leaves the screen before its answer leaves one script waiting in the page. The verdict is never applied, but nothing should be left behind. Large text's costs (Search at 1 MB, idle processor use) go to the large-structures release |
+| ~~7~~ | **Done in 0.18.1.** **Investigation: letters lost in very fast typing** | From 0.18.0's release run: keys typed 12 ms apart lost about 1 in 20 letters in a section's text area, while every input event arrived. That is faster than any person or auto-repeat, but "nobody types that fast" is not a cause. The dev team finds the cause, and whether any input a person can produce loses text (an input-method commit, auto-repeat, paste, a slow machine), then stops and reports. **If any does, it is a file-integrity defect and is fixed in this release**, as RFC-088 was |
 
 ### Part 2 — the foundation
 
@@ -179,7 +202,7 @@ which runs second**: its answer can bring work into the release, so it comes ear
 check over the hidden map is part of item 8's matrix. It moves to `done/` when
 both land.
 
-Eleven items: the capacity 0.18.0 named.
+Eleven items: the capacity 0.18.0 named. After the revision, nine are open, plus 1a, 1b and the new 7, which are smaller.
 
 ### Stretch — RFC-074, Flathub
 
@@ -202,8 +225,7 @@ starts designed.
   lost.
 - **It replaces the input path that RFC-088 has just made safe.** 0.19.0
   already carries one change that touches everything, the stylesheet pass. Two
-  in one release would make a regression harder to place and the owner's
-  Windows runs longer.
+  in one release would make a regression harder to place.
 - **Its design does not exist yet.** RFC-086 §5 left it to an RFC of its own.
 
 **The exception is item 7.** If the investigation finds that a person can lose
@@ -219,22 +241,18 @@ exception, ahead of items 3–6. The cheap editor stays out.
 **0.18.1 (owner, 2026-12-04):** RFC-090 and item 1, the licence notices, ship
 first as 0.18.1. Both correct what 0.18.0 got wrong, and nothing else goes in.
 
-### Where the owner is needed
+### The owner's part
 
-Two Windows runs, as in 0.18.0. Each comes with a checklist and needs no setup.
+- **Approvals:** this scope, and each release, as one click in the GitHub
+  environment (item 1b).
+- **The Store listing in Japanese and English:** written by the architect.
+  The owner reads it once, at the release candidate.
+- **RFC-061's participants** are the owner's own arrangement. The release does
+  not wait on them.
 
-1. **Mid-release**, after Part 1 and item 8:
-   - the new file dialog;
-   - Z and Y on the JIS keyboard;
-   - the remote-image placeholder;
-   - Narrator reading each locale in its own voice;
-   - two measurements only Windows can give, needed before item 10 is built:
-     whether WebView2 follows the OS text size, and `forced-colors`.
-2. **End:** the reduced run against the release candidate, including the four
-   Windows contrast themes.
-
-RFC-061's older and low-vision participants, whom the owner is arranging,
-validate item 10 when they are available. The release does not wait on them.
+**No Windows runs by hand** (owner, 2026-12-05). The runner is Windows Server
+2025, not Windows 11. What differs on Windows 11 is not checked by anyone
+before release. It is named in each release's record, not given to the owner.
 
 ### The freeze, and its one exception
 
@@ -253,7 +271,6 @@ loses or alters the user's text is taken in at any point.
 | RFC-060 F-1 | It lives in `dioxus-swdir-tree`, on its own cadence |
 | RFC-069 §2.2, the window-close guard | dioxus-desktop cannot veto a close |
 | A Dioxus upgrade | Pinned at 0.7.9 until DioxusLabs/dioxus#6188 is fixed upstream: the vendored patch's removal condition |
-| Microsoft Store publishing automation | Unchanged: submission stays a manual step |
 
 ### What this release is, named honestly
 
