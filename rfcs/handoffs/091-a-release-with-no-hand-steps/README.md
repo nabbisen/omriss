@@ -1,0 +1,14 @@
+# Handoff: RFC-091 — A Release With No Hand Steps
+
+Related RFC: `../../proposed/091-a-release-with-no-hand-steps.md`
+
+Lifecycle status: inherited from RFC-091.
+
+0.19.0 items 1a and 1b (owner approval, 2026-12-07). A release asks one thing
+of the owner: one approval click. Nothing is ever handed to the owner to run.
+
+Reports: PR 1 `.git-exclude/review-request/091-windows-checks/README.md`; PR 2 `.git-exclude/review-request/091-publishing/README.md`
+
+Files:
+
+- `task-breakdown-pr-plan.md` — the PRs, constraints, gates and proofs

@@ -178,3 +178,33 @@ done. The architect pushes the result to `main` after review.
    0.18.0's. Give both run links.
 
 Report: `.git-exclude/review-request/090-windows-checks-2/README.md`
+
+**PR 6 accepted and pushed (2026-12-07; RFC §12).**
+
+## PR 7 — the recorded findings (0.19.0 item 7)
+
+Build this with RFC-078's Document Map work (0.19.0 item 6), after it.
+
+1. **A row menu's failed operation (RFC §9).** A row menu focuses its node
+   before the operation. If the operation is refused, the view stays on that
+   node, though the document did not move there: the screen says something
+   happened that did not.
+   - **Design:** the view follows the document. After any operation from a
+     row menu, refused or not, the view is re-synced to the document's
+     current node. A refused operation says why in the status line, as it
+     does today.
+   - **Test:** for each row-menu operation that can be refused, the view's
+     node equals the document's after the refusal.
+   - **Mutation:** the re-sync removed.
+2. **A read-back left waiting (RFC §10).** A read-back whose component leaves
+   the screen before its answer leaves one script waiting in the page.
+   - **Design:** when the component leaves, its pending scripts are released
+     by the same `answer` mechanism, not a second one. The verdict is still
+     not applied.
+   - **Test:** unmount with a read-back pending; the page holds no waiting
+     script.
+   - **Mutation:** the release on unmount removed.
+3. If either needs a Windows check (RFC-091 §3), add it to
+   `windows-checks.yml`.
+
+Report: `.git-exclude/review-request/090-findings/README.md`

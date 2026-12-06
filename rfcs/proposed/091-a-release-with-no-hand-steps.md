@@ -1,0 +1,193 @@
+# RFC-091: A Release With No Hand Steps
+
+**Project:** omriss — Omriss Editor
+**Milestone:** 0.19.0, items 1a and 1b (owner approval, 2026-12-07)
+**Status.** Proposed
+**Document type:** Process and pipeline design
+**Primary audience:** Architect, release engineer, QA engineer
+**Depends on:** RFC-090 §11–§12 (the Windows checks), RFC-072 (the release pipeline)
+**Related RFCs:** RFC-042, RFC-062, RFC-064, RFC-079, RFC-080, RFC-081, RFC-089
+
+---
+
+## 1. Summary
+
+The owner's time goes to decisions, not to running a release (owner,
+2026-12-05): "I don't have the time to build a Windows environment and
+manually enter the keys each time it's released."
+
+After this RFC, a release has exactly one act by the owner: **one approval
+click**. Nothing is typed, downloaded, built or submitted by hand. Two parts:
+- **A, the checks (item 1a):** every check that was the owner's Windows run
+  runs by machine, and gates the release.
+- **B, publishing (item 1b):** the GitHub Release, crates.io and the
+  Microsoft Store publish from `release.yml` after that one click.
+
+## 2. What a release asks of people today
+
+| Step | Who | After this RFC |
+|---|---|---|
+| Mid-release Windows run (0.19.0 plan) | owner, by hand | §3, by machine |
+| Reduced run A–I on Windows | owner, by hand (0.17.0) | §3, by machine |
+| Tag commit, tag | architect | unchanged |
+| GitHub Release | `release.yml`, no approval (the `github-release` environment has no reviewer) | after the approval |
+| crates.io, `omriss-core` then `omriss-ui` | architect by hand, with the owner's authorisation for each | §4, by `release.yml` |
+| Microsoft Store submission | owner, by hand, with the MSIX artifact | §4, by `release.yml` |
+
+## 3. A — every Windows check by machine
+
+`windows-checks.yml` (RFC-090 §11) is the one place Windows is checked. It
+uses one method:
+- input is `SendInput`, real keys and clicks;
+- the truth is the saved file's bytes;
+- the page is read through the DevTools port, never written;
+- a native window, such as the file dialog, is read through UI Automation.
+
+**The rule for every item that changes something visible on Windows:** its
+PR adds its Windows check to this job, with a run that fails without the
+change. So the checks grow with the release, never in a run at its end.
+
+### 3.1 Built now, in item 1a
+
+1. **The reduced run A–I** (`RELEASE_CHECKLIST.md`), by machine.
+   - Files are opened through the real Open dialog, read by UI Automation.
+   - Check D records what each key did. It is a record, not pass/fail, as the
+     checklist says.
+   - Check I's markup must show as text.
+   - Check H stays `not-run` (RFC-090 §12.4).
+2. **The file dialog, before `rfd` 0.18 (item 2):** open, cancel, Save As
+   with a new name. Item 2's PR must keep these green.
+3. **The two measurements item 10 needs** (RFC-080):
+   - **text size:** whether WebView2 follows Windows' text size. Set the text
+     scale, launch, read the computed `font-size` of the body and of a
+     section's text;
+   - **forced colors:** whether `forced-colors: active` holds under a
+     contrast theme.
+
+   These are results recorded for the architect, not pass/fail.
+4. **The four contrast themes as screenshots** (Aquatic, Desert, Dusk, Night
+   sky, or the runner's equivalents). Read by the architect at each release
+   candidate. A theme the runner lacks is named in the result.
+
+### 3.2 Added later, by their own items
+
+| Item | Its Windows check |
+|---|---|
+| 4, remote images (RFC-064 H4) | the placeholder shows the URL, and no request leaves the WebView, read from DevTools' network events, until "Load remote images" |
+| 6, one command set (RFC-081 §8) | Z undoes and Y redoes with the Japanese keyboard layout loaded, and with German QWERTZ |
+| 8, presentation (RFC-079) | `lang` on the root in each locale. Narrator chooses its voice by it, so `lang` is the contract, not the voice |
+| 10, RFC-080 | the text sizes and palettes, by layout reads and screenshots |
+
+### 3.3 What a runner cannot do
+
+The runner is Windows Server 2025, not Windows 11. It cannot be given a
+Japanese display language. Each release's record names what was not checked,
+and why. Nothing here becomes a step for the owner. If a check later proves
+impossible, the architect decides what replaces it.
+
+### 3.4 Cost
+
+The job runs on every release, dry runs included, and by hand on a branch.
+If the job passes 30 minutes, the reduced run splits into a parallel job;
+the timeouts stay per step.
+
+## 4. B — publishing after one click
+
+### 4.1 One approval gate
+
+- A new job, `approve`, runs on a new environment, `release-approval`. The
+  owner is its only required reviewer, and "prevent self-review" is off,
+  since the owner is also the one who approves.
+- It `needs` every check: `verify`, `package`, `linux`, `windows-checks`.
+- `release`, `crates` and `publish` all `need` it.
+- **The click is the owner's authorisation** of that release (RFC-042 §5),
+  recorded by GitHub with the name and time. The architect no longer asks
+  for it in chat.
+- A dry run never reaches `approve`.
+
+The existing environments `github-release` and `microsoft-store` keep only
+their secrets. One reviewer in one place, so there is one click.
+
+### 4.2 Order after the click
+
+1. **The GitHub Release**, as today.
+2. **crates.io**: `omriss-core`, then `omriss-ui`, by **trusted publishing**:
+   `rust-lang/crates-io-auth-action` exchanges the job's OIDC token for a
+   short-lived crates.io token. No token is stored anywhere.
+   - The job runs on the environment `crates-io`, and the trusted publisher
+     on crates.io names this repository, `release.yml` and that environment.
+   - It publishes from the tag's tree with `--locked`.
+   - If `omriss-ui` fails after `omriss-core` is published, a rerun skips
+     what is already on crates.io and publishes the rest. Rerunning is safe.
+3. **The Store**: the existing `publish` job, switched on. It `needs` the
+   `crates` job, so the order is fixed.
+
+Each fails with its own name and leaves the others' results standing. A
+version is not "published everywhere or nowhere" across crates.io and the
+Store: no step can be undone across both. The order puts the least
+reversible last but one, and the Store last because its certification can
+take days.
+
+### 4.3 Switching the Store job on
+
+- The `publish` job is written, pinned, and refuses missing credentials. It
+  has never run: its comment says it must first be confirmed against the
+  manual process.
+- **First run:** the first release after this RFC submits through the job. It
+  is compared, by the architect, with the previous manual submission in
+  Partner Center: package, version, and listing untouched.
+- The listing text is not part of the job. It changes rarely and stays in
+  Partner Center.
+
+### 4.4 The owner's one-time setup
+
+An exact guide, with each value's place named, is written by the architect
+once item 1b's wiring is accepted, so that it matches what was built:
+`.git-exclude/release/0.19.0/owner-one-time-setup.md`. The setup:
+1. crates.io: a trusted publisher on `omriss-core` and `omriss-ui`.
+2. Partner Center and Microsoft Entra: an application for the Store, and its
+   five values put on the `microsoft-store` environment as secrets, and
+   `STORE_PUBLISH` set to `true`.
+3. GitHub: the `release-approval` environment with the owner as reviewer.
+
+All three only the owner can do: they are the owner's accounts. Each is done
+once, ever. The architect checks each afterwards from the outside (`gh`, the
+crates.io API) and says what is missing, so the owner never has to verify
+their own setup.
+
+### 4.5 What stays
+
+- The architect makes the tag commit and the tag, after green CI and a dry
+  run.
+- **Store automation reverses the owner's deferral of 2026-11-03** by the
+  owner's decision of 2026-12-07.
+
+## 5. Validation
+
+- A dry run reaches neither `approve` nor anything after it, by
+  `test-release-facts.sh`.
+- `test-release-facts.sh` checks the wiring:
+  - `release`, `crates` and `publish` each need `approve`;
+  - `approve` needs every check;
+  - `publish` needs `crates`;
+  - no publishing job has an `environment` with a reviewer of its own.
+
+  Mutations, each caught.
+- Before each publish, `crates` asks crates.io whether that version exists. A
+  script test, with crates.io's answer faked, covers both cases: present, so
+  skipped; absent, so published.
+- §3.1's checks fail on a build without what they check, where there is such
+  a build:
+  - the reduced run's check I on a build that renders markup;
+  - the dialog on a build that cannot open.
+
+  Say where there is none.
+
+## 6. Acceptance criteria
+
+1. No step of `RELEASE_CHECKLIST.md` asks the owner to run, type, download or
+   submit anything.
+2. A release's owner action is one click, on `release-approval`.
+3. The first release under this RFC publishes to GitHub, crates.io and the
+   Store from `release.yml`, and the architect's comparison (§4.3) is in its
+   record.
