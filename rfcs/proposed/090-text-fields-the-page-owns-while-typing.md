@@ -346,3 +346,43 @@ owner's part of a release is the authorisation and the Store submission.
 
 0.18.1 is tagged after this check passes on the candidate. The check touches
 no application code, so the binary stays the one already reviewed.
+
+## 12. PR 6 accepted: the Windows checks run (2026-12-07)
+
+**Pushed** (`11f4b93`, `8f83f3f`, `689b53d`). On `windows-latest`, on the
+release binary:
+- green on the candidate (`47661119471`, `47661122363`);
+- red on 0.18.0's (`47661111815`, `47661114564`, `47661117236`). Typing at
+  40 ms, idle, lost the sentence after one to three letters in 9 of 9 tries.
+  **So the defect was real on Windows, and the fix is proven there.**
+
+How it reads and types:
+- Every key and the click that focuses a field is `SendInput`.
+- The truth is the saved file's bytes.
+- The page is read, never written, through WebView2's DevTools port. UI
+  Automation sees nothing below WebView2's legacy window.
+
+Decisions:
+1. **Ctrl+S during a conversion is posted to the page's window**, not sent
+   as a real key. The Microsoft input method takes a real Ctrl+S during a
+   conversion as "cursor left", the same in a plain Edge page, so no program
+   can deliver it. The posted S tests what RFC §9.4 is about: a save that
+   arrives while a word is still being composed. 0.18.0 fails it; the caret
+   jumps to the end. The checklist says it is posted, and why.
+2. **The DevTools port answers only after the page has had a real click.**
+   Every launch clicks first. The cause is unknown and recorded. If WebView2
+   changes, the symptom is "the page could not be reached" in every step,
+   which fails the job; it can never pass silently.
+3. **The runner's WebView2 policy key** is written on the runner and removed
+   after the run. The runner is disposable.
+4. **The language item (check H, step 22) is `not-run`.** The runner image
+   cannot give a fresh process a Japanese display language. It is tried on
+   every run. Mapping the system's language tag to omriss's language stays
+   with `locale.rs`'s unit tests. The system call itself is checked only by
+   real use on a Japanese Windows. That is not a step for anyone.
+5. **Lost runners:** `Get-Tree` now keeps only processes created after
+   their parent, so a reused process id is never killed by mistake. 0 of 10
+   lost since; watched.
+
+The loaded runs pass on both binaries on this runner. They stay, for Task
+031's slow machine; the idle 40 ms run is what tells the binaries apart.
