@@ -12,6 +12,11 @@ pub fn PreviewPane(
     on_close: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
+    // Set by the press of "Load remote images", cleared once the sentence that replaces it has
+    // taken focus (RFC-064 §9f.2): the sentence claims focus after that press, and not each time
+    // the preview is opened or moved to a section with remote images, where it is merely drawn
+    // again. The same flag the map's strip uses (`document_map_pane.rs`).
+    let mut claim_focus = use_signal(|| false);
     let preview = session.read().preview(lang);
     let loaded = session.read().remote_images_loaded();
     let html = preview.html;
@@ -21,6 +26,14 @@ pub fn PreviewPane(
         .current_snapshot()
         .map(|s| s.title)
         .unwrap_or_default();
+
+    // The claim ends with the showing it was made for. The effect runs after the render that
+    // drew the attribute, so the focus script has seen it; the next render has none.
+    use_effect(move || {
+        if *claim_focus.read() && loaded {
+            claim_focus.set(false);
+        }
+    });
 
     rsx! {
         div {
@@ -40,7 +53,8 @@ pub fn PreviewPane(
             }
             // RFC-064 §9e.4: the notice appears only when the preview holds a remote image.
             // Pressing the button removes it, so the sentence that replaces it takes focus
-            // (`data-focus-claim`, RFC-087 §8.5) rather than letting it fall to the page.
+            // (`data-focus-claim`, RFC-087 §8.5) rather than letting it fall to the page, and
+            // only then (§9f.2).
             if waiting > 0 && !loaded {
                 div { class: "preview-remote-notice", role: "status",
                     p {
@@ -52,7 +66,10 @@ pub fn PreviewPane(
                     }
                     button {
                         class: "preview-remote-load",
-                        onclick: move |_| session.write().load_remote_images(),
+                        onclick: move |_| {
+                            claim_focus.set(true);
+                            session.write().load_remote_images();
+                        },
                         {t(lang, "preview.remote.load")}
                     }
                 }
@@ -61,7 +78,7 @@ pub fn PreviewPane(
                 div {
                     class: "preview-remote-notice",
                     role: "status",
-                    "data-focus-claim": "true",
+                    "data-focus-claim": if *claim_focus.read() { "true" },
                     p {
                         tabindex: "-1",
                         "data-focus-claim-target": "true",
@@ -81,3 +98,6 @@ pub fn PreviewPane(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

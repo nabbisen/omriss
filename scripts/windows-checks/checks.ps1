@@ -546,6 +546,10 @@ function Run-Remote {
         Start-Sleep -Seconds 2
         Save-Shot $Out 'remote-waiting'
 
+        # 0. The page's head turns DNS prefetching off (RFC-064 9f.3). What the engine does on hover is not claimed.
+        if (-not (Invoke-Cdp '!!document.querySelector("meta[http-equiv=\"x-dns-prefetch-control\"][content=\"off\"]")')) { throw 'the page head has no x-dns-prefetch-control: off' }
+        Add-Result ($label + ': no DNS prefetch') 'pass' 'the head carries x-dns-prefetch-control: off'
+
         # 1. The placeholders say it in words, with each URL as text; the notice counts four and has the button.
         $page = Page-Text
         foreach ($url in 'http://127.0.0.1:9/http.png', 'https://127.0.0.1:9/https.png', '//127.0.0.1:9/scheme.png', '\\127.0.0.1:9\backslash.png') {
@@ -584,12 +588,30 @@ function Run-Remote {
         if (Invoke-Cdp '!!document.querySelector(".preview-body .remote-image")') { throw 'a placeholder is still on the page after the button' }
         if (Invoke-Cdp '!!document.querySelector(".preview-remote-load")') { throw 'the button is still there after it was pressed' }
         Add-Result ($label + ': requests after the button') 'pass' ('the page asked for http, https and the scheme-relative image (`//host` became http://host): ' + ($late -join ' '))
+        # The sentence that replaced the pressed button has focus (RFC-064 9f.2).
+        if (-not (Wait-Js '!!(document.activeElement && document.activeElement.closest(".preview-remote-notice"))' 10)) { throw ('after the button the loaded sentence does not have focus; focus is on: ' + (Invoke-Cdp '(document.activeElement ? document.activeElement.tagName + "." + document.activeElement.className : "nothing")')) }
+        Add-Result ($label + ': focus after the button') 'pass' 'the loaded sentence has focus'
+
         $backslashAsked = @($late | Where-Object { $_ -like '*backslash.png' }).Count -gt 0
         Add-Result ($label + ': the backslash image, once loaded') 'record' ('a page asked the network for the backslash image (`\\host\x`): ' + $backslashAsked + '. It waits like the others either way.')
 
         # 4. What a relative image shows (RFC-064 9e.8): recorded, not changed here.
         $rel = Invoke-Cdp '(function(){var i=document.querySelector(".preview-body img[src$=\"local.png\"]");if(!i)return "no img element";return "complete="+i.complete+" naturalWidth="+i.naturalWidth;})()'
         Add-Result ($label + ': a relative image, today') 'record' ('the relative image element: ' + $rel + '. Not changed by this item.')
+
+        # 5. Back to the source and Preview again (RFC-064 9e.4, 9f.2): the choice is kept, the sentence is drawn,
+        # and it does not take focus, because nothing was pressed.
+        Click-Js '(document.querySelector(".preview-back"))' 15 'the Back button'
+        if (-not (Wait-Js 'document.querySelector("textarea[aria-label=\"Edit section text\"]")' 15)) { throw 'Back did not return to the source' }
+        Click-Js (Js-ByExactText 'button' 'Preview') 20 'the Preview button (again)'
+        if (-not (Wait-Js 'document.querySelector(".preview-remote-notice")' 15)) { throw 'the preview did not open again' }
+        Start-Sleep -Seconds 1
+        if (Invoke-Cdp '!!document.querySelector(".preview-body .remote-image")') { throw 'a placeholder is back after Back and Preview' }
+        if (Invoke-Cdp '!!document.querySelector(".preview-remote-load")') { throw 'the button is back after Back and Preview' }
+        if ((Invoke-Cdp 'document.querySelector(".preview-remote-notice").innerText') -notmatch 'loaded for this document') { throw 'the notice does not say the images are loaded after Back and Preview' }
+        if (Invoke-Cdp '!!(document.activeElement && document.activeElement.closest(".preview-remote-notice"))') { throw 'the loaded sentence took focus again with no press' }
+        Add-Result ($label + ': back and preview again') 'pass' 'still loaded, no placeholder, no button, and the sentence did not take focus'
+
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'remote-failed' } catch { } }
     finally { try { Stop-Omriss } catch { } }

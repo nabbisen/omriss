@@ -42,11 +42,8 @@ fn main() {
                 .with_menu(None)
                 // The page is named before any effect runs (RFC-060 §11 item 2), and the
                 // engine's own undo is off from the first keystroke (0.18.0 D.1).
-                .with_custom_head(format!(
-                    "{}{}",
-                    omriss_components::STARTUP_HEAD,
-                    omriss_components::NO_ENGINE_HISTORY_HEAD
-                )),
+                // and, from RFC-064 §9f.3, no DNS lookup without a click. All of it is `shell::page_head`.
+                .with_custom_head(shell::page_head::page_head()),
         )
         .with_context(locale)
         .with_context(settings)

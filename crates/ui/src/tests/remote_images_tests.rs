@@ -76,12 +76,46 @@ fn opening_the_same_text_again_starts_with_images_waiting() {
 
 #[test]
 fn editing_the_document_does_not_forget_the_choice() {
-    // It belongs to the open document, not to the section on show.
-    let mut s = session();
-    s.load_remote_images();
+    // It belongs to the open document, not to the section on show: an edit of the text, a move to
+    // another section and back, and an undo all leave it.
+    let mut s = EditorSession::open(
+        "# One\n![a diagram](https://example.com/d.png)\n\n# Two\nbody\n".into(),
+        None,
+    )
+    .unwrap();
     let one = s.outline_items()[0].id;
-    s.focus(one).unwrap();
+    let snapshot = s.focus(one).unwrap();
+    s.load_remote_images();
     assert!(s.remote_images_loaded());
+
+    // The document changes: the section's body is edited and committed.
+    let edited = format!("{}more words\n", snapshot.body);
+    s.commit_focused_body(&snapshot, edited).unwrap();
+    assert!(
+        s.current_snapshot().unwrap().body.contains("more words"),
+        "the edit was made"
+    );
+    assert!(s.remote_images_loaded(), "after the edit");
+    let p = s.preview(Locale::En);
+    assert!(
+        p.html.contains("<img src=\"https://example.com/d.png\""),
+        "{}",
+        p.html
+    );
+
+    // Another section, and back.
+    let two = s.outline_items()[1].id;
+    s.focus(two).unwrap();
+    s.focus(one).unwrap();
+    assert!(s.remote_images_loaded(), "after moving between sections");
+
+    // And the edit undone: still this document.
+    s.undo().unwrap();
+    assert!(
+        !s.current_snapshot().unwrap().body.contains("more words"),
+        "the edit was undone"
+    );
+    assert!(s.remote_images_loaded(), "after undo");
 }
 
 // ── where the choice may and may not go (source tests) ──────────────────────

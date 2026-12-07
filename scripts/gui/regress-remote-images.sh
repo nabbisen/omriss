@@ -8,8 +8,9 @@
 # path. The log must be empty with the preview open and the images waiting, and filled after the
 # button. It prints one RESULT line per step, and the log as it stood.
 #
-# **Run it on a build that makes the classifier say Local** (`build-remote-images.sh OUT_DIR`): it must
-# fail there. A check no broken build fails proves nothing.
+# **Run it on both scratch builds** (`build-remote-images.sh OUT_DIR local` and `... leak`): it must fail on
+# each. `local` fails early, at the placeholder; `leak` draws every placeholder right and also emits the
+# remote `<img>`, so only the log check goes red. A check no broken build fails proves nothing.
 #
 # Linux note: the page's own origin here is a custom scheme, so a scheme-relative or backslash image
 # resolves against that and never reaches the server; on Windows the origin is http and it does. The
@@ -43,8 +44,13 @@ A relative image: ![a relative image](local.png)
 MD
 
 log_lines() { grep -c . "$W/requests.log" 2>/dev/null || true; }
+# A condition for `gui_wait_until`, which runs its command on every try: this reads the log each time.
+# (`test "$(log_lines)" -gt 0` expanded the log once, before the first try, and then never changed.)
+log_has_lines() { [ "$(log_lines)" -gt 0 ]; }
 result() { printf 'RESULT %-28s %s\n' "$1" "$2"; }
 fail() { result "$1" "FAIL: $2"; gui_shot "remote-images-FAIL"; log_dump; exit 1; }
+# The tree reports the sentence's own node as focused (the loaded sentence, by its words).
+gui__sentence_focused() { gui_focused | grep -qF "Remote images are loaded for this document."; }
 log_dump() { printf '  request log (%s lines):\n' "$(log_lines)"; sed 's/^/    /' "$W/requests.log"; }
 
 gui_launch "$W/doc.md"
@@ -71,7 +77,7 @@ result "no request while waiting" "pass (log empty after 6 s)"
 # 3. The button: the images load, and the server is asked.
 gui_press button 'Load remote images'
 gui_wait_until "the notice says images are loaded" gui_tree_has "Remote images are loaded for this document."
-gui_wait_until "the server was asked" test "$(log_lines)" -gt 0
+gui_wait_until "the server was asked" log_has_lines
 sleep 3
 gui_tree_has "Remote image not loaded" && fail "images loaded" "a placeholder is still on the page"
 gui_tree_has "Load remote images" && fail "the button is gone" "still there"
@@ -81,7 +87,24 @@ log_dump
 grep -q 'GET /http.png' "$W/requests.log" || fail "the http image was asked for" "no GET /http.png"
 grep -q 'x16\|\\x16' "$W/requests.log" && result "the https image" "its TLS hello reached the server"
 
+# The sentence that replaced the button takes focus, because the button it replaced was pressed
+# (RFC-064 §9f.2).
+gui_wait_until "the loaded sentence has focus" gui__sentence_focused
+result "focus after the button" "pass (the loaded sentence has focus: $(gui_focused | head -1))"
+
 # 4. The choice is this document's, for this session: Back to the source and into the preview again
-# keeps it; it is never written (RFC-064 §9e.4), so a new opening starts waiting (ui tests).
+# keeps it (it is never written, RFC-064 §9e.4, so a new opening starts waiting: ui tests). The
+# sentence is drawn again, and it does **not** take focus this time: nothing was pressed (§9f.2).
+before=$(log_lines)
+gui_press button 'Source'
+gui_wait_until "back at the source" gui_tree_has "Edit section text"
+gui_press button 'Preview'
+gui_wait_until "the preview is open again" gui_tree_has "Remote images are loaded for this document."
+sleep 1
+gui_tree_has "Remote image not loaded" && fail "the choice is kept" "a placeholder is back after Back and Preview"
+gui_tree_has "Load remote images" && fail "the choice is kept" "the button is back after Back and Preview"
+gui__sentence_focused && fail "no claim without a press" "the loaded sentence took focus again: $(gui_focused | head -1)"
+gui_shot "remote-images-reopened"
+result "back and preview again" "pass (still loaded, no placeholder, no button; focus is $(gui_focused | head -1); log $before -> $(log_lines) lines)"
 gui_quit
 result "done" "ok"

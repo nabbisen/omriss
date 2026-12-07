@@ -778,8 +778,8 @@ fn the_shell_is_wired_and_the_engines_history_is_off() {
     );
     assert!(app.iter().any(|l| l == "DocumentSurfaces {"));
 
-    let main = read("../app/src/main.rs").join(" ");
-    assert!(main.contains("omriss_components::NO_ENGINE_HISTORY_HEAD"));
+    let head = read("../app/src/shell/page_head.rs").join(" ");
+    assert!(head.contains("omriss_components::NO_ENGINE_HISTORY_HEAD"));
     for part in [
         "beforeinput",
         "historyUndo",
