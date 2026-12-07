@@ -701,7 +701,12 @@ function Test-Layout([string]$Name, [string]$Klid, [uint16[]]$Undo, [uint16[]]$R
         if ($target -ne [IntPtr]::Zero) { [void][Win]::ChangeLayout($target, $Klid) }
         Write-Log ('keyboard layout of the window after the switch: ' + [Win]::LayoutOf($script:Hwnd) + ' (' + $got + ')')
         Start-Sleep -Seconds 1
-        Focus-Field $Section 60
+        # The click that focuses the field is not what is under test. After the input method is
+        # switched on, one click can go to its window; it is tried again, and each try is logged.
+        for ($try = 1; $try -le 3; $try++) {
+            try { Focus-Field $Section 60; break }
+            catch { Write-Log ('focusing the field, try ' + $try + ': ' + $_.Exception.Message); if ($try -eq 3) { throw }; Start-Sleep -Seconds 2 }
+        }
         [void](Invoke-Cdp 'window.__k=[];addEventListener("keydown",function(e){window.__k.push(e.key+"/"+e.code+(e.ctrlKey?"+ctrl":""));},true);"ok"')
         $before = Get-FieldValue
         Send-Text 'ab' 60
