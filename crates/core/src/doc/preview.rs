@@ -36,6 +36,10 @@ fn html_escape(s: &str) -> String {
 /// erring permissive here only affects whether an ordinary relative path
 /// is recognised as one, never whether `javascript:`/`data:` gets through.
 fn is_allowed_destination(url: &str) -> bool {
+    // Decide on what a browser will read, not on the bytes as written: `java<TAB>script:` and
+    // `  javascript:` are `javascript:` to a WebView (the same reading as `image_destination`).
+    let url = as_a_browser_reads_it(url);
+    let url = url.as_str();
     let Some(colon) = url.find(':') else {
         return true; // no scheme: relative path or bare fragment
     };
@@ -586,6 +590,39 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"), "{html}");
         assert!(html.contains("&lt;b&gt;"), "{html}");
         assert_no_dangerous_markers(&html, "<script>/<b>");
+    }
+
+    /// A browser strips edge spaces and controls and removes tabs and line breaks anywhere before
+    /// it reads a scheme, so the link check reads the destination the same way (RFC-064 §4.2).
+    #[test]
+    fn a_link_scheme_hidden_by_tabs_or_spaces_is_still_refused() {
+        for dest in [
+            "<java\tscript:alert(1)>",
+            "<  javascript:alert(1)>",
+            "<java\nscript:alert(1)>",
+            "<\u{1}javascript:alert(1)>",
+            "<da\tta:text/html,x>",
+            // Character references are decoded before the check sees the destination.
+            "java&#9;script:alert(1)",
+            "&#32;javascript:alert(1)",
+        ] {
+            let src = format!("# A\n[click me]({dest})\n");
+            let d = doc(&src);
+            let id = d.outline().root().children[0];
+            let html = section_html(&d, id, WAIT).unwrap();
+            assert!(!html.contains("href"), "{src:?} kept an href: {html}");
+            assert!(html.contains("click me"), "{html}");
+        }
+        // A relative link and an https link are untouched by the reading.
+        for (dest, href) in [
+            ("notes.md", "href=\"notes.md\""),
+            ("https://x.example/", "href=\"https://x.example/\""),
+        ] {
+            let d = doc(&format!("# A\n[x]({dest})\n"));
+            let id = d.outline().root().children[0];
+            let html = section_html(&d, id, WAIT).unwrap();
+            assert!(html.contains(href), "{dest}: {html}");
+        }
     }
 
     #[test]
