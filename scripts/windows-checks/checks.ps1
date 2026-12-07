@@ -690,7 +690,8 @@ function Run-Settings {
         }
         Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one stays in the file as written'
 
-        # 3. A file another program holds open (FileShare.None): not read, not moved and not written (RFC-083 11.5).
+        # 3. A file another program holds open (FileShare.None): not read, not moved, bytes unchanged (RFC-083 11.5). That no write is
+        # even tried is not visible here: the lock refuses it. The unit tests hold that.
         Stop-Omriss
         $mine = $script:Utf8.GetBytes("font_size = 21`nrecent_files = [ `"/mine.md`" ]`n")
         Reset-Profile $mine $false
@@ -711,7 +712,7 @@ function Run-Settings {
         }
         finally { $lock.Dispose() }
         if (-not (Same-Bytes ([IO.File]::ReadAllBytes($file)) $mine)) { throw 'the file that was held open changed' }
-        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) omriss starts, says it could not be read and left it, writes nothing and moves nothing; the bytes are as they were'
+        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) omriss starts, says it could not be read and left it, and moves nothing; the bytes are as they were (the lock makes the system refuse any write, so that omriss does not try is held by its unit tests, not by this step)'
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'settings-failed' } catch { } }
     finally { try { Stop-Omriss } catch { } }
