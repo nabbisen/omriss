@@ -63,3 +63,25 @@ Report: `.git-exclude/review-request/091-publishing/README.md`
 
 Gates, each PR: `check-workflows.sh`, `test-release-facts.sh`, `check-rfcs`,
 and the run links.
+
+**PR 1 and PR 2 accepted and pushed (2026-12-07; RFC §7).**
+
+## PR 3 — a dry run of a released tag
+
+Found by the architect's dry run from `main` (`47738115232`): `verify` refuses
+any dry run when `[Unreleased]` is empty. That happens right after every
+release. So between a release and the next entry, the release workflow
+cannot be rehearsed, even with `tag` set to the tag just released.
+
+- `release-facts.sh changelog`, in a dry run: **when the ref is an existing
+  bare-semver tag, check that tag's dated section as strictly as a real run
+  does.** Otherwise, as today, `[Unreleased]` must have notes.
+- The same for the metainfo `<release>` check, if it has the same rule.
+- Tests: a dry run of a released tag with an empty `[Unreleased]` passes; a
+  dry run of a branch with an empty `[Unreleased]` still fails; a real run is
+  unchanged. Mutations, each caught.
+- Proof: a dry run from `main` with `tag=0.18.1`. Every job up to
+  `windows-checks` is green, and `approve` and everything after it is
+  skipped. Give the link.
+
+Report: `.git-exclude/review-request/091-dry-run-tag/README.md`

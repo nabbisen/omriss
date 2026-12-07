@@ -266,3 +266,23 @@ scrolling (WCAG 1.4.10).
 
 Limits: [LV] is a 2016 draft; [NNG]'s figures come from websites. Apple's
 guidelines could not be read (JavaScript-only pages).
+
+## 10. Measured on Windows, by machine (RFC-091 PR 1, 2026-12-07)
+
+Run `47723367318`, on `windows-latest` (Windows Server 2025):
+- **Windows' text size: WebView2 follows it by scaling the whole page, not
+  the text.** At 150 %:
+  - `devicePixelRatio` goes from 1 to 1.5;
+  - the computed `font-size` values are unchanged (body 14px, section text
+    13px);
+  - the screenshot shows every control larger.
+
+  So the user's Windows text size and omriss's own text size (§5) multiply.
+  The large-size layout (§5.6, 0.20.0) must hold at their product. Item 10's
+  text sizes are checked with Windows at 100 % and at 150 %.
+- **Contrast themes:** `forced-colors: active` and `prefers-contrast: more`
+  are true under each of the runner's four classic high-contrast themes.
+  - The screenshots show the UI following the theme: yellow window frame,
+    white-on-black controls, bordered buttons.
+  - Windows 11's four themes (Aquatic, Desert, Dusk, Night sky) are not on
+    the runner, and are not checked.

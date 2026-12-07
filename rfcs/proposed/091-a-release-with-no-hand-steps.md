@@ -191,3 +191,35 @@ their own setup.
 3. The first release under this RFC publishes to GitHub, crates.io and the
    Store from `release.yml`, and the architect's comparison (§4.3) is in its
    record.
+
+## 7. PR 1 and PR 2 accepted (2026-12-07)
+
+**PR 1, every Windows check by machine** (`0c4d0d5`):
+- the reduced run A–I through the real Open dialog;
+- the dialog's open, cancel and Save As;
+- the measurements, recorded in RFC-080 §10.
+
+Red on a build that renders markup (`47721750129`, check I) and on one that
+cannot open (`47722556943`). Green in about 15 minutes (`47723367318`), so no
+parallel job.
+
+The dialog is driven by real keys: UI Automation's `SetValue` timed out on
+the runner, so Cancel is Escape. That is how a keyboard user cancels anyway.
+
+**PR 2, publishing after one click** (`e74ae99`):
+- `approve` on `release-approval`, then `release`, `crates` (trusted
+  publishing; skips a version crates.io already has) and the Store;
+- 21 wiring mutations caught; the publish script's cases with crates.io's
+  answer faked.
+
+Decision: **`crates` also needs `release`**. The dev team's reading of §4.2
+is right: the order is enforced, not just intended.
+
+Until the owner's one-time setup (§4.4) is done:
+- a referenced environment that does not exist is created by GitHub with no
+  reviewer, so `approve` would not wait;
+- `crates` fails without a trusted publisher.
+
+The architect checks the setup from outside (`gh api`, crates.io) before
+the next tag, as `RELEASE_CHECKLIST.md` says. No tag is made before it
+passes. Guide: `.git-exclude/release/0.19.0/owner-one-time-setup.md`.
