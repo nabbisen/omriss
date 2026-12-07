@@ -19,7 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language',
+    [string]$Items = 'typing,large,japanese,language,reduced,dialog,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -275,6 +275,326 @@ function Run-Language {
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
 }
 
+
+# -- the reduced run A-I (RELEASE_CHECKLIST.md), by machine -----------------------
+# Files are opened through the real Open dialog, read by UI Automation. Works on COPIES of the tracked
+# fixtures. Check D is a record, not a pass or a fail. Check H is not run here (the language item).
+# A check that fails stops the run: the checks after it are `not-run`.
+
+$Fix = Join-Path $PSScriptRoot '..\..\crates\core\tests\fixtures'
+
+function Page-Text { return [string](Invoke-Cdp 'document.body.innerText') }
+function Status-Line { return [string](Invoke-Cdp '(function(){var f=document.querySelector("footer.statusbar");return f?f.innerText:"";})()') }
+# The button that opens a child section or value: its first text is the title (a count may follow).
+# A row of the Document Map, by its label (a JSON key is a row; so is a heading).
+function Row-Js([string]$Title) { return ('Array.from(document.querySelectorAll(".dx-swdir-label")).filter(function(e){return e.textContent.trim()==="' + $Title + '";})[0]') }
+function Card-Js([string]$Title) { return ('Array.from(document.querySelectorAll(".child-card")).filter(function(e){return e.firstChild&&e.firstChild.textContent.trim()==="' + $Title + '";})[0]') }
+
+function Run-Reduced {
+    $rr = Join-Path $work 'rr'
+    New-Item -ItemType Directory -Force -Path $rr | Out-Null
+    foreach ($f in 'academic-paper.md', 'structured-sample.json', 'html_content.md') { Copy-Item (Join-Path $Fix $f) (Join-Path $rr $f) -Force }
+    $md = Join-Path $rr 'academic-paper.md'
+    $json = Join-Path $rr 'structured-sample.json'
+    $origMd = Read-Text $md
+    $origJson = Read-Text $json
+    $baseline = (Get-FileHash (Join-Path $Fix 'academic-paper.md')).Hash + (Get-FileHash (Join-Path $Fix 'structured-sample.json')).Hash + (Get-FileHash (Join-Path $Fix 'html_content.md')).Hash
+    Write-Bytes (Join-Path $rr 'raw-html.md') ("# Raw HTML`n`n<b>bold</b>`n`n<table><tr><td>cell</td></tr></table>`n`n<img src=x onerror=""document.title='XSS'"">`n`n[a link](javascript:alert(1))`n")
+    $stopped = $false
+    $order = @('A', 'B', 'C', 'D', 'E', 'F', 'G', 'I')
+    function Check([string]$Letter, [string]$Title, [scriptblock]$Do) {
+        if ($stopped) { Add-Result ('reduced run ' + $Letter + ': ' + $Title) 'not-run' 'an earlier check of the run failed'; return }
+        try {
+            $r = & $Do
+            if ($r -is [array]) { $r = $r[-1] }
+            Add-Result ('reduced run ' + $Letter + ': ' + $Title) $r.Status $r.Detail
+        }
+        catch {
+            Add-Result ('reduced run ' + $Letter + ': ' + $Title) 'FAIL' ($_.Exception.Message)
+            try { Save-Shot $Out ('reduced-' + $Letter + '-failed') } catch { }
+            Set-Variable -Name stopped -Value $true -Scope 1
+        }
+    }
+    try {
+        Check 'A' 'launch: the toolbar and the Welcome screen; no Document Map until a file is open' {
+            Start-Omriss $Exe '' $Out
+            if (-not (Wait-Js 'document.querySelector("[role=toolbar]")' 30)) { throw 'no toolbar' }
+            if (-not (Wait-Js 'document.querySelector("main.welcome")' 30)) { throw 'no Welcome screen' }
+            if (Invoke-Cdp '!!document.querySelector("[aria-label=\"Document Map\"]")') { throw 'a Document Map is there before any file is open' }
+            Save-Shot $Out 'reduced-A-launch'
+            @{ Status = 'pass'; Detail = 'toolbar and Welcome screen; no Document Map until a file is open (RFC-048)' }
+        }
+        Check 'B' 'Ctrl+O, academic-paper.md, through the real dialog; the sections are listed' {
+            Open-ThroughDialog $md
+            if (-not (Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)) { throw 'no Document Map after Open' }
+            if (-not (Wait-Js ('(function(){var m=document.querySelector("[aria-label=\"Document Map\"]");return m&&m.textContent.indexOf("Abstract")>=0;})()') 20)) { throw 'the Document Map does not list Abstract' }
+            $title = Get-WindowTitle
+            if ($title -notmatch 'academic-paper\.md') { throw ('the window title is "' + $title + '"') }
+            Save-Shot $Out 'reduced-B-opened'
+            @{ Status = 'pass'; Detail = ('opened through the native dialog; the Document Map lists the sections; window title "' + $title + '"') }
+        }
+        Check 'C' 'a word typed in a section, Ctrl+S: saved, only that word differs, nothing unsaved' {
+            Click-Js (Card-Js 'Abstract') 30 'the Abstract card'
+            Focus-Field $Section 30
+            Send-Chord @('Ctrl', 'Home')
+            Start-Sleep -Milliseconds 300
+            Send-Text 'SMOKE' 40
+            Start-Sleep -Seconds 1
+            Send-Chord @('Ctrl', 'S')
+            $t = Wait-File $md { param($x) Test-Appended $origMd $x 'SMOKE' } 30
+            if ($null -eq $t) { throw 'the file does not hold the typed word once, with nothing else changed' }
+            if (-not (Wait-Js '(function(){var f=document.querySelector("footer.statusbar");return f&&f.innerText.indexOf("Saved")>=0;})()' 20)) { throw ('the status does not say Saved: "' + (Status-Line) + '"') }
+            Start-Sleep -Seconds 2
+            if (Invoke-Cdp '!!document.querySelector("footer.statusbar .dirty")') { throw 'the dirty marker is still there after the save' }
+            Save-Shot $Out 'reduced-C-saved'
+            @{ Status = 'pass'; Detail = 'saved; only the typed word differs from the fixture; Saved shown; no dirty marker left' }
+        }
+        Check 'D' 'Esc, Ctrl+backtick, Ctrl+F, then typing: a record' {
+            $notes = New-Object System.Collections.ArrayList
+            function Here { return [string](Invoke-Cdp '(function(){var a=document.activeElement;var h=document.querySelector("h1.focus-title");return "focus on "+(a?a.tagName.toLowerCase()+(a.getAttribute("aria-label")?" ["+a.getAttribute("aria-label")+"]":""):"nothing")+"; heading "+(h?h.textContent.trim().substring(0,40):"none")+"; section text area "+(document.querySelector("textarea")?"open":"closed");})()') }
+            Send-Chord @('Escape'); Start-Sleep -Seconds 1
+            [void]$notes.Add('Esc from the section editor: ' + (Here)); Save-Shot $Out 'reduced-D1-esc'
+            Send-Chord @('Ctrl', 'Backtick'); Start-Sleep -Milliseconds 1500
+            [void]$notes.Add('Ctrl+backtick: ' + (Here) + '; plain file text view ' + $(if ((Page-Text) -match 'Plain file text|Plain File Text|Edit the file text') { 'seen' } else { 'not seen' }))
+            Send-Chord @('Ctrl', 'Backtick'); Start-Sleep -Milliseconds 1500
+            [void]$notes.Add('second Ctrl+backtick: ' + (Here))
+            Send-Chord @('Ctrl', 'F'); Start-Sleep -Milliseconds 1500
+            [void]$notes.Add('Ctrl+F: ' + (Here) + '; search panel ' + $(if (Invoke-Cdp '!!document.querySelector("[aria-label=\"Search\"],[role=search],.search-panel")') { 'open' } else { 'not found' }))
+            Send-Text 'invariant' 40; Start-Sleep -Milliseconds 1500
+            [void]$notes.Add('typing straight after Ctrl+F: ' + (Here) + '; page says "' + ((Page-Text) -replace '\s+', ' ' -replace '^(.{0,160}).*$', '$1') + '"')
+            Send-Chord @('Escape'); Start-Sleep -Seconds 1
+            Save-Shot $Out 'reduced-D-after'
+            foreach ($n in $notes) { Write-Log ('  D: ' + $n) }
+            @{ Status = 'record'; Detail = ($notes -join ' | ') }
+        }
+        Check 'E' 'Ctrl+O again, structured-sample.json, in the same process: both duplicate keys are rows' {
+            Open-ThroughDialog $json
+            if (-not (Wait-Js (Row-Js 'scale') 30)) { throw ('the JSON document has no scale entry; the page says: ' + ((Page-Text) -replace '\s+', ' ')) }
+            $dups = [int](Invoke-Cdp ('Array.from(document.querySelectorAll(".dx-swdir-label")).filter(function(e){return e.textContent.trim()==="duplicate";}).length'))
+            if ($dups -lt 2) { throw ('the duplicate key is shown ' + $dups + ' time(s), not twice') }
+            if (-not (Invoke-Cdp ('!!(' + (Row-Js 'maintainer') + ')'))) { throw 'maintainer is not shown' }
+            Save-Shot $Out 'reduced-E-json'
+            @{ Status = 'pass'; Detail = ('opened in the same process; "duplicate" is ' + $dups + ' separate rows') }
+        }
+        Check 'F' 'scale changed to 2500, Ctrl+S, Ctrl+Z, saved again: 1e3 is back in the file; version 1.50 and offset -0 intact' {
+            Click-Js (Row-Js 'scale') 30 'the scale row'
+            Focus-Field 'Number' 30
+            Send-Chord @('Ctrl', 'A')
+            Send-Text '2500' 40
+            Start-Sleep -Milliseconds 500
+            Send-Chord @('Ctrl', 'S')
+            $t = Wait-File $json { param($x) $x -ceq $origJson.Replace('1e3', '2500') } 30
+            if ($null -eq $t) { throw ('after the save the file is not the fixture with scale 2500: ' + (Describe-Difference $origJson.Replace('1e3', '2500') (Read-Text $json))) }
+            if ($t -notmatch '"version": 1\.50' -or $t -notmatch '"offset": -0,') { throw 'a canary changed: version 1.50 or offset -0' }
+            Save-Shot $Out 'reduced-F-saved'
+            Send-Chord @('Ctrl', 'Z'); Start-Sleep -Seconds 2
+            $back = [string](Invoke-Cdp '(function(){var e=document.querySelector("input[aria-label=\"Number\"]");return e?e.value:"(no field)";})()')
+            Write-Log ('  F: after Ctrl+Z the field holds "' + $back + '"')
+            Send-Chord @('Ctrl', 'S')
+            $t2 = Wait-File $json { param($x) $x -ceq $origJson } 30
+            if ($null -eq $t2) { throw ('after Ctrl+Z and a second save the file is not the fixture again (field "' + $back + '"): ' + (Describe-Difference $origJson (Read-Text $json))) }
+            Save-Shot $Out 'reduced-F-undone'
+            @{ Status = 'pass'; Detail = ('saved as 2500 (one line differs; version 1.50 and offset -0 intact); Ctrl+Z, the field holds "' + $back + '"; saved again: the file is the fixture, scale 1e3') }
+        }
+        Check 'G' 'close and reopen both files: the saved changes are there' {
+            Stop-Omriss
+            Start-Omriss $Exe $md $Out
+            Click-Js (Row-Js 'Abstract') 30 'the Abstract row'
+            Focus-Field $Section 30
+            $val = [string](Invoke-Cdp '(function(){var e=document.querySelector("textarea");return e?e.value:"";})()')
+            if ($val -notmatch 'SMOKE') { throw 'the saved word is not in the reopened section' }
+            $n = ([regex]::Matches((Read-Text $md), 'SMOKE')).Count
+            if ($n -ne 1) { throw ('SMOKE is in the file ' + $n + ' times') }
+            Save-Shot $Out 'reduced-G-md'
+            Stop-Omriss
+            Start-Omriss $Exe $json $Out
+            Click-Js (Row-Js 'scale') 30 'the scale row'
+            Focus-Field 'Number' 30
+            $num = [string](Invoke-Cdp 'document.querySelector("input[aria-label=\"Number\"]").value')
+            if ($num -ne '1e3') { throw ('the reopened scale reads "' + $num + '", not 1e3') }
+            Save-Shot $Out 'reduced-G-json'
+            Stop-Omriss
+            @{ Status = 'pass'; Detail = 'both files reopen; the Markdown has the word once; the JSON scale reads 1e3 (after the undo and second save)' }
+        }
+        Check 'I' 'raw HTML in the preview shows as visible text, never rendered' {
+            foreach ($name in 'raw-html.md', 'html_content.md') {
+                Start-Omriss $Exe (Join-Path $rr $name) $Out
+                if (-not (Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)) { throw ($name + ' did not open') }
+                Click-Js (Js-ByExactText 'button' 'Preview') 30 'the Preview button'
+                if (-not (Wait-Js 'document.querySelector(".preview-body")' 20)) { throw ('no preview body for ' + $name) }
+                Start-Sleep -Seconds 2
+                $title = Get-WindowTitle
+                $pageTitle = [string](Invoke-Cdp 'document.title')
+                if ($title -match 'XSS' -or $pageTitle -match 'XSS') { throw ('the onerror payload ran: title "' + $title + '", page title "' + $pageTitle + '"') }
+                $live = [int](Invoke-Cdp 'document.querySelectorAll(".preview-body b, .preview-body em, .preview-body table, .preview-body img, .preview-body div, .preview-body script").length')
+                $text = [string](Invoke-Cdp 'document.querySelector(".preview-body").textContent')
+                if ($live -ne 0) { throw ($name + ': the preview holds ' + $live + ' live element(s) of the file''s markup') }
+                if ($name -eq 'raw-html.md' -and ($text -notmatch '<b>bold</b>' -or $text -notmatch '<table>')) { throw ('raw-html.md: the markup is not shown as text: "' + $text + '"') }
+                if ($name -eq 'html_content.md' -and $text -notmatch '<em>') { throw 'html_content.md: the <em> is not shown as text' }
+                Save-Shot $Out ('reduced-I-' + $name)
+                Stop-Omriss
+            }
+            @{ Status = 'pass'; Detail = 'raw HTML shows as visible text, not rendered (no live b, em, table, img or div in the preview); the window title never became XSS' }
+        }
+        if (-not $stopped) {
+            $after = (Get-FileHash (Join-Path $Fix 'academic-paper.md')).Hash + (Get-FileHash (Join-Path $Fix 'structured-sample.json')).Hash + (Get-FileHash (Join-Path $Fix 'html_content.md')).Hash
+            if ($after -ne $baseline) { Add-Result 'reduced run: the tracked fixtures' 'FAIL' 'a tracked fixture changed' } else { Add-Result 'reduced run: the tracked fixtures' 'pass' 'byte-identical to before the run (the run worked on copies)' }
+        }
+    }
+    finally { try { Stop-Omriss } catch { } }
+}
+
+# -- the file dialog: open, cancel, Save As with a new name (RFC-091 3.1 item 2) ------------
+
+function Run-Dialog {
+    $label = 'file dialog'
+    $dir = Join-Path $work 'dialog'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $src = Join-Path $dir 'source.md'
+    $text = "# Dialog`n`nSome words to save under another name.`n"
+    Write-Bytes $src $text
+    $copy = Join-Path $dir 'saved-as.md'
+    if (Test-Path $copy) { Remove-Item $copy -Force }
+    try {
+        Start-Omriss $Exe '' $Out
+        # open
+        Open-ThroughDialog $src
+        if (-not (Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)) { throw 'open: no Document Map after Open' }
+        $t1 = Get-WindowTitle
+        if ($t1 -notmatch 'source\.md') { throw ('open: the window title is "' + $t1 + '", not source.md') }
+        Add-Result ($label + ': open') 'pass' ('the real dialog opened source.md; window title "' + $t1 + '"')
+        # cancel
+        Send-Chord @('Ctrl', 'O')
+        $dlg = Wait-Dialog 30
+        Save-Shot $Out 'dialog-open-shown'
+        [void][Win]::SetForegroundWindow($dlg)
+        Start-Sleep -Milliseconds 500
+        Send-Chord @('Escape')
+        if (-not (Wait-DialogGone 30)) { throw 'cancel: the dialog did not close' }
+        Start-Sleep -Seconds 1
+        $t2 = Get-WindowTitle
+        if ($t2 -ne $t1) { throw ('cancel: the window title changed from "' + $t1 + '" to "' + $t2 + '"') }
+        if ((Read-Text $src) -cne $text) { throw 'cancel: the file changed' }
+        Add-Result ($label + ': cancel') 'pass' 'Cancel closed the dialog; the document, its title and the file are as they were'
+        # Save As with a new name
+        Click-Js (Js-ByExactText 'button' 'Save As\u2026') 20 'the Save As button'
+        $dlg = Wait-Dialog 30
+        Save-Shot $Out 'dialog-saveas-shown'
+        Set-DialogFileName $dlg $copy
+        Send-Chord @('Enter')
+        if (-not (Wait-DialogGone 30)) { throw 'Save As: the dialog did not close' }
+        $got = Wait-File $copy { param($x) $x -ceq $text } 30
+        if ($null -eq $got) { throw ('Save As: the new file is missing or differs: ' + $(if (Test-Path $copy) { Describe-Difference $text (Read-Text $copy) } else { 'it does not exist' })) }
+        Start-Sleep -Seconds 1
+        $t3 = Get-WindowTitle
+        if ($t3 -notmatch 'saved-as\.md') { throw ('Save As: the window title is "' + $t3 + '"') }
+        if ((Read-Text $src) -cne $text) { throw 'Save As: the original file changed' }
+        Add-Result ($label + ': Save As with a new name') 'pass' ('saved-as.md holds the same bytes; the window title became "' + $t3 + '"; the original is untouched')
+    }
+    catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'dialog-failed' } catch { } }
+    finally { try { Stop-Omriss } catch { } }
+}
+
+# -- the two measurements for RFC-080 and the contrast themes (RFC-091 3.1 items 3 and 4) --
+# Results recorded for the architect, not pass or fail. They change the runner's settings and put them
+# back, so this item runs last.
+
+function Measure-Page([string]$Label) {
+    $j = Invoke-Cdp '(function(){var b=getComputedStyle(document.body).fontSize;var t=document.querySelector("textarea");var tt=t?getComputedStyle(t).fontSize:"(no text area)";var h=document.querySelector("h1,h2");return JSON.stringify({body:b,textarea:tt,heading:h?getComputedStyle(h).fontSize:"(none)",dpr:window.devicePixelRatio,forced:matchMedia("(forced-colors: active)").matches,contrast:matchMedia("(prefers-contrast: more)").matches,dark:matchMedia("(prefers-color-scheme: dark)").matches});})()'
+    return ($j | ConvertFrom-Json)
+}
+
+# The page with the file open: waits for the Document Map, opens the first card if there is one, and says what is on the page.
+function Look-At-Page {
+    [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)
+    $text = ((Page-Text) -replace '\s+', ' ')
+    Write-Log ('  page: ' + $text.Substring(0, [Math]::Min(200, $text.Length)))
+    try { Click-Js '(document.querySelector(".child-card"))' 8 'the first card'; Start-Sleep -Seconds 1 } catch { Write-Log '  no card to open' }
+}
+
+function Run-Measure {
+    $dir = Join-Path $work 'measure'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'measure.md'
+    Write-Bytes $file ("# Measure`n`nSome text to measure.`n")
+    $regPath = 'HKCU:\SOFTWARE\Microsoft\Accessibility'
+    $had = $null
+    try { $had = (Get-ItemProperty -Path $regPath -Name TextScaleFactor -ErrorAction Stop).TextScaleFactor } catch { }
+    # text size: set Windows' text scale, launch, read the computed font sizes
+    foreach ($scale in 100, 150) {
+        $label = ('text size at ' + $scale + ' %')
+        try {
+            if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+            New-ItemProperty -Path $regPath -Name TextScaleFactor -PropertyType DWord -Value $scale -Force | Out-Null
+            Start-Sleep -Seconds 2
+            Start-Omriss $Exe $file $Out
+            Look-At-Page
+            $m = Measure-Page $label
+            Save-Shot $Out ('measure-text-' + $scale)
+            Add-Result ('measurement: ' + $label) 'record' ('computed font-size: body ' + $m.body + ', section text ' + $m.textarea + ', heading ' + $m.heading + '; devicePixelRatio ' + $m.dpr)
+        }
+        catch { Add-Result ('measurement: ' + $label) 'record' ('could not be measured: ' + $_.Exception.Message) }
+        finally { try { Stop-Omriss } catch { } }
+    }
+    if ($null -ne $had) { New-ItemProperty -Path $regPath -Name TextScaleFactor -PropertyType DWord -Value $had -Force | Out-Null } else { Remove-ItemProperty -Path $regPath -Name TextScaleFactor -ErrorAction SilentlyContinue }
+    # contrast themes: the four of Windows 11, or what the runner has
+    $themeDir = Join-Path $env:SystemRoot 'Resources\Ease of Access Themes'
+    $present = @()
+    try { $present = @(Get-ChildItem -Path $themeDir -Filter '*.theme' -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { }
+    Write-Log ('contrast themes on this runner (' + $themeDir + '): ' + ($present -join ', '))
+    $wanted = @(@('Aquatic', 'aquatic.theme'), @('Desert', 'desert.theme'), @('Dusk', 'dusk.theme'), @('Night sky', 'nightsky.theme'), @('High Contrast 1', 'hc1.theme'), @('High Contrast 2', 'hc2.theme'), @('High Contrast Black', 'hcblack.theme'), @('High Contrast White', 'hcwhite.theme'))
+    foreach ($t in $wanted) {
+        $label = ('contrast theme ' + $t[0])
+        if ($present -notcontains $t[1]) { Add-Result ('screenshot: ' + $label) 'record' ('the runner has no ' + $t[1] + ' (it has: ' + ($present -join ', ') + '); not taken'); continue }
+        try {
+            Start-Process -FilePath (Join-Path $themeDir $t[1])
+            Start-Sleep -Seconds 12
+            Get-Process -Name SystemSettings -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+            Start-Omriss $Exe $file $Out
+            Look-At-Page
+            $m = Measure-Page $label
+            Start-Sleep -Seconds 1
+            Save-Shot $Out ('theme-' + ($t[0] -replace ' ', '-'))
+            Add-Result ('screenshot: ' + $label) 'record' ('forced-colors: active is ' + $m.forced + '; prefers-contrast: more is ' + $m.contrast + '; screenshot theme-' + ($t[0] -replace ' ', '-') + '.png')
+        }
+        catch { Add-Result ('screenshot: ' + $label) 'record' ('could not be taken: ' + $_.Exception.Message) }
+        finally { try { Stop-Omriss } catch { } }
+    }
+    try { $aero = Join-Path $env:SystemRoot 'Resources\Themes\aero.theme'; if (Test-Path $aero) { Start-Process -FilePath $aero; Start-Sleep -Seconds 8; Get-Process -Name SystemSettings -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } } } } catch { }
+    # forced colors on their own: the classic high-contrast switch, whatever the themes did
+    try {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Hc
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct HIGHCONTRAST { public uint cbSize; public uint dwFlags; public string lpszDefaultScheme; }
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool SystemParametersInfo(uint action, uint param, ref HIGHCONTRAST hc, uint flags);
+    public static string Set(bool on)
+    {
+        HIGHCONTRAST hc = new HIGHCONTRAST();
+        hc.cbSize = (uint)Marshal.SizeOf(typeof(HIGHCONTRAST));
+        hc.dwFlags = on ? 1u : 0u;
+        hc.lpszDefaultScheme = on ? "High Contrast Black" : null;
+        bool ok = SystemParametersInfo(0x0043, hc.cbSize, ref hc, 3);
+        return "ok=" + ok;
+    }
+}
+'@
+        Write-Log ('high contrast on: ' + [Hc]::Set($true))
+        Start-Sleep -Seconds 3
+        Start-Omriss $Exe $file $Out
+        Look-At-Page
+        $m = Measure-Page 'high contrast'
+        Save-Shot $Out 'theme-high-contrast-black'
+        Add-Result 'measurement: forced colors under a contrast theme' 'record' ('with the classic High Contrast Black switched on: forced-colors: active is ' + $m.forced + '; prefers-contrast: more is ' + $m.contrast)
+    }
+    catch { Add-Result 'measurement: forced colors under a contrast theme' 'record' ('could not be measured: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { }; try { Write-Log ('high contrast off: ' + [Hc]::Set($false)) } catch { } }
+}
+
 # -- run ----------------------------------------------------------------------
 
 try {
@@ -287,6 +607,9 @@ try {
             'large' { Run-Large }
             'japanese' { Run-Japanese }
             'language' { Run-Language }
+            'reduced' { Run-Reduced }
+            'dialog' { Run-Dialog }
+            'measure' { Run-Measure }
             default { throw ('unknown item: ' + $item) }
         }
     }

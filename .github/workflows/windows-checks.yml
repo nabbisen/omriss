@@ -139,6 +139,37 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/language -Items language
 
+      # The reduced run A-I of RELEASE_CHECKLIST.md (RFC-091 §3.1 item 1): files through the real Open dialog.
+      - name: The reduced run A to I
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/reduced -Items reduced
+
+      # Open, cancel and Save As with a new name (RFC-091 §3.1 item 2): the checks `rfd` 0.18 must keep green.
+      - name: The file dialog
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/dialog -Items dialog
+
+      # Text size, forced colors and the contrast themes (RFC-091 §3.1 items 3 and 4): recorded, not judged.
+      # Last, because it changes the runner's settings.
+      - name: Text size, forced colors and the contrast themes
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/measure -Items measure
+
       - name: Upload the logs, results and screenshots
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

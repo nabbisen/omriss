@@ -155,7 +155,7 @@ has("windows-checks", r"^    uses: \./\.github/workflows/windows-checks\.yml$", 
 has("windows-checks", r"^      exe-artifact: omriss-windows-exe$", "does not check the binary that package built")
 has("release", r"^    needs: \[[^\]]*windows-checks[^\]]*\]$", "does not wait for the Windows checks")
 checks = open(".github/workflows/windows-checks.yml", encoding="utf-8").read().replace("\r\n", "\n")
-for item in ("typing", "large", "japanese", "language"):
+for item in ("typing", "large", "japanese", "language", "reduced", "dialog", "measure"):
     if not re.search(r"checks\.ps1 -Exe \$env:EXE -Out out/\w+ -Items " + item + r"\b", checks):
         problems.append("windows-checks.yml does not run the item " + item)
 for what, pattern in (("workflow_call", r"^  workflow_call:$"), ("workflow_dispatch", r"^  workflow_dispatch:$"),
@@ -163,7 +163,7 @@ for what, pattern in (("workflow_call", r"^  workflow_call:$"), ("workflow_dispa
                       ("the upload of the evidence", r"name: windows-checks$")):
     if not re.search(pattern, checks, re.M):
         problems.append("windows-checks.yml has no " + what)
-if len(re.findall(r"^        if: \$\{\{ !cancelled\(\) \}\}$", checks, re.M)) < 4:
+if len(re.findall(r"^        if: \$\{\{ !cancelled\(\) \}\}$", checks, re.M)) < 7:
     problems.append("windows-checks.yml: an item stops the ones after it")
 print("\n".join(problems))
 sys.exit(1 if problems else 0)

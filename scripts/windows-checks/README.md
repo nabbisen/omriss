@@ -1,0 +1,38 @@
+# Windows checks, by machine
+
+`.github/workflows/windows-checks.yml` runs these scripts on a `windows-latest` runner against the
+`omriss.exe` the release built (RFC-090 §11, RFC-091 §3). Nobody is asked to run anything on Windows.
+
+## The rule (RFC-091 §3)
+
+**Every item that changes something visible on Windows adds its check to this job, with a run that
+fails without the change.** A check that cannot fail proves nothing. An item's report names the step it
+added and the run on which a build without the change failed; where a runner cannot see a thing, the
+report says so and the architect decides, instead of handing the owner a step.
+
+## How it works
+
+- **Input is real**: every key and every click is `SendInput`. The one exception is posting the S of
+  Ctrl+S while the Japanese input method converts (the input method takes a real one).
+- **Truth is the saved file's bytes**, read back after the action.
+- **The page is read, never written**, through WebView2's DevTools port (opened by the policy
+  `AdditionalBrowserArguments`, set on the disposable runner).
+- **The native file dialog is found by UI Automation** (a `#32770` window of the application) and
+  driven with keys: the name is typed, Enter opens or saves, Escape cancels. UI Automation's
+  `SetValue` on the dialog's controls timed out on the runner.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `lib.ps1` | the helpers: input, windows, the page, the dialog, results |
+| `checks.ps1` | the items: `typing`, `large`, `japanese`, `language`, `reduced`, `dialog`, `measure` |
+| `install-japanese.ps1` | installs the Japanese input method the `japanese` item types through |
+
+## Results
+
+`pass`, `FAIL`, `not-run` (with the reason) or `record` (a measurement or note: nobody judges it).
+The artifact `windows-checks` holds a log, a screenshot of each check and the results.
+
+PowerShell here is Windows PowerShell 5.1 (`shell: powershell`): no newer syntax, and the files are
+plain ASCII.

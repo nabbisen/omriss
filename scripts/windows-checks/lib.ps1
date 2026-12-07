@@ -11,7 +11,7 @@
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 
 Add-Type -TypeDefinition @'
 using System;
@@ -194,7 +194,7 @@ function Write-Log([string]$Text) {
     if ($script:Log) { Add-Content -Path $script:Log -Value $line -Encoding UTF8 }
 }
 
-# Status: pass, FAIL, or not-run (with the reason). Detail says what was seen.
+# Status: pass, FAIL, not-run (with the reason), or record (what happened, judged by no one). Detail says what was seen.
 function Add-Result([string]$Item, [string]$Status, [string]$Detail) {
     [void]$script:Results.Add([pscustomobject]@{ Item = $Item; Status = $Status; Detail = $Detail })
     Write-Log ("RESULT {0}: {1} - {2}" -f $Item, $Status, $Detail)
@@ -344,7 +344,8 @@ function Stop-Omriss {
 # -- keys ---------------------------------------------------------------------
 
 $VK = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12; Home = 0x24; End = 0x23; Enter = 0x0D; Space = 0x20; Escape = 0x1B
-         S = 0x53; Z = 0x5A; Y = 0x59; F = 0x46; Back = 0x08 }
+         S = 0x53; Z = 0x5A; Y = 0x59; F = 0x46; Back = 0x08; Backtick = 0xC0; Tab = 0x09 }
+foreach ($c in 65..90) { $VK[[string][char]$c] = $c }     # A..Z (the chords above are the same keys)
 
 # Keys held together, in this order, and let go in the other: Send-Chord Ctrl,Home.
 function Send-Chord([string[]]$Names) {
@@ -458,7 +459,7 @@ function Invoke-Cdp([string]$Expression) {
 function Get-AllNames { return [string](Invoke-Cdp 'document.body.innerText') }
 
 function Get-FieldState([string]$Label) {
-    $j = Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Label + '"]'');if(!e)return JSON.stringify({found:false});var r=e.getBoundingClientRect();return JSON.stringify({found:true,x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,dpr:window.devicePixelRatio,focus:document.activeElement===e,len:e.value.length,start:e.selectionStart});})()')
+    $j = Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Label + '"],input[aria-label="' + $Label + '"]'');if(!e)return JSON.stringify({found:false});var r=e.getBoundingClientRect();return JSON.stringify({found:true,x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,dpr:window.devicePixelRatio,focus:document.activeElement===e,len:e.value.length,start:e.selectionStart});})()')
     return ($j | ConvertFrom-Json)
 }
 
@@ -663,4 +664,121 @@ function Send-CtrlSPosted {
     [Win]::PostKey($target, 0x53)
     Start-Sleep -Milliseconds 60
     [Win]::Key(0x11, $true)
+}
+
+
+# -- the page, by elements: read through DevTools, pressed with the mouse ----------
+
+function Get-Js([string]$Expression) { return (Invoke-Cdp $Expression) }
+
+# JS for "the first element of this selector whose text content contains this text" (null if none).
+function Js-ByText([string]$Selector, [string]$Text) {
+    return ('Array.from(document.querySelectorAll("' + $Selector + '")).filter(function(e){return e.textContent.indexOf("' + $Text + '")>=0;})[0]')
+}
+
+# JS for a card (or any element) whose own title element is exactly this text.
+function Js-ByExactText([string]$Selector, [string]$Text) {
+    return ('Array.from(document.querySelectorAll("' + $Selector + '")).filter(function(e){return e.textContent.trim()==="' + $Text + '";})[0]')
+}
+
+function Get-JsRect([string]$ElementExpression) {
+    $j = Invoke-Cdp ('(function(){var e=' + $ElementExpression + ';if(!e)return "null";var r=e.getBoundingClientRect();return JSON.stringify({x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,iw:window.innerWidth,dpr:window.devicePixelRatio});})()')
+    if ([string]$j -eq 'null') { return $null }
+    return ($j | ConvertFrom-Json)
+}
+
+# Waits until the element exists and can be seen, then presses it with the mouse (SendInput) at its middle.
+function Click-Js([string]$ElementExpression, [int]$Seconds, [string]$What) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    $r = $null
+    while ((Get-Date) -lt $deadline) {
+        try { $r = Get-JsRect $ElementExpression; if ($r -and $r.w -gt 0 -and $r.h -gt 0 -and $r.y -ge 0 -and $r.y -lt $r.ih) { break } } catch { }
+        $r = $null
+        Start-Sleep -Milliseconds 400
+    }
+    if (-not $r) { throw ('no ' + $What + ' to press on the page within ' + $Seconds + ' s') }
+    $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if (-not $host_) { throw 'no WebView2 window to click into' }
+    $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
+    $visibleH = [Math]::Min($r.h, $r.ih - $r.y)
+    $px = [int]($rc[0] + ($r.x + $r.w / 2) * $r.dpr)
+    $py = [int]($rc[1] + ($r.y + $visibleH / 2) * $r.dpr)
+    Write-Log ('press ' + $What + ' at ' + $px + ',' + $py)
+    [Win]::Click($px, $py)
+    Start-Sleep -Milliseconds 500
+}
+
+# Waits until a JS expression is true on the page. Returns whether it became true.
+function Wait-Js([string]$Expression, [int]$Seconds) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        try { if ((Invoke-Cdp ('!!(' + $Expression + ')')) -eq $true) { return $true } } catch { }
+        Start-Sleep -Milliseconds 400
+    }
+    return $false
+}
+
+function Get-WindowTitle {
+    $mine = [string]$script:Hwnd.ToInt64()
+    foreach ($w in [Win]::TopWindows([uint32[]](Get-Tree $script:App.Id))) { $f = $w.Split('|', 4); if ($f[0] -eq $mine) { return $f[3] } }
+    return ''
+}
+
+# -- the native file dialog: read and pressed through UI Automation ----------------
+
+# The visible dialog of the application ("#32770"), waited for. Returns its handle.
+function Wait-Dialog([int]$Seconds) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        foreach ($w in [Win]::TopWindows([uint32[]](Get-Tree $script:App.Id))) {
+            $f = $w.Split('|', 4)
+            if ($f[2] -eq '#32770' -and $f[1] -eq 'True') { Write-Log ('file dialog: "' + $f[3] + '"'); return [IntPtr][int64]$f[0] }
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    throw ('no file dialog within ' + $Seconds + ' s; windows: ' + ([Win]::TopWindows([uint32[]](Get-Tree $script:App.Id)) -join ' ; '))
+}
+
+function Test-DialogOpen {
+    foreach ($w in [Win]::TopWindows([uint32[]](Get-Tree $script:App.Id))) { $f = $w.Split('|', 4); if ($f[2] -eq '#32770' -and $f[1] -eq 'True') { return $true } }
+    return $false
+}
+
+function Get-DialogElements($Dialog, [string]$Type) {
+    $root = [Windows.Automation.AutomationElement]::FromHandle($Dialog)
+    $cond = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, ([Windows.Automation.ControlType]::$Type))
+    return @($root.FindAll([Windows.Automation.TreeScope]::Descendants, $cond))
+}
+
+# Types the path into the dialog's file name box with real keys: the box has the focus when the dialog opens.
+# (UI Automation's SetValue on the dialog's controls timed out on a runner; the keys are what a person does.)
+function Set-DialogFileName($Dialog, [string]$Path) {
+    [void][Win]::SetForegroundWindow($Dialog)
+    Start-Sleep -Milliseconds 500
+    Send-Text $Path 15
+    Start-Sleep -Milliseconds 500
+}
+
+# Presses a dialog button by its id: 1 is Open or Save, 2 is Cancel.
+function Press-DialogButton($Dialog, [string]$Id) {
+    $buttons = Get-DialogElements $Dialog 'Button'
+    Write-Log ('  dialog buttons: ' + (($buttons | ForEach-Object { $_.Current.Name + '#' + $_.Current.AutomationId }) -join ', '))
+    $b = $buttons | Where-Object { $_.Current.AutomationId -eq $Id } | Select-Object -First 1
+    if (-not $b) { throw ('the file dialog has no button with id ' + $Id) }
+    $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+function Wait-DialogGone([int]$Seconds) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) { if (-not (Test-DialogOpen)) { return $true }; Start-Sleep -Milliseconds 300 }
+    return $false
+}
+
+# Ctrl+O, the path in the real dialog, Open.
+function Open-ThroughDialog([string]$Path) {
+    Send-Chord @('Ctrl', 'O')
+    $dlg = Wait-Dialog 30
+    Set-DialogFileName $dlg $Path
+    Send-Chord @('Enter')
+    if (-not (Wait-DialogGone 30)) { throw 'the file dialog did not close after Open' }
 }

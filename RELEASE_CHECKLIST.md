@@ -176,6 +176,11 @@ A human run on such a platform only needs to cover what automation cannot
 reach: the WebView actually rendering, keyboard delivery inside the WebView,
 the native file dialog, and switching files inside one running process.
 
+**On Windows the reduced run A–I is the `windows-checks` job's** (from 0.19.0, RFC-091): it opens the
+files through the real Open dialog, types, saves and reads the saved file; nobody does it by hand and
+no step of this table asks the owner for anything. Read its results as in "Windows checks, by machine"
+below. This table says what each check means; on Windows the job is the run.
+
 The full 1–21 run remains required for a platform **without** CI coverage
 (macOS today) and for the first release on any new platform.
 
@@ -186,6 +191,7 @@ The full 1–21 run remains required for a platform **without** CI coverage
 | Fixtures | `crates/core/tests/fixtures/academic-paper.md` and `crates/core/tests/fixtures/structured-sample.json` |
 | **Work on copies** | Checks C and F write to the file. Copy both fixtures somewhere scratch and open the copies. The tracked fixtures are the baseline every later run compares against, and `structured_fixture_smoke` fails if the JSON one is tidied |
 | Check I needs a file you make | A small `.md` containing raw HTML — `<b>bold</b>`, a `<table>`, and ideally `<img src=x onerror="document.title='XSS'">`. If the window title stays "Omriss", no script ran |
+| Windows | The whole run below is done by the `windows-checks` job, "The reduced run A to I" (RFC-091 §3.1). The copies, the fixture for check I and the comparison with the tracked fixtures are the job's |
 | Check H | Run on Windows by the `windows-checks` job (see "Windows checks, by machine" below); nobody installs a Japanese Windows. If the job says `not-run` for it, record "not run" — not "passed" |
 | Settings | Point the app at a throwaway config directory if you can, so the run does not read or write your real recent-files list |
 
@@ -272,6 +278,9 @@ owner to type; the owner's part of a release is the authorisation and the Store 
 | Fast typing stays where it was typed | 1 | twelve runs (12, 40, 60 ms: each three times idle, and once with the application held to one busy core): the file is the original with the sentence at the start, byte for byte, also after close and reopen |
 | Check J, a large text | 3 | `big.md` (1 MB) and `normal.md` (100 KB): the typed characters are in the file once; the refusal never shows |
 | Japanese typed through the input method | 2 | the Microsoft Japanese input method installed by the job: a word composed and converted at the start of a section, saved while it is still being converted, then typing on: the word and what follows are at the start, whole, in order. The save is a posted Ctrl+S (see below) |
+| The reduced run A to I (from 0.19.0) | RFC-091 §3.1 item 1 | A to G and I of the table above, each with its own result: launch; open through the **real Open dialog** (UI Automation finds the dialog, the keys are real); a word typed and saved (the file differs only by that word; "Saved", no unsaved marker); check D **recorded, not judged**; a second file opened in the same process (both `duplicate` keys are rows); `scale` changed, saved, undone, saved again (`1e3` is back; `version 1.50` and `offset -0` intact); both files reopened; raw HTML in the preview is **text** (no live `b`, `em`, `table`, `img`, `div`; the window title never `XSS`). A failed check stops the run; the checks after it say `not-run`. It ends by comparing the tracked fixtures with their hashes from before: the run works on copies |
+| The file dialog (from 0.19.0) | RFC-091 §3.1 item 2 | the real dialog: **open** a file; **Cancel** (Escape) leaves the document, its title and the file as they were; **Save As** with a new name writes the same bytes to the new file and the title follows. These are the checks `rfd` 0.18 must keep green |
+| Text size, forced colors and the contrast themes (from 0.19.0) | RFC-091 §3.1 items 3 and 4 | **recorded, not judged**: the computed `font-size` of the body, the section text and the heading with Windows' text scale at 100 % and 150 %; whether `forced-colors: active` is true under a contrast theme; a screenshot under each contrast theme the runner has (the runner has the four classic High Contrast themes, not Aquatic, Desert, Dusk and Night sky: the result names them as missing) |
 | With Japanese as the display language, omriss starts in Japanese | 4 (check H, step 22) | the start screen is in Japanese with no saved language. **On `windows-latest` this has so far always been `not-run`**: the runner's display language stays English |
 
 **How it types and reads.** Every key and every click is a real input event (`SendInput`). The page is
@@ -281,9 +290,9 @@ check. **One exception:** with the Japanese input method converting a word, a re
 reaches the page (the input method takes it and moves its own cursor left; the same in a plain Edge
 page and in 0.18.0), so the job presses Ctrl and posts the S to the page's window.
 
-**How to read it.** The run's summary lists each check with `pass`, `FAIL` or `not-run` and what was
-seen; the artifact `windows-checks` holds a log and a screenshot of each run (the log has, for the Japanese step, the events the page saw). `FAIL` and a `not-run`
-of the first three block the release. `not-run` of the last (the runner cannot be given a Japanese
+**How to read it.** The run's summary lists each check with `pass`, `FAIL`, `not-run` or `record` and what was
+seen (`record` is a measurement or a note for the architect: nobody judges it, and it never fails the job); the artifact `windows-checks` holds a log and a screenshot of each run (the log has, for the Japanese step, the events the page saw). `FAIL` and a `not-run`
+of any of the steps above but the last block the release. `not-run` of the last (the runner cannot be given a Japanese
 display language) is for the architect to decide; it is not a hand step.
 
 **The proof that it can fail:** run the workflow by hand (`workflow_dispatch`) with `binary-ref`
