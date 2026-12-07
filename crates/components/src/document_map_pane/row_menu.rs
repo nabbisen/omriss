@@ -1,14 +1,49 @@
 //! The Document Map row action menu (rename, move, join, delete).
 
 use dioxus::prelude::*;
+use omriss_core::{EditResult, NodeId, StructuralEditError};
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw};
+use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw, structural_refusal_key};
 
 use crate::draft_sync::Before;
 use crate::structure_request::StructureRequest;
 
 use super::draft::{commit_draft_if_dirty, sync_draft};
 use super::node_tree::{capability_title, disabled_title};
+
+/// The one sequence of every row-menu operation on a node (RFC-090 §9, §10): commit what is
+/// pending, focus the node, run the operation, and then **show where the document is**, whether
+/// or not the operation was done.
+///
+/// The row menu focuses its node first. If the operation is refused the document does not
+/// change, but the focus has moved, so what the field holds (the text of the section the user was
+/// in) would sit under the heading of the section they pointed at, and the next typing would
+/// be committed into it. So a refusal re-syncs the field to the node the session is now on, like
+/// any other move to a node, and says why in the status line.
+pub(super) fn run_on_node(
+    mut session: Signal<EditorSession>,
+    mut draft: Signal<String>,
+    mut status: Signal<String>,
+    node_id: NodeId,
+    operation: impl FnOnce(&mut EditorSession) -> Result<EditResult, StructuralEditError>,
+) {
+    if !commit_draft_if_dirty(&mut session, &mut draft, &mut status) {
+        return;
+    }
+    // What this will have been, taken before the focus moves: a move if it is refused, an edit
+    // of the structure if it is done (RFC-090 §8.1).
+    let moving = Before::moving(&session);
+    let editing = Before::editing(&session);
+    let _ = session.write().focus(node_id);
+    let result = operation(&mut session.write());
+    match result {
+        Ok(_) => sync_draft(&session, &mut draft, status, editing),
+        Err(error) => {
+            sync_draft(&session, &mut draft, status, moving);
+            status.set(structural_refusal_key(&error).into());
+        }
+    }
+}
 
 #[component]
 pub(super) fn NodeRowMenu(
@@ -58,18 +93,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_up.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_up),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
-                            return;
-                        }
-                        let before = Before::editing(&session);
-                        let _ = session.write().focus(node_id);
-                        if session.write().move_focused_up().is_ok() {
-                            sync_draft(&session, &mut draft.clone(), status, before);
-                        }
+                        run_on_node(session, draft, status, node_id, |s| s.move_focused_up());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_up")}
@@ -83,18 +107,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_down.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_down),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
-                            return;
-                        }
-                        let before = Before::editing(&session);
-                        let _ = session.write().focus(node_id);
-                        if session.write().move_focused_down().is_ok() {
-                            sync_draft(&session, &mut draft.clone(), status, before);
-                        }
+                        run_on_node(session, draft, status, node_id, |s| s.move_focused_down());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_down")}
@@ -108,18 +121,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_inside_previous.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_inside_previous),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
-                            return;
-                        }
-                        let before = Before::editing(&session);
-                        let _ = session.write().focus(node_id);
-                        if session.write().demote_focused().is_ok() {
-                            sync_draft(&session, &mut draft.clone(), status, before);
-                        }
+                        run_on_node(session, draft, status, node_id, |s| s.demote_focused());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_inside_previous")}
@@ -133,18 +135,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_out_one_level.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_out_one_level),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
-                            return;
-                        }
-                        let before = Before::editing(&session);
-                        let _ = session.write().focus(node_id);
-                        if session.write().promote_focused().is_ok() {
-                            sync_draft(&session, &mut draft.clone(), status, before);
-                        }
+                        run_on_node(session, draft, status, node_id, |s| s.promote_focused());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_out_one_level")}
@@ -188,18 +179,7 @@ pub(super) fn NodeRowMenu(
                     ),
                     "aria-label": t(lang, "document_map.action.join_with_previous.title"),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
-                            return;
-                        }
-                        let before = Before::editing(&session);
-                        let _ = session.write().focus(node_id);
-                        if session.write().merge_focused_up().is_ok() {
-                            sync_draft(&session, &mut draft.clone(), status, before);
-                        }
+                        run_on_node(session, draft, status, node_id, |s| s.merge_focused_up());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.join_with_previous")}

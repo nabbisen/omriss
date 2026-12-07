@@ -3130,6 +3130,7 @@ dependencies = [
  "omriss-core",
  "omriss-ui",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

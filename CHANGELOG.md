@@ -58,6 +58,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A section action from the Document Map that omriss refused could leave the writing area
+  showing another section's text.** The Document Map's row menu first moves to its section, then
+  does the action. When the action was refused (a level that cannot go further, a join with
+  nothing to join), omriss moved to the section but kept the text of the one you were in, under
+  the other's heading, and what you typed next would have gone into the wrong section. Now,
+  refused or not, the writing area shows the section omriss is on, and the status bar says the
+  change was not made and why (English and Japanese). The old message for "an underlined
+  heading cannot be moved" said it could not be moved at all, which is no longer so (see
+  *Added*); it now says what is true. This could happen in 0.18.0.
+- **A check that omriss's reading of the text box had not finished could leave a script waiting in
+  the window.** When the writing area was closed while omriss was reading the text box back, the
+  page script that had answered kept waiting for omriss to say it had the answer, and never ended.
+  It is now told in every case. Nothing you typed was affected. This could happen in 0.18.0.
 - `serde_json` is 1.0.157 (it was 1.0.154), for two advisories published on 2026-12-06
   (RUSTSEC-2026-0649, RUSTSEC-2026-0650). omriss reads your JSON files with its own scanner, not
   with `serde_json`; the library is used for the messages between the window's page and the

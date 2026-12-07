@@ -25,3 +25,6 @@ dioxus              = { workspace = true }
 dioxus-swdir-tree   = { workspace = true }
 keyboard-types      = { workspace = true }
 serde               = { workspace = true }
+
+[dev-dependencies]
+serde_json          = { workspace = true }

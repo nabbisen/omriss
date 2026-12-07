@@ -355,12 +355,27 @@ fn send_write(seq: u64, write: &Write) {
 /// Reads a script's answer and tells the script so: the other side of `field/answer.js`,
 /// and **the one way a script's answer is read**. The word is sent whatever was read, so
 /// that a script whose answer is not what was expected ends too.
+///
+/// The word is sent when the wait **ends, however it ends** (RFC-090 §10): an answer read, one
+/// that failed, or the future dropped because the component that waited for it left the screen.
+/// A script that has answered waits in the page for it, and would otherwise wait for ever.
+/// (The eval's box is owned by the page's query slot, not by the component, so the word can
+/// still be sent after the component is gone.)
 pub(crate) async fn answer_of<T: DeserializeOwned>(
-    mut eval: document::Eval,
+    eval: document::Eval,
 ) -> Result<T, document::EvalError> {
-    let answer = eval.recv::<T>().await;
-    let _ = eval.send(true);
-    answer
+    let mut waiting = Waiting(eval);
+    waiting.0.recv::<T>().await
+}
+
+/// A script that is waited on. Dropping it says the word that ends the script
+/// (`field/answer.js`), so that no end of the wait leaves the script waiting.
+struct Waiting(document::Eval);
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        let _ = self.0.send(true);
+    }
 }
 
 #[cfg(not(test))]
@@ -510,3 +525,6 @@ use page_stand_in::{send_settle, send_write};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod waiting_tests;

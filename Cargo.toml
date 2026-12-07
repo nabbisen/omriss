@@ -58,6 +58,8 @@ toml                = "0.8"
 # test
 criterion           = { version = "0.5", features = ["html_reports"] }
 proptest            = "1"
+# The test stand-in for a page needs the type an `Evaluator` speaks (RFC-090 §10).
+serde_json          = "1"
 
 # One patched copy of the Dioxus desktop interpreter (RFC-088). Event JSON is
 # turned into base64 in chunks; upstream throws above ~638 KB of text and the

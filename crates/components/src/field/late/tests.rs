@@ -626,10 +626,12 @@ fn a_script_stays_until_its_answer_is_read() {
     // A checkout on Windows has CRLF line endings, and `include_str!` keeps them.
     let lf = |source: &str| source.replace("\r\n", "\n");
     assert!(lf(ANSWER).contains("dioxus.send(message);\n  return dioxus.recv();"));
-    assert!(
-        lf(include_str!("../../field.rs"))
-            .contains("let answer = eval.recv::<T>().await;\n    let _ = eval.send(true);")
-    );
+    // The word is sent by the one guard's `Drop`, so every end of the wait sends it (RFC-090 §10).
+    let field = lf(include_str!("../../field.rs"));
+    assert!(field.contains("let mut waiting = Waiting(eval);\n    waiting.0.recv::<T>().await"));
+    assert!(field.contains(
+        "impl Drop for Waiting {\n    fn drop(&mut self) {\n        let _ = self.0.send(true);"
+    ));
 }
 
 /// One mechanism: no script written in the UI layer's sources sends for itself, and no

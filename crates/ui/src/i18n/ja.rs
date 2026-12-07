@@ -264,8 +264,16 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "これ以上深い階層には移動できません。",
     ),
     (
+        "error.struct.level_limit",
+        "この見出しは、その向きにはこれ以上動かせません。見出しのレベルは1から6までです。",
+    ),
+    (
         "error.struct.no_sibling",
         "結合できる隣のセクションがありません。",
+    ),
+    (
+        "error.struct.not_done",
+        "変更しませんでした。ドキュメントはそのままです。",
     ),
     (
         "error.struct.stale_node",
@@ -273,7 +281,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "error.struct.unsupported_style",
-        "内側/外側への移動にはATX見出し（#…）が必要です。プレーンファイルテキストで確認してください。",
+        "この見出しはリストか引用の中にあるため、omrissではレベルを変えません。変えたいときは、プレーンファイルテキストで直してください。",
     ),
     ("focus.children", "サブセクション"),
     (

@@ -263,8 +263,16 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "This section can't move any deeper.",
     ),
     (
+        "error.struct.level_limit",
+        "This heading can't go further that way: headings run from level 1 to level 6.",
+    ),
+    (
         "error.struct.no_sibling",
         "There's no nearby section to merge into.",
+    ),
+    (
+        "error.struct.not_done",
+        "That change was not made. Your document is as it was.",
     ),
     (
         "error.struct.stale_node",
@@ -272,7 +280,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "error.struct.unsupported_style",
-        "Move in/out requires ATX headings (#\u{2026}). Convert via plain file text.",
+        "This heading is inside a list or a quote, where omriss does not change its level. To change it, edit it in the plain file text.",
     ),
     ("focus.children", "Subsections"),
     ("focus.empty_body", "This section has no body yet."),
