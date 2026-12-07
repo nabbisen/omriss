@@ -402,6 +402,41 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("search.scope.section", "現在のセクション"),
     ("search.title", "検索"),
     ("search.unavailable", "文書を開くと検索できます。"),
+    ("settings.name.document_map", "ドキュメントマップの表示"),
+    ("settings.name.font_size", "文字の大きさ"),
+    ("settings.name.language", "言語"),
+    ("settings.name.line_wrap", "行の折り返し"),
+    ("settings.name.recent_files", "最近使ったファイルの一覧"),
+    (
+        "settings.notice.cannot_save",
+        "設定を保存できませんでした: {why}。今の変更は、omriss を閉じるまで使われます。",
+    ),
+    ("settings.notice.dismiss", "閉じる"),
+    (
+        "settings.notice.repaired",
+        "読み込めなかった設定があったため、初期の状態に戻しました: {names}。ほかの設定はそのままです。",
+    ),
+    (
+        "settings.notice.unreadable_kept",
+        "設定ファイルを読み込めなかったため、初期の設定で動いています。古いファイルは {backup} として残してあります。",
+    ),
+    (
+        "settings.notice.unreadable_left",
+        "設定ファイル {file} を読み込めず、脇へ移すこともできませんでした。初期の設定で動いており、今回は設定を保存しません。ファイルはそのまま残ります。",
+    ),
+    (
+        "settings.why.no_folder",
+        "このコンピューターには設定用のフォルダーがありません",
+    ),
+    (
+        "settings.why.not_allowed",
+        "omriss が設定フォルダーに書き込む許可がありません",
+    ),
+    (
+        "settings.why.other",
+        "コンピューターがファイルを書き込めませんでした",
+    ),
+    ("settings.why.storage_full", "ディスクの空きがありません"),
     (
         "stats.message.sections",
         "{words}語 \u{b7} {count}セクション",

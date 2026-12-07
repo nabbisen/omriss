@@ -532,7 +532,7 @@ fn shell_code(name: &str) -> String {
 #[test]
 fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
     let app = shell_code("app.rs");
-    assert!(app.contains("initial_settings.document_map_visible"));
+    assert!(app.contains("initial_store.settings().document_map_visible"));
     assert!(
         app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_visible.read(),\non_toggle: move |()| toggle_document_map(ctx),\nfocus_claim: map_focus_claim,\n}"),
         "the map is always mounted and told whether to show"
@@ -547,8 +547,8 @@ fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
     // Up to the next function (the lines are trimmed, so braces do not say where it ends).
     let toggle = toggle.split("\npub(crate) fn ").next().unwrap();
     assert!(
-        toggle.contains("remember_document_map_in("),
-        "the choice is remembered"
+        toggle.contains("change_settings(ctx, |s| s.document_map_visible = visible)"),
+        "the choice is remembered, through the one writer (RFC-083 §10.5)"
     );
     assert!(toggle.contains("document_open()"), "no map, no change");
 }

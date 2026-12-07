@@ -14,12 +14,16 @@ mod storage;
 use dioxus::desktop::{Config, WindowBuilder};
 use omriss_ui::PRODUCT_NAME;
 
-use crate::locale::detect_locale;
-use crate::storage::settings::AppSettings;
+use crate::locale::{detect_locale, startup_locale};
+use crate::shell::settings_notice::StartupNotices;
+use crate::storage::settings::SettingsStore;
 
 fn main() {
-    // RFC-036: load settings before launching; fall back to defaults silently.
-    let settings = AppSettings::load();
+    // RFC-083 §10: the settings are loaded here, once. What could not be read is told to the
+    // user by the shell (`StartupNotices`), never swallowed; and everything after this changes
+    // the one copy the shell holds.
+    let (settings, notices) = SettingsStore::load();
+    let locale = startup_locale(settings.settings(), detect_locale());
     // RFC-063: the first argument (excluding the program name) is the file
     // to open at startup, if any.
     let startup_arg = cli::interpret(std::env::args_os().skip(1));
@@ -44,8 +48,9 @@ fn main() {
                     omriss_components::NO_ENGINE_HISTORY_HEAD
                 )),
         )
-        .with_context(detect_locale())
+        .with_context(locale)
         .with_context(settings)
+        .with_context(StartupNotices(notices))
         .with_context(startup_arg)
         .launch(shell::app::App);
 }

@@ -43,6 +43,30 @@ reports a save as failed when the new text is on disk.
 The same holds for omriss's own settings file, so a failed write can no longer
 leave it truncated and reset your preferences and recent files.
 
+### Your settings are not lost silently
+
+omriss reads its settings file once, when it starts, and changes it only through one
+place. If something in it is wrong, omriss says so, in words, in a notice under the
+toolbar that stays until you dismiss it:
+
+- **One value is wrong** (a text size that is not a number, a language this version
+  does not have): that value goes back to how it starts, the notice names it, and
+  every other setting is kept. Settings from a newer omriss, which this version does
+  not know, are kept and written back unchanged.
+- **The file is not readable as settings at all**: it is moved aside, as
+  `settings.toml.bak` next to it (replacing an older backup), before anything new is
+  written, and the notice gives its full path. Your old file is still there, byte for
+  byte.
+- **The file cannot be read or moved** (for example, its permissions): omriss runs on
+  its starting settings, writes no settings in this session, and says so. It never
+  writes over a file it could not read.
+- **Settings cannot be saved** (a read-only folder, a full disk): the notice says why,
+  once. What you change is used until you close omriss.
+
+Opening a document or hiding the Document Map no longer reads the file again, so
+neither can write the starting settings over a damaged one. The settings file and its
+backup hold the full paths of your recent files in plain text; see PRIVACY.md.
+
 What you can rely on, by system:
 
 - **Linux, and other Unix systems.** (macOS runs the same code, but the project has

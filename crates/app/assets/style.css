@@ -255,6 +255,16 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   background: var(--accent-soft);
 }
 .structure-notice:empty { padding: 0; border: 0; }
+/* RFC-083 §10.6: a notice about the user's settings. It stays until dismissed, so it is a row of its
+   own under the toolbar, not a status line; the same accent as the structure notice (RFC-071). */
+.settings-notice {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 6px 12px; font-size: 13px; line-height: 1.5;
+  border-top: 1px solid var(--panel-edge); border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+}
+.settings-notice-text { flex: 1 1 24em; overflow-wrap: anywhere; user-select: text; }
+.settings-notice-dismiss { font-size: 12px; padding: 3px 10px; }
 .structure-notice > span + span { margin-left: 0.5em; }
 .toolbar-actions {
   display: inline-flex;

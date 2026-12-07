@@ -18,6 +18,8 @@ pub fn Toolbar(
     on_save_as: EventHandler<()>,
     search_available: bool,
     on_search: EventHandler<()>,
+    // The user chose a language: the shell remembers it (RFC-083 §10.7). Unset, nothing is.
+    #[props(default)] on_language: EventHandler<Locale>,
 ) -> Element {
     let lang = *locale.read();
     let dirty = draft_sync::is_unsaved(&session, &draft);
@@ -112,7 +114,7 @@ pub fn Toolbar(
                         "\u{2699}"
                     }
                     if settings_expanded {
-                        SettingsPopover { locale, on_close: move |()| settings_open.set(false) }
+                        SettingsPopover { locale, on_language, on_close: move |()| settings_open.set(false) }
                     }
                 }
             }
@@ -126,7 +128,11 @@ pub fn Toolbar(
 /// Not a menu: it holds a label and a `select`, so it is a labelled group, not
 /// `role="menu"`, and the button that opens it does not say `aria-haspopup`.
 #[component]
-pub(crate) fn SettingsPopover(locale: Signal<Locale>, on_close: EventHandler<()>) -> Element {
+pub(crate) fn SettingsPopover(
+    locale: Signal<Locale>,
+    on_close: EventHandler<()>,
+    #[props(default)] on_language: EventHandler<Locale>,
+) -> Element {
     let lang = *locale.read();
     rsx! {
         div {
@@ -154,6 +160,7 @@ pub(crate) fn SettingsPopover(locale: Signal<Locale>, on_close: EventHandler<()>
                 onchange: move |event| {
                     if let Some(picked) = Locale::from_tag(&event.value()) {
                         locale.set(picked);
+                        on_language.call(picked);
                     }
                 },
                 for entry in Locale::ALL {

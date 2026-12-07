@@ -76,6 +76,15 @@ pub(crate) enum Durability {
     Unconfirmed { kind: io::ErrorKind },
 }
 
+/// Moves `from` to `to`, replacing a file already at `to`: **a file set aside, never overwritten**
+/// (RFC-083 §10.4). A settings file that is not TOML is renamed to its backup before anything is
+/// written at its own name, so what the user had is still there, byte for byte. The rename is atomic;
+/// nothing is written, and a failure leaves `from` where it was. It lives here because this module is
+/// the one place the guard lets a file be renamed.
+pub(crate) fn move_aside(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
 /// Writes `bytes` to `target` so that `target` is, at every instant and after any
 /// failure, either what it was or exactly `bytes` (see the module doc for the rest).
 pub(crate) fn write_durably(target: &Path, bytes: &[u8]) -> io::Result<Durability> {

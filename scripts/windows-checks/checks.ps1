@@ -19,7 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,reduced,dialog,remote,measure',
+    [string]$Items = 'typing,large,japanese,language,reduced,dialog,remote,settings,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -595,6 +595,82 @@ function Run-Remote {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# -- settings are never lost silently (RFC-083 10; RFC-091 3 item 5) --
+# Two damaged settings files, each started, used and restarted: the notice is on the page and in words,
+# the old bytes are kept as settings.toml.bak (never overwritten), the ordinary actions that used to
+# destroy a damaged file (opening a document, hiding the map) leave it so, and a restart is clean.
+
+function Same-Bytes([byte[]]$A, [byte[]]$B) {
+    if ($A.Length -ne $B.Length) { return $false }
+    for ($i = 0; $i -lt $A.Length; $i++) { if ($A[$i] -ne $B[$i]) { return $false } }
+    return $true
+}
+
+function Run-Settings {
+    $label = 'settings'
+    $dir = Join-Path $work 'settings'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $doc = Join-Path $dir 'doc.md'
+    Write-Bytes $doc "# Notes`n`nSome words.`n"
+    $conf = Join-Path $env:APPDATA 'omriss'
+    $file = Join-Path $conf 'settings.toml'
+    $bak = $file + '.bak'
+    # Not TOML, and not text either (a stray 0xFF).
+    $damaged = [byte[]](@($script:Utf8.GetBytes("recent_files = [ `"/mine.md`" `n[[[ not toml ")) + @(0xFF, 0x0A))
+    try {
+        # 1. A file that is not TOML.
+        Start-Omriss $Exe $doc $Out -SettingsBytes $damaged
+        if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no notice about the settings on the page' }
+        Save-Shot $Out 'settings-damaged-notice'
+        $page = Page-Text
+        if ($page -notmatch 'could not be read, so omriss is using its starting settings') { throw ('the notice is not in words: ' + ($page -replace '\s+', ' ')) }
+        if ($page.IndexOf('settings.toml.bak') -lt 0) { throw 'the notice does not give the path of the kept file' }
+        if (-not (Test-Path $bak)) { throw 'the old file was not kept as settings.toml.bak' }
+        if (-not (Same-Bytes ([IO.File]::ReadAllBytes($bak)) $damaged)) { throw '.bak does not hold the damaged bytes' }
+        $now = Read-Text $file
+        if ($now -notmatch 'recent_files' -or $now -match '\[\[\[') { throw ('the new settings file is not a fresh one: ' + $now) }
+        Add-Result ($label + ': a file that is not TOML') 'pass' 'the notice names the kept file; settings.toml.bak holds the damaged bytes exactly; the new settings.toml is whole TOML'
+
+        # Hiding the map is the other write that used to destroy it.
+        Click-Js (Js-ByExactText 'button' '\u00ab Hide') 20 'the Hide button'
+        if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
+        Start-Sleep -Seconds 1
+        if (-not (Same-Bytes ([IO.File]::ReadAllBytes($bak)) $damaged)) { throw '.bak changed after the document was opened and the map hidden' }
+        if ((Read-Text $file) -notmatch 'document_map_visible = false') { throw ('hiding the map was not saved: ' + (Read-Text $file)) }
+        Add-Result ($label + ': opening a document and hiding the map') 'pass' '.bak still holds the damaged bytes; the choice was saved in the new file'
+
+        Click-Js '(document.querySelector(".settings-notice-dismiss"))' 15 'the Dismiss button'
+        if (-not (Wait-Js '!document.querySelector(".settings-notice")' 15)) { throw 'the notice stayed after Dismiss' }
+        Stop-Omriss
+        Start-Omriss $Exe $doc $Out -KeepSettings
+        [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]") || document.querySelector(".body")' 30)
+        Start-Sleep -Seconds 3
+        if (Invoke-Cdp '!!document.querySelector(".settings-notice")') { throw 'the notice came back after a restart' }
+        if (-not (Invoke-Cdp '!!document.querySelector(".body.map-hidden")')) { throw 'the map is shown again after a restart: the choice was not remembered' }
+        Add-Result ($label + ': restart') 'pass' 'no notice; the map is still hidden'
+        Stop-Omriss
+
+        # 2. TOML with a wrong value, a language the user chose, and a key from a newer omriss.
+        $repaired = $script:Utf8.GetBytes("font_size = `"huge`"`nline_wrap = false`nlanguage = `"ja`"`nfuture_key = `"from a newer omriss`"`n")
+        Start-Omriss $Exe $doc $Out -SettingsBytes $repaired
+        if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no notice for a wrong value' }
+        # The language the file chose (Japanese) is the one in use, whatever the computer's is; the notice
+        # names the text size in it (U+6587 U+5B57 U+306E U+5927 U+304D U+3055).
+        if (-not (Invoke-Cdp 'document.querySelector(".settings-notice").innerText.indexOf("\u6587\u5b57\u306e\u5927\u304d\u3055")>=0')) { throw ('the notice does not name the text size in Japanese: ' + (Invoke-Cdp 'document.querySelector(".settings-notice").innerText')) }
+        Save-Shot $Out 'settings-repaired-notice'
+        Click-Js (Js-ByExactText 'button' '\u00ab \u96a0\u3059') 20 'the Hide button (in Japanese)'
+        if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
+        Start-Sleep -Seconds 1
+        $after = Read-Text $file
+        foreach ($kept in 'line_wrap = false', 'language = "ja"', 'future_key = "from a newer omriss"', 'font_size = 14') {
+            if ($after.IndexOf($kept) -lt 0) { throw ('after the two actions the file lacks "' + $kept + '": ' + $after) }
+        }
+        Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one is the default'
+    }
+    catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'settings-failed' } catch { } }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # -- the two measurements for RFC-080 and the contrast themes (RFC-091 3.1 items 3 and 4) --
 # Results recorded for the architect, not pass or fail. They change the runner's settings and put them
 # back, so this item runs last.
@@ -710,6 +786,7 @@ try {
             'reduced' { Run-Reduced }
             'dialog' { Run-Dialog }
             'remote' { Run-Remote }
+            'settings' { Run-Settings }
             'measure' { Run-Measure }
             default { throw ('unknown item: ' + $item) }
         }

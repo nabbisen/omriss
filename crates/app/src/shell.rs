@@ -8,3 +8,4 @@ pub mod dispatch;
 pub mod failure_text;
 pub mod open_error;
 pub mod save_outcome;
+pub mod settings_notice;

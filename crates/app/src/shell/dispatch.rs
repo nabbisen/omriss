@@ -9,8 +9,9 @@ use omriss_ui::{StatsUnit, TOGGLE_DOCUMENT_MAP, ViewMode};
 
 use crate::input::keyboard::AppCommand;
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
-use crate::shell::app_ctx::{AppCtx, commit_pending, leave_raw_guarded, sync_draft};
-use crate::storage::settings::AppSettings;
+use crate::shell::app_ctx::{
+    AppCtx, change_settings, commit_pending, leave_raw_guarded, sync_draft,
+};
 use omriss_components::draft_sync::{self, Before};
 use omriss_components::{CommandId, HistoryKey, OverviewKey, act_on_history, act_on_overview};
 
@@ -33,10 +34,9 @@ pub(crate) fn toggle_document_map(mut ctx: AppCtx) {
     }
     let visible = !*ctx.map_visible.read();
     ctx.map_visible.set(visible);
-    // Settings errors are silent (RFC-036): the map still does what was asked.
-    if let Some(path) = AppSettings::settings_path() {
-        let _ = AppSettings::remember_document_map_in(&path, visible);
-    }
+    // Through the one writer (RFC-083 §10.5): the map still does what was asked if this cannot be
+    // saved, and the user is told, once.
+    change_settings(ctx, |s| s.document_map_visible = visible);
 }
 
 // ── Keyboard dispatch ─────────────────────────────────────────────────────────

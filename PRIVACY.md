@@ -21,7 +21,8 @@ to us or to any third party. There is no server to send it to.
 
 omriss stores two things locally, and only locally:
 
-- **Your preferences** — font size and line wrap.
+- **Your preferences** — font size, line wrap, whether the Document Map is
+  shown, and the language you chose (if you did).
 - **Your recently opened files** — their full paths, so the list can be shown
   when you reopen the app. These paths may include your user name and your
   document names.
@@ -35,7 +36,9 @@ Both live in a single plain-text file on your own device:
 | macOS | `~/Library/Application Support/omriss/settings.toml` |
 
 You can delete that file at any time. omriss will start again with its defaults
-and an empty recent-files list. Nothing is kept anywhere else.
+and an empty recent-files list. If omriss could not read the file, it keeps the old
+one beside it as `settings.toml.bak` and tells you; that copy holds the same paths,
+so delete it too if you want them gone. Nothing is kept anywhere else.
 
 Documents you edit are read from, and written to, exactly the paths you choose.
 omriss never copies them elsewhere and never scans your filesystem.

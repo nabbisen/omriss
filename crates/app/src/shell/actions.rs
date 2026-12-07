@@ -10,10 +10,11 @@ use omriss_ui::{EditorSession, StructuralEditError};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::{self, DialogKind, OpenOutcome, SaveOutcome};
-use crate::shell::app_ctx::{AppCtx, Modal, commit_pending, has_unsaved, sync_draft};
+use crate::shell::app_ctx::{
+    AppCtx, Modal, change_settings, commit_pending, has_unsaved, sync_draft,
+};
 use crate::shell::failure_text::dialog_did_not_open_key;
 use crate::shell::save_outcome::apply_save_outcome;
-use crate::storage::settings::AppSettings;
 use omriss_components::draft_sync::Before;
 use omriss_components::{
     ConfirmDeleteChoice, ExtModifiedChoice, SectionTitleAction, SectionTitleChoice, UnsavedChoice,
@@ -74,10 +75,11 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
                     // RFC-036: persist the path to the recent-files list. A settings
                     // file is TOML, so only a path that is text can be kept in it
                     // (RFC-068 §7.5): any other still opens and saves, and is not listed.
-                    let mut settings = AppSettings::load();
-                    settings.push_recent_path(&path);
-                    settings.save();
-                    ctx.recent_files.set(settings.valid_recent_files());
+                    change_settings(ctx, |s| {
+                        s.push_recent_path(&path);
+                    });
+                    ctx.recent_files
+                        .set(ctx.settings.read().settings().valid_recent_files());
                 }
                 // `open_detected` fails only on an internal outline invariant (a bug in
                 // omriss, never in the user's text: any text is valid Markdown, and a

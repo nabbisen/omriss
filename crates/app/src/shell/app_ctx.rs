@@ -8,6 +8,7 @@ use omriss_ui::i18n::{Locale, t};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::DialogLabels;
+use crate::storage::settings::{AppSettings, SettingsNotice, SettingsStore};
 
 use omriss_components::SectionTitleAction;
 use omriss_components::draft_sync::{self, Before};
@@ -58,6 +59,10 @@ pub(crate) struct AppCtx {
     pub map_visible: Signal<bool>,
     /// Whether the search panel is open: it closes when the document is replaced.
     pub search_open: Signal<bool>,
+    /// The one in-memory copy of the settings, loaded at start (RFC-083 §10.5).
+    pub settings: Signal<SettingsStore>,
+    /// What the user has been told about their settings and has not dismissed (§10.6).
+    pub notices: Signal<Vec<SettingsNotice>>,
 }
 
 impl AppCtx {
@@ -67,6 +72,15 @@ impl AppCtx {
         DialogLabels {
             all_supported: t(*self.locale.read(), "dialog.filter.all_supported").to_string(),
         }
+    }
+}
+
+/// Changes a setting. **The one writer** (RFC-083 §10.5): it changes the copy the shell holds and
+/// writes it, and if the write fails it says so, once. Nothing reads the file again.
+pub(crate) fn change_settings(mut ctx: AppCtx, change: impl FnOnce(&mut AppSettings)) {
+    let told = ctx.settings.write().update(change);
+    if let Some(notice) = told {
+        ctx.notices.write().push(notice);
     }
 }
 

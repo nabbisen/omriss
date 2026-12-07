@@ -8,6 +8,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Your settings are not lost silently.** Before, one wrong value in omriss's settings file reset
+  every setting, and the next ordinary thing you did (opening a document, hiding the Document Map)
+  wrote the starting settings over the file, so they were gone and nothing said so. Now a wrong
+  value goes back to how it starts and every other setting is kept; settings from a newer omriss
+  that this version does not know are kept and written back; a file that is not settings at all is
+  moved aside as `settings.toml.bak` with your old text exactly, never overwritten; and a file that
+  cannot be read or moved is left alone and nothing is saved in that session. In each case omriss
+  tells you, in words, in a notice under the toolbar that stays until you dismiss it, in English and
+  Japanese. The file is now read once, when omriss starts, and changed through one place.
+- **The language you choose is remembered.** Choosing English or Japanese from the toolbar is kept
+  for the next start. If you have never chosen, omriss follows your computer as before.
 - **Remote images in the preview wait until you ask.** An image from a web address
   (`http:`, `https:`, or written `//host/…`) used to be loaded the moment you opened the
   preview, which told its server your address and that you had opened the document. Now each

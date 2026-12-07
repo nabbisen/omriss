@@ -255,16 +255,23 @@ $script:WindowClass = ''
 
 # What a fresh install has: no settings, no profile of the WebView. (dirs::config_dir is the
 # Known Folder, so the environment cannot move it: it is deleted instead.)
-function Reset-Profile {
+function Reset-Profile([byte[]]$SettingsBytes = $null, [bool]$KeepSettings = $false) {
     $settings = Join-Path $env:APPDATA 'omriss'
-    if (Test-Path $settings) { Remove-Item -Recurse -Force $settings }
+    if (-not $KeepSettings) {
+        if (Test-Path $settings) { Remove-Item -Recurse -Force $settings }
+        # A settings file to start with (RFC-083 10): put in place after the reset, before omriss starts.
+        if ($null -ne $SettingsBytes) {
+            New-Item -ItemType Directory -Force -Path $settings | Out-Null
+            [IO.File]::WriteAllBytes((Join-Path $settings 'settings.toml'), $SettingsBytes)
+        }
+    }
     $script:WebViewData = Join-Path $env:RUNNER_TEMP ('webview2-' + [guid]::NewGuid().ToString('N'))
     $env:WEBVIEW2_USER_DATA_FOLDER = $script:WebViewData
 }
 
-function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp) {
+function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp, [byte[]]$SettingsBytes = $null, [switch]$KeepSettings) {
     if ($script:App) { throw 'an omriss is already running' }
-    Reset-Profile
+    Reset-Profile $SettingsBytes ([bool]$KeepSettings)
     if ($File) { $script:App = Start-Process -FilePath $Exe -ArgumentList ('"' + $File + '"') -PassThru }
     else { $script:App = Start-Process -FilePath $Exe -PassThru }
     $deadline = (Get-Date).AddSeconds(90)

@@ -4,7 +4,7 @@
 //! [`dispatch`]. Modal enum and signal helpers live in [`app_ctx`].
 
 use dioxus::prelude::*;
-use omriss_ui::i18n::Locale;
+use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{EditorSession, EmptyMap, ViewMode};
 
 use crate::file::failure::OpenFailure;
@@ -14,19 +14,20 @@ use crate::shell::actions::{
     handle_confirm_delete, handle_ext_modified_choice, handle_load, handle_new_guarded,
     handle_open_guarded, handle_save, handle_section_title_choice, handle_unsaved_choice,
 };
-use crate::shell::app_ctx::{AppCtx, Modal};
+use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
 use crate::shell::dispatch::{
     dispatch_command, dispatch_palette, open_search_if_available, toggle_document_map,
 };
 use crate::shell::open_error::OpenErrorDialog;
-use crate::storage::settings::AppSettings;
+use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
+use crate::storage::settings::SettingsStore;
 use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentSurfaces,
-    DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, OverviewPane,
-    RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction, SectionTitleChoice,
-    SectionTitleDialog, StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane,
-    UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
+    DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, NoticeBanner,
+    OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction,
+    SectionTitleChoice, SectionTitleDialog, StatusBar, StructureDialog, StructureRequest, Toolbar,
+    UnreadablePane, UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
     use_focus_script, use_structure_requests,
 };
 
@@ -35,7 +36,10 @@ const STYLE: &str = include_str!("../../assets/style.css");
 #[component]
 pub fn App() -> Element {
     let initial_locale = try_consume_context::<Locale>().unwrap_or_default();
-    let initial_settings = try_consume_context::<AppSettings>().unwrap_or_default();
+    let initial_store = try_consume_context::<SettingsStore>().unwrap_or_default();
+    let initial_notices = try_consume_context::<StartupNotices>()
+        .unwrap_or_default()
+        .0;
     let startup_arg =
         try_consume_context::<crate::cli::StartupArg>().unwrap_or(crate::cli::StartupArg::None);
 
@@ -53,12 +57,16 @@ pub fn App() -> Element {
     let status = use_signal(|| "status.ready".to_string());
     let selected_card = use_signal(|| 0usize);
     // RFC-087: whether the Document Map is shown, as it was left last time.
-    let map_was_visible = initial_settings.document_map_visible;
+    let map_was_visible = initial_store.settings().document_map_visible;
     let map_visible = use_signal(move || map_was_visible);
     // RFC-087 §8.5: set by the map's strip, read by the map.
     let map_focus_claim = use_signal(|| false);
     let modal: Signal<Modal> = use_signal(Modal::default);
-    let recent_files = use_signal(move || initial_settings.valid_recent_files());
+    let recent_at_start = initial_store.settings().valid_recent_files();
+    let recent_files = use_signal(move || recent_at_start);
+    // RFC-083 §10: the one copy of the settings, and what the user has not yet dismissed.
+    let settings = use_signal(move || initial_store);
+    let notices = use_signal(move || initial_notices);
     let search_open = use_signal(|| false);
     // Kept while the panel is closed (RFC-080 §5.4 rule 9).
     let search_query = use_signal(String::new);
@@ -76,6 +84,8 @@ pub fn App() -> Element {
         locale,
         map_visible,
         search_open,
+        settings,
+        notices,
     };
 
     // ── callbacks — thin wrappers around free functions ───────────────────────
@@ -251,6 +261,21 @@ pub fn App() -> Element {
                     search_available: !is_welcome,
                     on_search: move |()| {
                         open_search_if_available(ctx, search_open);
+                    },
+                    // The language is remembered when it is chosen (RFC-083 §10.7).
+                    on_language: move |chosen: Locale| {
+                        change_settings(ctx, |s| s.language = Some(chosen.tag().to_string()));
+                    },
+                }
+                // RFC-083 §10.6: told once, in words, until dismissed.
+                NoticeBanner {
+                    lines: notices.read().iter().map(|n| settings_notice_text(*locale.read(), n)).collect::<Vec<_>>(),
+                    dismiss_label: t(*locale.read(), "settings.notice.dismiss").to_string(),
+                    on_dismiss: move |index: usize| {
+                        let mut notices = notices;
+                        if index < notices.read().len() {
+                            notices.write().remove(index);
+                        }
                     },
                 }
 

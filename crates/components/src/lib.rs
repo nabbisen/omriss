@@ -63,6 +63,7 @@ mod error_dialog;
 mod ext_modified_dialog;
 mod focused_content_pane;
 mod history_keys;
+mod notice_banner;
 mod overview_keys;
 mod overview_pane;
 mod preview_pane;
@@ -91,6 +92,7 @@ pub use history_keys::{
     DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,
     is_history_key,
 };
+pub use notice_banner::NoticeBanner;
 pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;
 pub use preview_pane::PreviewPane;

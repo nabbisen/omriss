@@ -9,36 +9,50 @@
 //! Markdown documents. The settings file may hold file *paths* in the
 //! recent-files list, but never document bodies or headings.
 //!
-//! Failure policy: a missing or corrupt settings file silently falls back to
-//! defaults; the user is never blocked from opening the editor by a bad
-//! config file.
+//! Failure policy (RFC-083 §10): the user is never blocked from opening the editor by a
+//! bad config file, and never loses a setting silently. A wrong value resets that value
+//! only; a file that cannot be read is set aside, never overwritten; and in each case the
+//! user is told, in words. Settings are loaded **once**, at start (`read`), and changed
+//! through **one** writer, [`store::SettingsStore`] (`store`).
 
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+mod read;
+mod store;
+mod values;
+
+pub(crate) use read::{Loaded, Outcome, UnreadableWhy, load_settings_file};
+#[cfg(test)]
+pub(crate) use store::SaveWhy;
+pub(crate) use store::{SettingsNotice, SettingsStore};
+pub(crate) use values::SettingValue;
 
 /// Maximum number of paths kept in the recent-files list.
 const MAX_RECENT: usize = 10;
 
 /// All persisted application preferences (RFC-036 §4 initial settings).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AppSettings {
     /// Ordered list of recently opened file paths (most recent first).
-    #[serde(default)]
     pub recent_files: Vec<String>,
 
     /// Editor font size in points.
-    #[serde(default = "default_font_size")]
     pub font_size: u8,
 
     /// Whether long lines wrap in the body editor.
-    #[serde(default = "default_true")]
     pub line_wrap: bool,
 
     /// Whether the Document Map is shown (RFC-087). Shown unless the writer hid it,
     /// so a settings file written before this field loads with the map shown.
-    #[serde(default = "default_true")]
     pub document_map_visible: bool,
+
+    /// The language the user chose, as a BCP 47 tag (RFC-083 §10.7). **Absent means "follow
+    /// the computer"**, detected at start, so nothing changes for anyone who never chose.
+    pub language: Option<String>,
+
+    /// Keys this version does not know, kept and written back unchanged (RFC-083 §10.3): a
+    /// settings file written by a newer omriss survives a run of an older one.
+    unknown: toml::Table,
 }
 
 fn default_font_size() -> u8 {
@@ -55,6 +69,8 @@ impl Default for AppSettings {
             font_size: default_font_size(),
             line_wrap: default_true(),
             document_map_visible: default_true(),
+            language: None,
+            unknown: toml::Table::new(),
         }
     }
 }
@@ -64,53 +80,6 @@ impl AppSettings {
     /// when the config directory cannot be determined.
     pub fn settings_path() -> Option<PathBuf> {
         dirs::config_dir().map(|d| d.join("omriss").join("settings.toml"))
-    }
-
-    /// Loads settings from disk, falling back to `Default` on any error.
-    /// Errors are silently discarded per RFC-036 failure policy.
-    pub fn load() -> Self {
-        match Self::settings_path() {
-            Some(path) => Self::load_from(&path),
-            None => Self::default(),
-        }
-    }
-
-    /// [`load`](Self::load), from the file at `path`.
-    pub(crate) fn load_from(path: &std::path::Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Self::default();
-        };
-        toml::from_str::<Self>(&text).unwrap_or_default()
-    }
-
-    /// Saves settings to disk. Errors are silently discarded (RFC-036), but a save
-    /// that fails part-way can no longer damage the file: it goes through the same
-    /// durable write as a document (RFC-068 §7.1), so the old settings are intact
-    /// until the new ones are complete and renamed over them.
-    pub fn save(&self) {
-        if let Some(path) = Self::settings_path() {
-            let _ = self.save_to(&path);
-        }
-    }
-
-    /// Saves to `path`, creating its folder, and says why it could not.
-    pub(crate) fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let text = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
-        crate::file::durable_write::write_durably(path, text.as_bytes()).map(|_| ())
-    }
-
-    /// Remembers whether the Document Map is shown, in the settings file at `path`,
-    /// keeping every other setting in it (RFC-087 §2.1).
-    pub(crate) fn remember_document_map_in(
-        path: &std::path::Path,
-        visible: bool,
-    ) -> std::io::Result<()> {
-        let mut settings = Self::load_from(path);
-        settings.document_map_visible = visible;
-        settings.save_to(path)
     }
 
     /// Adds the file at `path` to the recent-files list, if it can be listed: the list

@@ -399,6 +399,44 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Search is available after opening a document.",
     ),
     (
+        "settings.name.document_map",
+        "whether the Document Map is shown",
+    ),
+    ("settings.name.font_size", "text size"),
+    ("settings.name.language", "the language"),
+    ("settings.name.line_wrap", "line wrapping"),
+    ("settings.name.recent_files", "the recent files list"),
+    (
+        "settings.notice.cannot_save",
+        "Your settings could not be saved: {why}. What you change now is used until you close omriss.",
+    ),
+    ("settings.notice.dismiss", "Dismiss"),
+    (
+        "settings.notice.repaired",
+        "Some of your settings could not be read and were set back to how they start: {names}. Your other settings are kept.",
+    ),
+    (
+        "settings.notice.unreadable_kept",
+        "Your settings file could not be read, so omriss is using its starting settings. The old file is kept as {backup}.",
+    ),
+    (
+        "settings.notice.unreadable_left",
+        "Your settings file {file} could not be read, and omriss could not set it aside. omriss is using its starting settings and will not save settings in this session, so the file stays as it is.",
+    ),
+    (
+        "settings.why.no_folder",
+        "this computer has no folder for settings",
+    ),
+    (
+        "settings.why.not_allowed",
+        "omriss is not allowed to write in its settings folder",
+    ),
+    (
+        "settings.why.other",
+        "the computer would not write the file",
+    ),
+    ("settings.why.storage_full", "the disk is full"),
+    (
         "stats.message.sections",
         "{words} words \u{b7} {count} sections",
     ),

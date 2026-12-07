@@ -52,6 +52,14 @@ Out of scope:
   itself; report those upstream, though please still tell us if omriss's use of
   the WebView makes one reachable.
 
+## The settings file
+
+omriss's settings file (`settings.toml`, in the user's config folder) holds **the full paths of the
+recently opened files, in plain text**, by design: the list is shown on the Welcome screen. It never holds
+document content (RFC-036). A settings file that omriss cannot read is moved aside to `settings.toml.bak`
+and is **not deleted**, so that copy holds the same paths; the notice names it. Anyone who can read the
+user's config folder can read both.
+
 ## Dependencies and licences
 
 **The dependencies and their licences are checked with `cargo-audit` and `cargo-deny`.**

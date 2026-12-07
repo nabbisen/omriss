@@ -18,6 +18,20 @@ pub(crate) fn detect_locale() -> Locale {
     locale_from_tag_or_default(os_locale_tag())
 }
 
+/// The language to start in (RFC-083 §10.7): the one the user chose, if the settings hold one,
+/// otherwise the one detected. **Absent means "follow the computer".** A stored tag this build does
+/// not ship never gets here: the loader resets it, and says so.
+pub(crate) fn startup_locale(
+    settings: &crate::storage::settings::AppSettings,
+    detected: Locale,
+) -> Locale {
+    settings
+        .language
+        .as_deref()
+        .and_then(Locale::from_tag)
+        .unwrap_or(detected)
+}
+
 fn locale_from_tag_or_default(tag: Option<String>) -> Locale {
     tag.and_then(|t| Locale::from_tag(&t)).unwrap_or_default()
 }
