@@ -45,25 +45,33 @@ leave it truncated and reset your preferences and recent files.
 
 ### Your settings are not lost silently
 
-omriss reads its settings file once, when it starts, and changes it only through one
-place. If something in it is wrong, omriss says so, in words, in a notice under the
-toolbar that stays until you dismiss it:
+omriss reads its settings file when it starts, and again just before it changes it,
+and it changes it only through one place. Only the value you changed is rewritten:
+the file is edited in place, so your comments, the order of its lines and its line
+endings stay, and so does whatever another omriss window changed meanwhile (two omriss
+windows do not lose each other's recent files or language). If something in the file
+is wrong, omriss says so, in words, in a notice under the toolbar that stays until you
+dismiss it:
 
 - **One value is wrong** (a text size that is not a number, a language this version
-  does not have): that value goes back to how it starts, the notice names it, and
-  every other setting is kept. Settings from a newer omriss, which this version does
-  not know, are kept and written back unchanged.
+  does not have): this version does not use it, the notice names it (at every start,
+  while the file holds it), and every other setting is used. The value stays in the
+  file as it was written, because a newer omriss may have written it, until you change
+  that setting yourself. Settings from a newer omriss, which this version does not
+  know, are kept as written.
 - **The file is not readable as settings at all**: it is moved aside, as
   `settings.toml.bak` next to it (replacing an older backup), before anything new is
   written, and the notice gives its full path. Your old file is still there, byte for
   byte.
-- **The file cannot be read or moved** (for example, its permissions): omriss runs on
-  its starting settings, writes no settings in this session, and says so. It never
-  writes over a file it could not read.
+- **The file cannot be read or moved** (for example, its permissions, or another
+  program holding it open): omriss runs on its starting settings, writes no settings
+  in this session, and says so. It never writes over a file it could not read.
 - **Settings cannot be saved** (a read-only folder, a full disk): the notice says why,
-  once. What you change is used until you close omriss.
+  once, and that omriss will try again the next time a setting changes. What you change
+  is used until you close omriss, and is written when a later write can be. The notice
+  goes when one succeeds.
 
-Opening a document or hiding the Document Map no longer reads the file again, so
+Opening a document or hiding the Document Map reads the file again before it writes, so
 neither can write the starting settings over a damaged one. The settings file and its
 backup hold the full paths of your recent files in plain text; see PRIVACY.md.
 

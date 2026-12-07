@@ -24,12 +24,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **Your settings are not lost silently.** Before, one wrong value in omriss's settings file reset
   every setting, and the next ordinary thing you did (opening a document, hiding the Document Map)
   wrote the starting settings over the file, so they were gone and nothing said so. Now a wrong
-  value goes back to how it starts and every other setting is kept; settings from a newer omriss
-  that this version does not know are kept and written back; a file that is not settings at all is
-  moved aside as `settings.toml.bak` with your old text exactly, never overwritten; and a file that
-  cannot be read or moved is left alone and nothing is saved in that session. In each case omriss
-  tells you, in words, in a notice under the toolbar that stays until you dismiss it, in English and
-  Japanese. The file is now read once, when omriss starts, and changed through one place.
+  value is not used and every other setting is kept; the wrong value, and settings from a newer
+  omriss that this version does not know, stay in the file as written until you change that setting
+  yourself; a file that is not settings at all is moved aside as `settings.toml.bak` with your old
+  text exactly, never overwritten; and a file that cannot be read or moved is left alone and nothing
+  is saved in that session. In each case omriss tells you, in words, in a notice under the toolbar
+  that stays until you dismiss it, in English and Japanese. The file is changed through one place,
+  which reads it again just before each write and edits only the value that changed, so your
+  comments, line order and line endings stay, and two omriss windows do not overwrite each other's
+  recent files or language.
 - **The language you choose is remembered.** Choosing English or Japanese from the toolbar is kept
   for the next start. If you have never chosen, omriss follows your computer as before.
 - **Remote images in the preview wait until you ask.** An image from a web address
