@@ -19,7 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,reduced,dialog,remote,settings,measure',
+    [string]$Items = 'typing,large,japanese,language,reduced,dialog,remote,settings,layouts,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -671,6 +671,70 @@ function Run-Settings {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# -- keys follow the letter printed on the key (RFC-081 8; RFC-091 3.2 item 6) --
+# With a layout loaded that moves the letters, the key that prints Z undoes and the key that prints Y
+# redoes. The keys are sent as hardware sends them: a scan code (which key it is) and the virtual key the
+# layout makes of it. The page's own keydown log says what the page was told; if the layout did not take
+# effect for the page, the result is a record, not a pass.
+
+function Get-FieldValue { return [string](Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Section + '"]'');return e?e.value:"no field";})()')) }
+
+function Send-PhysicalChord([uint16]$Vk, [uint16]$Scan) {
+    [Win]::Key(0x11, $false); Start-Sleep -Milliseconds 30
+    [Win]::KeyOfScan($Vk, $Scan, $false); Start-Sleep -Milliseconds 30
+    [Win]::KeyOfScan($Vk, $Scan, $true); Start-Sleep -Milliseconds 30
+    [Win]::Key(0x11, $true)
+    Start-Sleep -Milliseconds 700
+}
+
+function Test-Layout([string]$Name, [string]$Klid, [uint16[]]$Undo, [uint16[]]$Redo, [string[]]$Sees, [bool]$Ime) {
+    $label = ('layout ' + $Name + ': the key printing Z undoes, the key printing Y redoes')
+    $dir = Join-Path $work ('layout-' + $Name)
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $doc = Join-Path $dir 'doc.md'
+    Write-Bytes $doc "# One`n`nstart`n"
+    try {
+        Start-Omriss $Exe $doc $Out
+        if ($Ime) { Enable-JapaneseIme; Start-Sleep -Seconds 1 }
+        $got = [Win]::ChangeLayout($script:Hwnd, $Klid)
+        $target = [Win]::FindChildHandle($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+        if ($target -ne [IntPtr]::Zero) { [void][Win]::ChangeLayout($target, $Klid) }
+        Write-Log ('keyboard layout of the window after the switch: ' + [Win]::LayoutOf($script:Hwnd) + ' (' + $got + ')')
+        Start-Sleep -Seconds 1
+        Focus-Field $Section 60
+        [void](Invoke-Cdp 'window.__k=[];addEventListener("keydown",function(e){window.__k.push(e.key+"/"+e.code+(e.ctrlKey?"+ctrl":""));},true);"ok"')
+        $before = Get-FieldValue
+        Send-Text 'ab' 60
+        Start-Sleep -Milliseconds 600
+        $typed = Get-FieldValue
+        if ($typed -ceq $before) { throw 'typing did not reach the field' }
+        Send-PhysicalChord $Undo[0] $Undo[1]
+        $afterUndo = Get-FieldValue
+        $seen = [string](Invoke-Cdp 'JSON.stringify(window.__k)')
+        Write-Log ('the page saw: ' + $seen)
+        Save-Shot $Out ('layout-' + $Name)
+        if ($seen -notmatch [regex]::Escape($Sees[0])) {
+            Add-Result $label 'record' ('the layout did not take effect for the page: Ctrl + the key at scan ' + $Undo[1] + ' was seen as ' + $seen + ', not ' + $Sees[0] + '; the window has layout ' + [Win]::LayoutOf($script:Hwnd))
+            return
+        }
+        if ($afterUndo -cne $before) { throw ('Ctrl + the key printing Z (' + $Sees[0] + ') did not undo: the field holds ' + ($afterUndo -replace "`n", '\n') + ', not ' + ($before -replace "`n", '\n')) }
+        Send-PhysicalChord $Redo[0] $Redo[1]
+        $afterRedo = Get-FieldValue
+        if ($afterRedo -cne $typed) { throw ('Ctrl + the key printing Y (' + $Sees[1] + ') did not redo: the field holds ' + ($afterRedo -replace "`n", '\n') + ', not ' + ($typed -replace "`n", '\n')) }
+        Add-Result $label 'pass' ('the page saw ' + $Sees[0] + ' and ' + $Sees[1] + '; Undo took the typing back and Redo brought it back; window layout ' + [Win]::LayoutOf($script:Hwnd))
+    }
+    catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out ('layout-' + $Name + '-failed') } catch { } }
+    finally { try { Stop-Omriss } catch { } }
+}
+
+function Run-Layouts {
+    # US (the control: the harness's own path), German QWERTZ, French AZERTY, Japanese.
+    Test-Layout 'US' '00000409' @(0x5A, 0x2C) @(0x59, 0x15) @('z/KeyZ+ctrl', 'y/KeyY+ctrl') $false
+    Test-Layout 'German-QWERTZ' '00000407' @(0x5A, 0x15) @(0x59, 0x2C) @('z/KeyY+ctrl', 'y/KeyZ+ctrl') $false
+    Test-Layout 'French-AZERTY' '0000040C' @(0x5A, 0x11) @(0x59, 0x15) @('z/KeyW+ctrl', 'y/KeyY+ctrl') $false
+    Test-Layout 'Japanese' '00000411' @(0x5A, 0x2C) @(0x59, 0x15) @('z/KeyZ+ctrl', 'y/KeyY+ctrl') $true
+}
+
 # -- the two measurements for RFC-080 and the contrast themes (RFC-091 3.1 items 3 and 4) --
 # Results recorded for the architect, not pass or fail. They change the runner's settings and put them
 # back, so this item runs last.
@@ -787,6 +851,7 @@ try {
             'dialog' { Run-Dialog }
             'remote' { Run-Remote }
             'settings' { Run-Settings }
+            'layouts' { Run-Layouts }
             'measure' { Run-Measure }
             default { throw ('unknown item: ' + $item) }
         }

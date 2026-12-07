@@ -70,7 +70,30 @@ search() {
   gui_check "Search found the word" gui_tree_has "[button] 'Document › Two"
 }
 
-cases=(section save-composing json search)
+palette() { # RFC-081 §8.7: the Enter that confirms a conversion in Quick Actions runs no command
+  # In Japanese the commands have Japanese names, so what is being converted can match one: 保存
+  # (Save) is typed, converted, and its row is the first the filter shows. Without the rule the
+  # Return that confirms the conversion runs that row and closes Quick Actions.
+  export OMRISS_GUI_LANG=ja_JP.UTF-8
+  start p.md "$BODY"
+  gui_key ctrl+p
+  gui_wait_until "Quick Actions is open" a_dialog_is_open
+  word hozon; sleep 0.4; keys space; sleep 0.8
+  gui_shot im-palette-converting
+  keys Return; sleep 1.2
+  gui_shot im-palette-confirmed
+  gui_check "Quick Actions is still open: Return confirmed the conversion and ran nothing" \
+    a_dialog_is_open
+  gui_check "no file dialog opened" no_chooser
+  keys Return; sleep 1.2
+  gui_check "a Return with nothing composing runs the command, and Quick Actions closes" no_dialog_is_open
+  export OMRISS_GUI_LANG=en_US.UTF-8
+}
+a_dialog_is_open() { gui_tree_has "[dialog] '"; }
+no_dialog_is_open() { ! gui_tree_has "[dialog] '"; }
+no_chooser() { ! gui__chooser_window >/dev/null; }
+
+cases=(section save-composing json search palette)
 [ "$#" -eq 0 ] || cases=("$@")
 for c in "${cases[@]}"; do
   echo "== $c"

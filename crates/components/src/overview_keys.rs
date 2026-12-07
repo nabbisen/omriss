@@ -5,9 +5,9 @@
 //! How the keys are kept to those two places: [`crate::RootKeysEndHere`].
 
 use dioxus::prelude::*;
-use keyboard_types::{Code, Modifiers};
-use omriss_ui::{EditorSession, ViewMode};
+use omriss_ui::{Chord, Command, EditorSession, ViewMode, command_for};
 
+use crate::chord::chord_of;
 use crate::draft_sync::open_node;
 
 /// What one of the overview's keys asks for.
@@ -21,24 +21,20 @@ pub enum OverviewKey {
     Next,
 }
 
-/// The overview key a physical key is, if any. `modified` is whether Ctrl, Shift, Alt or
-/// Meta is held: then it is some other shortcut, or none.
-pub fn overview_key(code: Code, modified: bool) -> Option<OverviewKey> {
-    if modified {
-        return None;
-    }
-    match code {
-        Code::Enter => Some(OverviewKey::Open),
-        Code::ArrowUp => Some(OverviewKey::Previous),
-        Code::ArrowDown => Some(OverviewKey::Next),
+/// The overview key a chord is, if any: what the binding table says (RFC-081 §8.5). With
+/// Ctrl, Shift, Alt or Meta held it is some other shortcut, or none.
+pub fn overview_key(chord: &Chord) -> Option<OverviewKey> {
+    match command_for(chord)? {
+        Command::OpenCard => Some(OverviewKey::Open),
+        Command::PreviousCard => Some(OverviewKey::Previous),
+        Command::NextCard => Some(OverviewKey::Next),
         _ => None,
     }
 }
 
 /// [`overview_key`] of a keyboard event.
 pub(crate) fn overview_key_of(data: &KeyboardData) -> Option<OverviewKey> {
-    let held = Modifiers::CONTROL | Modifiers::SHIFT | Modifiers::ALT | Modifiers::META;
-    overview_key(data.code(), data.modifiers().intersects(held))
+    overview_key(&chord_of(data))
 }
 
 /// Does what `key` asks, while the overview is the view; otherwise nothing.

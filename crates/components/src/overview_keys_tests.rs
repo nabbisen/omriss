@@ -306,15 +306,20 @@ fn other_keys_still_reach_the_application_from_a_button() {
     }
     assert_eq!(reached_root(), others.map(|(code, _)| code));
     for (code, held) in others {
-        assert_eq!(overview_key(code, !held.is_empty()), None, "{code:?}");
+        assert_eq!(
+            overview_key(&crate::chord(code, "", held, false)),
+            None,
+            "{code:?}"
+        );
     }
-    assert_eq!(overview_key(Code::Enter, false), Some(OverviewKey::Open));
+    let plain = |code| crate::chord(code, "", Modifiers::empty(), false);
+    assert_eq!(overview_key(&plain(Code::Enter)), Some(OverviewKey::Open));
     assert_eq!(
-        overview_key(Code::ArrowUp, false),
+        overview_key(&plain(Code::ArrowUp)),
         Some(OverviewKey::Previous)
     );
     assert_eq!(
-        overview_key(Code::ArrowDown, false),
+        overview_key(&plain(Code::ArrowDown)),
         Some(OverviewKey::Next)
     );
 }

@@ -17,7 +17,7 @@ use omriss_ui::{EditorSession, FileTextProfile, ViewMode};
 
 use crate::history_keys::history_key_of;
 use crate::source_scan::production_code;
-use crate::test_keys::{click, send, settle};
+use crate::test_keys::{click, send, send_composing, send_printed, settle};
 use crate::test_texts::{Rendered, elements_in};
 use crate::{
     CommandPalette, DocumentMapPane, DocumentSurfaces, FocusedContentPane, HistoryKey,
@@ -359,50 +359,112 @@ fn off_the_documents_surfaces_they_do_nothing() {
 /// they undo and redo the document.
 #[test]
 fn on_the_documents_surfaces_and_the_root_they_undo_and_redo() {
-    for (opening, class) in [
-        (SECTION, "body-editor"),
-        (SECTION, "document-map-tree"),
-        (SECTION, "toolbar-icon-btn"),
-        (SECTION, "app"),
-        (OVERVIEW, "overview-card"),
-        (OVERVIEW, "document-map-hide"),
-    ] {
-        let mut dom = mounted(opening);
-        let session = signals().session;
-        dom.in_scope(ScopeId::ROOT, || {
-            let mut session = session;
-            let id = session.peek().outline_items()[0].id;
-            let shown = session.peek().view_mode();
-            session.write().focus(id).unwrap();
-            let snapshot = session.peek().current_snapshot().unwrap();
-            session
-                .write()
-                .commit_focused_body(&snapshot, "changed\n".to_string())
-                .unwrap();
-            if matches!(shown, ViewMode::Outline) {
-                session.write().show_outline();
-            }
-            let mut draft = signals().draft;
-            let before = crate::draft_sync::Before::moving(&session);
-            crate::draft_sync::sync(&session, &mut draft, Signal::new(String::new()), before);
-        });
-        settle(&mut dom);
-        let changed = source(&mut dom);
-        let element = with_class(&dom, class);
-        key(&mut dom, element, UNDO);
-        assert_eq!(source(&mut dom), MARKDOWN, "{class}: undo");
-        let element = with_class(&dom, class);
-        key(&mut dom, element, REDO);
-        assert_eq!(source(&mut dom), changed, "{class}: Ctrl+Y");
-        let element = with_class(&dom, class);
-        key(&mut dom, element, UNDO);
-        key(
-            &mut dom,
-            element,
-            (Code::KeyZ, Modifiers::CONTROL | Modifiers::SHIFT),
-        );
-        assert_eq!(source(&mut dom), changed, "{class}: Ctrl+Shift+Z");
+    // RFC-081 §8.5: the letter printed on the key, on every layout. Each is
+    // `(layout, the key printing Z, the key printing Y)` as `(physical code, printed)`.
+    // The physical key and the character it prints.
+    type Printed = (Code, &'static str);
+    let layouts: [(&str, Printed, Printed); 4] = [
+        ("QWERTY", (Code::KeyZ, "z"), (Code::KeyY, "y")),
+        ("QWERTZ", (Code::KeyY, "z"), (Code::KeyZ, "y")),
+        ("AZERTY", (Code::KeyW, "z"), (Code::KeyY, "y")),
+        // Russian prints no Latin letter: the physical key that has Z on a US keyboard.
+        ("Russian", (Code::KeyZ, "я"), (Code::KeyY, "н")),
+    ];
+    for (layout, (undo_code, undo_printed), (redo_code, redo_printed)) in layouts {
+        for (opening, class) in [
+            (SECTION, "body-editor"),
+            (SECTION, "document-map-tree"),
+            (SECTION, "toolbar-icon-btn"),
+            (SECTION, "app"),
+            (OVERVIEW, "overview-card"),
+            (OVERVIEW, "document-map-hide"),
+        ] {
+            let mut dom = mounted(opening);
+            let session = signals().session;
+            dom.in_scope(ScopeId::ROOT, || {
+                let mut session = session;
+                let id = session.peek().outline_items()[0].id;
+                let shown = session.peek().view_mode();
+                session.write().focus(id).unwrap();
+                let snapshot = session.peek().current_snapshot().unwrap();
+                session
+                    .write()
+                    .commit_focused_body(&snapshot, "changed\n".to_string())
+                    .unwrap();
+                if matches!(shown, ViewMode::Outline) {
+                    session.write().show_outline();
+                }
+                let mut draft = signals().draft;
+                let before = crate::draft_sync::Before::moving(&session);
+                crate::draft_sync::sync(&session, &mut draft, Signal::new(String::new()), before);
+            });
+            settle(&mut dom);
+            let changed = source(&mut dom);
+            let element = with_class(&dom, class);
+            let prevented = send_printed(
+                &mut dom,
+                element,
+                undo_code,
+                Some(undo_printed),
+                Modifiers::CONTROL,
+            );
+            assert!(
+                !prevented,
+                "{layout} {class}: the engine's undo is prevented"
+            );
+            assert_eq!(source(&mut dom), MARKDOWN, "{layout} {class}: undo");
+            let element = with_class(&dom, class);
+            send_printed(
+                &mut dom,
+                element,
+                redo_code,
+                Some(redo_printed),
+                Modifiers::CONTROL,
+            );
+            assert_eq!(source(&mut dom), changed, "{layout} {class}: Ctrl+Y");
+            let element = with_class(&dom, class);
+            send_printed(
+                &mut dom,
+                element,
+                undo_code,
+                Some(undo_printed),
+                Modifiers::CONTROL,
+            );
+            send_printed(
+                &mut dom,
+                element,
+                undo_code,
+                Some(undo_printed),
+                Modifiers::CONTROL | Modifiers::SHIFT,
+            );
+            assert_eq!(source(&mut dom), changed, "{layout} {class}: Ctrl+Shift+Z");
+        }
     }
+}
+
+/// RFC-081 §8.7: while an input method composes, Ctrl+Z is the input method's. The
+/// application neither undoes nor claims the key.
+#[test]
+fn while_an_input_method_composes_the_history_keys_are_not_the_applications() {
+    let mut dom = mounted(SECTION);
+    apply(&mut dom, "changed\n");
+    let after = source(&mut dom);
+    let editor = with_class(&dom, "body-editor");
+    for (code, held) in [
+        UNDO,
+        REDO,
+        (Code::KeyZ, Modifiers::CONTROL | Modifiers::SHIFT),
+    ] {
+        let default_still_happens = send_composing(&mut dom, editor, code, held);
+        assert!(
+            default_still_happens,
+            "{code:?}: the input method's key was claimed"
+        );
+        assert_eq!(source(&mut dom), after, "{code:?}: the document changed");
+    }
+    // The same keys, not composing, are the application's: undo takes the change back.
+    key(&mut dom, editor, UNDO);
+    assert_ne!(source(&mut dom), after);
 }
 
 /// The settings popover is the toolbar's, but drawn over the page like a dialog: there
@@ -615,16 +677,45 @@ fn an_untouched_document_offers_neither() {
 #[test]
 fn only_the_three_chords_are_history_keys() {
     use HistoryKey::{Redo, Undo};
-    assert_eq!(history_key(Code::KeyZ, true, false, false), Some(Undo));
-    assert_eq!(history_key(Code::KeyY, true, false, false), Some(Redo));
-    assert_eq!(history_key(Code::KeyZ, true, true, false), Some(Redo));
+    let chord = |code, ctrl, shift, alt| {
+        let held = [
+            (ctrl, Modifiers::CONTROL),
+            (shift, Modifiers::SHIFT),
+            (alt, Modifiers::ALT),
+        ]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .fold(Modifiers::empty(), |all, (_, m)| all | m);
+        crate::chord(
+            code,
+            crate::test_keys::us_letter(code).unwrap_or(""),
+            held,
+            false,
+        )
+    };
+    assert_eq!(
+        history_key(&chord(Code::KeyZ, true, false, false)),
+        Some(Undo)
+    );
+    assert_eq!(
+        history_key(&chord(Code::KeyY, true, false, false)),
+        Some(Redo)
+    );
+    assert_eq!(
+        history_key(&chord(Code::KeyZ, true, true, false)),
+        Some(Redo)
+    );
     for (code, ctrl, shift, alt) in [
         (Code::KeyZ, false, false, false),
         (Code::KeyZ, true, false, true),
         (Code::KeyY, true, true, false),
         (Code::KeyX, true, false, false),
     ] {
-        assert_eq!(history_key(code, ctrl, shift, alt), None, "{code:?}");
+        assert_eq!(
+            history_key(&chord(code, ctrl, shift, alt)),
+            None,
+            "{code:?}"
+        );
     }
 }
 
@@ -651,8 +742,8 @@ fn there_is_one_way_to_undo_and_redo() {
     }
     let dispatch = code("../app/src/shell/dispatch.rs");
     for arm in [
-        "\"edit.undo\" => history(ctx, HistoryKey::Undo),",
-        "\"edit.redo\" => history(ctx, HistoryKey::Redo),",
+        "Command::Undo => history(ctx, HistoryKey::Undo),",
+        "Command::Redo => history(ctx, HistoryKey::Redo),",
         "act_on_history(key, ctx.session, ctx.draft, ctx.status);",
     ] {
         assert!(dispatch.contains(arm), "{arm}");

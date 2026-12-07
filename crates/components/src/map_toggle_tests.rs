@@ -16,7 +16,8 @@ use dioxus::prelude::*;
 use omriss_core::DocumentFormat;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    COMMANDS, EditorSession, FileTextProfile, TOGGLE_DOCUMENT_MAP, document_map_title_key,
+    EditorSession, FileTextProfile, Platform, TOGGLE_DOCUMENT_MAP, document_map_title_key,
+    listed_commands, shortcut_label,
 };
 
 use crate::DocumentMapPane;
@@ -493,12 +494,17 @@ fn quick_actions_offers_the_command_in_the_same_words() {
             );
         }
     }
-    let command: Vec<_> = COMMANDS
+    let listed = listed_commands();
+    let command: Vec<_> = listed
         .iter()
-        .filter(|c| c.id == TOGGLE_DOCUMENT_MAP)
+        .filter(|c| c.command == TOGGLE_DOCUMENT_MAP)
         .collect();
     assert_eq!(command.len(), 1);
-    assert_eq!(command[0].shortcut, None, "the key is RFC-081's to choose");
+    assert_eq!(
+        shortcut_label(TOGGLE_DOCUMENT_MAP, Platform::Other),
+        None,
+        "the key is RFC-081's to choose"
+    );
 }
 
 #[test]
@@ -534,12 +540,12 @@ fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
     let app = shell_code("app.rs");
     assert!(app.contains("initial_store.settings().document_map_visible"));
     assert!(
-        app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_visible.read(),\non_toggle: move |()| toggle_document_map(ctx),\nfocus_claim: map_focus_claim,\n}"),
+        app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_visible.read(),\non_toggle: move |()| run.call(Command::ToggleDocumentMap),\nfocus_claim: map_focus_claim,\n}"),
         "the map is always mounted and told whether to show"
     );
     assert!(app.contains(r#"class: if *map_visible.read() { "body" } else { "body map-hidden" }"#));
     let dispatch = shell_code("dispatch.rs");
-    assert!(dispatch.contains("TOGGLE_DOCUMENT_MAP => toggle_document_map(ctx),"));
+    assert!(dispatch.contains("Command::ToggleDocumentMap => toggle_document_map(ctx),"));
     let toggle = dispatch
         .split("fn toggle_document_map(")
         .nth(1)

@@ -3,10 +3,9 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{COMMANDS, document_map_title_key, filter_commands};
-
-/// An opaque command id dispatched back to the app shell for execution.
-pub type CommandId = &'static str;
+use omriss_ui::{
+    Command, Platform, document_map_title_key, filter_commands, listed_commands, shortcut_label,
+};
 
 #[component]
 pub fn CommandPalette(
@@ -14,7 +13,8 @@ pub fn CommandPalette(
     /// Whether the Document Map is shown: the map command says what it will do.
     map_visible: bool,
     on_close: EventHandler<()>,
-    on_execute: EventHandler<CommandId>,
+    /// The command chosen: the shell's one dispatcher runs it, as it does for a key.
+    on_execute: EventHandler<Command>,
 ) -> Element {
     let lang = *locale.read();
     let mut query = use_signal(String::new);
@@ -30,7 +30,8 @@ pub fn CommandPalette(
         };
         t(lang, key).to_string()
     };
-    let filtered = filter_commands(COMMANDS, &query.read(), &t_fn);
+    let listed = listed_commands();
+    let filtered = filter_commands(&listed, &query.read(), &t_fn);
     let active_index_value = (*active_index.read()).min(filtered.len().saturating_sub(1));
 
     rsx! {
@@ -41,6 +42,11 @@ pub fn CommandPalette(
             "aria-modal": "true",
             "aria-label": t(lang, "palette.title"),
             onkeydown: move |evt| {
+                // While an input method composes, Enter confirms the conversion and Esc cancels
+                // it: they are the input method's, not Quick Actions' (RFC-081 §8.7).
+                if evt.data().is_composing() {
+                    return;
+                }
                 match evt.key() {
                     Key::Escape => {
                         evt.stop_propagation();
@@ -83,7 +89,7 @@ pub fn CommandPalette(
                         evt.stop_propagation();
                         evt.prevent_default();
                         if let Some(cmd) = filtered.get(active_index_value) {
-                            on_execute.call(cmd.id);
+                            on_execute.call(cmd.command);
                             on_close.call(());
                         }
                     }
@@ -112,8 +118,11 @@ pub fn CommandPalette(
                         for (idx, cmd) in filtered.iter().enumerate() {
                             {
                                 let id = cmd.id;
+                                let command = cmd.command;
                                 let title = t_fn(cmd.title_key);
-                                let shortcut = cmd.shortcut.unwrap_or("");
+                                // Derived from the binding table: what is shown is what works.
+                                let shortcut = shortcut_label(command, Platform::current())
+                                    .unwrap_or_default();
                                 let class = if idx == active_index_value {
                                     "palette-item palette-item--active"
                                 } else {
@@ -124,7 +133,7 @@ pub fn CommandPalette(
                                         key: "{id}",
                                         class,
                                         onclick: move |_| {
-                                            on_execute.call(id);
+                                            on_execute.call(command);
                                             on_close.call(());
                                         },
                                         span { class: "palette-title", "{title}" }

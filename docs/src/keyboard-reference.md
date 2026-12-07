@@ -4,6 +4,17 @@ Omriss is fully usable with a keyboard. This page lists every shortcut.
 
 *On macOS, **Cmd** is used where the table shows **Ctrl**.*
 
+**Letters follow the key you read.** A shortcut with a letter is on the key that has that
+letter *printed on it*, whatever the keyboard. On a German keyboard **Ctrl+Z** is the key
+labelled Z (where a US keyboard has Y); on a French one it is the key labelled Z (where a US
+keyboard has W). Where a layout has no Latin letters (Russian, Arabic, Greek), the letter is the
+key that has it on a US keyboard. Esc, Enter, the arrows and the backquote are the same
+physical keys on every layout. While an input method is composing (Japanese, for example), no
+shortcut is taken: its Enter and Esc and Ctrl+Z are the input method's.
+
+Every command in Quick Actions does what its name says; Quick Actions itself is not listed
+there, and the key beside each command is the one that works.
+
 ## File Operations
 
 | Keys | Action |

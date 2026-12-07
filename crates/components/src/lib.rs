@@ -12,6 +12,8 @@ mod focus;
 pub mod input_ledger;
 
 #[cfg(test)]
+mod command_palette_tests;
+#[cfg(test)]
 mod commit_path_tests;
 #[cfg(test)]
 mod contrast_tests;
@@ -55,6 +57,7 @@ mod text_area_sites_tests;
 mod title_path_tests;
 
 mod breadcrumb;
+mod chord;
 mod command_palette;
 mod confirm_delete_dialog;
 mod document_map_pane;
@@ -63,6 +66,7 @@ mod error_dialog;
 mod ext_modified_dialog;
 mod focused_content_pane;
 mod history_keys;
+mod navigation;
 mod notice_banner;
 mod overview_keys;
 mod overview_pane;
@@ -79,7 +83,8 @@ mod unsaved_dialog;
 mod welcome;
 
 pub use breadcrumb::Breadcrumb;
-pub use command_palette::{CommandId, CommandPalette};
+pub use chord::{chord, chord_of};
+pub use command_palette::CommandPalette;
 pub use confirm_delete_dialog::{ConfirmDeleteChoice, ConfirmDeleteDialog};
 pub use document_map_pane::DocumentMapPane;
 pub use document_title::{DocumentTitle, STARTUP_HEAD};
@@ -92,6 +97,7 @@ pub use history_keys::{
     DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,
     is_history_key,
 };
+pub use navigation::{Direction, go};
 pub use notice_banner::NoticeBanner;
 pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;

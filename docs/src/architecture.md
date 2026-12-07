@@ -53,7 +53,7 @@ HTML-snapshot component tests would be brittle against routine markup
 changes, and Playwright end-to-end testing targets web builds rather than
 this desktop WebView shell. The only app-package logic that warrants
 its own tests is the pure, framework-independent code that happens to live
-there — the keyboard shortcut mapping (`interpret_code`) and the
+there — the dispatcher's source rules (`dispatch.rs`) and the
 recent-files list management (`AppSettings::push_recent`).
 
 ---

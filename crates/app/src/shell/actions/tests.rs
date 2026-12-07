@@ -29,6 +29,8 @@ fn host() -> Element {
         locale: use_signal(|| Locale::En),
         map_visible: use_signal(|| true),
         search_open: use_signal(|| true),
+        palette_open: use_signal(|| false),
+        preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
         notices: use_signal(Vec::new),
     };

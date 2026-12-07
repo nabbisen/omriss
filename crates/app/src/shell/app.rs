@@ -5,19 +5,17 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{EditorSession, EmptyMap, ViewMode};
+use omriss_ui::{Command, EditorSession, EmptyMap, ViewMode};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog;
 use crate::input::keyboard;
 use crate::shell::actions::{
-    handle_confirm_delete, handle_ext_modified_choice, handle_load, handle_new_guarded,
-    handle_open_guarded, handle_save, handle_section_title_choice, handle_unsaved_choice,
+    handle_confirm_delete, handle_ext_modified_choice, handle_load, handle_section_title_choice,
+    handle_unsaved_choice,
 };
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
-use crate::shell::dispatch::{
-    dispatch_command, dispatch_palette, open_search_if_available, toggle_document_map,
-};
+use crate::shell::dispatch::{command_for_key, dispatch, open_search_if_available};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
 use crate::storage::settings::SettingsStore;
@@ -84,6 +82,8 @@ pub fn App() -> Element {
         locale,
         map_visible,
         search_open,
+        palette_open,
+        preview_open,
         settings,
         notices,
     };
@@ -91,10 +91,6 @@ pub fn App() -> Element {
     // ── callbacks — thin wrappers around free functions ───────────────────────
 
     let do_load = use_callback(move |outcome| handle_load(outcome, ctx));
-    let do_open_guarded = use_callback(move |()| handle_open_guarded(ctx));
-    let do_save = use_callback(move |()| handle_save(ctx, false));
-    let do_save_as = use_callback(move |()| handle_save(ctx, true));
-    let do_new_guarded = use_callback(move |()| handle_new_guarded(ctx));
 
     // RFC-063: open the file named on the command line, if any, through the
     // identical `open_markdown_path` -> `handle_load` route the Recent
@@ -148,6 +144,11 @@ pub fn App() -> Element {
         if is_history_key(&event.data()) {
             event.prevent_default();
         }
+        // While an input method composes, every key is its own (RFC-081 §8.7): Esc cancels the
+        // conversion rather than closing a dialog, and no shortcut fires.
+        if event.data().is_composing() {
+            return;
+        }
         let active_modal = modal.read().clone();
         if !matches!(active_modal, Modal::None) {
             if matches!(event.key(), Key::Escape) {
@@ -177,10 +178,7 @@ pub fn App() -> Element {
         }
 
         if *palette_open.read() {
-            if matches!(
-                keyboard::interpret(&event.data()),
-                Some(keyboard::AppCommand::OpenPalette)
-            ) {
+            if keyboard::interpret(&event.data()) == Some(Command::QuickActions) {
                 event.stop_propagation();
                 event.prevent_default();
                 let mut po = palette_open;
@@ -200,12 +198,12 @@ pub fn App() -> Element {
         let Some(cmd) = keyboard::interpret(&event.data()) else {
             return;
         };
-        let mode = session.read().view_mode();
-        dispatch_command(cmd, mode, ctx, search_open, palette_open, preview_open);
+        let cmd = command_for_key(cmd, *search_open.read(), session.read().is_raw());
+        dispatch(cmd, ctx);
     });
 
-    let on_palette_execute =
-        use_callback(move |id| dispatch_palette(id, ctx, locale, search_open, preview_open));
+    // Quick Actions, the toolbar and the keys all end in the one dispatcher (RFC-081 §8.2).
+    let run = use_callback(move |command: Command| dispatch(command, ctx));
 
     // ── Document Map structure requests (RFC-069 §2.5) ────────────────────────
     // The Document Map posts a typed `StructureRequest`; it is resolved to a
@@ -255,12 +253,12 @@ pub fn App() -> Element {
             RootKeysEndHere {
                 Toolbar {
                     session, locale, draft, status,
-                    on_open: move |()| do_open_guarded.call(()),
-                    on_save: move |()| do_save.call(()),
-                    on_save_as: move |()| do_save_as.call(()),
+                    on_open: move |()| run.call(Command::Open),
+                    on_save: move |()| run.call(Command::Save),
+                    on_save_as: move |()| run.call(Command::SaveAs),
                     search_available: !is_welcome,
                     on_search: move |()| {
-                        open_search_if_available(ctx, search_open);
+                        open_search_if_available(ctx);
                     },
                     // The language is remembered when it is chosen (RFC-083 §10.7).
                     on_language: move |chosen: Locale| {
@@ -283,8 +281,8 @@ pub fn App() -> Element {
                     WelcomeScreen {
                         locale,
                         recent_files,
-                        on_open: move |()| do_open_guarded.call(()),
-                        on_new: move |()| do_new_guarded.call(()),
+                        on_open: move |()| run.call(Command::Open),
+                        on_new: move |()| run.call(Command::New),
                         on_open_recent: move |path: String| {
                             do_load.call(file_dialog::open_markdown_path(std::path::Path::new(&path)));
                         },
@@ -300,7 +298,7 @@ pub fn App() -> Element {
                             session, locale, draft, status,
                             request: structure_request,
                             visible: *map_visible.read(),
-                            on_toggle: move |()| toggle_document_map(ctx),
+                            on_toggle: move |()| run.call(Command::ToggleDocumentMap),
                             focus_claim: map_focus_claim,
                         }
                         if is_raw {
@@ -331,7 +329,7 @@ pub fn App() -> Element {
 
                 StatusBar {
                     session, locale, status, draft,
-                    on_save_as: move |()| do_save_as.call(()),
+                    on_save_as: move |()| run.call(Command::SaveAs),
                 }
 
                 if *search_open.read() {
@@ -353,7 +351,7 @@ pub fn App() -> Element {
                         locale,
                         map_visible: *map_visible.read(),
                         on_close: move |()| { let mut po = palette_open; po.set(false); },
-                        on_execute: move |id| on_palette_execute.call(id),
+                        on_execute: move |command| run.call(command),
                     }
                 }
 

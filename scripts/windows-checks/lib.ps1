@@ -148,6 +148,21 @@ public static class Win
         return GetKeyboardLayout(thread).ToInt64().ToString("X");
     }
 
+    // Asks the window's thread to switch to this keyboard layout (as the language bar does), and says the
+    // layout it has afterwards: the low word is the language. The layout is loaded first, if it is not.
+    public static string ChangeLayout(IntPtr window, string klid)
+    {
+        IntPtr hkl = LoadKeyboardLayout(klid, 0);
+        if (hkl == IntPtr.Zero) return "not loaded";
+        PostMessage(window, 0x50, IntPtr.Zero, hkl);     // WM_INPUTLANGCHANGEREQUEST
+        for (int i = 0; i < 20; i++)
+        {
+            System.Threading.Thread.Sleep(100);
+            if (LayoutOf(window).EndsWith(klid.Substring(4), StringComparison.OrdinalIgnoreCase)) break;
+        }
+        return LayoutOf(window);
+    }
+
     const uint KEYEVENTF_EXTENDEDKEY = 1;
     const uint KEYEVENTF_KEYUP = 2;
 
@@ -162,6 +177,20 @@ public static class Win
                 return true;
         }
         return false;
+    }
+
+    // One key event of a physical key: the scan code says which key (as it is on the hardware), the virtual
+    // key is what the layout in use makes of it. A German keyboard's Z, which sits where a US keyboard has
+    // Y, is scan 0x15 with virtual key 0x5A.
+    public static void KeyOfScan(ushort vk, ushort scan, bool up)
+    {
+        INPUT[] a = new INPUT[1];
+        a[0].type = 1; // INPUT_KEYBOARD
+        a[0].u.ki.wVk = vk;
+        a[0].u.ki.wScan = scan;
+        a[0].u.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        uint sent = SendInput(1, a, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != 1) throw new Exception("SendInput sent " + sent + " of 1 events, error " + Marshal.GetLastWin32Error());
     }
 
     // One key event: a virtual key going down or up, with its scan code, as a keyboard sends it.

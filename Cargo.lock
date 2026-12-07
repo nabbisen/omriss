@@ -3145,6 +3145,7 @@ dependencies = [
 name = "omriss-ui"
 version = "0.18.1"
 dependencies = [
+ "keyboard-types",
  "omriss-core",
 ]
 

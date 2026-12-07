@@ -59,6 +59,10 @@ pub(crate) struct AppCtx {
     pub map_visible: Signal<bool>,
     /// Whether the search panel is open: it closes when the document is replaced.
     pub search_open: Signal<bool>,
+    /// Whether Quick Actions is open.
+    pub palette_open: Signal<bool>,
+    /// Whether the Markdown preview is shown.
+    pub preview_open: Signal<bool>,
     /// The one in-memory copy of the settings, loaded at start (RFC-083 §10.5).
     pub settings: Signal<SettingsStore>,
     /// What the user has been told about their settings and has not dismissed (§10.6).

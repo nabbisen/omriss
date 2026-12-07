@@ -1,25 +1,106 @@
-//! Command registry: a static catalogue of application commands (RFC-022).
+//! The one set of commands (RFC-081 §8.1).
 //!
-//! Every command has an id, an i18n title key, and an optional default
-//! shortcut string. Quick Actions and the keyboard-help page both draw from
-//! this single source so they stay consistent.
+//! Every action the application can be asked to do is one variant of [`Command`]. Keys,
+//! Quick Actions and the toolbar all reach the one dispatcher with it; there are no
+//! string ids on that path. What a command is called, and whether Quick Actions lists
+//! it, is written once, in the list below. The keys are in [`super::bindings`].
 //!
-//! Commands are checked for availability by the desktop shell; the registry
-//! itself carries no runtime state.
+//! The registry carries no runtime state: whether a command can run now is the
+//! dispatcher's business.
 
-/// One entry in the command registry.
+/// What the registry knows about one command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandSpec {
-    /// Stable dot-namespaced identifier (never localized).
+    /// The command.
+    pub command: Command,
+    /// A stable dot-namespaced name (never localized), for filtering and for keys in
+    /// markup. It is never what is dispatched.
     pub id: &'static str,
-    /// i18n key whose value is the human-readable command title.
+    /// i18n key whose value is the human-readable command title. Empty for a command
+    /// that is never shown by name (the ones that are only a key).
     pub title_key: &'static str,
-    /// Human-readable shortcut label (platform-neutral; displayed as-is).
-    pub shortcut: Option<&'static str>,
+    /// Whether Quick Actions lists it. A command with a key and no row there (Enter on a
+    /// card) is still a command.
+    pub listed: bool,
 }
 
-/// The id of the command that hides and shows the Document Map (RFC-087).
-pub const TOGGLE_DOCUMENT_MAP: &str = "view.document_map";
+macro_rules! commands {
+    ($($(#[$doc:meta])* $variant:ident => ($id:literal, $title:literal, $listed:literal);)*) => {
+        /// One thing the application can be asked to do.
+        ///
+        /// The list is in display order: Quick Actions shows the listed ones in it.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Command {
+            $($(#[$doc])* $variant,)*
+        }
+
+        impl Command {
+            /// Every command, in display order.
+            pub const ALL: &'static [Command] = &[$(Command::$variant,)*];
+
+            /// What the registry says about this command. A `match` with an arm for
+            /// each variant and no other: a new one does not compile without its row.
+            pub const fn spec(self) -> CommandSpec {
+                match self {
+                    $(Command::$variant => CommandSpec {
+                        command: Command::$variant,
+                        id: $id,
+                        title_key: $title,
+                        listed: $listed,
+                    },)*
+                }
+            }
+        }
+    };
+}
+
+commands! {
+    /// Open a Markdown or JSON file.
+    Open => ("file.open", "menu.file.open", true);
+    /// Start a new, empty document.
+    New => ("file.new", "menu.file.new", true);
+    /// Commit what is being typed and save.
+    Save => ("file.save", "menu.file.save", true);
+    /// Save to a path the user chooses.
+    SaveAs => ("file.save_as", "menu.file.save_as", true);
+    /// Undo the most recent edit.
+    Undo => ("edit.undo", "toolbar.undo", true);
+    /// Redo the most recently undone edit.
+    Redo => ("edit.redo", "toolbar.redo", true);
+    /// Back through the places the user has focused.
+    Back => ("nav.back", "nav.back", true);
+    /// Forward through the places the user has focused.
+    Forward => ("nav.forward", "nav.forward", true);
+    /// Zoom out one level, from a section to its parent or to the overview. Its key is
+    /// Esc, where Esc does that: a search that is open, or the plain file text, is
+    /// closed first (RFC-081 §8.3).
+    UpOneLevel => ("nav.parent", "nav.parent", true);
+    /// Show or leave the plain file text.
+    ToggleRaw => ("view.raw", "raw.title", true);
+    /// Show or hide the Markdown preview.
+    TogglePreview => ("view.preview", "editor.preview", true);
+    /// Hide or show the Document Map. Its title depends on the state:
+    /// [`document_map_title_key`]; the one here is the shown state's.
+    ToggleDocumentMap => ("view.document_map", "view.hide_document_map", true);
+    /// Open or close the search panel.
+    Search => ("search.open", "search.title", true);
+    /// Show the document's word and section counts in the status bar.
+    DocumentStatistics => ("view.stats", "view.stats", true);
+    /// Open or close Quick Actions. Not listed in Quick Actions: choosing it there can
+    /// do nothing useful (RFC-081 §8.4). Its key stays.
+    QuickActions => ("palette.open", "palette.title", false);
+    /// Close the search panel (Esc, while it is open). Not listed: Search toggles it.
+    CloseSearch => ("search.close", "", false);
+    /// Open the selected card of the overview (Enter, on a card or on no control).
+    OpenCard => ("overview.open", "", false);
+    /// Select the card before (Up).
+    PreviousCard => ("overview.previous", "", false);
+    /// Select the card after (Down).
+    NextCard => ("overview.next", "", false);
+}
+
+/// The id of the Document Map toggle in the registry (RFC-087).
+pub const TOGGLE_DOCUMENT_MAP: Command = Command::ToggleDocumentMap;
 
 /// The catalog key for what the Document Map toggle will *do*, given whether the map
 /// is shown now (RFC-087 §2.2). The toolbar button and Quick Actions both ask here,
@@ -32,105 +113,34 @@ pub fn document_map_title_key(visible: bool) -> &'static str {
     }
 }
 
-/// All registered application commands, in display order.
-pub static COMMANDS: &[CommandSpec] = &[
-    CommandSpec {
-        id: "file.open",
-        title_key: "menu.file.open",
-        shortcut: Some("Ctrl+O"),
-    },
-    CommandSpec {
-        id: "file.new",
-        title_key: "menu.file.new",
-        shortcut: None,
-    },
-    CommandSpec {
-        id: "file.save",
-        title_key: "menu.file.save",
-        shortcut: Some("Ctrl+S"),
-    },
-    CommandSpec {
-        id: "file.save_as",
-        title_key: "menu.file.save_as",
-        shortcut: Some("Ctrl+Shift+S"),
-    },
-    CommandSpec {
-        id: "edit.undo",
-        title_key: "toolbar.undo",
-        shortcut: Some("Ctrl+Z"),
-    },
-    CommandSpec {
-        id: "edit.redo",
-        title_key: "toolbar.redo",
-        shortcut: Some("Ctrl+Y"),
-    },
-    CommandSpec {
-        id: "nav.back",
-        title_key: "nav.back",
-        shortcut: Some("Alt+\u{2190}"),
-    },
-    CommandSpec {
-        id: "nav.forward",
-        title_key: "nav.forward",
-        shortcut: Some("Alt+\u{2192}"),
-    },
-    CommandSpec {
-        id: "nav.parent",
-        title_key: "nav.parent",
-        shortcut: Some("Esc"),
-    },
-    CommandSpec {
-        id: "view.raw",
-        title_key: "raw.title",
-        shortcut: Some("Ctrl+`"),
-    },
-    CommandSpec {
-        id: "view.preview",
-        title_key: "editor.preview",
-        shortcut: Some("Ctrl+Shift+P"),
-    },
-    // Its title depends on the state: [`document_map_title_key`]. The one here is
-    // the shown state's. No shortcut yet: RFC-081's key study chooses it.
-    CommandSpec {
-        id: TOGGLE_DOCUMENT_MAP,
-        title_key: "view.hide_document_map",
-        shortcut: None,
-    },
-    CommandSpec {
-        id: "search.open",
-        title_key: "search.title",
-        shortcut: Some("Ctrl+F"),
-    },
-    CommandSpec {
-        id: "palette.open",
-        title_key: "palette.title",
-        shortcut: Some("Ctrl+P"),
-    },
-    CommandSpec {
-        id: "view.stats",
-        title_key: "view.stats",
-        shortcut: None,
-    },
-];
+/// The commands Quick Actions lists, in display order.
+pub fn listed_commands() -> Vec<CommandSpec> {
+    Command::ALL
+        .iter()
+        .map(|c| c.spec())
+        .filter(|spec| spec.listed)
+        .collect()
+}
 
-/// Returns all commands whose title (looked up through `t_fn`) contains
-/// `query` (case-insensitive). Used by the palette filter.
-pub fn filter_commands<'a>(
-    commands: &'a [CommandSpec],
+/// The specs in `commands` whose title (looked up through `t_fn`) or id contains
+/// `query` (case-insensitive). Used by the Quick Actions filter.
+pub fn filter_commands(
+    commands: &[CommandSpec],
     query: &str,
     t_fn: &impl Fn(&'static str) -> String,
-) -> Vec<&'a CommandSpec> {
+) -> Vec<CommandSpec> {
     if query.trim().is_empty() {
-        return commands.iter().collect();
+        return commands.to_vec();
     }
     let q = query.to_lowercase();
     commands
         .iter()
-        .filter(|cmd| {
-            let title = t_fn(cmd.title_key).to_lowercase();
-            let id = cmd.id.to_lowercase();
+        .filter(|spec| {
+            let title = t_fn(spec.title_key).to_lowercase();
+            let id = spec.id.to_lowercase();
             title.contains(&q) || id.contains(&q)
         })
+        .copied()
         .collect()
 }
 
@@ -144,21 +154,52 @@ mod tests {
 
     #[test]
     fn filter_returns_all_on_empty() {
-        let all = filter_commands(COMMANDS, "", &mock_t);
-        assert_eq!(all.len(), COMMANDS.len());
+        let all = listed_commands();
+        assert_eq!(filter_commands(&all, "", &mock_t).len(), all.len());
     }
 
     #[test]
     fn filter_by_id_prefix() {
-        let file_cmds = filter_commands(COMMANDS, "file", &mock_t);
+        let file_cmds = filter_commands(&listed_commands(), "file", &mock_t);
+        assert!(!file_cmds.is_empty());
         assert!(file_cmds.iter().all(|c| c.id.starts_with("file.")));
     }
 
+    /// A listed command has words, in both languages: never its own key on the screen.
     #[test]
-    fn all_commands_have_nonempty_id_and_title() {
-        for cmd in COMMANDS {
-            assert!(!cmd.id.is_empty());
-            assert!(!cmd.title_key.is_empty());
+    fn a_listed_command_has_words_in_both_languages() {
+        use crate::i18n::{Locale, t};
+        for cmd in Command::ALL {
+            let spec = cmd.spec();
+            assert_eq!(spec.command, *cmd);
+            assert!(!spec.id.is_empty());
+            if spec.listed {
+                for locale in [Locale::En, Locale::Ja] {
+                    assert_ne!(t(locale, spec.title_key), spec.title_key, "{}", spec.id);
+                }
+            }
         }
+        for key in ["view.hide_document_map", "view.show_document_map"] {
+            assert_eq!(document_map_title_key(key == "view.hide_document_map"), key);
+        }
+    }
+
+    #[test]
+    fn no_two_commands_share_an_id() {
+        let mut ids: Vec<_> = Command::ALL.iter().map(|c| c.spec().id).collect();
+        ids.sort_unstable();
+        let before = ids.len();
+        ids.dedup();
+        assert_eq!(before, ids.len());
+    }
+
+    /// RFC-081 §8.4: Quick Actions does not list itself.
+    #[test]
+    fn quick_actions_does_not_list_itself() {
+        assert!(
+            listed_commands()
+                .iter()
+                .all(|spec| spec.command != Command::QuickActions)
+        );
     }
 }

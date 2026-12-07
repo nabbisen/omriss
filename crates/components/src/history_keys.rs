@@ -17,9 +17,9 @@
 //!   on nothing, another binding, a menu.
 
 use dioxus::prelude::*;
-use keyboard_types::{Code, Modifiers};
-use omriss_ui::EditorSession;
+use omriss_ui::{Chord, Command, EditorSession, command_for};
 
+use crate::chord::chord_of;
 use crate::draft_sync::{Before, commit_or_block, is_pending, sync};
 
 /// What the page's `<head>` is given beside [`crate::STARTUP_HEAD`]: the engine's own
@@ -36,28 +36,19 @@ pub enum HistoryKey {
     Redo,
 }
 
-/// The history key a chord is, if any. `ctrl` already folds in Cmd/Meta.
-pub fn history_key(code: Code, ctrl: bool, shift: bool, alt: bool) -> Option<HistoryKey> {
-    if !ctrl || alt {
-        return None;
-    }
-    match code {
-        Code::KeyZ if !shift => Some(HistoryKey::Undo),
-        Code::KeyZ => Some(HistoryKey::Redo),
-        Code::KeyY if !shift => Some(HistoryKey::Redo),
+/// The history key a chord is, if any: what the binding table says (RFC-081 §8.5), so the
+/// letter is the one printed on the key, on every layout.
+pub fn history_key(chord: &Chord) -> Option<HistoryKey> {
+    match command_for(chord)? {
+        Command::Undo => Some(HistoryKey::Undo),
+        Command::Redo => Some(HistoryKey::Redo),
         _ => None,
     }
 }
 
 /// [`history_key`] of a keyboard event.
 pub(crate) fn history_key_of(data: &KeyboardData) -> Option<HistoryKey> {
-    let held = data.modifiers();
-    history_key(
-        data.code(),
-        held.intersects(Modifiers::CONTROL | Modifiers::META),
-        held.contains(Modifiers::SHIFT),
-        held.contains(Modifiers::ALT),
-    )
+    history_key(&chord_of(data))
 }
 
 /// Whether an event is one of the history keys: the root asks, to prevent the engine's

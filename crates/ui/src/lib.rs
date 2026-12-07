@@ -43,8 +43,13 @@ pub use editor::structure_change::{StructureChange, StructureChangeKind};
 pub use editor::view_state::{ViewMode, ViewState};
 pub use file::content_stamp::ContentStamp;
 pub use file::file_profile::{FileTextProfile, NewlinePolicy};
+pub use interface::bindings::{
+    BINDINGS, Binding, BoundKey, Chord, Platform, binding_label, command_for, letter_code,
+    shortcut_label,
+};
 pub use interface::commands::{
-    COMMANDS, CommandSpec, TOGGLE_DOCUMENT_MAP, document_map_title_key, filter_commands,
+    Command, CommandSpec, TOGGLE_DOCUMENT_MAP, document_map_title_key, filter_commands,
+    listed_commands,
 };
 pub use interface::document_map::{CapabilityReasonCatalogKey, DocumentMapNode, node_id_from_raw};
 pub use interface::errors::StructureErrorKindCatalogKey;

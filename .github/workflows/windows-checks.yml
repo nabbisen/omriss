@@ -181,6 +181,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/settings -Items settings
 
+      # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
+      # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control.
+      - name: Z undoes and Y redoes on every layout
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/layouts -Items layouts
+
       # Text size, forced colors and the contrast themes (RFC-091 §3.1 items 3 and 4): recorded, not judged.
       # Last, because it changes the runner's settings.
       - name: Text size, forced colors and the contrast themes

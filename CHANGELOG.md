@@ -8,6 +8,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Shortcuts follow the letter printed on the key.** Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+O, Ctrl+F and
+  Ctrl+P now work on the key that has that letter on it, whatever your keyboard: on a German
+  (QWERTZ) keyboard, Z undoes and Y redoes; on a French (AZERTY) one, Z undoes. Before, they were
+  on the same *place* as on a US keyboard, so on those keyboards Ctrl+Z was the key labelled Y. If
+  your layout has no Latin letters (Russian, Arabic), the shortcuts stay on the US positions. Nothing
+  changes on a US or Japanese keyboard. No shortcut is taken while an input method is composing:
+  its Enter, Esc and Ctrl+Z are the input method's.
+- **Every command in Quick Actions works.** Back, Forward and Parent (up one level) were listed and
+  did nothing when chosen; they now do what their keys do. Quick Actions no longer lists itself.
+  The keys, Quick Actions and the toolbar run every command through one function, and the key shown
+  beside a command is read from the same table the keys use (⌘ instead of Ctrl on macOS). The
+  toolbar's Back and Forward now also say so in the status bar when the place they would go to is
+  gone, as the keys did.
 - **Your settings are not lost silently.** Before, one wrong value in omriss's settings file reset
   every setting, and the next ordinary thing you did (opening a document, hiding the Document Map)
   wrote the starting settings over the file, so they were gone and nothing said so. Now a wrong

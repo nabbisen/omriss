@@ -6,6 +6,7 @@ use omriss_ui::i18n::{Locale, t};
 
 use crate::draft_sync;
 use crate::history_keys::{HistoryKey, act_on_history, history_key_of, surface_keydown};
+use crate::navigation::{Direction, go};
 
 #[component]
 pub fn Toolbar(
@@ -40,22 +41,8 @@ pub fn Toolbar(
 
     let undo = move |_| act_on_history(HistoryKey::Undo, session, draft, status);
     let redo = move |_| act_on_history(HistoryKey::Redo, session, draft, status);
-    let back = move |_| {
-        if !draft_sync::commit_or_block(&mut session, &mut draft, &mut status) {
-            return;
-        }
-        let before = draft_sync::Before::moving(&session);
-        session.write().back();
-        draft_sync::sync(&session, &mut draft, status, before);
-    };
-    let forward = move |_| {
-        if !draft_sync::commit_or_block(&mut session, &mut draft, &mut status) {
-            return;
-        }
-        let before = draft_sync::Before::moving(&session);
-        session.write().forward();
-        draft_sync::sync(&session, &mut draft, status, before);
-    };
+    let back = move |_| go(Direction::Back, session, draft, status);
+    let forward = move |_| go(Direction::Forward, session, draft, status);
 
     rsx! {
         header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"),

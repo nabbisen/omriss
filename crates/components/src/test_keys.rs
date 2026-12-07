@@ -20,6 +20,43 @@ use keyboard_types::{Code, Location, Modifiers};
 struct Pressed {
     code: Code,
     modifiers: Modifiers,
+    /// The character the key prints on the layout under test; `None` is a US keyboard's.
+    printed: Option<&'static str>,
+    /// An input method is composing.
+    composing: bool,
+}
+
+/// What a US keyboard prints for a letter key: the letter, in lower case.
+pub(crate) fn us_letter(code: Code) -> Option<&'static str> {
+    Some(match code {
+        Code::KeyA => "a",
+        Code::KeyB => "b",
+        Code::KeyC => "c",
+        Code::KeyD => "d",
+        Code::KeyE => "e",
+        Code::KeyF => "f",
+        Code::KeyG => "g",
+        Code::KeyH => "h",
+        Code::KeyI => "i",
+        Code::KeyJ => "j",
+        Code::KeyK => "k",
+        Code::KeyL => "l",
+        Code::KeyM => "m",
+        Code::KeyN => "n",
+        Code::KeyO => "o",
+        Code::KeyP => "p",
+        Code::KeyQ => "q",
+        Code::KeyR => "r",
+        Code::KeyS => "s",
+        Code::KeyT => "t",
+        Code::KeyU => "u",
+        Code::KeyV => "v",
+        Code::KeyW => "w",
+        Code::KeyX => "x",
+        Code::KeyY => "y",
+        Code::KeyZ => "z",
+        _ => return None,
+    })
 }
 
 impl ModifiersInteraction for Pressed {
@@ -35,9 +72,10 @@ impl HasKeyboardData for Pressed {
             Code::ArrowUp => Key::ArrowUp,
             Code::ArrowDown => Key::ArrowDown,
             Code::Escape => Key::Escape,
-            Code::KeyY => Key::Character("y".into()),
-            Code::KeyZ => Key::Character("z".into()),
-            _ => Key::Unidentified,
+            _ => match self.printed.or_else(|| us_letter(self.code)) {
+                Some(printed) => Key::Character(printed.into()),
+                None => Key::Unidentified,
+            },
         }
     }
     fn code(&self) -> Code {
@@ -50,7 +88,7 @@ impl HasKeyboardData for Pressed {
         false
     }
     fn is_composing(&self) -> bool {
-        false
+        self.composing
     }
     fn as_any(&self) -> &dyn Any {
         self
@@ -156,8 +194,48 @@ pub(crate) fn send(
     code: Code,
     modifiers: Modifiers,
 ) -> bool {
+    send_printed(dom, element, code, None, modifiers)
+}
+
+/// [`send`] on a layout that prints `printed` on the physical key `code` (RFC-081 §8.5):
+/// QWERTZ's Z is `(Code::KeyY, "z")`.
+pub(crate) fn send_printed(
+    dom: &mut VirtualDom,
+    element: ElementId,
+    code: Code,
+    printed: Option<&'static str>,
+    modifiers: Modifiers,
+) -> bool {
     set_event_converter(Box::new(KeysOnly));
-    let data = PlatformEventData::new(Box::new(Pressed { code, modifiers }));
+    send_event(dom, element, code, printed, modifiers, false)
+}
+
+/// [`send`] while an input method is composing (RFC-081 §8.7): the key is the input
+/// method's, and no shortcut is.
+pub(crate) fn send_composing(
+    dom: &mut VirtualDom,
+    element: ElementId,
+    code: Code,
+    modifiers: Modifiers,
+) -> bool {
+    send_event(dom, element, code, None, modifiers, true)
+}
+
+fn send_event(
+    dom: &mut VirtualDom,
+    element: ElementId,
+    code: Code,
+    printed: Option<&'static str>,
+    modifiers: Modifiers,
+    composing: bool,
+) -> bool {
+    set_event_converter(Box::new(KeysOnly));
+    let data = PlatformEventData::new(Box::new(Pressed {
+        code,
+        modifiers,
+        printed,
+        composing,
+    }));
     let event: Event<dyn Any> = Event::new(Rc::new(data), true);
     dom.runtime()
         .handle_event("keydown", event.clone(), element);
