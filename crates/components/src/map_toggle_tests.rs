@@ -555,7 +555,7 @@ fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
     // Up to the next function (the lines are trimmed, so braces do not say where it ends).
     let toggle = toggle.split("\npub(crate) fn ").next().unwrap();
     assert!(
-        toggle.contains("change_settings(ctx, |s| s.document_map_visible = visible)"),
+        toggle.contains("change_settings(ctx, SettingValue::DocumentMap, |s| {\ns.document_map_visible = visible\n});"),
         "the choice is remembered, through the one writer (RFC-083 §10.5)"
     );
     assert!(toggle.contains("document_open()"), "no map, no change");

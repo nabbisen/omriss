@@ -4,8 +4,11 @@
 //! **named key**.
 //!
 //! * A letter matches what is *printed on the key* (`KeyboardEvent.key`, compared without
-//!   case) when that is one Latin letter. Otherwise, with a Russian, Arabic or Greek
-//!   layout loaded, the key prints no Latin letter, and it matches the physical key that
+//!   case) when that is one ASCII letter. A key that prints **one ASCII character that is
+//!   not a letter** (a punctuation mark, a digit) is no letter's key, and matches no
+//!   letter: Ctrl+; is not Undo on Dvorak because the physical key under it is Z on a US
+//!   keyboard (RFC-081 §9.1). Anything else (a Russian, Arabic or Greek letter, or a named
+//!   value such as `Process`) prints no Latin letter, and matches the physical key that
 //!   carries that letter on a US keyboard. So on QWERTZ the key labelled Z undoes, and on
 //!   AZERTY it is the key labelled Z (physical W), and the key at physical Z, labelled
 //!   W, does nothing.
@@ -186,7 +189,10 @@ fn on_key(chord: &Chord, key: BoundKey) -> bool {
             match (printed.next(), printed.next()) {
                 // The key prints one Latin letter: that is what it is, whatever its position.
                 (Some(c), None) if c.is_ascii_alphabetic() => c.to_ascii_lowercase() == letter,
-                // It prints something else (another script, a dead key, nothing): the
+                // It prints a punctuation mark or a digit: no letter's key prints that, so it
+                // is no letter's key, whatever the US keyboard has at that place (§9.1).
+                (Some(c), None) if c.is_ascii() => false,
+                // It prints something else (another script, a named value, nothing): the
                 // letter's place on a US keyboard.
                 _ => letter_code(letter) == Some(chord.code),
             }

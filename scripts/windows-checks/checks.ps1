@@ -747,6 +747,19 @@ function Test-Layout([string]$Name, [string]$Klid, [uint16[]]$Undo, [uint16[]]$R
         if ($target -ne [IntPtr]::Zero) { [void][Win]::ChangeLayout($target, $Klid) }
         Write-Log ('keyboard layout of the window after the switch: ' + [Win]::LayoutOf($script:Hwnd) + ' (' + $got + ')')
         Start-Sleep -Seconds 1
+        # RFC-081 9.6: the layout is confirmed when the window's own layout ends in the language asked for.
+        # Only a layout that cannot be confirmed is a `record`; one that is confirmed and whose page sees
+        # another key is a FAIL, and so is the US control, which must always be confirmed.
+        # The layout that counts is the one of the thread that takes the keys, the page's own window; the
+        # top-level window's thread is not it (a run showed it one switch behind while the page already
+        # saw the new layout's keys). Both are logged.
+        $keyWindow = $(if ($target -ne [IntPtr]::Zero) { $target } else { $script:Hwnd })
+        $deadline = (Get-Date).AddSeconds(3)
+        while ((Get-Date) -lt $deadline -and -not ([Win]::LayoutOf($keyWindow)).EndsWith($Klid.Substring(4), [StringComparison]::OrdinalIgnoreCase)) { Start-Sleep -Milliseconds 200 }
+        $layoutNow = [Win]::LayoutOf($keyWindow)
+        $confirmed = $layoutNow.EndsWith($Klid.Substring(4), [StringComparison]::OrdinalIgnoreCase)
+        Write-Log ('keyboard layout of the window that takes the keys: ' + $layoutNow + ' (the top-level window: ' + [Win]::LayoutOf($script:Hwnd) + '); asked for ' + $Klid + '; confirmed: ' + $confirmed)
+        if (-not $confirmed -and $Name -ceq 'US') { throw ('the US layout, the control, could not be confirmed: the window that takes the keys has layout ' + $layoutNow) }
         # The click that focuses the field is not what is under test. After the input method is
         # switched on, one click can go to its window; it is tried again, and each try is logged.
         for ($try = 1; $try -le 3; $try++) {
@@ -765,14 +778,17 @@ function Test-Layout([string]$Name, [string]$Klid, [uint16[]]$Undo, [uint16[]]$R
         Write-Log ('the page saw: ' + $seen)
         Save-Shot $Out ('layout-' + $Name)
         if ($seen -notmatch [regex]::Escape($Sees[0])) {
-            Add-Result $label 'record' ('the layout did not take effect for the page: Ctrl + the key at scan ' + $Undo[1] + ' was seen as ' + $seen + ', not ' + $Sees[0] + '; the window has layout ' + [Win]::LayoutOf($script:Hwnd))
+            if ($confirmed) { throw ('the layout is confirmed (the window that takes the keys has ' + $layoutNow + ') and Ctrl + the key at scan ' + $Undo[1] + ' was seen as ' + $seen + ', not ' + $Sees[0]) }
+            Add-Result $label 'record' ('the layout could not be confirmed (the window that takes the keys has ' + $layoutNow + ', not one ending ' + $Klid.Substring(4) + '): Ctrl + the key at scan ' + $Undo[1] + ' was seen as ' + $seen)
             return
         }
         if ($afterUndo -cne $before) { throw ('Ctrl + the key printing Z (' + $Sees[0] + ') did not undo: the field holds ' + ($afterUndo -replace "`n", '\n') + ', not ' + ($before -replace "`n", '\n')) }
         Send-PhysicalChord $Redo[0] $Redo[1]
         $afterRedo = Get-FieldValue
+        $seenAll = [string](Invoke-Cdp 'JSON.stringify(window.__k)')
+        if ($seenAll -notmatch [regex]::Escape($Sees[1])) { throw ('Ctrl + the key at scan ' + $Redo[1] + ' was seen as ' + $seenAll + ', not ' + $Sees[1]) }
         if ($afterRedo -cne $typed) { throw ('Ctrl + the key printing Y (' + $Sees[1] + ') did not redo: the field holds ' + ($afterRedo -replace "`n", '\n') + ', not ' + ($typed -replace "`n", '\n')) }
-        Add-Result $label 'pass' ('the page saw ' + $Sees[0] + ' and ' + $Sees[1] + '; Undo took the typing back and Redo brought it back; window layout ' + [Win]::LayoutOf($script:Hwnd))
+        Add-Result $label 'pass' ('the page saw ' + $Sees[0] + ' and ' + $Sees[1] + '; Undo took the typing back and Redo brought it back; the window that takes the keys has layout ' + $layoutNow)
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out ('layout-' + $Name + '-failed') } catch { } }
     finally { try { Stop-Omriss } catch { } }
@@ -784,6 +800,54 @@ function Run-Layouts {
     Test-Layout 'German-QWERTZ' '00000407' @(0x5A, 0x15) @(0x59, 0x2C) @('z/KeyY+ctrl', 'y/KeyZ+ctrl') $false
     Test-Layout 'French-AZERTY' '0000040C' @(0x5A, 0x11) @(0x59, 0x15) @('z/KeyW+ctrl', 'y/KeyY+ctrl') $false
     Test-Layout 'Japanese' '00000411' @(0x5A, 0x2C) @(0x59, 0x15) @('z/KeyZ+ctrl', 'y/KeyY+ctrl') $true
+}
+
+# -- RFC-081 9.5: do Ctrl+F and Ctrl+P reach the WebView's own find bar and print dialog? ------------
+# Measured, recorded, never pass or fail: the architect decides what a chord that runs a command does with the
+# WebView's default. For each chord, from the page and from the section's text field: the keydown as the page
+# sees it and whether it is defaultPrevented once every handler has run; what the window has before and
+# after (every top-level window of the process tree, visible or not, with its class and title); whether the
+# page still has focus; and a screenshot. Escape closes whatever opened, and the windows are listed again.
+function Get-WindowSet { return @([Win]::TopWindows([uint32[]](Get-Tree $script:App.Id)) | ForEach-Object { $f = $_.Split('|', 4); $f[1] + '|' + $f[2] + '|' + $f[3] }) }
+
+function Measure-KeyDefault([string]$Letter, [string]$Where) {
+    $label = ('measurement: Ctrl+' + $Letter + ' from ' + $Where)
+    try {
+        if ($Where -eq 'the text field') { Focus-Field $Section 60 }
+        else { [void](Invoke-Cdp 'document.activeElement && document.activeElement.blur(); "ok"'); Click-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 8 'the Document Map'; Start-Sleep -Milliseconds 500 }
+        [void](Invoke-Cdp 'window.__d=[];addEventListener("keydown",function(e){window.__d.push(e.key+"/"+e.code+(e.ctrlKey?"+ctrl":"")+" defaultPrevented="+e.defaultPrevented);},false);"ok"')
+        $before = Get-WindowSet
+        Send-Chord @('Ctrl', $Letter)
+        Start-Sleep -Milliseconds 1500
+        $seen = [string](Invoke-Cdp 'JSON.stringify(window.__d)')
+        $focus = [string](Invoke-Cdp '"hasFocus=" + document.hasFocus() + " active=" + (document.activeElement ? document.activeElement.tagName : "none")')
+        $after = Get-WindowSet
+        $new = @($after | Where-Object { $before -notcontains $_ })
+        Save-Shot $Out ('keydefault-' + $Letter + '-' + ($Where -replace ' ', '-'))
+        Add-Result $label 'record' ('the page saw ' + $seen + '; ' + $focus + '; windows before ' + $before.Count + ', after ' + $after.Count + '; new: ' + $(if ($new.Count) { $new -join ' ; ' } else { '(none)' }))
+        Send-Chord @('Escape'); Start-Sleep -Milliseconds 700
+        $closed = @(Get-WindowSet | Where-Object { $before -notcontains $_ })
+        Write-Log ('after Escape, windows that were not there before: ' + $(if ($closed.Count) { $closed -join ' ; ' } else { '(none)' }))
+    }
+    catch { Add-Result $label 'record' ('could not be measured: ' + $_.Exception.Message) }
+}
+
+function Run-KeyDefaults {
+    $dir = Join-Path $work 'keydefaults'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'keys.md'
+    Write-Bytes $file ("# Keys`n`nSome text to find and to print.`n")
+    foreach ($where in 'the page', 'the text field') {
+        foreach ($letter in 'F', 'P') {
+            try {
+                Start-Omriss $Exe $file $Out
+                Look-At-Page
+                Measure-KeyDefault $letter $where
+            }
+            catch { Add-Result ('measurement: Ctrl+' + $letter + ' from ' + $where) 'record' ('could not be measured: ' + $_.Exception.Message) }
+            finally { try { Stop-Omriss } catch { } }
+        }
+    }
 }
 
 # -- the two measurements for RFC-080 and the contrast themes (RFC-091 3.1 items 3 and 4) --
@@ -903,6 +967,7 @@ try {
             'remote' { Run-Remote }
             'settings' { Run-Settings }
             'layouts' { Run-Layouts }
+            'keydefaults' { Run-KeyDefaults }
             'measure' { Run-Measure }
             default { throw ('unknown item: ' + $item) }
         }

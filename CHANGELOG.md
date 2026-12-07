@@ -8,6 +8,18 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Search only opens.** Ctrl+F, "Search" in Quick Actions and the toolbar's Search button open the
+  search panel and put the cursor in its field; chosen again, they bring the cursor back to the field.
+  None of them closes the panel: Esc does. Before, Ctrl+F and Quick Actions closed it, which made
+  "Search" look as if it had done nothing.
+- **An input method's Enter and Esc no longer confirm or cancel the section-title dialog.** In
+  Japanese, the Enter that confirms a conversion submitted the dialog, and the Esc that cancels one
+  closed it. One check, used by every field, now leaves those keys to the input method.
+- **"Up one level" in Quick Actions says what it did.** In the plain file text it leaves it, as Esc does;
+  in the overview, where there is no level above, the status line says so instead of nothing happening.
+- **Keys that print a punctuation mark or a digit are no longer shortcuts.** On a Dvorak keyboard,
+  Ctrl+; undid, and on Colemak and Workman a punctuation key opened Quick Actions: bindings no one chose.
+
 - **Shortcuts follow the letter printed on the key.** Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+O, Ctrl+F and
   Ctrl+P now work on the key that has that letter on it, whatever your keyboard: on a German
   (QWERTZ) keyboard, Z undoes and Y redoes; on a French (AZERTY) one, Z undoes. Before, they were

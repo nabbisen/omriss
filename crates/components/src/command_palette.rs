@@ -44,7 +44,7 @@ pub fn CommandPalette(
             onkeydown: move |evt| {
                 // While an input method composes, Enter confirms the conversion and Esc cancels
                 // it: they are the input method's, not Quick Actions' (RFC-081 §8.7).
-                if evt.data().is_composing() {
+                if crate::input_method_has_the_key(&evt.data()) {
                     return;
                 }
                 match evt.key() {

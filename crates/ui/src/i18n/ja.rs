@@ -483,6 +483,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "混在"),
+    (
+        "status.no_level_above",
+        "ここが一番上です。これより上の階層はありません。",
+    ),
     ("status.ready", "準備完了"),
     (
         "status.reloaded",

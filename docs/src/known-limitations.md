@@ -189,6 +189,15 @@ checked for this case.
 
 **By design** (RFC-090 §9) — no change planned.
 
+### In Korean, the First Ctrl+S or Ctrl+Z While a Syllable Is Composing Is the Input Method's
+
+While a Korean syllable is still being composed (it is underlined), the first Ctrl+S or Ctrl+Z is taken by
+the input method and not by omriss: it finishes or drops the syllable. Press it again: now it saves or
+undoes. omriss does this on purpose, so that a key that belongs to an input method is never also a
+shortcut (RFC-081 §8.7).
+
+**By design** (RFC-081 §9.7) — no change planned.
+
 ---
 
 ## Feature Limitations

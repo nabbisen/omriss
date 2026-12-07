@@ -89,12 +89,13 @@ Undo and redo are the document's, in every text box that shows part of it:
 
 | Keys | Action |
 |------|--------|
-| Ctrl+F | Open / close the search panel (commits pending edit before opening) |
+| Ctrl+F | Open the search panel and put the cursor in its field. It never closes it: pressed again, it brings the cursor back to the field. **Esc** closes it (commits pending edit before opening) |
 | Ctrl+P | Open / close Quick Actions |
 | Ctrl+\` | Toggle the plain file text view (opens read-only; commits a pending edit before opening and before closing) |
 | Ctrl+Shift+P | Toggle the Markdown preview pane (RFC-045) |
 
-**Search panel** — open it from the header Search button or with **Ctrl+F**.
+**Search panel** — open it from the header Search button, from Quick Actions or with **Ctrl+F**; all three
+only open it, and put the cursor in its field. **Esc** closes it.
 Type to search case-insensitively (headings and keys as well as text) across the
 whole document or only the focused section and what is under it. Click a result to focus its section (in a JSON
 file, its value). The panel closes when you open, create or reload a document;

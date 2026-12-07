@@ -8,6 +8,15 @@ use dioxus::prelude::*;
 use keyboard_types::{Code, Modifiers};
 use omriss_ui::Chord;
 
+/// **The one composition guard** (RFC-081 §9.3). While an input method composes, Enter confirms the
+/// conversion and Esc cancels it: the keys are the input method's, and nothing in omriss acts on them.
+/// Every handler that acts on Enter or Esc in a text field asks this first, and returns if it says so
+/// (`chord_of` carries the same fact into the binding table). A source test finds any handler that
+/// matches Enter or Esc without it.
+pub fn input_method_has_the_key(data: &KeyboardData) -> bool {
+    data.is_composing()
+}
+
 /// The chord of a keyboard event.
 pub fn chord_of(data: &KeyboardData) -> Chord {
     let key = match data.key() {

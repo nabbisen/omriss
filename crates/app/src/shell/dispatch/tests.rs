@@ -32,6 +32,7 @@ fn host() -> Element {
         locale: use_signal(|| Locale::En),
         map_visible: use_signal(|| true),
         search_open: use_signal(|| false),
+        search_epoch: use_signal(|| 0),
         palette_open: use_signal(|| false),
         preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
@@ -114,6 +115,19 @@ fn every_command_changes_something_you_can_see() {
         // The panels.
         ran_it(Command::Search);
         assert!(*ctx.search_open.peek(), "the search panel opens");
+        assert_eq!(*ctx.search_epoch.peek(), 0, "shown once");
+        // Search never closes it (RFC-081 §9.2), from the keys and from Quick Actions alike: it is
+        // shown again, so that its field takes focus.
+        ran_it(Command::Search);
+        assert!(
+            *ctx.search_open.peek(),
+            "Search does not close the panel it opened"
+        );
+        assert_eq!(
+            *ctx.search_epoch.peek(),
+            1,
+            "it is shown again, field focused"
+        );
         ran_it(Command::CloseSearch);
         assert!(!*ctx.search_open.peek(), "and is closed");
         ran_it(Command::QuickActions);
@@ -184,15 +198,65 @@ fn dispatcher_body(code: &str) -> &str {
     &code[start..end]
 }
 
+/// `body` with every space, tab and line break removed: `=> { }` and `=> {\n}` are `=>{}` (RFC-081 §9.6).
+fn squeezed(body: &str) -> String {
+    body.split_whitespace().collect()
+}
+
+/// An arm that does nothing, however it is spaced: `=> {}`, `=> { }`, `=> {\n}`, `=> ()`, `=> ( )`.
+fn has_empty_arm(body: &str) -> bool {
+    let s = squeezed(body);
+    s.contains("=>{}") || s.contains("=>()")
+}
+
+/// A `_` arm: `_ =>` however spaced, but not the end of a name such as `x_ =>`.
+fn has_wildcard_arm(body: &str) -> bool {
+    let s = squeezed(body);
+    s.match_indices("_=>").any(|(at, _)| {
+        !s[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+    })
+}
+
+/// The check finds every spacing of an empty arm, and a wildcard, and passes a full arm.
+#[test]
+fn the_empty_arm_check_ignores_whitespace() {
+    for empty in [
+        "A => {}",
+        "A => { }",
+        "A => {\n}",
+        "A => {\n    }",
+        "A =>\n{\n}",
+        "A => ()",
+        "A => ( )",
+        "A => (\n)",
+    ] {
+        assert!(
+            has_empty_arm(&format!("match c {{ {empty}, B => go() }}")),
+            "{empty}"
+        );
+    }
+    assert!(!has_empty_arm("match c { A => { go() } B => go(), }"));
+    assert!(!has_empty_arm("match c { A => { go(); } }"));
+    assert!(has_wildcard_arm("match c { A => 1, _ => 2 }"));
+    assert!(has_wildcard_arm("match c { A => 1, _\n=>\n2 }"));
+    assert!(
+        !has_wildcard_arm("match c { name_ => 1 }"),
+        "the end of a name is not a wildcard"
+    );
+    assert!(!has_wildcard_arm("match c { A => 1, B => 2 }"));
+}
+
 /// RFC-081 §8.2: the match has no wildcard and no empty arm, so a variant without a
 /// handler does not compile and does not hide.
 #[test]
 fn the_dispatcher_has_no_wildcard_and_no_empty_arm() {
     let code = omriss_source_text::without_test_modules(include_str!("../dispatch.rs"));
     let body = dispatcher_body(&code);
-    assert!(!body.contains("_ =>"), "a wildcard arm");
-    assert!(!body.contains("=> {}"), "an empty arm");
-    assert!(!body.contains("=> ()"), "an empty arm");
+    assert!(!has_wildcard_arm(body), "a wildcard arm");
+    assert!(!has_empty_arm(body), "an empty arm");
     // An arm for every command, by name.
     for c in Command::ALL {
         let name = format!("Command::{c:?} =>");
@@ -213,6 +277,48 @@ fn the_dispatcher_has_no_wildcard_and_no_empty_arm() {
     assert!(!body.contains("\"file."), "a string id in the dispatcher");
 }
 
+/// RFC-081 §9.2: the panel is keyed by the count, so that "again" is a new showing, and the toolbar's
+/// button runs the same command as the key.
+#[test]
+fn search_again_is_a_new_showing_and_the_button_runs_the_same_command() {
+    let app = omriss_source_text::without_test_modules(include_str!("../app.rs"));
+    assert!(
+        app.contains("key: \"{search_epoch}\","),
+        "the panel is keyed by the count"
+    );
+    assert!(app.contains("on_search: move |()| run.call(Command::Search),"));
+    let code = omriss_source_text::without_test_modules(include_str!("../dispatch.rs"));
+    assert!(code.contains("Command::Search => search(ctx),"));
+    assert!(
+        !code.contains("search_open.set(false)")
+            || code.matches("search_open.set(false)").count() == 1,
+        "only CloseSearch sets the panel closed"
+    );
+}
+
+/// RFC-081 §9.4: "Up one level" from Quick Actions does what Esc does in the plain file text, and in the
+/// overview it says there is no level above, instead of doing nothing.
+#[test]
+fn up_one_level_leaves_the_plain_text_and_in_the_overview_says_why_it_cannot() {
+    with_ctx(|ctx| {
+        // The overview: nothing above it, and the status line says so.
+        assert_eq!(ctx.session.peek().view_mode(), ViewMode::Outline);
+        assert!(ctx.status.peek().is_empty());
+        dispatch(Command::UpOneLevel, ctx);
+        assert_eq!(*ctx.status.peek(), "status.no_level_above");
+        assert_eq!(ctx.session.peek().view_mode(), ViewMode::Outline);
+
+        // The plain file text: it is left, as Esc leaves it.
+        dispatch(Command::ToggleRaw, ctx);
+        assert!(ctx.session.peek().is_raw());
+        dispatch(Command::UpOneLevel, ctx);
+        assert!(
+            !ctx.session.peek().is_raw(),
+            "Quick Actions leaves the plain text"
+        );
+    });
+}
+
 /// RFC-081 §8.3: Esc is context-sensitive only here, and only this far.
 #[test]
 fn esc_goes_up_one_level_only_when_nothing_else_is_open() {
@@ -231,7 +337,7 @@ fn the_root_yields_every_key_to_a_composing_input_method_before_any_shortcut() {
         .find("let on_keydown = use_callback(")
         .expect("the root's handler");
     let body = &app[handler..];
-    let composing = body.find("is_composing()").expect("it asks");
+    let composing = body.find("input_method_has_the_key(").expect("it asks");
     let modal = body.find("let active_modal").expect("the modal's Esc");
     let shortcut = body.find("keyboard::interpret(").expect("the shortcuts");
     assert!(composing < modal && composing < shortcut);

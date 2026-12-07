@@ -15,7 +15,7 @@ use crate::shell::actions::{
     handle_unsaved_choice,
 };
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings, dismiss_notice};
-use crate::shell::dispatch::{command_for_key, dispatch, open_search_if_available};
+use crate::shell::dispatch::{command_for_key, dispatch};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
 use crate::storage::settings::{SettingValue, SettingsStore};
@@ -66,6 +66,7 @@ pub fn App() -> Element {
     let settings = use_signal(move || initial_store);
     let notices = use_signal(move || initial_notices);
     let search_open = use_signal(|| false);
+    let search_epoch = use_signal(|| 0u32);
     // Kept while the panel is closed (RFC-080 §5.4 rule 9).
     let search_query = use_signal(String::new);
     let palette_open = use_signal(|| false);
@@ -82,6 +83,7 @@ pub fn App() -> Element {
         locale,
         map_visible,
         search_open,
+        search_epoch,
         palette_open,
         preview_open,
         settings,
@@ -146,7 +148,7 @@ pub fn App() -> Element {
         }
         // While an input method composes, every key is its own (RFC-081 §8.7): Esc cancels the
         // conversion rather than closing a dialog, and no shortcut fires.
-        if event.data().is_composing() {
+        if omriss_components::input_method_has_the_key(&event.data()) {
             return;
         }
         let active_modal = modal.read().clone();
@@ -257,9 +259,7 @@ pub fn App() -> Element {
                     on_save: move |()| run.call(Command::Save),
                     on_save_as: move |()| run.call(Command::SaveAs),
                     search_available: !is_welcome,
-                    on_search: move |()| {
-                        open_search_if_available(ctx);
-                    },
+                    on_search: move |()| run.call(Command::Search),
                     // The language is remembered when it is chosen (RFC-083 §10.7).
                     on_language: move |chosen: Locale| {
                         change_settings(ctx, SettingValue::Language, |s| {
@@ -339,6 +339,7 @@ pub fn App() -> Element {
 
                 if *search_open.read() {
                     SearchPanel {
+                        key: "{search_epoch}",
                         session, locale,
                         query: search_query,
                         on_close: move |()| { let mut so = search_open; so.set(false); },

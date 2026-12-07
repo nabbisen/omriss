@@ -61,6 +61,9 @@ pub(crate) struct AppCtx {
     pub map_visible: Signal<bool>,
     /// Whether the search panel is open: it closes when the document is replaced.
     pub search_open: Signal<bool>,
+    /// Counts the times Search was asked for while the panel was open: the panel is keyed by it, so it
+    /// is shown again and its field takes focus (RFC-081 §9.2). Search opens and focuses; it never closes.
+    pub search_epoch: Signal<u32>,
     /// Whether Quick Actions is open.
     pub palette_open: Signal<bool>,
     /// Whether the Markdown preview is shown.

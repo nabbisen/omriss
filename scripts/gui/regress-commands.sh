@@ -12,6 +12,14 @@
 #   3. Save from Quick Actions writes the file (the one command that needs the page's text).
 #   4. The keys: Esc goes up one level; Alt+Left and Alt+Right go back and forward.
 #   5. Statistics from Quick Actions says its words in the status bar.
+#   6. Search from Quick Actions opens the panel and never closes it (RFC-081 §9.2): chosen again, the panel
+#      is still there and its field has focus; Esc closes it.
+#   7. "Up one level" that cannot act says why: from the plain file text it leaves it, as Esc does, and
+#      in the overview the status line says there is no level above (§9.4).
+#
+# **Every negative check comes after a positive one** that proves the application is there and its page is
+# readable (§9.6): `! gui_tree_has X` is also true when the tree cannot be read at all, so "the palette is
+# closed" and "the overview is shown" are read from one snapshot of the tree that also holds the toolbar.
 #
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
@@ -31,9 +39,16 @@ pass() { result "$1" "pass"; }
 fail() { result "$1" "FAIL: $2"; gui_shot "commands-FAIL"; FAILED=1; [ -n "${KEEP_GOING:-}" ] || exit 1; }
 # Waits for the page to show something, without ending the run if it does not.
 wait_for() { local until=$((SECONDS + 8)); until "$@"; do [ "$SECONDS" -ge "$until" ] && return 1; sleep 0.4; done; }
+# tree_lacks TEXT — the tree was read, it is this application's (the toolbar's Save button is in it), and TEXT
+# is not in it. The positive part is why a tree that cannot be read is never "closed" or "the overview".
+tree_lacks() {
+  local t; t=$(gui_tree 2>/dev/null) || return 1
+  grep -qF -- "[button] 'Save" <<<"$t" || return 1
+  ! grep -qF -- "$1" <<<"$t"
+}
 in_section() { gui_tree_has "Edit section text"; }
-palette_closed() { ! gui_tree_has "[dialog] 'Quick Actions"; }
-in_overview() { ! gui_tree_has "Edit section text"; }
+palette_closed() { tree_lacks "[dialog] 'Quick Actions"; }
+in_overview() { tree_lacks "Edit section text"; }
 type_() { gui_key --delay 60 "$@"; sleep 0.5; }
 
 # Quick Actions: open it, type the filter, press Enter on the first row. $1 is what to type.
@@ -105,6 +120,29 @@ gui_key alt+Left; sleep 1
 in_section && pass "Alt+Left (Back)" || fail "Alt+Left" "not back in the section"
 gui_key alt+Right; sleep 1
 in_overview && pass "Alt+Right (Forward)" || fail "Alt+Right" "not forward in the overview"
+
+# 6. Search from Quick Actions opens the panel, and never closes it.
+fresh
+quick "Search"
+wait_for gui_tree_has "[landmark] 'Search'" && pass "Search opens the panel (Quick Actions)" || fail "Search opens" "no search panel in the tree"
+quick "Search"
+sleep 0.5
+if gui_tree_has "[landmark] 'Search'"; then pass "Search again does not close it"; else fail "Search again" "the panel closed (or the tree cannot be read)"; fi
+wait_for gui_focused_within landmark 'Search' && pass "and its field has focus" || fail "Search focus" "focus is: $(gui_focused | head -2 | tr '\n' ' ')"
+gui_key Escape
+wait_for tree_lacks "[landmark] 'Search'" && pass "Esc closes it" || fail "Esc closes search" "the panel is still there"
+
+# 7. Up one level that cannot act says why.
+fresh
+gui_press button 'Up one level'
+gui_wait_until "the overview is shown" in_overview
+quick "Parent"
+wait_for gui_tree_has "there is no level above the overview" && pass "Parent in the overview says why it cannot" || fail "Parent in the overview" "no sentence in the status bar"
+fresh
+gui_key ctrl+grave
+wait_for gui_tree_has "Plain File Text" || fail "the plain file text opens" "no 'Plain File Text' in the tree"
+quick "Parent"
+wait_for in_section && pass "Parent in the plain file text leaves it (Quick Actions)" || fail "Parent in the plain text" "still in the plain file text"
 
 gui_quit
 [ "$FAILED" = 0 ] || { result "all" "FAILED"; exit 1; }

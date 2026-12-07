@@ -19,7 +19,7 @@ use crate::storage::settings::SettingValue;
 use omriss_components::draft_sync::{self, Before};
 use omriss_components::{Direction, HistoryKey, OverviewKey, act_on_history, act_on_overview, go};
 
-pub(crate) fn open_search_if_available(ctx: AppCtx) {
+fn open_search_if_available(ctx: AppCtx) {
     let mut search_open = ctx.search_open;
     if !ctx.session.read().document_open() {
         return;
@@ -78,7 +78,7 @@ pub(crate) fn dispatch(command: Command, ctx: AppCtx) {
         Command::ToggleRaw => toggle_raw(ctx),
         Command::TogglePreview => toggle_preview(ctx),
         Command::ToggleDocumentMap => toggle_document_map(ctx),
-        Command::Search => toggle_search(ctx),
+        Command::Search => search(ctx),
         Command::DocumentStatistics => show_statistics(ctx),
         Command::QuickActions => {
             let mut palette_open = ctx.palette_open;
@@ -97,10 +97,18 @@ pub(crate) fn dispatch(command: Command, ctx: AppCtx) {
     }
 }
 
-/// Zooms out one level, from a section; there is no level above the overview, and then
-/// there is nothing to do. What is pending is applied first.
+/// Zooms out one level, from a section. In the plain file text it leaves it, as Esc does, so Quick
+/// Actions and the key agree (RFC-081 §9.4). In the overview there is no level above, and the status
+/// line says so: a listed command that cannot act says why. What is pending is applied first.
 fn up_one_level(mut ctx: AppCtx) {
+    if ctx.session.read().is_raw() {
+        leave_raw_guarded(ctx);
+        return;
+    }
     if !matches!(ctx.session.read().view_mode(), ViewMode::Focus(_)) {
+        if ctx.session.read().document_open() {
+            ctx.status.set("status.no_level_above".into());
+        }
         return;
     }
     if !commit_pending(ctx) {
@@ -112,11 +120,15 @@ fn up_one_level(mut ctx: AppCtx) {
     ctx.selected_card.set(0);
 }
 
-/// Ctrl+F opens the search panel, and closes it when it is open.
-fn toggle_search(ctx: AppCtx) {
-    let mut search_open = ctx.search_open;
-    if *search_open.read() {
-        search_open.set(false);
+/// Search opens the search panel and focuses its field, from the keys, Quick Actions and the toolbar
+/// alike. **It never closes it** (RFC-081 §9.2): choosing "Search" and having the panel disappear
+/// misleads, and Esc is what closes it. With the panel open, it is shown again, so its field takes focus
+/// (the query is kept: it is the shell's).
+fn search(ctx: AppCtx) {
+    if *ctx.search_open.read() {
+        let mut epoch = ctx.search_epoch;
+        let next = epoch.peek().wrapping_add(1);
+        epoch.set(next);
     } else {
         open_search_if_available(ctx);
     }

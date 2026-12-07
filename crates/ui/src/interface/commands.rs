@@ -82,14 +82,14 @@ commands! {
     /// Hide or show the Document Map. Its title depends on the state:
     /// [`document_map_title_key`]; the one here is the shown state's.
     ToggleDocumentMap => ("view.document_map", "view.hide_document_map", true);
-    /// Open or close the search panel.
+    /// Open the search panel and focus its field. It never closes it: Esc does (RFC-081 §9.2).
     Search => ("search.open", "search.title", true);
     /// Show the document's word and section counts in the status bar.
     DocumentStatistics => ("view.stats", "view.stats", true);
     /// Open or close Quick Actions. Not listed in Quick Actions: choosing it there can
     /// do nothing useful (RFC-081 §8.4). Its key stays.
     QuickActions => ("palette.open", "palette.title", false);
-    /// Close the search panel (Esc, while it is open). Not listed: Search toggles it.
+    /// Close the search panel (Esc, while it is open). Not listed: Search only opens it.
     CloseSearch => ("search.close", "", false);
     /// Open the selected card of the overview (Enter, on a card or on no control).
     OpenCard => ("overview.open", "", false);

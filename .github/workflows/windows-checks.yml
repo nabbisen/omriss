@@ -192,6 +192,18 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/layouts -Items layouts
 
+      # Do Ctrl+F and Ctrl+P reach the WebView's own find bar and print dialog (RFC-081 §9.5)? Measured and
+      # recorded: the keydown as the page sees it, whether it is defaultPrevented, the windows before and
+      # after, the focus, a screenshot.
+      - name: Ctrl+F and Ctrl+P and the WebView's own find bar and print dialog
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/keydefaults -Items keydefaults
+
       # Text size, forced colors and the contrast themes (RFC-091 §3.1 items 3 and 4): recorded, not judged.
       # Last, because it changes the runner's settings.
       - name: Text size, forced colors and the contrast themes

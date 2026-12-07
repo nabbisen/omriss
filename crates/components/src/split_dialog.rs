@@ -69,6 +69,12 @@ pub fn SectionTitleDialog(
                     oninput: move |evt| title.set(evt.value()),
                     onkeydown: move |evt| {
                         use keyboard_types::Code;
+                        // While an input method composes, Enter confirms the conversion and Esc
+                        // cancels it: they are its keys, not the dialog's (RFC-081 §9.3). The
+                        // everyday case in Japanese.
+                        if crate::input_method_has_the_key(&evt.data()) {
+                            return;
+                        }
                         match evt.data().code() {
                             // Handled here, so it must not also reach `div.app`:
                             // the dialog has closed by the time it bubbles, and

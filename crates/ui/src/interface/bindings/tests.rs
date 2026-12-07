@@ -205,8 +205,9 @@ fn dvorak_follows_the_printed_letter_too() {
     assert_eq!(ctrl(Code::Slash, "z"), Some(Command::Undo));
     assert_eq!(ctrl(Code::Semicolon, "s"), Some(Command::Save));
     assert_eq!(ctrl(Code::KeyS, "o"), Some(Command::Open));
-    // A key that prints a punctuation mark falls back to the physical code, as on QWERTY.
-    assert_eq!(ctrl(Code::KeyZ, ";"), Some(Command::Undo));
+    // A key that prints a punctuation mark is no letter's key (RFC-081 §9.1): Ctrl+; is nothing,
+    // although a US keyboard has Z at that place.
+    assert_eq!(ctrl(Code::KeyZ, ";"), None);
     // The position that is Save on QWERTY prints O, so it is Open, never Save.
     assert_ne!(ctrl(Code::KeyS, "o"), Some(Command::Save));
 }
@@ -457,6 +458,51 @@ fn each_documented_key_is_on_a_row_about_its_command() {
                 .all(|w| row.contains(&w.to_lowercase())),
             "{label} ({:?}) is on a row that does not say so: {row}",
             binding.command
+        );
+    }
+}
+
+// ── A key that prints a punctuation mark or a digit has no letter binding (RFC-081 §9.1) ──
+
+/// The defect: on Dvorak the physical keys that carry letters of a US keyboard print punctuation
+/// (`;` where Z is, `,` where W is, `.` where E is, `'` where Q is), and the old rule fell back to the
+/// physical code for them: Ctrl+; undid, and on Colemak and Workman a punctuation key opened Quick Actions.
+#[test]
+fn a_key_that_prints_one_ascii_character_that_is_not_a_letter_binds_no_letter() {
+    for printed in [
+        ";", ",", ".", "'", "/", "-", "=", "[", "]", "\\", "`", "0", "1", "9", " ",
+    ] {
+        for &code in ALL_THE_CODES {
+            for (p, s) in [(true, false), (true, true)] {
+                let command = command_for(&press(code, printed, p, s, false));
+                let is_a_named_key_binding = matches!((code, p, s), (Code::Backquote, true, false));
+                assert!(
+                    command.is_none() || is_a_named_key_binding,
+                    "Ctrl{} {printed:?} at {code:?} is {command:?}",
+                    if s { "+Shift" } else { "" }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn colemak_and_workman_punctuation_keys_do_not_open_quick_actions() {
+    // Colemak: the physical P key prints `;`; Workman prints `;` there too. Before, Ctrl+; was Ctrl+P.
+    assert_eq!(ctrl(Code::KeyP, ";"), None);
+    assert_eq!(ctrl_shift(Code::KeyP, ":"), None);
+    // The letter that is printed there still works where it is.
+    assert_eq!(ctrl(Code::Semicolon, "p"), Some(Command::QuickActions));
+}
+
+#[test]
+fn a_key_that_prints_something_else_still_falls_back_to_the_physical_key() {
+    // Another script, a named value, a dead key, an empty string: the letter's place on a US keyboard.
+    for printed in ["я", "ж", "ع", "Process", "Dead", "Unidentified", "", "ß"] {
+        assert_eq!(
+            ctrl(Code::KeyZ, printed),
+            Some(Command::Undo),
+            "{printed:?}"
         );
     }
 }

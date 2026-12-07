@@ -485,6 +485,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "Mixed"),
+    (
+        "status.no_level_above",
+        "This is the top: there is no level above the overview.",
+    ),
     ("status.ready", "Ready"),
     (
         "status.reloaded",

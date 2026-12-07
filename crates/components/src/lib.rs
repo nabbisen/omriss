@@ -16,6 +16,8 @@ mod command_palette_tests;
 #[cfg(test)]
 mod commit_path_tests;
 #[cfg(test)]
+mod composition_guard_tests;
+#[cfg(test)]
 mod contrast_tests;
 #[cfg(test)]
 mod dialog_rule_tests;
@@ -83,7 +85,7 @@ mod unsaved_dialog;
 mod welcome;
 
 pub use breadcrumb::Breadcrumb;
-pub use chord::{chord, chord_of};
+pub use chord::{chord, chord_of, input_method_has_the_key};
 pub use command_palette::CommandPalette;
 pub use confirm_delete_dialog::{ConfirmDeleteChoice, ConfirmDeleteDialog};
 pub use document_map_pane::DocumentMapPane;
