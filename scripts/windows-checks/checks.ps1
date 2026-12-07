@@ -490,6 +490,18 @@ function Run-Dialog {
         if ($t3 -notmatch 'saved-as\.md') { throw ('Save As: the window title is "' + $t3 + '"') }
         if ((Read-Text $src) -cne $text) { throw 'Save As: the original file changed' }
         Add-Result ($label + ': Save As with a new name') 'pass' ('saved-as.md holds the same bytes; the window title became "' + $t3 + '"; the original is untouched')
+        # Save As with a name typed without an extension: the dialog adds the default one, the first
+        # extension of the first filter (RFC-089 9.2.4; filter_tests.rs guards the rule in the source).
+        $bare = Join-Path $dir 'noext'
+        foreach ($leftover in $bare, ($bare + '.md')) { if (Test-Path $leftover) { Remove-Item $leftover -Force } }
+        Click-Js (Js-ByExactText 'button' 'Save As\u2026') 20 'the Save As button'
+        $dlg = Wait-Dialog 30
+        Set-DialogFileName $dlg $bare
+        Send-Chord @('Enter')
+        if (-not (Wait-DialogGone 30)) { throw 'default extension: the dialog did not close' }
+        $got2 = Wait-File ($bare + '.md') { param($x) $x -ceq $text } 30
+        if ($null -eq $got2) { throw ('default extension: noext.md is missing or differs; noext ' + $(if (Test-Path $bare) { 'exists without an extension' } else { 'does not exist' })) }
+        Add-Result ($label + ': Save As, a name without an extension') 'pass' 'noext was saved as noext.md: the default extension is the first extension of the first filter'
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'dialog-failed' } catch { } }
     finally { try { Stop-Omriss } catch { } }

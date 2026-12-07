@@ -135,6 +135,17 @@ jobs:
       - name: cargo clippy --workspace --all-targets
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  # RFC-089 §9.2.2: the published crates declare the workspace's minimum Rust (1.88). Today
+  # nothing else builds with it, so the number on crates.io would be a claim. The app crate
+  # declares a higher one (rfd 0.18 needs 1.92) and is not published, so it is not built here.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: omriss-core and omriss-ui build with the Rust they declare
+        run: bash scripts/check-msrv.sh
+
   docs:
     runs-on: ubuntu-latest
     steps:

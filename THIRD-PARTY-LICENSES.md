@@ -1936,37 +1936,6 @@ THIS SOFTWARE.
 
 ## MIT License (`MIT`)
 
-- uds_windows 1.2.1 <https://github.com/haraldh/rust_uds_windows>
-
-~~~~text
-    MIT License
-
-    Copyright (c) Microsoft Corporation. All rights reserved.
-
-    Permission is hereby granted, free of charge, to any person obtaining a copy
-    of this software and associated documentation files (the "Software"), to deal
-    in the Software without restriction, including without limitation the rights
-    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-    copies of the Software, and to permit persons to whom the Software is
-    furnished to do so, subject to the following conditions:
-
-    The above copyright notice and this permission notice shall be included in all
-    copies or substantial portions of the Software.
-
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-    SOFTWARE
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
 - qoi 0.4.1 <https://github.com/aldanor/qoi-rust>
 
 ~~~~text
@@ -2021,62 +1990,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	}
 	return 0;
 }
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
-- atomic-waker 1.1.2 <https://github.com/smol-rs/atomic-waker>
-- futures-lite 2.6.1 <https://github.com/smol-rs/futures-lite>
-
-~~~~text
-===============================================================================
-
-Copyright (c) 2016 Alex Crichton
-Copyright (c) 2017 The Tokio Authors
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-	http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-
-===============================================================================
-
-Copyright (c) 2016 Alex Crichton
-Copyright (c) 2017 The Tokio Authors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 ~~~~
 
@@ -2192,36 +2105,6 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
-- hex 0.4.3 <https://github.com/KokaKiwi/rust-hex>
-
-~~~~text
-Copyright (c) 2013-2014 The Rust Project Developers.
-Copyright (c) 2015-2020 The rust-hex Developers
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 ~~~~
 
@@ -3401,41 +3284,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License (`MIT`)
 
-- enumflags2_derive 0.7.12 <https://github.com/meithecatte/enumflags2>
-
-~~~~text
-Copyright (c) 2017 Maik Klein
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
 - keyboard-types 0.7.0 <https://github.com/pyfisch/keyboard-types>
 
 ~~~~text
@@ -3607,41 +3455,6 @@ DEALINGS IN THE SOFTWARE.
 
 ~~~~text
 Copyright (c) 2017 tokio-jsonrpc developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
-- enumflags2 0.7.12 <https://github.com/meithecatte/enumflags2>
-
-~~~~text
-Copyright (c) 2017-2023 Maik Klein, Maja Kądziołka
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -4219,6 +4032,7 @@ SOFTWARE.
 ## MIT License (`MIT`)
 
 - pollster 0.4.0 <https://github.com/zesterer/pollster>
+- pollster 1.0.3 <https://github.com/zesterer/pollster>
 
 ~~~~text
 Copyright (c) 2020-2021 Joshua Barretto
@@ -4474,87 +4288,10 @@ SOFTWARE.
 
 ## MIT License (`MIT`)
 
-- zbus 5.19.0 <https://github.com/z-galaxy/zbus/>
-- zbus_macros 5.19.0 <https://github.com/z-galaxy/zbus/>
-- zbus_names 4.3.5 <https://github.com/z-galaxy/zbus/>
-- zvariant 5.15.1 <https://github.com/z-galaxy/zbus/>
-- zvariant_derive 5.15.1 <https://github.com/z-galaxy/zbus/>
-
-~~~~text
-Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
-- zcheapstr 1.4.0 <https://github.com/z-galaxy/zcheapstr/>
-
-~~~~text
-Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
 - serde_spanned 0.6.9 <https://github.com/toml-rs/toml>
 - toml 0.8.2 <https://github.com/toml-rs/toml>
-- toml_datetime 1.1.3+spec-1.1.0 <https://github.com/toml-rs/toml>
 - toml_edit 0.19.15 <https://github.com/toml-rs/toml>
 - toml_edit 0.20.2 <https://github.com/toml-rs/toml>
-- toml_edit 0.25.21+spec-1.1.0 <https://github.com/toml-rs/toml>
-- toml_parser 1.1.7+spec-1.1.0 <https://github.com/toml-rs/toml>
 
 ~~~~text
 Copyright (c) Individual contributors
@@ -5514,8 +5251,8 @@ SOFTWARE.
 
 ## MIT License (`MIT`)
 
-- ashpd 0.11.1 <https://github.com/bilelmoussaoui/ashpd>
 - rfd 0.17.2 <https://github.com/PolyMeilex/rfd>
+- rfd 0.18.0 <https://github.com/PolyMeilex/rfd>
 
 ~~~~text
 MIT License
@@ -5608,8 +5345,8 @@ SOFTWARE.
 
 ## MIT License (`MIT`)
 
-- rfd 0.15.4 <https://github.com/PolyMeilex/rfd>
 - rfd 0.17.2 <https://github.com/PolyMeilex/rfd>
+- rfd 0.18.0 <https://github.com/PolyMeilex/rfd>
 
 ~~~~text
 MIT License
@@ -5808,6 +5545,7 @@ SOFTWARE.
 - objc2-encode 4.1.0 <https://github.com/madsmtm/objc2>, by Mads Marquart
 - objc2-exception-helper 0.1.1 <https://github.com/madsmtm/objc2>, by Mads Marquart
 - objc2-foundation 0.3.2 <https://github.com/madsmtm/objc2>
+- objc2-uniform-type-identifiers 0.3.2 <https://github.com/madsmtm/objc2>
 - objc2-web-kit 0.3.2 <https://github.com/madsmtm/objc2>
 - objc2 0.6.5 <https://github.com/madsmtm/objc2>, by Mads Marquart
 - profiling-procmacros 1.0.18 <https://github.com/aclysma/profiling>, by Philip Degarmo
@@ -6150,42 +5888,21 @@ DEALINGS IN THE SOFTWARE.
 - dioxus-interpreter-js 0.7.9 <https://github.com/DioxusLabs/dioxus/>
 - adler2 2.0.1 <https://github.com/oyvindln/adler2>
 - anyhow 1.0.105 <https://github.com/dtolnay/anyhow>
-- async-channel 2.5.0 <https://github.com/smol-rs/async-channel>
-- async-executor 1.14.1 <https://github.com/smol-rs/async-executor>
-- async-fs 2.2.0 <https://github.com/smol-rs/async-fs>
-- async-io 2.6.0 <https://github.com/smol-rs/async-io>
-- async-lock 3.5.0 <https://github.com/smol-rs/async-lock>
-- async-net 2.0.0 <https://github.com/smol-rs/async-net>
-- async-process 2.5.0 <https://github.com/smol-rs/async-process>
-- async-signal 0.2.14 <https://github.com/smol-rs/async-signal>
-- async-task 4.7.1 <https://github.com/smol-rs/async-task>
 - async-trait 0.1.92 <https://github.com/dtolnay/async-trait>
-- atomic-waker 1.1.2 <https://github.com/smol-rs/atomic-waker>
-- blocking 1.7.0 <https://github.com/smol-rs/blocking>
-- concurrent-queue 2.5.0 <https://github.com/smol-rs/concurrent-queue>
 - displaydoc 0.2.7 <https://github.com/yaahc/displaydoc>
-- endi 1.1.1 <https://github.com/zeenix/endi>
-- event-listener-strategy 0.5.4 <https://github.com/smol-rs/event-listener-strategy>
-- event-listener 5.4.2 <https://github.com/smol-rs/event-listener>
 - fastrand 2.5.0 <https://github.com/smol-rs/fastrand>
-- futures-lite 2.6.1 <https://github.com/smol-rs/futures-lite>
 - itoa 1.0.19 <https://github.com/dtolnay/itoa>
 - lazy_static 1.5.1 <https://github.com/rust-lang-nursery/lazy-static.rs>
 - linux-raw-sys 0.12.1 <https://github.com/sunfishcode/linux-raw-sys>
 - macro-string 0.1.4 <https://github.com/dtolnay/macro-string>
 - once_cell 1.21.4 <https://github.com/matklad/once_cell>
-- ordered-stream 0.2.0 <https://github.com/danieldg/ordered-stream>
-- parking 2.2.1 <https://github.com/smol-rs/parking>
 - paste 1.0.15 <https://github.com/dtolnay/paste>
 - pastey 0.1.1 <https://github.com/as1100k/pastey>
 - pin-project-internal 1.2.0 <https://github.com/taiki-e/pin-project>
 - pin-project-lite 0.2.19 <https://github.com/taiki-e/pin-project-lite>
 - pin-project 1.2.0 <https://github.com/taiki-e/pin-project>
-- piper 0.2.5 <https://github.com/smol-rs/piper>
-- polling 3.11.0 <https://github.com/smol-rs/polling>
 - proc-macro-crate 1.3.1 <https://github.com/bkchr/proc-macro-crate>
 - proc-macro-crate 2.0.2 <https://github.com/bkchr/proc-macro-crate>
-- proc-macro-crate 3.5.0 <https://github.com/bkchr/proc-macro-crate>
 - proc-macro2 1.0.107 <https://github.com/dtolnay/proc-macro2>
 - quote 1.0.47 <https://github.com/dtolnay/quote>
 - rustc-hash 1.1.0 <https://github.com/rust-lang-nursery/rustc-hash>
@@ -6208,7 +5925,6 @@ DEALINGS IN THE SOFTWARE.
 - x11-dl 2.21.0 <https://github.com/AltF02/x11-rs.git>
 - x11 2.21.0 <https://github.com/AltF02/x11-rs.git>
 - zmij 1.0.23 <https://github.com/dtolnay/zmij>
-- zvariant_utils 4.2.0 <https://github.com/z-galaxy/zbus/>
 
 ~~~~text
 Permission is hereby granted, free of charge, to any
@@ -6235,38 +5951,6 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-~~~~
-
----
-
-## MIT License (`MIT`)
-
-- async-recursion 1.2.0 <https://github.com/dcchut/async-recursion>
-
-~~~~text
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 ~~~~
 
 ---
@@ -6275,7 +5959,6 @@ DEALINGS IN THE SOFTWARE.
 
 - winnow 0.5.40 <https://github.com/winnow-rs/winnow>
 - winnow 0.7.15 <https://github.com/winnow-rs/winnow>
-- winnow 1.0.5 <https://github.com/winnow-rs/winnow>
 
 ~~~~text
 Permission is hereby granted, free of charge, to any person obtaining
@@ -6872,37 +6555,6 @@ DEALINGS IN THE SOFTWARE.
 
 ## MIT License (`MIT`)
 
-- async-broadcast 0.7.2 <https://github.com/smol-rs/async-broadcast>
-
-~~~~text
-The MIT License (MIT)
-
-Copyright (c) 2020 Yoshua Wuyts
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
 - weezl 0.1.12 <https://github.com/image-rs/weezl>
 
 ~~~~text
@@ -7081,36 +6733,6 @@ Copyright © 2017-2018 Arm Limited
 and labelled as such in comments in the individual source files. All
 have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
-
-~~~~
-
----
-
-## MIT License (`MIT`)
-
-- urlencoding 2.1.3 <https://github.com/kornelski/rust_urlencoding>
-
-~~~~text
-© 2016 Bertram Truong
-© 2021 Kornel Lesiński
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 
 ~~~~
 

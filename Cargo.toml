@@ -44,7 +44,7 @@ omriss-components   = { path = "crates/components" }
 # omriss-components and break its wasm build (RFC-075). `omriss` adds it itself.
 dioxus              = { version = "0.7" }
 dioxus-swdir-tree   = { version = "0.9", default-features = false }
-rfd                 = "0.15"
+rfd                 = "0.18"
 keyboard-types      = "0.7"
 
 # backend

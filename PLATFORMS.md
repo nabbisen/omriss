@@ -76,12 +76,14 @@ using the `keyboard-types` crate's modifier detection.
 
 Native file dialogs (`rfd` crate) use the platform's standard picker:
 
-- Linux: GTK portal or fallback file chooser
+- Linux: the desktop's file-chooser portal (`xdg-desktop-portal`, whichever backend the desktop provides); if the
+  portal cannot be reached, `zenity`, if it is installed (`rfd` 0.18, which no longer uses GTK itself)
 - macOS: NSOpenPanel / NSSavePanel
 - Windows: IFileOpenDialog / IFileSaveDialog
 
-If the portal is unavailable on a headless Linux system, `rfd` may silently
-return no file. This is documented behavior.
+If there is no portal and no `zenity` (a headless or minimal Linux system), the dialog cannot open, and
+`rfd` 0.18 returns "no file", exactly as when you cancel: omriss cannot tell the two apart and shows
+nothing (measured, RFC-089 §9.2.3; see the known limitations).
 
 ### Config Directory
 

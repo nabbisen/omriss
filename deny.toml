@@ -29,16 +29,13 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 ignore = [
-    # All eight below are in crates omriss does not choose: they come in through the Dioxus desktop host
+    # All five below are in crates omriss does not choose: they come in through the Dioxus desktop host
     # (dioxus-desktop 0.7.9, held there by RFC-088's vendored interpreter), its WebView (wry, tao, GTK 3
-    # bindings), or the file dialog (rfd 0.15). None can be updated within semver by us. Each is listed
+    # bindings), or the build-time tools they use. None can be updated within semver by us. Each is listed
     # with where it comes from and why it does not reach omriss's own behaviour.
     { id = "RUSTSEC-2025-0057", reason = "fxhash (unmaintained): the hasher of `selectors`, which `kuchikiki` uses inside wry's HTML handling. It is a hash function with no unsafe API and no advisory on its output; \"unmaintained\" is the whole finding. Goes with a wry update; nothing of omriss's calls it." },
     { id = "RUSTSEC-2024-0436", reason = "paste (unmaintained): a COMPILE-TIME proc macro used by rav1e, the AVIF encoder of the `image` crate that dioxus-desktop depends on. It runs in the compiler, not in omriss; nothing of it is in the binary. Goes with an `image` or dioxus-desktop update." },
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error (unmaintained): a COMPILE-TIME proc macro used by glib-macros 0.18 (the GTK 3 bindings under wry and tao on Linux). Not in the binary. Goes when wry and tao move to a newer gtk-rs." },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names (unmaintained, merged into zbus 6): reached only through rfd 0.15 -> ashpd -> zbus 5, the Linux portal file dialog. Replaced by the zbus 6 line, which rfd 0.18 uses (tried, builds unchanged); the update is an application-level change of the file dialog on all platforms and is the architect's call, after 0.18.0." },
-    { id = "RUSTSEC-2026-0370", reason = "zvariant (unmaintained, merged into zbus 6): the same path as RUSTSEC-2026-0371 (rfd 0.15 -> ashpd -> zbus 5). Same replacement, same decision." },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive (unmaintained, merged into zbus 6): the same path as RUSTSEC-2026-0371. Same replacement, same decision." },
     { id = "RUSTSEC-2024-0429", reason = "glib 0.18.5 (unsound): `VariantStrIter` iterator impls. omriss, wry and tao do not use GLib's variant string iterators; glib is there as the GTK 3 binding under wry and tao on Linux, which pin gtk-rs 0.18 (the fix is glib >= 0.20, a different GTK 3 binding generation). Goes when wry and tao update." },
     { id = "RUSTSEC-2026-0097", reason = "rand 0.7.3 (unsound with a custom logger): a BUILD-time dependency (phf_codegen of `selectors`, from wry's kuchikiki), run by cargo while compiling, with no custom logger. Not in the binary." },
 ]

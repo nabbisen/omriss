@@ -110,6 +110,11 @@ gui__private_start() {
   mkdir "$GUI_PRIVATE"/{home,services,config,data,cache,state}
   local s
   for s in "${GUI__SERVICES[@]}"; do
+    # OMRISS_GUI_PORTAL=none: a session with no file-chooser portal, to see what a dialog that cannot
+    # open does (RFC-089 §9.2.3). Everything else stays.
+    if [ "${OMRISS_GUI_PORTAL:-}" = none ]; then
+      case "$s" in org.freedesktop.portal.Desktop|org.freedesktop.impl.portal.*) continue ;; esac
+    fi
     [ -f "/usr/share/dbus-1/services/$s.service" ] && ln -s "/usr/share/dbus-1/services/$s.service" "$GUI_PRIVATE/services/"
   done
   mkdir "$GUI_PRIVATE/config/xdg-desktop-portal"
