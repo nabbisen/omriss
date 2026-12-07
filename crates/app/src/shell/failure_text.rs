@@ -59,8 +59,6 @@ pub(crate) fn save_failure_key(kind: ErrorKind) -> &'static str {
     }
 }
 
-#[cfg(test)]
-mod dialog_tests;
 /// The status message (a catalog key) for a dialog that never opened (RFC-089 §9.8). It says that
 /// nothing was opened, or that nothing was saved and the text is still here; **on Linux** it adds what
 /// the dialog needs there, which is no part of any other system's message.
@@ -78,5 +76,7 @@ pub(crate) fn dialog_did_not_open_key_on(kind: DialogKind, linux: bool) -> &'sta
     }
 }
 
+#[cfg(test)]
+mod dialog_tests;
 #[cfg(test)]
 mod tests;

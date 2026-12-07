@@ -127,7 +127,8 @@ pub(crate) fn timed_dialog(
 }
 
 /// **Every `rfd` dialog of the application is asked here**, so none keeps a copy of the rule
-/// (`only_this_function_asks_a_dialog` reads the sources to hold it to that).
+/// (`only_ask_dialog_asks_an_rfd_dialog_and_every_caller_goes_through_it` reads the sources
+/// to hold it to that).
 fn ask_dialog(dialog: rfd::FileDialog, kind: DialogKind) -> DialogAnswer {
     let origin = Instant::now();
     timed_dialog(&mut || origin.elapsed(), || match kind {
