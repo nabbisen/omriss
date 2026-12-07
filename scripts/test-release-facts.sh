@@ -77,6 +77,51 @@ expect "dry run, [Unreleased] empty: refused (nothing to release)" fail CHANGELO
 expect "a dry run input that is not 'true' is a real run" fail CHANGELOG_FILE=$tmp/before-tag.md RELEASE_DRY_RUN=false -- bash $F changelog 0.18.0
 expect "a dry run input that is empty (a pushed tag) is a real run" fail CHANGELOG_FILE=$tmp/before-tag.md RELEASE_DRY_RUN= -- bash $F changelog 0.18.0
 
+echo "-- a dry run of a tag that exists (RFC-091 PR 3)"
+# A repository of its own: a commit with the tag 0.18.1 on it, and another commit after it.
+g=$tmp/g.git
+git init -q --bare "$g"
+tree=$(GIT_DIR=$g git hash-object -t tree -w /dev/null)
+c1=$(GIT_DIR=$g GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid git commit-tree "$tree" -m released)
+c2=$(GIT_DIR=$g GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid git commit-tree "$tree" -p "$c1" -m later)
+GIT_DIR=$g git update-ref refs/tags/0.18.1 "$c1"
+GIT_DIR=$g git update-ref refs/heads/main "$c2"
+cat > "$tmp/released.md" <<'MD'
+# Changelog
+
+## [Unreleased]
+
+## [0.18.1] - 2026-12-07
+
+### Fixed
+
+- Something users will read.
+
+## [0.17.0] - 2026-11-03
+
+- Old.
+MD
+printf '<component><releases>\n<release version="0.18.1" date="2026-12-07"/>\n</releases></component>\n' > "$tmp/metainfo-released.xml"
+printf '<component><releases>\n<release version="0.17.0" date="2026-11-03"/>\n</releases></component>\n' > "$tmp/metainfo-not-released.xml"
+GIT_DIR=$g git symbolic-ref HEAD refs/heads/atag; GIT_DIR=$g git update-ref refs/heads/atag "$c1"
+D="GIT_DIR=$g RELEASE_DRY_RUN=true"
+expect "dry run of the released tag, [Unreleased] empty: passes on the dated section" pass $D RELEASE_REF=0.18.1 CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.18.1
+expect "dry run of the released tag, the dated section missing: refused, as a real run does" fail $D RELEASE_REF=0.18.1 CHANGELOG_FILE=$tmp/empty-unreleased.md -- bash $F changelog 0.18.1
+expect "dry run of the released tag, [Unreleased] full but no dated section: still refused" fail $D RELEASE_REF=0.18.1 CHANGELOG_FILE=$tmp/before-tag.md -- bash $F changelog 0.18.1
+expect "dry run of a branch, [Unreleased] empty: still refused" fail $D RELEASE_REF=main CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.18.1
+expect "dry run of a branch, [Unreleased] with notes: still passes" pass $D RELEASE_REF=main CHANGELOG_FILE=$tmp/before-tag.md -- bash $F changelog 0.18.0
+expect "dry run with no ref (as before), [Unreleased] empty: refused" fail $D CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.18.1
+expect "dry run naming a tag that does not exist, [Unreleased] empty: refused" fail $D RELEASE_REF=0.19.0 CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.19.0
+expect "dry run naming a branch that looks like a version: refused as a branch" fail $D RELEASE_REF=0.18.2 CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.18.1
+GIT_DIR=$g git update-ref refs/heads/atag "$c2"
+expect "the tree is not the tag's commit: the tag is not what is being checked, so as a branch" fail $D RELEASE_REF=0.18.1 CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.18.1
+GIT_DIR=$g git update-ref refs/heads/atag "$c1"
+expect "a real run is unchanged by RELEASE_REF: passes on the dated section" pass GIT_DIR=$g RELEASE_REF=0.18.1 CHANGELOG_FILE=$tmp/released.md -- bash $F changelog 0.18.1
+expect "a real run is unchanged by RELEASE_REF: refused without it" fail GIT_DIR=$g RELEASE_REF=0.18.1 CHANGELOG_FILE=$tmp/before-tag.md -- bash $F changelog 0.18.1
+expect "dry run of the released tag, its metainfo entry present: passes" pass $D RELEASE_REF=0.18.1 METAINFO_FILE=$tmp/metainfo-released.xml -- bash $F metainfo 0.18.1
+expect "dry run of the released tag, its metainfo entry missing: refused" fail $D RELEASE_REF=0.18.1 METAINFO_FILE=$tmp/metainfo-not-released.xml -- bash $F metainfo 0.18.1
+expect "dry run of a branch, its metainfo entry missing: still only a notice" pass $D RELEASE_REF=main METAINFO_FILE=$tmp/metainfo-not-released.xml -- bash $F metainfo 0.18.1
+
 echo "-- the section the notes are made from"
 body=$(CHANGELOG_FILE=$tmp/before-tag.md bash scripts/changelog-section.sh --unreleased)
 if [ "$body" = "$(printf '### Fixed\n\n- Something users will read.')" ]; then ok "--unreleased prints the body and stops at the next heading"; else fail "--unreleased body: $body"; fi
@@ -136,6 +181,8 @@ def before(job, first, second, what):
     if a < 0 or b < 0 or a > b:
         problems.append(f"{job}: {what}")
 has("verify", r"^      rustc: \$\{\{ steps\.std\.outputs\.rustc \}\}$", "does not publish the toolchain as an output")
+for job in ("verify", "linux"):
+    has(job, r"^          RELEASE_REF: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}$", "does not tell the facts which ref it was asked about")
 has("verify", r"--component rust-src", "does not install rust-src")
 has("verify", r"^        id: std$", "the guard's step has no id")
 has("verify", r"^          bash scripts/check-std-notices\.sh$", "does not run the guard")

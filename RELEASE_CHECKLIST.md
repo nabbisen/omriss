@@ -74,7 +74,10 @@ product owner. No automated process may bypass this gate.
       metainfo entry are written in the tag commit. Download the `omriss-linux`
       artifact and check `sha256sum -c omriss-*.tar.gz.sha256`. (A branch is
       accepted only in a dry run, because the tag that holds these files does not
-      exist until the real run.)
+      exist until the real run. A dry run of a tag that **exists**, from 0.19.0 on, checks that tag's
+      dated CHANGELOG section and metainfo entry as strictly as a real run does, so the pipeline
+      can be rehearsed right after a release, while `[Unreleased]` is empty; it uses that tag's own
+      scripts, so a tag cut before the change keeps the old rule.)
 - [ ] **The click, and what follows** (RFC-091 §4). After the tag, `release.yml` runs `verify`,
       `package`, `linux` and `windows-checks`, and then **waits at `approve`** for the owner's click,
       which GitHub records with the name and the time: that is the authorisation of this release

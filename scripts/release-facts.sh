@@ -13,6 +13,13 @@
 # to be non-empty (the notes the tag will carry), and `metainfo` reports a missing entry as a
 # notice, not an error. RELEASE_DRY_RUN=true says it is one (the workflow passes the input).
 #
+# **A dry run of a tag that exists** (RFC-091 PR 3) rehearses a release that has been written: that
+# tag's commit has its dated section and its metainfo entry. So when RELEASE_REF is a bare X.Y.Z
+# that is an existing tag, and the tree being checked is that tag's commit, both are checked as
+# strictly as a real run does, and `[Unreleased]` is not asked for notes (it is empty right after a
+# release). A dry run of anything else, a branch above all, is as before. The workflow passes the
+# ref it was asked about as RELEASE_REF.
+#
 # And one fact about a package, the same in a dry run and a real one (RFC-089 §9.1):
 #
 #   scripts/release-facts.sh package DIR       DIR, the folder about to be packed (the tarball's,
@@ -31,7 +38,8 @@
 #                                              calls this with it, so nothing ships built with
 #                                              a toolchain the check has not seen
 #
-# CHANGELOG_FILE, METAINFO_FILE and STD_NOTICES_FILE name other files, for the tests; RUSTC names
+# CHANGELOG_FILE, METAINFO_FILE and STD_NOTICES_FILE name other files, for the tests (GIT_DIR names another
+# repository, for the tests of a tag); RUSTC names
 # another `rustc`.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -44,6 +52,13 @@ version=${2:-}
 cd "$repo"
 dry=false
 [ "${RELEASE_DRY_RUN:-}" = "true" ] && dry=true
+if [ "$dry" = true ] && [[ "${RELEASE_REF:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  tagged=$(git rev-parse -q --verify "refs/tags/$RELEASE_REF^{commit}" 2>/dev/null || true)
+  if [ -n "$tagged" ] && [ "$tagged" = "$(git rev-parse HEAD 2>/dev/null || true)" ]; then
+    dry=false
+    echo "::notice::dry run of the released tag $RELEASE_REF: its dated section and metainfo entry are checked as in a real run"
+  fi
+fi
 changelog=${CHANGELOG_FILE:-CHANGELOG.md}
 metainfo=${METAINFO_FILE:-packaging/linux/io.github.nabbisen.omriss.metainfo.xml}
 
