@@ -110,7 +110,7 @@ fn const_names(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 fn production_text(path: &std::path::Path) -> String {
-    let text = std::fs::read_to_string(path).unwrap();
+    let text = crate::source_scan::read_source(path);
     production_code(&text)
         .into_iter()
         .map(|(_, l)| l)

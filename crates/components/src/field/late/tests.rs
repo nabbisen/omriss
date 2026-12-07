@@ -627,7 +627,9 @@ fn a_script_stays_until_its_answer_is_read() {
     let lf = |source: &str| source.replace("\r\n", "\n");
     assert!(lf(ANSWER).contains("dioxus.send(message);\n  return dioxus.recv();"));
     // The word is sent by the one guard's `Drop`, so every end of the wait sends it (RFC-090 §10).
-    let field = lf(include_str!("../../field.rs"));
+    let field = lf(&crate::source_scan::source_of(include_str!(
+        "../../field.rs"
+    )));
     assert!(field.contains("let mut waiting = Waiting(eval);\n    waiting.0.recv::<T>().await"));
     assert!(field.contains(
         "impl Drop for Waiting {\n    fn drop(&mut self) {\n        let _ = self.0.send(true);"
@@ -642,7 +644,7 @@ fn every_answer_is_sent_and_read_one_way() {
     let files = crate::source_scan::ui_layer_files();
     assert!(files.len() > 30, "scan looks wrong: {} files", files.len());
     for path in files {
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = crate::source_scan::read_source(&path);
         for (line, code) in crate::source_scan::production_code(&text) {
             let at = format!("{}:{line}", path.display());
             assert!(

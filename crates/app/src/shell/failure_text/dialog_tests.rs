@@ -204,7 +204,9 @@ fn the_message_is_body_text_not_a_technical_cause_box() {
 
     // And the dialog draws the message with that class, and describes itself by it.
     for locale in [Locale::En, Locale::Ja] {
-        let source = include_str!("../../../../components/src/error_dialog.rs");
+        let source = omriss_source_text::without_test_modules(include_str!(
+            "../../../../components/src/error_dialog.rs"
+        ));
         assert!(source.contains("class: \"error-message\""));
         assert!(source.contains("\"aria-describedby\": \"err-message\""));
         let texts = dialog_texts(OpenFailure::NotUtf8, locale);

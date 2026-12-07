@@ -2,8 +2,6 @@
 //! a text frozen at its creation, and nothing writes a field's signal past the field.
 //! (The draft's writers are `draft_set_tests`'.)
 
-use std::fs;
-
 use crate::source_scan::{production_code, scan, ui_layer_files};
 
 /// A field the user types into, as it stands in the source: its first line and the lines up
@@ -44,7 +42,7 @@ fn all_fields() -> Vec<Field> {
     ui_layer_files()
         .iter()
         .flat_map(|path| {
-            let text = fs::read_to_string(path).unwrap();
+            let text = crate::source_scan::read_source(path);
             fields(&path.display().to_string(), &text)
         })
         .collect()

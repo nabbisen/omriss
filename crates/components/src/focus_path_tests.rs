@@ -35,8 +35,8 @@ fn no_focus_call_outside_focus_rs() {
 #[test]
 fn the_script_is_where_the_focus_calls_are() {
     // The guard is only meaningful while focus.rs holds the calls it protects.
-    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/focus.rs"))
-        .unwrap();
+    let text =
+        crate::source_scan::read_source(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/focus.rs"));
     assert!(text.contains(".focus()"));
 }
 

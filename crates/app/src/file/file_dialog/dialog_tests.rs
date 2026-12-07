@@ -78,16 +78,13 @@ fn the_dialog_is_asked_once_and_the_clock_read_twice() {
 
 // ── every dialog goes through the one function ─────────────────────────────────
 
-/// The text of a source file before its first `#[cfg(test)]`, with Windows line endings read as
-/// Unix ones.
+/// The text of a source file without its test modules (code after one is read), with Windows
+/// line endings read as Unix ones.
 fn source_before_tests(path: &std::path::Path) -> String {
-    let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
-        .replace("\r\n", "\n");
-    match text.find("#[cfg(test)]") {
-        Some(at) => text[..at].to_string(),
-        None => text,
-    }
+    omriss_source_text::without_test_modules(
+        &std::fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display())),
+    )
 }
 
 fn rust_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {

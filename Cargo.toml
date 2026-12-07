@@ -5,6 +5,7 @@ members = [
     "crates/ui",
     "crates/components",
     "crates/app",
+    "crates/source-text",
 ]
 # `vendor/` holds one patched third-party crate (RFC-088). It is not a member:
 # its own tests need a browser, and nothing there is ours to lint.
@@ -17,6 +18,7 @@ default-members = [
     "crates/core",
     "crates/ui",
     "crates/components",
+    "crates/source-text",
 ]
 
 [workspace.package]
@@ -37,6 +39,8 @@ omriss-ui           = { version = "0.18", path = "crates/ui" }
 # application depends on it, so there is nothing for a version to describe —
 # and nothing for a release to remember to bump.
 omriss-components   = { path = "crates/components" }
+# Test support only: named by other crates' `[dev-dependencies]`, in no build and no package.
+omriss-source-text  = { path = "crates/source-text" }
 
 # UI
 # No `desktop` feature here: it belongs to the host. A workspace dependency can

@@ -137,7 +137,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// `(file relative to crates/, reader, line)` for each reader in non-test code
-/// (everything before a `#[cfg(test)]` line; comment lines skipped).
+/// (test modules removed, code after one read; comment lines skipped).
 fn readers_in(roots: &[&str]) -> (usize, Vec<(String, &'static str, String)>) {
     let mut found = Vec::new();
     let mut scanned = 0;
@@ -146,15 +146,13 @@ fn readers_in(roots: &[&str]) -> (usize, Vec<(String, &'static str, String)>) {
         rust_files(&crates_dir().join(root), &mut files);
         for path in files {
             scanned += 1;
-            let text = fs::read_to_string(&path).unwrap();
+            let text =
+                omriss_source_text::without_test_modules(&fs::read_to_string(&path).unwrap());
             let rel = slash_relative(
                 &crates_dir().canonicalize().unwrap(),
                 &path.canonicalize().unwrap(),
             );
             for line in text.lines() {
-                if line.trim() == "#[cfg(test)]" {
-                    break;
-                }
                 if line.trim_start().starts_with("//") {
                     continue;
                 }

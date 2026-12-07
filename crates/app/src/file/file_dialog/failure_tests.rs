@@ -82,7 +82,7 @@ fn an_unreadable_file_is_permission_denied() {
 #[test]
 fn reading_a_file_moves_its_bytes_into_the_text_and_never_copies_them() {
     // Line endings are the checkout's (CRLF on Windows): the scan reads the text with LF.
-    let src = include_str!("../file_dialog.rs").replace("\r\n", "\n");
+    let src = omriss_source_text::without_test_modules(include_str!("../file_dialog.rs"));
     let start = src.find("fn read_markdown").unwrap();
     let end = src[start..].find("\n}\n").unwrap() + start;
     let body: String = src[start..end]

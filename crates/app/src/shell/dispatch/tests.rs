@@ -159,13 +159,13 @@ fn every_command_changes_something_you_can_see() {
 /// The two that open a dialog of the system call the handler the toolbar's buttons call.
 #[test]
 fn the_commands_that_need_a_dialog_run_the_handlers_the_buttons_run() {
-    let code = include_str!("../dispatch.rs").replace("\r\n", "\n");
+    let code = omriss_source_text::without_test_modules(include_str!("../dispatch.rs"));
     let body = dispatcher_body(&code);
     assert!(body.contains("Command::Open => handle_open_guarded(ctx),"));
     assert!(body.contains("Command::Save => handle_save(ctx, false),"));
     assert!(body.contains("Command::SaveAs => handle_save(ctx, true),"));
     // And the toolbar's buttons reach them through the dispatcher.
-    let app = include_str!("../app.rs").replace("\r\n", "\n");
+    let app = omriss_source_text::without_test_modules(include_str!("../app.rs"));
     for call in [
         "run.call(Command::Open)",
         "run.call(Command::Save)",
@@ -188,7 +188,7 @@ fn dispatcher_body(code: &str) -> &str {
 /// handler does not compile and does not hide.
 #[test]
 fn the_dispatcher_has_no_wildcard_and_no_empty_arm() {
-    let code = include_str!("../dispatch.rs").replace("\r\n", "\n");
+    let code = omriss_source_text::without_test_modules(include_str!("../dispatch.rs"));
     let body = dispatcher_body(&code);
     assert!(!body.contains("_ =>"), "a wildcard arm");
     assert!(!body.contains("=> {}"), "an empty arm");
@@ -202,7 +202,10 @@ fn the_dispatcher_has_no_wildcard_and_no_empty_arm() {
     for gone in ["dispatch_command", "dispatch_palette", "CommandId"] {
         for (name, file) in [
             ("dispatch.rs", code.as_str()),
-            ("app.rs", &include_str!("../app.rs").replace("\r\n", "\n")),
+            (
+                "app.rs",
+                &omriss_source_text::without_test_modules(include_str!("../app.rs")),
+            ),
         ] {
             assert!(!file.contains(gone), "{gone} in {name}");
         }
@@ -223,7 +226,7 @@ fn esc_goes_up_one_level_only_when_nothing_else_is_open() {
 /// reads any shortcut.
 #[test]
 fn the_root_yields_every_key_to_a_composing_input_method_before_any_shortcut() {
-    let app = include_str!("../app.rs").replace("\r\n", "\n");
+    let app = omriss_source_text::without_test_modules(include_str!("../app.rs"));
     let handler = app
         .find("let on_keydown = use_callback(")
         .expect("the root's handler");
@@ -243,14 +246,19 @@ fn there_is_one_way_to_go_back_and_forward() {
         ("app.rs", include_str!("../app.rs")),
         (
             "toolbar.rs",
-            include_str!("../../../../components/src/toolbar.rs"),
+            &omriss_source_text::without_test_modules(include_str!(
+                "../../../../components/src/toolbar.rs"
+            )),
         ),
     ] {
         for call in [".back()", ".forward()"] {
             assert!(!code.contains(call), "{name} calls {call}");
         }
     }
-    let body = dispatcher_body(&include_str!("../dispatch.rs").replace("\r\n", "\n")).to_string();
+    let body = dispatcher_body(&omriss_source_text::without_test_modules(include_str!(
+        "../dispatch.rs"
+    )))
+    .to_string();
     assert!(body.contains("Command::Back => go(Direction::Back,"));
     assert!(body.contains("Command::Forward => go(Direction::Forward,"));
 }

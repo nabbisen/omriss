@@ -587,7 +587,8 @@ mod unix {
 /// synced after it.
 #[test]
 fn each_real_call_follows_its_announcement_in_the_durable_order() {
-    let src = include_str!("../durable_write.rs");
+    let src = omriss_source_text::without_test_modules(include_str!("../durable_write.rs"));
+    let src = src.as_str();
     let start = src.find("pub(crate) fn write_durably_with").unwrap();
     let end = src[start..].find("/// Removes the temporary file").unwrap() + start;
     let body = &src[start..end];

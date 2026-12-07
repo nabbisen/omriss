@@ -113,14 +113,15 @@ fn a_file_at_the_ceiling_is_not_refused_for_its_size() {
 /// `changed_on_disk`'s, which compares bytes with a stamp and never makes a document.
 #[test]
 fn the_ceiling_comes_before_the_one_read_that_makes_a_document() {
-    let text = fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/src/file/file_dialog.rs"
-    ))
-    .unwrap();
+    let text = omriss_source_text::without_test_modules(
+        &fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/file/file_dialog.rs"
+        ))
+        .unwrap(),
+    );
     let code: String = text
         .lines()
-        .take_while(|l| l.trim() != "#[cfg(test)]")
         .filter(|l| !l.trim_start().starts_with("//"))
         .collect::<Vec<_>>()
         .join("\n");

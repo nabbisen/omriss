@@ -34,7 +34,8 @@ fn rust_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
 /// The text of `fn name`, from its signature to the next `fn` at the same
 /// indentation (or the end of the file).
 fn function_text(file: &str, name: &str) -> String {
-    let source = fs::read_to_string(ui_src().join(file)).unwrap();
+    let source =
+        omriss_source_text::without_test_modules(&fs::read_to_string(ui_src().join(file)).unwrap());
     let marker = format!("fn {name}(");
     let start = source
         .find(&marker)
@@ -90,7 +91,7 @@ fn nothing_else_rewrites_newlines_in_text_it_was_given() {
         if path.ends_with("editor/raw_text.rs") {
             continue;
         }
-        let text = fs::read_to_string(&path).unwrap();
+        let text = omriss_source_text::without_test_modules(&fs::read_to_string(&path).unwrap());
         for (i, line) in text.lines().enumerate() {
             let code = line.trim_start();
             if code.starts_with("//") {

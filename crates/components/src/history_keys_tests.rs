@@ -725,7 +725,7 @@ fn only_the_three_chords_are_history_keys() {
 fn there_is_one_way_to_undo_and_redo() {
     let code = |path: &str| {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path);
-        production_code(&std::fs::read_to_string(path).unwrap())
+        production_code(&crate::source_scan::read_source(path))
             .iter()
             .map(|(_, l)| l.trim().to_string())
             .collect::<Vec<_>>()
@@ -756,7 +756,7 @@ fn there_is_one_way_to_undo_and_redo() {
 fn the_shell_is_wired_and_the_engines_history_is_off() {
     let read = |path: &str| {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(path);
-        let text = std::fs::read_to_string(path).unwrap();
+        let text = crate::source_scan::read_source(path);
         production_code(&text)
             .iter()
             .map(|(_, l)| l.trim().to_string())

@@ -12,3 +12,6 @@ repository.workspace    = true
 [dependencies]
 omriss-core         = { workspace = true }
 keyboard-types      = { workspace = true }
+
+[dev-dependencies]
+omriss-source-text  = { workspace = true }

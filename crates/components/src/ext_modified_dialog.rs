@@ -77,12 +77,7 @@ mod tests {
     /// Only the component, not this module (which names the strings it looks for), with LF line
     /// endings whatever the checkout's are (CRLF on Windows).
     fn code() -> String {
-        SOURCE
-            .replace("\r\n", "\n")
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap()
-            .to_string()
+        crate::source_scan::source_of(SOURCE)
     }
 
     fn button_block(choice: &str) -> String {

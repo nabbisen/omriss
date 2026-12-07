@@ -1,0 +1,14 @@
+[package]
+name = "omriss-source-text"
+description = "Test support: a Rust source file as its tests read it, without its test modules"
+publish = false
+version.workspace       = true
+edition.workspace       = true
+rust-version.workspace  = true
+license.workspace       = true
+authors.workspace       = true
+repository.workspace    = true
+
+# No dependencies, on purpose. Only the other crates' `[dev-dependencies]` name it, so it is
+# in no build of omriss and in no published package (RFC-064 §9f.6).
+[dependencies]

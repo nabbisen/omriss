@@ -8,7 +8,6 @@
 //! sources of the whole UI layer (see `source_scan`), so a new copy fails here
 //! instead of passing review. Exempt: `draft_sync` itself.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::source_scan::{is_test_file, production_code, scan};
@@ -36,9 +35,9 @@ fn no_unguarded_copy_of_the_commit_sequence_outside_draft_sync() {
 #[test]
 fn the_one_commit_path_exists_in_draft_sync() {
     // The guard is only meaningful while the sequence it protects is there.
-    let text =
-        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/draft_sync.rs"))
-            .unwrap();
+    let text = crate::source_scan::read_source(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/draft_sync.rs"),
+    );
     assert!(text.contains(FORBIDDEN));
 }
 

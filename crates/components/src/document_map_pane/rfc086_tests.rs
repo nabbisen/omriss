@@ -95,11 +95,10 @@ fn an_edit_a_rename_and_another_document_are_changes_of_structure() {
 // ── Source guards ─────────────────────────────────────────────────────────
 
 fn pane_source() -> String {
-    std::fs::read_to_string(concat!(
+    crate::source_scan::read_source(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/src/document_map_pane.rs"
     ))
-    .unwrap()
 }
 
 /// The text of the pane's `use_effect` body.
@@ -134,7 +133,6 @@ fn no_row_searches_from_the_root() {
     let src = pane_source();
     let calls: Vec<&str> = src
         .lines()
-        .take_while(|l| l.trim() != "#[cfg(test)]")
         .filter(|l| !l.trim_start().starts_with("//"))
         .filter(|l| l.contains("find_node(") && !l.contains("use node_tree"))
         .collect();

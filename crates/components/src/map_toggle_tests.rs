@@ -243,7 +243,7 @@ fn only_the_strip_makes_the_map_ask_for_focus() {
         e.attr("class")
             .is_some_and(|c| c.contains("dx-swdir-row--selected"))
     }));
-    let script = include_str!("focus.rs");
+    let script = crate::source_scan::source_of(include_str!("focus.rs"));
     assert!(script.contains("if (node.matches('[data-focus-claim]')) claim(node);"));
     assert!(script.contains("node.querySelectorAll('[data-focus-claim]').forEach(claim);"));
     assert!(script.contains("el.querySelector('[data-focus-claim-target]')"));
@@ -251,10 +251,12 @@ fn only_the_strip_makes_the_map_ask_for_focus() {
 }
 
 fn map_code() -> String {
-    production_code(include_str!("document_map_pane.rs"))
-        .iter()
-        .map(|(_, l)| format!("{}\n", l.trim()))
-        .collect()
+    production_code(&crate::source_scan::source_of(include_str!(
+        "document_map_pane.rs"
+    )))
+    .iter()
+    .map(|(_, l)| format!("{}\n", l.trim()))
+    .collect()
 }
 
 /// What these tests do not click: the strip claims focus and toggles, "« Hide" only
@@ -525,7 +527,7 @@ fn shell_code(name: &str) -> String {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../app/src/shell")
         .join(name);
-    let text = std::fs::read_to_string(path).unwrap();
+    let text = crate::source_scan::read_source(path);
     production_code(&text)
         .iter()
         .map(|(_, l)| format!("{}\n", l.trim()))

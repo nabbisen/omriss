@@ -73,7 +73,7 @@ fn reload_from_disk_closes_the_search_panel() {
 /// Each way the document is replaced says so, and there is one way to say it.
 #[test]
 fn every_replacement_of_the_document_goes_through_one_function() {
-    let code = include_str!("../actions.rs").replace("\r\n", "\n");
+    let code = omriss_source_text::without_test_modules(include_str!("../actions.rs"));
     for name in ["handle_load", "handle_new", "handle_reload"] {
         let start = code
             .find(&format!("fn {name}("))

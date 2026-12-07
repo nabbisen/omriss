@@ -97,7 +97,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every non-test source in the workspace, with its code before the first `#[cfg(test)]`.
+/// Every non-test source in the workspace, without its test modules (code after one is read).
 fn workspace_code() -> Vec<(PathBuf, String)> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -115,8 +115,8 @@ fn workspace_code() -> Vec<(PathBuf, String)> {
         })
         .filter(|f| !f.components().any(|c| c.as_os_str() == "tests"))
         .map(|f| {
-            let text = std::fs::read_to_string(&f).unwrap();
-            let code = text.split("#[cfg(test)]").next().unwrap().to_string();
+            let code =
+                omriss_source_text::without_test_modules(&std::fs::read_to_string(&f).unwrap());
             (f, code)
         })
         .collect()

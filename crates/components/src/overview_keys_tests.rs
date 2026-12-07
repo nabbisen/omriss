@@ -329,7 +329,7 @@ fn other_keys_still_reach_the_application_from_a_button() {
 #[test]
 fn the_shell_has_nothing_under_its_root_outside_the_wrapper() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/shell/app.rs");
-    let text = std::fs::read_to_string(path).unwrap();
+    let text = crate::source_scan::read_source(path);
     let lines: Vec<String> = production_code(&text)
         .iter()
         .map(|(_, l)| l.trim().to_string())

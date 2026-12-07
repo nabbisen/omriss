@@ -54,19 +54,18 @@ fn no_title_is_set_outside_the_title_component() {
 #[test]
 fn the_component_is_where_the_calls_are() {
     // The guard is only meaningful while the component holds what it protects.
-    let text = std::fs::read_to_string(
+    let text = crate::source_scan::read_source(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("src/document_title.rs"),
-    )
-    .unwrap();
+    );
     assert!(text.contains("document::Title"));
     assert!(text.contains("document.title"));
 }
 
 #[test]
 fn the_start_up_title_is_the_constant() {
-    let main =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src/main.rs"))
-            .unwrap();
+    let main = crate::source_scan::read_source(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src/main.rs"),
+    );
     let with: Vec<_> = production_code(&main)
         .into_iter()
         .filter(|(_, l)| l.contains("with_title("))

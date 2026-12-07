@@ -74,11 +74,10 @@ fn other_formats_say_their_own_sentence() {
 #[test]
 fn the_sentence_is_the_maps_not_a_copy() {
     // One function builds both, from one catalog key per format.
-    let src = std::fs::read_to_string(concat!(
+    let src = crate::source_scan::read_source(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/src/document_map_pane.rs"
-    ))
-    .unwrap();
+    ));
     assert!(src.contains("unreadable_message("));
     assert!(!src.contains("fn unreadable_message"));
 }
@@ -140,7 +139,7 @@ fn a_sentence_promises_an_edit_only_when_the_view_allows_one() {
 /// sentence that says "view and edit" fails here until someone decides what it says above the limit.
 #[test]
 fn every_sentence_that_promises_an_edit_has_a_view_only_twin() {
-    let catalog = include_str!("../../../ui/src/i18n/en.rs").replace("\r\n", "\n");
+    let catalog = crate::source_scan::source_of(include_str!("../../../ui/src/i18n/en.rs"));
     let mut promising: Vec<String> = Vec::new();
     let mut lines = catalog.lines().peekable();
     while let Some(line) = lines.next() {
@@ -220,12 +219,10 @@ fn a_real_file_above_the_limit_is_told_it_can_only_be_viewed() {
 /// session whether the text can be edited, and neither passes a constant.
 #[test]
 fn both_places_that_show_the_sentence_ask_whether_the_text_can_be_edited() {
-    let map = std::fs::read_to_string(concat!(
+    let map = crate::source_scan::read_source(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/src/document_map_pane.rs"
-    ))
-    .unwrap()
-    .replace("\r\n", "\n");
+    ));
     let call = map
         .split("unreadable_message(")
         .nth(1)
@@ -235,9 +232,8 @@ fn both_places_that_show_the_sentence_ask_whether_the_text_can_be_edited() {
         args.contains("raw_editable()"),
         "the Document Map's call: {args}"
     );
-    let own = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/unreadable.rs"))
-        .unwrap()
-        .replace("\r\n", "\n");
+    let own =
+        crate::source_scan::read_source(concat!(env!("CARGO_MANIFEST_DIR"), "/src/unreadable.rs"));
     assert!(
         own.contains("unreadable_message(lang, session.format(), session.raw_editable())"),
         "the Writing Area's call"

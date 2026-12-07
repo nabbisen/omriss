@@ -738,7 +738,7 @@ mod one_reader_one_writer {
         }
     }
 
-    /// Every non-test source of the app, as (path relative to `src` with `/`, code before its tests).
+    /// Every non-test source of the app, as (path relative to `src` with `/`, code without its test modules).
     fn app_code() -> Vec<(String, String)> {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
@@ -750,8 +750,8 @@ mod one_reader_one_writer {
                 !name.ends_with("tests.rs") && !name.ends_with("_tests.rs")
             })
             .map(|f| {
-                let text = std::fs::read_to_string(&f).unwrap().replace("\r\n", "\n");
-                let code = text.split("#[cfg(test)]").next().unwrap().to_string();
+                let code =
+                    omriss_source_text::without_test_modules(&std::fs::read_to_string(&f).unwrap());
                 let code: String = code
                     .lines()
                     .filter(|l| !l.trim_start().starts_with("//"))

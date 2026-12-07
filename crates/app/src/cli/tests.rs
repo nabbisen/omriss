@@ -134,7 +134,10 @@ fn nothing_in_the_application_reads_argv_as_text() {
                 if name == "tests" || name.ends_with("_tests") {
                     continue;
                 }
-                for (n, line) in std::fs::read_to_string(&path).unwrap().lines().enumerate() {
+                let text = omriss_source_text::without_test_modules(
+                    &std::fs::read_to_string(&path).unwrap(),
+                );
+                for (n, line) in text.lines().enumerate() {
                     let code = line.split("//").next().unwrap_or("");
                     if code.contains("env::args()") {
                         hits.push(format!("{}:{}", path.display(), n + 1));

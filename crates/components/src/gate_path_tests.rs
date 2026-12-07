@@ -9,7 +9,6 @@
 //! own. This scans the UI layer, function by function, so a new commit point that does not
 //! pass the gate fails here instead of passing review.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::source_scan::{production_code, ui_layer_files};
@@ -45,11 +44,11 @@ fn is_fn_start(line: &str) -> bool {
 fn functions(text: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for (_, line) in production_code(text) {
-        if is_fn_start(line) {
+        if is_fn_start(&line) {
             out.push((line.trim().to_string(), String::new()));
         }
         if let Some((_, body)) = out.last_mut() {
-            body.push_str(line);
+            body.push_str(&line);
             body.push('\n');
         }
     }
@@ -77,7 +76,7 @@ fn every_commit_point_outside_draft_sync_passes_the_gate() {
     assert!(files.len() > 30, "scan looks wrong: {} files", files.len());
     let mut bad = Vec::new();
     for path in files.iter().filter(|p| !is_draft_sync(p)) {
-        let text = fs::read_to_string(path).unwrap();
+        let text = crate::source_scan::read_source(path);
         for head in ungated(&text) {
             bad.push(format!("{}: {head}", path.display()));
         }
@@ -93,10 +92,9 @@ fn every_commit_point_outside_draft_sync_passes_the_gate() {
 #[test]
 fn the_commit_points_we_know_are_found() {
     // The scan is only meaningful while it sees the places it guards.
-    let structured = fs::read_to_string(
+    let structured = crate::source_scan::read_source(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/focused_content_pane/structured.rs"),
-    )
-    .unwrap();
+    );
     let found: Vec<_> = functions(&structured)
         .into_iter()
         .filter(|(_, b)| COMMITS.iter().any(|c| b.contains(c)))
@@ -113,9 +111,9 @@ fn the_commit_points_we_know_are_found() {
 
 #[test]
 fn the_funnel_and_the_resync_open_with_the_ledger() {
-    let text =
-        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/draft_sync.rs"))
-            .unwrap();
+    let text = crate::source_scan::read_source(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/draft_sync.rs"),
+    );
     let code: String = production_code(&text)
         .iter()
         .map(|(_, l)| format!("{l}\n"))
@@ -154,10 +152,9 @@ fn the_funnel_and_the_resync_open_with_the_ledger() {
 
 #[test]
 fn save_passes_the_gate_before_it_commits() {
-    let text = fs::read_to_string(
+    let text = crate::source_scan::read_source(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/shell/actions.rs"),
-    )
-    .unwrap();
+    );
     let code: String = production_code(&text)
         .iter()
         .map(|(_, l)| format!("{l}\n"))
@@ -197,7 +194,7 @@ fn the_scanner_sees_an_ungated_commit_and_ignores_a_gated_one() {
 fn no_component_that_holds_a_draft_text_area_reads_the_ledger() {
     let mut checked = 0;
     for path in ui_layer_files() {
-        let text = fs::read_to_string(&path).unwrap();
+        let text = crate::source_scan::read_source(&path);
         for (head, body) in functions(&text) {
             if body.contains("\"data-draft-area\"") {
                 checked += 1;

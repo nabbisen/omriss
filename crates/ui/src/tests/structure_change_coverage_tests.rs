@@ -54,7 +54,7 @@ fn session_sources() -> Vec<(String, String)> {
     files
         .into_iter()
         .map(|p| {
-            let text = fs::read_to_string(&p).unwrap();
+            let text = omriss_source_text::without_test_modules(&fs::read_to_string(&p).unwrap());
             // Comments may name a method; only code counts.
             let code = text
                 .lines()
@@ -131,7 +131,7 @@ fn every_public_document_mutator_is_either_routed_or_a_listed_exception() {
     // `pub fn ... (&mut self ...)` on `Document`. When core gains a new way to
     // rewrite the source, this fails until someone decides which kind it is.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../core/src/doc/document.rs");
-    let text = fs::read_to_string(path).unwrap();
+    let text = omriss_source_text::without_test_modules(&fs::read_to_string(path).unwrap());
     let mut found: Vec<String> = Vec::new();
     for (start, _) in text.match_indices("pub fn ") {
         let signature = &text[start..];

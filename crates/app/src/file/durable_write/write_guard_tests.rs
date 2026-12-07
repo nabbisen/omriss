@@ -41,48 +41,10 @@ fn without_comments(src: &str) -> String {
         .join("\n")
 }
 
-/// Removes inline `#[cfg(test)] mod name { … }` blocks (brace-matched).
-fn without_inline_test_modules(src: &str) -> String {
-    let mut out = String::new();
-    let mut rest = src;
-    while let Some(i) = rest.find("#[cfg(test)]") {
-        out.push_str(&rest[..i]);
-        let after = &rest[i + "#[cfg(test)]".len()..];
-        let trimmed = after.trim_start();
-        if trimmed.starts_with("mod ") {
-            match (trimmed.find('{'), trimmed.find(';')) {
-                (Some(open), semi) if semi.is_none_or(|s| open < s) => {
-                    let mut depth = 0usize;
-                    let mut end = trimmed.len();
-                    for (j, c) in trimmed.char_indices().skip(open) {
-                        match c {
-                            '{' => depth += 1,
-                            '}' => {
-                                depth -= 1;
-                                if depth == 0 {
-                                    end = j + 1;
-                                    break;
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                    rest = &trimmed[end..];
-                    continue;
-                }
-                // `mod name;`: the module is in its own file, which is skipped by name.
-                _ => {}
-            }
-        }
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
-
 /// The violations in one file's `src`, as `(line, what)`.
 fn violations(src: &str) -> Vec<(usize, String)> {
-    let code = without_inline_test_modules(&without_comments(src));
+    // Test modules first (the helper knows strings and comments), then the comments.
+    let code = without_comments(&omriss_source_text::without_test_modules(src));
     let mut found = Vec::new();
     for (n, line) in code.lines().enumerate() {
         for token in FORBIDDEN {

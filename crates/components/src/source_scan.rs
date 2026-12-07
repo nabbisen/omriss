@@ -2,10 +2,11 @@
 //! `focus_path_tests`): walk the UI layer's sources and report where a
 //! forbidden call appears outside the one module that may make it.
 //!
-//! Scope: `crates/components/src` and `crates/app/src`. Test code is exempt —
-//! files named `tests.rs` / `*_tests.rs`, anything under a directory named
-//! `tests`, and everything after a `#[cfg(test)]` line, by the repository's
-//! convention that test modules close a file. Comment lines are ignored.
+//! Scope: `crates/components/src` and `crates/app/src`. Test code is exempt: files named
+//! `tests.rs` / `*_tests.rs`, anything under a directory named `tests`, and test modules inside a
+//! file (`#[cfg(test)] mod x;` and `#[cfg(test)] mod x { … }`, removed by `omriss-source-text`,
+//! the workspace's one reader of source text). Code written after a test module is read.
+//! Comment lines are ignored.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -30,13 +31,24 @@ pub(crate) fn is_test_file(path: &Path) -> bool {
 }
 
 /// Non-comment, non-test code of `text`, as `(line number, line)`.
-pub(crate) fn production_code(text: &str) -> Vec<(usize, &str)> {
-    text.lines()
-        .enumerate()
-        .take_while(|(_, l)| l.trim() != "#[cfg(test)]")
-        .filter(|(_, l)| !l.trim_start().starts_with("//"))
-        .map(|(i, l)| (i + 1, l))
-        .collect()
+///
+/// Test **modules** are removed by the workspace's one helper (`omriss-source-text`,
+/// RFC-064 §9f.6), so code written after a test module is still read. Line numbers are kept.
+pub(crate) fn production_code(text: &str) -> Vec<(usize, String)> {
+    omriss_source_text::production_lines(text)
+}
+
+/// The source text of a file as a source test reads it: LF line endings, no test modules.
+pub(crate) fn source_of(text: &str) -> String {
+    omriss_source_text::without_test_modules(text)
+}
+
+/// [`source_of`] the file at `path`.
+pub(crate) fn read_source(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref();
+    source_of(
+        &fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display())),
+    )
 }
 
 pub(crate) fn ui_layer_roots() -> Vec<PathBuf> {
@@ -85,7 +97,7 @@ pub(crate) fn scan(forbidden: &[&str], exempt: impl Fn(&Path) -> bool) -> (usize
         rust_files(&root, &mut files);
         for path in files.iter().filter(|p| !is_test_file(p) && !exempt(p)) {
             scanned += 1;
-            let text = fs::read_to_string(path).unwrap();
+            let text = read_source(path);
             // `production_code` reads lines, so CRLF and LF checkouts scan the same.
             for (line, code) in production_code(&text) {
                 if forbidden.iter().any(|f| code.contains(f)) {
@@ -148,9 +160,10 @@ mod tests {
 
     #[test]
     fn crlf_and_lf_checkouts_scan_alike() {
-        let lf = "fn a() {}\n// a comment\nfn b() { forbidden(); }\n#[cfg(test)]\nfn t() { forbidden(); }\n";
+        let lf = "fn a() {}\n// a comment\nfn b() { forbidden(); }\n#[cfg(test)]\nmod t {\n    fn t() { forbidden(); }\n}\nfn c() {}\n";
         let crlf = lf.replace('\n', "\r\n");
         assert_eq!(production_code(lf), production_code(&crlf));
-        assert_eq!(production_code(&crlf).len(), 2);
+        // The comment and the test module are gone; the code after the module is not.
+        assert_eq!(production_code(&crlf).len(), 3);
     }
 }

@@ -207,8 +207,8 @@ fn the_indicators_ask_the_one_function() {
         if !["toolbar.rs", "status_bar.rs", "focused_content_pane.rs"].contains(&name.as_str()) {
             continue;
         }
-        let text = std::fs::read_to_string(&path).unwrap();
-        let code: Vec<&str> = production_code(&text).into_iter().map(|(_, l)| l).collect();
+        let text = crate::source_scan::read_source(&path);
+        let code: Vec<String> = production_code(&text).into_iter().map(|(_, l)| l).collect();
         let code = code.join("\n");
         assert!(
             code.contains("is_unsaved("),
@@ -227,7 +227,7 @@ fn the_indicators_ask_the_one_function() {
 #[test]
 fn the_app_decides_unsaved_with_the_same_function() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/shell");
-    let actions = std::fs::read_to_string(dir.join("actions.rs")).unwrap();
+    let actions = crate::source_scan::read_source(dir.join("actions.rs"));
     let code: String = production_code(&actions)
         .iter()
         .map(|(_, l)| format!("{l}\n"))
@@ -240,7 +240,7 @@ fn the_app_decides_unsaved_with_the_same_function() {
         code.matches("has_unsaved(ctx)").count() >= 3,
         "open, new and the dialog's Save"
     );
-    let ctx = std::fs::read_to_string(dir.join("app_ctx.rs")).unwrap();
+    let ctx = crate::source_scan::read_source(dir.join("app_ctx.rs"));
     assert!(
         ctx.contains("draft_sync::is_unsaved("),
         "has_unsaved asks the one function"

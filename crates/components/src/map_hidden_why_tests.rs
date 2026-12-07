@@ -249,7 +249,7 @@ fn the_sentence_goes_when_the_file_can_be_read_again() {
 /// map's button must not render it (RFC-088: a render re-applies the box's value).
 #[test]
 fn the_view_with_the_text_area_never_reads_the_maps_state() {
-    let text = include_str!("raw_source.rs").replace("\r\n", "\n");
+    let text = crate::source_scan::source_of(include_str!("raw_source.rs"));
     assert!(text.contains("map_visible: Signal<bool>,"));
     assert!(
         text.contains("WhyNoStructureWhileMapHidden { session, locale, map_visible }"),
