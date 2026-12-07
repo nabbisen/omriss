@@ -42,24 +42,32 @@ product owner. No automated process may bypass this gate.
 - [ ] Package roles verified before publication:
       `omriss-core` is the publishable library package, and the `omriss` app
       package is **permanently** `publish = false` (RFC-062 §10.1).
-- [ ] **The publish path can actually authenticate.** `~/.cargo/credentials.toml`
-      or `CARGO_REGISTRY_TOKEN` exists. For the Store: either `STORE_PUBLISH`
-      is unset — in which case the MSIX is downloaded from the run and
-      submitted by hand, and **that step is not done until someone does it** —
-      or it is `true` and `gh secret list --env microsoft-store` lists all
-      five secrets. 0.17.0 was tagged with every Store
-      secret unset: `verify` and `package` passed, the MSIX was built, and
-      `publish` failed on a credential that was never there. A gate that
-      checks the build but not the thing that ships it is only half a gate.
-- [ ] **The GitHub Release can be created.** The `release` job runs on the
-      `github-release` environment: create it (Settings → Environments) with
-      yourself as a required reviewer, which is RFC-042 §5's explicit
-      confirmation. Without reviewers it proceeds without waiting. It needs no
-      secret: the workflow's own token has `contents: write` for that job only.
+- [ ] **The publish path can actually authenticate** (RFC-091 §4). Nothing is published from a
+      local machine, and no token is kept anywhere: crates.io and the Store are `release.yml`'s, and
+      the owner's part is **one click**, on the `release-approval` environment's `approve` job. The
+      architect reads the setup from the outside, with `gh` and the crates.io API, and does not ask the
+      owner to check their own:
+      1. `gh api repos/{owner}/{repo}/environments` lists `release-approval` with the owner as its
+         required reviewer, and `github-release`, `crates-io` and `microsoft-store` **without
+         reviewers** (one click, in one place);
+      2. crates.io's trusted publishers for `omriss-core` and `omriss-ui` name this repository,
+         `release.yml` and the environment `crates-io` (the owner's one-time setup,
+         `.git-exclude/release/0.19.0/owner-one-time-setup.md`). Whether crates.io shows this without
+         the owner's login is not known; if it does not, the first `crates` job is the proof, and it
+         fails with its own name, before anything is published, if the publisher is missing;
+      3. for the Store: either `STORE_PUBLISH` is unset, in which case the MSIX is downloaded from the
+         run and submitted by hand, and **that step is not done until someone does it**, or it is `true`
+         and `gh secret list --env microsoft-store` lists all five secrets. 0.17.0 was tagged with every
+         Store secret unset: `verify` and `package` passed, the MSIX was built, and `publish` failed on a
+         credential that was never there. A gate that checks the build but not the thing that ships it is
+         only half a gate.
+- [ ] **The GitHub Release can be created.** The `release` job runs on the `github-release`
+      environment, which needs no secret (the workflow's own token has `contents: write` for that job
+      only) and **no reviewer**: the approval is `approve`'s, so there is one click.
 - [ ] **Dry run, before the tag.** Actions → Release → *Run workflow*, with
       `tag` set to `main` and **dry run ticked** (the default). Every job must be
-      green except `release` and `publish`, which are skipped by design: a dry run
-      creates no release and publishes nothing. **A dry run rehearses everything
+      green except `approve`, `release`, `crates` and `publish`, which are skipped by design: a
+      dry run never reaches the approval and publishes nothing. **A dry run rehearses everything
       except the two facts that belong to the release day:** it needs `[Unreleased]`
       in the CHANGELOG to be non-empty, and reports a missing metainfo `<release>`
       as a notice. A real run keeps both strict: the dated CHANGELOG section and the
@@ -67,13 +75,16 @@ product owner. No automated process may bypass this gate.
       artifact and check `sha256sum -c omriss-*.tar.gz.sha256`. (A branch is
       accepted only in a dry run, because the tag that holds these files does not
       exist until the real run.)
-- [ ] **crates.io publish, in this order** (RFC-062 §10.1), by hand after the
-      gate passes — a published version can never be deleted, only yanked:
-      1. `cargo publish -p omriss-core`
-      2. `cargo publish -p omriss-ui` — this *requires* step 1, since it
-         resolves `omriss-core` from the registry, not from the path
-      3. confirm the README badges resolve: crates.io, docs.rs and deps.rs all
-         point at `omriss-core`, and all three 404 until step 1 lands
+- [ ] **The click, and what follows** (RFC-091 §4). After the tag, `release.yml` runs `verify`,
+      `package`, `linux` and `windows-checks`, and then **waits at `approve`** for the owner's click,
+      which GitHub records with the name and the time: that is the authorisation of this release
+      (RFC-042 §5). After it, in this order: **the GitHub Release**; **crates.io**, `omriss-core` and
+      then `omriss-ui`, by trusted publishing from the tag's tree with `--locked`
+      (`scripts/publish-crates.sh`; a published version can never be deleted, only yanked); **the
+      Store**, when `STORE_PUBLISH` is `true`. A job that fails leaves the others' results standing; a
+      rerun skips what crates.io already has and publishes the rest. Then confirm the README badges
+      resolve: crates.io, docs.rs and deps.rs all point at `omriss-core`, and all three 404 until it is
+      published.
 
 ---
 
@@ -94,10 +105,10 @@ what was once intended — the previous version of this table promised an
 
 | Target | Artifact | How |
 |---|---|---|
-| Windows | `omriss-X.Y.Z.msix` | **built automatically** by `release.yml` on a bare-semver tag, after `cargo test --workspace` passes, and uploaded as a run artifact. **Submitted to the Store by hand** — automated publishing is deferred (owner decision, 2026-11-03); the `publish` job is skipped unless the repository variable `STORE_PUBLISH` is `true`, and it waits for the Linux job and the GitHub release: a version is published everywhere CI publishes it or nowhere. The package holds the executable, the manifest, the assets, `LICENSE`, `THIRD-PARTY-LICENSES.md` and the toolchain's `COPYRIGHT-library.html`; the job lists them and fails without the last three |
-| Any | crates.io: `omriss-core`, then `omriss-ui` | **by hand** at the tag, in that order (RFC-062 §10.1) |
+| Windows | `omriss-X.Y.Z.msix` | **built automatically** by `release.yml` on a bare-semver tag, after `cargo test --workspace` passes, and uploaded as a run artifact. **Submitted to the Store by the `publish` job** (from 0.19.0; the deferral of 2026-11-03 was reversed on 2026-12-07) when the repository variable `STORE_PUBLISH` is `true`, after the owner's click, the GitHub release and crates.io; otherwise by hand. The package holds the executable, the manifest, the assets, `LICENSE`, `THIRD-PARTY-LICENSES.md` and the toolchain's `COPYRIGHT-library.html`; the job lists them and fails without the last three |
+| Any | crates.io: `omriss-core`, then `omriss-ui` | **by the `crates` job** (`scripts/publish-crates.sh`) at the tag, in that order, by trusted publishing, after the owner's click; skips a version crates.io already has (RFC-091 §4.2) |
 | Any | source archive of the tag | GitHub serves one for every tag; the release process does not build it |
-| Any | GitHub release | **created by `release.yml`** (the `release` job) once `verify`, the Windows `package` job and the Linux job have passed and the `github-release` environment is approved. Its title is the bare version, `X.Y.Z` — the same as the tag, with no product name and no label — and its notes are the tag's `CHANGELOG.md` section. Skipped in a dry run |
+| Any | GitHub release | **created by `release.yml`** (the `release` job) once `verify`, the Windows `package` job, the Windows checks and the Linux job have passed and the owner has clicked `approve`. Its title is the bare version, `X.Y.Z` — the same as the tag, with no product name and no label — and its notes are the tag's `CHANGELOG.md` section. Skipped in a dry run |
 | Linux | `omriss-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` and its `.sha256` | **built automatically** by the `linux` job (`scripts/build-linux-tarball.sh`, after `cargo test --workspace --locked`), uploaded as a run artifact and attached to the GitHub release. The binary, `LICENSE`, `THIRD-PARTY-LICENSES.md`, the toolchain's `COPYRIGHT-library.html`, `README.md`, the desktop entry, the 256×256 icon and the AppStream metainfo. The script unpacks the finished tarball and fails without the three licence files |
 | Linux | Flatpak via Flathub | planned — RFC-074 |
 | macOS | app bundle | **not planned.** No Mac has been available to build or test on, and RFC-038 forbids claiming a platform that has not been run |

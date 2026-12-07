@@ -1,37 +1,38 @@
 name: Release
 
-# Tag-triggered, but a tag alone cannot reach the Store.
+# Tag-triggered, but a tag alone cannot publish anything.
 #
 # A tag can point at any commit, including one never reviewed or merged. So the
-# trigger only *proposes* a release; three things gate it:
+# trigger only *proposes* a release; these gate it (RFC-091 §4):
 #
 #   1. `verify` refuses tags whose commit is not on main, and refuses tags whose
 #      version does not match Cargo.toml and AppxManifest.xml. It also checks that
 #      nothing in the Rust standard library lacks a notice, and the jobs that build
 #      must use the Rust it checked (RFC-089 §9.6).
-#   2. `publish` targets the `microsoft-store` environment, which must be
-#      configured with required reviewers. That approval is RFC-042 section 5's
+#   2. `package`, `linux` and `windows-checks` (RFC-090 §11, RFC-091 §3) must pass.
+#   3. `approve` is the ONE click: it runs on the `release-approval` environment,
+#      whose required reviewer is the owner. That click is RFC-042 section 5's
 #      "explicit confirmation from the product owner", encoded rather than
-#      remembered -- a stray tag creates a pending deployment, not a submission.
-#   3. The Store credentials live in that environment, not at repo level, so no
-#      other workflow or branch can read them.
+#      remembered, and GitHub records the name and the time. Nothing publishes
+#      before it, and no other job asks for approval: the environments of the
+#      publishing jobs hold secrets only, with no reviewers (RFC-091 §4.1).
 #
-# Since RFC-072 the same tag also builds the Linux tarball (and its checksum) and
-# creates the GitHub Release that carries it. The release is created only after
-# `verify`, the Windows `package` job, the Windows checks (RFC-090 §11) and the Linux job have all passed, on the
-# `github-release` environment, and never in dry-run mode. A version is published
-# everywhere CI publishes it or nowhere: the Store job waits for that release.
+# After the click, in this order (RFC-091 §4.2): the GitHub Release (`release`);
+# crates.io (`crates`: `omriss-core`, then `omriss-ui`, by trusted publishing, so no
+# token is stored anywhere); the Microsoft Store (`publish`). A rerun skips what
+# already exists, so rerunning is safe. Each fails with its own name and leaves the
+# others' results standing.
 #
 # DRY RUN: a manual run (`workflow_dispatch`) with `dry_run` ticked, the default,
-# builds and uploads everything and then stops. It creates no release and
-# publishes nothing, to the Store or anywhere else. Only a pushed tag, or a manual
-# run with `dry_run` unticked, can publish.
+# builds and uploads everything and then stops: `approve` and everything after it
+# are skipped. It creates no release and publishes nothing, to crates.io, the Store
+# or anywhere else. Only a pushed tag, or a manual run with `dry_run` unticked, can
+# publish.
 #
 # Every action is pinned to a commit SHA with its tag in a comment: these jobs run
 # with credentials in scope, and a moving tag could change under us.
 #
-# See RELEASE_CHECKLIST.md: the GUI smoke workflow cannot run here and remains
-# a human step before approving the deployment.
+# See RELEASE_CHECKLIST.md.
 
 on:
   push:
@@ -46,7 +47,7 @@ on:
         description: 'Existing tag to release (e.g. 0.17.0); for a dry run, a branch such as main will do'
         required: true
       dry_run:
-        description: 'Dry run: build and upload the artifacts, create no release, publish nothing'
+        description: 'Dry run: build and upload the artifacts; approve, release, crates and the Store are skipped'
         type: boolean
         default: true
 
@@ -284,14 +285,27 @@ jobs:
             target/dist/*.tar.gz.sha256
           if-no-files-found: error
 
+  # RFC-091 §4.1: the one approval. The owner's click on this job's environment is the
+  # authorisation of the release (RFC-042 §5). It needs every check; the release, the
+  # crates and the Store need it. Skipped in a dry run, so a dry run never asks anyone.
+  approve:
+    needs: [verify, package, linux, windows-checks]
+    if: ${{ github.event.inputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    environment: release-approval
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - name: Approved
+        run: echo "Release $VERSION approved; the release, crates.io and the Store follow, in that order"
+
   # RFC-072 §9.3. Creates the public GitHub Release for the tag: the title is the
   # bare version, the notes are the tag's CHANGELOG section, and the Linux tarball
-  # and its checksum are attached. Skipped in
-  # a dry run. The environment is where the owner's approval (RFC-042 §5) belongs:
-  # give it required reviewers, as `microsoft-store` has. A rerun of a release that
+  # and its checksum are attached. Skipped in a dry run. Its environment holds secrets
+  # only, and no reviewers (RFC-091 §4.1). A rerun of a release that
   # exists uploads the files again and leaves its title and notes alone.
   release:
-    needs: [verify, package, linux, windows-checks]
+    needs: [verify, package, linux, windows-checks, approve]
     if: ${{ github.event.inputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
     environment: github-release
@@ -322,26 +336,51 @@ jobs:
               --verify-tag --title "$VERSION" --notes-file notes.md
           fi
 
+  # RFC-091 §4.2: crates.io, by trusted publishing: the action exchanges this job's OIDC token
+  # for a short-lived crates.io token, so no token is stored anywhere. The trusted publisher
+  # on crates.io names this repository, `release.yml` and the environment `crates-io`.
+  # `id-token: write` is this job's alone. The crates are published from the tag's tree,
+  # `omriss-core` first, each only if crates.io does not have that version yet.
+  crates:
+    needs: [verify, approve, release]
+    if: ${{ github.event.inputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Short-lived crates.io token
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+
+      - name: Publish omriss-core, then omriss-ui, skipping what exists
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: bash scripts/publish-crates.sh "$VERSION"
+
   publish:
     # RFC-072 §11: a Store submission never exists without its GitHub Release, so
     # it waits for the Linux job and for the release itself. (A skipped `release`,
     # which is a dry run, skips this job too, as its `if` already says.)
-    needs: [verify, package, linux, release]
+    needs: [verify, package, linux, release, approve, crates]
     runs-on: windows-latest
-    # Deferred by owner decision, 2026-11-03: setting up Azure Entra and
-    # Partner Center for automated publishing needs more preparation than
-    # 0.17.0's release could absorb. Until then this job is skipped, not
-    # failed — a release pipeline that is red on every tag teaches everyone
-    # to stop reading it, and the MSIX the `package` job uploads is still a
-    # complete, verified artifact to submit by hand.
-    #
-    # To turn it back on: set the repository variable STORE_PUBLISH to
-    # "true" and put the five secrets on the `microsoft-store` environment.
-    # `vars` is used rather than `secrets` because only `vars` is available
-    # in a job-level `if`.
+    # Switched on by the owner's decision of 2026-12-07 (it reverses the deferral of 2026-11-03,
+    # RFC-091 §4.5). The job runs only when the repository variable STORE_PUBLISH is "true"
+    # and the five secrets are on the `microsoft-store` environment; until then it is
+    # skipped, not failed, and the MSIX the `package` job uploads is still a complete,
+    # verified artifact to submit by hand. `vars` is used rather than `secrets` because
+    # only `vars` is available in a job-level `if`. It has not run yet: the first release
+    # through it is compared with the previous manual submission (RFC-091 §4.3).
     if: ${{ vars.STORE_PUBLISH == 'true' && github.event.inputs.dry_run != 'true' }}
-    # Configure this environment with required reviewers, and put all five
-    # Store secrets on it rather than at repository level.
+    # The five Store secrets are on this environment, not at repository level. It has no
+    # reviewers: the one approval is the `approve` job's (RFC-091 §4.1).
     environment: microsoft-store
     steps:
       # Fail with the name of what is missing. 0.17.0's publish ran with every

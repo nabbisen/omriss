@@ -182,4 +182,136 @@ grep -q 'scripts/release-facts.sh metainfo' scripts/build-linux-tarball.sh && ok
 grep -q 'release-facts.sh changelog' .github/workflows/release.yml && ok "verify checks the CHANGELOG through release-facts.sh" || fail "verify has its own check"
 [ "$(grep -c 'RELEASE_DRY_RUN: \${{ github.event.inputs.dry_run }}' .github/workflows/release.yml)" = 2 ] && ok "verify and the Linux job both pass the dry-run input" || fail "RELEASE_DRY_RUN is not passed to both jobs"
 
+echo "-- publishing after one click (RFC-091 §4): the wiring of release.yml"
+cat > "$tmp/wiring-publishing.py" <<'WIRING'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read().replace("\r\n", "\n")
+raw = text
+text = re.sub(r"^\s*#.*\n", "", text, flags=re.M)   # comments say things the file does not do
+jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
+problems = []
+def needs(job):
+    m = re.search(r"^    needs: \[([^\]]*)\]$", jobs.get(job, ""), re.M)
+    return {n.strip() for n in m.group(1).split(",")} if m else set()
+def has(job, pattern, what):
+    if not re.search(pattern, jobs.get(job, ""), re.M):
+        problems.append(f"{job}: {what}")
+def env_of(job):
+    m = re.search(r"^    environment: (\S+)$", jobs.get(job, ""), re.M)
+    return m.group(1) if m else None
+for job in ("approve", "release", "crates", "publish"):
+    if job not in jobs:
+        problems.append(f"{job}: there is no such job")
+if not problems:
+    # approve waits for every check; the three that publish wait for approve
+    for n in ("verify", "package", "linux", "windows-checks"):
+        if n not in needs("approve"):
+            problems.append(f"approve: does not wait for {n}")
+    for job in ("release", "crates", "publish"):
+        if "approve" not in needs(job):
+            problems.append(f"{job}: does not need approve")
+    # the order after the click: the GitHub Release, crates.io, the Store
+    if "crates" not in needs("publish"):
+        problems.append("publish: does not need crates (the Store comes last)")
+    if "release" not in needs("crates"):
+        problems.append("crates: does not need release (crates.io comes after the GitHub Release)")
+    # a dry run reaches neither approve nor anything after it
+    for job in ("approve", "release", "crates", "publish"):
+        has(job, r"^    if: .*github\.event\.inputs\.dry_run != 'true'", "does not stop in a dry run")
+    has("publish", r"^    if: .*vars\.STORE_PUBLISH == 'true'", "no longer runs only when STORE_PUBLISH is true")
+    for job, body in jobs.items():
+        for m in re.finditer(r"^    if: (.*)$", body, re.M):
+            if re.search(r"\b(always|failure|cancelled)\(\)", m.group(1)):
+                problems.append(f"{job}: its `if` can run after a skipped approve ({m.group(1)})")
+    # one reviewer in one place: the click is `approve`'s; the others' environments hold secrets only
+    if env_of("approve") != "release-approval":
+        problems.append("approve: is not on the environment release-approval")
+    users = [j for j in jobs if env_of(j) == "release-approval"]
+    if users != ["approve"]:
+        problems.append(f"release-approval is used by {users}, not by approve alone")
+    for job, want in (("release", "github-release"), ("crates", "crates-io"), ("publish", "microsoft-store")):
+        if env_of(job) != want:
+            problems.append(f"{job}: is on environment {env_of(job)}, not {want}")
+    for job in jobs:
+        if env_of(job) and job not in ("approve", "release", "crates", "publish"):
+            problems.append(f"{job}: has an environment of its own ({env_of(job)})")
+    # crates.io: trusted publishing, nothing stored, the token only for the job that publishes
+    for job, body in jobs.items():
+        if "id-token: write" in body and job != "crates":
+            problems.append(f"{job}: has id-token: write (only crates may)")
+    has("crates", r"^      id-token: write$", "has no id-token: write")
+    has("crates", r"uses: rust-lang/crates-io-auth-action@[0-9a-f]{40} # v", "does not use the trusted-publishing action, pinned to a commit")
+    has("crates", r"^          CARGO_REGISTRY_TOKEN: \$\{\{ steps\.auth\.outputs\.token \}\}$", "does not take its token from the action")
+    has("crates", r'bash scripts/publish-crates\.sh "\$VERSION"', "does not publish through scripts/publish-crates.sh")
+    has("crates", r"ref: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref \}\}", "does not publish from the tag's tree")
+    if re.search(r"secrets\.(CARGO|CRATES)[A-Z_]*", text):
+        problems.append("a crates.io token is stored as a secret")
+    if "Deferred by owner decision" in raw:
+        problems.append("publish: still says it is deferred")
+print("\n".join(problems))
+sys.exit(1 if problems else 0)
+WIRING
+python3 -I "$tmp/wiring-publishing.py" .github/workflows/release.yml > "$tmp/wiring.out" 2>&1 && ok "release.yml: approve, crates and the Store are wired as RFC-091 §4 says" || { fail "release.yml publishing is not wired"; cat "$tmp/wiring.out"; }
+
+# Each mutation of the file must be caught. A mutation that changes nothing is a failure of the test.
+mutate() { # LABEL PYTHON-EXPRESSION-ON-t
+  python3 -I - "$2" > "$tmp/mutant.yml" <<'MUT'
+import sys
+t = open(".github/workflows/release.yml", encoding="utf-8").read()
+before = t
+exec(sys.argv[1])
+if t == before:
+    sys.stderr.write("the mutation changed nothing\n"); sys.exit(3)
+sys.stdout.write(t)
+MUT
+  local rc=$?
+  if [ $rc -ne 0 ]; then fail "$1 (the mutation could not be made)"; return; fi
+  if python3 -I "$tmp/wiring-publishing.py" "$tmp/mutant.yml" >/dev/null 2>&1; then fail "$1: NOT caught"; else ok "$1: caught"; fi
+}
+mutate "approve stops waiting for the Windows checks" "t=t.replace('needs: [verify, package, linux, windows-checks]\n    if: \${{ github.event.inputs.dry_run != \'true\' }}\n    runs-on: ubuntu-latest\n    environment: release-approval','needs: [verify, package, linux]\n    if: \${{ github.event.inputs.dry_run != \'true\' }}\n    runs-on: ubuntu-latest\n    environment: release-approval')"
+mutate "release stops needing approve" "t=t.replace('needs: [verify, package, linux, windows-checks, approve]','needs: [verify, package, linux, windows-checks]')"
+mutate "crates stops needing approve" "t=t.replace('needs: [verify, approve, release]','needs: [verify, release]')"
+mutate "crates stops waiting for the release" "t=t.replace('needs: [verify, approve, release]','needs: [verify, approve]')"
+mutate "publish stops needing approve" "t=t.replace('needs: [verify, package, linux, release, approve, crates]','needs: [verify, package, linux, release, crates]')"
+mutate "publish stops needing crates" "t=t.replace('needs: [verify, package, linux, release, approve, crates]','needs: [verify, package, linux, release, approve]')"
+mutate "approve is on another environment" "t=t.replace('environment: release-approval','environment: github-release')"
+mutate "the release is on the approval environment as well" "t=t.replace('environment: github-release','environment: release-approval')"
+mutate "approve runs in a dry run" "i=t.index('  approve:'); t=t[:i]+t[i:].replace(\"    if: \${{ github.event.inputs.dry_run != 'true' }}\n\",'',1)"
+mutate "crates runs in a dry run" "i=t.index('  crates:'); t=t[:i]+t[i:].replace(\"    if: \${{ github.event.inputs.dry_run != 'true' }}\n\",'',1)"
+mutate "publish runs in a dry run" "t=t.replace(\" && github.event.inputs.dry_run != 'true' }}\n    # The five\",\" }}\n    # The five\")"
+mutate "publish no longer needs STORE_PUBLISH" "t=t.replace(\"vars.STORE_PUBLISH == 'true' && \",'')"
+mutate "a job runs even after a skipped approve" "t=t.replace(\"    if: \${{ github.event.inputs.dry_run != 'true' }}\n    runs-on: ubuntu-latest\n    environment: crates-io\",\"    if: \${{ always() }}\n    runs-on: ubuntu-latest\n    environment: crates-io\")"
+mutate "the release job gets id-token: write" "t=t.replace('    environment: github-release\n    permissions:\n      contents: write','    environment: github-release\n    permissions:\n      contents: write\n      id-token: write')"
+mutate "crates loses its id-token" "t=t.replace('      id-token: write\n','')"
+mutate "the auth action is not pinned to a commit" "t=t.replace('crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6','crates-io-auth-action@v1')"
+mutate "a crates.io token is stored as a secret" "t=t.replace('\${{ steps.auth.outputs.token }}','\${{ secrets.CARGO_REGISTRY_TOKEN }}')"
+mutate "crates publishes from the dispatching ref, not the tag" "i=t.index('  crates:'); t=t[:i]+t[i:].replace('ref: \${{ github.event.inputs.tag || github.ref }}','ref: main',1)"
+mutate "crates publishes by something else than the script" "t=t.replace('bash scripts/publish-crates.sh \"\$VERSION\"','cargo publish -p omriss-core')"
+mutate "another job takes an environment of its own" "t=t.replace('  linux:\n    needs: verify\n','  linux:\n    needs: verify\n    environment: my-own\n')"
+mutate "publish says it is deferred again" "t=t.replace('Switched on by the owner','Deferred by owner decision; switched on by the owner')"
+
+echo "-- publish-crates.sh: crates.io's answer faked, both cases (RFC-091 §5)"
+P=scripts/publish-crates.sh
+bash -n $P && ok "publish-crates.sh parses" || fail "publish-crates.sh does not parse"
+printf '#!/bin/sh\nurl=$(for a in "$@"; do last=$a; done; echo $last)\necho "$url" >> "$FAKE_LOG"\ncase "$url" in *omriss-core*) printf "%%s" "$FAKE_CORE";; *omriss-ui*) printf "%%s" "$FAKE_UI";; esac\n' > "$tmp/fake-curl"
+printf '#!/bin/sh\necho "cargo $*" >> "$FAKE_LOG"\n[ -n "${FAKE_CARGO_FAILS:-}" ] && [ "$3" = "$FAKE_CARGO_FAILS" ] && exit 1\nexit 0\n' > "$tmp/fake-cargo"
+chmod +x "$tmp/fake-curl" "$tmp/fake-cargo"
+published() { : > "$tmp/log"; env FAKE_LOG="$tmp/log" CURL="$tmp/fake-curl" CARGO="$tmp/fake-cargo" CRATES_API=https://crates.example/api/v1 "$@" > "$tmp/out" 2>&1; echo $? > "$tmp/rc"; }
+published FAKE_CORE=200 FAKE_UI=200 bash $P 0.19.0
+[ "$(cat "$tmp/rc")" = 0 ] && ! grep -q '^cargo' "$tmp/log" && ok "both present: both skipped, nothing published" || fail "both present: something was published, or it failed"
+published FAKE_CORE=404 FAKE_UI=404 bash $P 0.19.0
+[ "$(cat "$tmp/rc")" = 0 ] && [ "$(grep '^cargo' "$tmp/log")" = "$(printf 'cargo publish -p omriss-core --locked\ncargo publish -p omriss-ui --locked')" ] && ok "both absent: omriss-core, then omriss-ui, each with --locked" || { fail "both absent: wrong publishes"; cat "$tmp/log"; }
+published FAKE_CORE=200 FAKE_UI=404 bash $P 0.19.0
+[ "$(cat "$tmp/rc")" = 0 ] && [ "$(grep '^cargo' "$tmp/log")" = "cargo publish -p omriss-ui --locked" ] && ok "core present, ui absent (a rerun): only omriss-ui is published" || { fail "rerun: wrong publishes"; cat "$tmp/log"; }
+published FAKE_CORE=404 FAKE_UI=404 FAKE_CARGO_FAILS=omriss-core bash $P 0.19.0
+[ "$(cat "$tmp/rc")" != 0 ] && ! grep -q 'omriss-ui' <(grep '^cargo' "$tmp/log") && ok "omriss-core fails: omriss-ui is not attempted, and the run fails" || fail "omriss-core fails: it went on"
+published FAKE_CORE=500 FAKE_UI=404 bash $P 0.19.0
+[ "$(cat "$tmp/rc")" != 0 ] && ! grep -q '^cargo' "$tmp/log" && ok "crates.io says neither yes nor no: nothing is published on a guess" || fail "an unclear answer led to a publish"
+published FAKE_CORE= FAKE_UI=404 bash $P 0.19.0
+[ "$(cat "$tmp/rc")" != 0 ] && ! grep -q '^cargo' "$tmp/log" && ok "no answer at all: nothing is published" || fail "no answer led to a publish"
+published FAKE_CORE=404 FAKE_UI=404 bash $P 0.19.0
+grep -q 'crates.example/api/v1/crates/omriss-core/0.19.0$' "$tmp/log" && grep -q 'crates.example/api/v1/crates/omriss-ui/0.19.0$' "$tmp/log" && ok "it asks about each crate at the version it is given" || fail "it asks about the wrong crate or version"
+published FAKE_CORE=404 FAKE_UI=404 bash $P
+[ "$(cat "$tmp/rc")" != 0 ] && ok "no version: refused" || fail "no version was accepted"
+
 [ "$fails" -eq 0 ] && { echo "all release-facts tests passed"; exit 0; } || { echo "$fails FAILED"; exit 1; }
