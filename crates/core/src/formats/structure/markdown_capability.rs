@@ -9,7 +9,7 @@
 //! own copy until RFC-053 S3 reconciles it onto these types. The duplication
 //! is temporary and intentional (RFC-053 task-breakdown-pr-plan, S2).
 
-use crate::doc::structural::setext_underline_run;
+use crate::doc::structural::{StructuralEditError, level_change_refusal};
 use crate::index::outline::HeadingLevel;
 use crate::{NodeId, Outline};
 
@@ -50,20 +50,10 @@ pub fn markdown_node_capabilities(outline: &Outline, source: &str, id: NodeId) -
     // can_move_inside_previous (demote): needs a previous sibling to move
     // into, and must not already be at the maximum heading depth.
     let can_move_inside_previous = if prev_sibling.is_some() {
-        let at_max_depth = node.level.map(|l| l == HeadingLevel::H6).unwrap_or(false);
-        if at_max_depth {
-            Capability::Disabled {
-                reason: CapabilityReason::NoSibling,
-            }
-        } else if setext_h2_in_subtree(outline, source, id) {
-            // The level change moves the whole subtree down: an H2 underlined with `---` would
-            // become H3, which setext does not have (RFC-078 §3.2).
-            Capability::Disabled {
-                reason: CapabilityReason::SetextTwoLevels,
-            }
-        } else {
-            Capability::Allowed
-        }
+        // The operation's own preflight, over the node and everything under it (RFC-078 §7.3): a
+        // level limit anywhere in the subtree, a setext H2 that would need an H3, a heading behind a
+        // list or quote prefix. There is one rule, not a copy of it.
+        capability_of(level_change_refusal(outline, source, id, 1))
     } else {
         Capability::Disabled {
             reason: CapabilityReason::NoSibling,
@@ -88,7 +78,7 @@ pub fn markdown_node_capabilities(outline: &Outline, source: &str, id: NodeId) -
                     reason: CapabilityReason::NoParent,
                 }
             } else {
-                Capability::Allowed
+                capability_of(level_change_refusal(outline, source, id, -1))
             }
         }
     };
@@ -127,25 +117,18 @@ pub fn markdown_node_capabilities(outline: &Outline, source: &str, id: NodeId) -
     }
 }
 
-/// Whether the node, or a heading under it, is a setext H2 (`Title` over `---`): demoting the
-/// subtree would need an H3 for it.
-fn setext_h2_in_subtree(outline: &Outline, source: &str, id: NodeId) -> bool {
-    let mut stack = vec![id];
-    while let Some(current) = stack.pop() {
-        let Some(node) = outline.node(current) else {
-            continue;
-        };
-        if node.level == Some(HeadingLevel::H2)
-            && source
-                .get(node.heading_range.as_range())
-                .and_then(setext_underline_run)
-                .is_some_and(|(_, _, ch)| ch == b'-')
-        {
-            return true;
-        }
-        stack.extend(node.children.iter().copied());
-    }
-    false
+/// The capability a level change has, given what the operation's preflight says of it.
+fn capability_of(refusal: Option<StructuralEditError>) -> Capability {
+    let Some(error) = refusal else {
+        return Capability::Allowed;
+    };
+    let reason = match error {
+        StructuralEditError::SetextHasTwoLevels => CapabilityReason::SetextTwoLevels,
+        StructuralEditError::InvalidLevel => CapabilityReason::LevelLimit,
+        StructuralEditError::UnsupportedHeadingStyle => CapabilityReason::ListOrQuote,
+        _ => CapabilityReason::UnsafePreservation,
+    };
+    Capability::Disabled { reason }
 }
 
 /// Returns `(previous sibling, next sibling)` of `id` within its parent's

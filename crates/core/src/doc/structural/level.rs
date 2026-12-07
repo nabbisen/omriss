@@ -3,7 +3,9 @@
 use crate::doc::edit::EditResult;
 use crate::doc::history::EditRecord;
 use crate::doc::revision::DocumentRevision;
+use crate::index::builder::build_outline;
 use crate::index::outline::{HeadingLevel, NodeId};
+use crate::newline::line_start;
 use crate::range::ByteRange;
 use crate::{Document, Outline};
 
@@ -23,35 +25,44 @@ fn adjusted_marker(current_level: HeadingLevel, delta: i8) -> Option<String> {
     Some("#".repeat(new_depth as usize))
 }
 
-/// Core of promote/demote: shifts the selected section subtree one heading
-/// level while preserving its internal parent/child relationships.
-fn change_heading_level(
-    doc: &mut Document,
+/// What a level change would do, worked out from the outline and the source alone, before anything is
+/// written (RFC-078 §7.3): the one rule for the operation and for the Document Map's capability.
+struct LevelPlan {
+    /// The node and every heading under it, in document order.
+    subtree: Vec<NodeId>,
+    /// What each heading of the subtree changes: where, how many bytes, and what they become. An
+    /// ATX heading's `#` run is replaced by a longer or shorter one; a setext heading's underline
+    /// run (`===` or `---`) by the other character, the same length (RFC-078 §3.1).
+    marker_edits: Vec<(usize, usize, String)>,
+    /// Whether a promoted section moves to the end of its parent (RFC-065 §4.3).
+    relocate: bool,
+}
+
+/// Every refusal that is known from the outline and the source: the level limits, a setext heading's
+/// two levels, a heading behind a list or quote prefix, and a relocation that would take a heading
+/// out of its container. `delta` is -1 to promote and +1 to demote.
+///
+/// The operation runs it and then asks its postcondition of the edited text; the Document Map runs
+/// only it, over the same node and subtree, so that it offers exactly what the operation does not
+/// refuse for these reasons. What only the edited text can tell is [`keeps_the_outline`]'s.
+fn plan_level_change(
+    outline: &Outline,
+    source: &str,
     id: NodeId,
-    base_rev: DocumentRevision,
-    delta: i8, // -1 = promote, +1 = demote
-) -> Result<EditResult, StructuralEditError> {
-    check_revision(doc, base_rev)?;
-    let node = doc
-        .outline()
-        .node(id)
-        .ok_or(StructuralEditError::StaleNode(id))?;
+    delta: i8,
+) -> Result<LevelPlan, StructuralEditError> {
+    let node = outline.node(id).ok_or(StructuralEditError::StaleNode(id))?;
     let level = node.level.ok_or(StructuralEditError::StaleNode(id))?;
     adjusted_marker(level, delta).ok_or(StructuralEditError::InvalidLevel)?;
 
-    let source = doc.source();
-    let outline = doc.outline();
-    let subtree_ids: Vec<NodeId> = outline
+    let subtree: Vec<NodeId> = outline
         .iter()
         .filter(|candidate| is_descendant(outline, id, candidate.id))
         .map(|candidate| candidate.id)
         .collect();
-    // What each heading of the subtree changes: where, how many bytes, and what they become. An
-    // ATX heading's `#` run is replaced by a longer or shorter one; a setext heading's underline
-    // run (`===` or `---`) by the other character, the same length (RFC-078 §3.1). A setext
-    // heading that would leave H1/H2 is refused, and nothing else on its lines is touched.
-    let mut marker_edits: Vec<(usize, usize, String)> = Vec::with_capacity(subtree_ids.len());
-    for node_id in subtree_ids {
+    // A setext heading that would leave H1/H2 is refused, and nothing else on its lines is touched.
+    let mut marker_edits: Vec<(usize, usize, String)> = Vec::with_capacity(subtree.len());
+    for &node_id in &subtree {
         let n = outline
             .node(node_id)
             .ok_or(StructuralEditError::StaleNode(node_id))?;
@@ -66,8 +77,7 @@ fn change_heading_level(
             // The title line must start its line (up to three spaces) and the underline must be
             // found whole: behind `- ` or `> ` neither is, and the level change is refused as
             // it was before RFC-078, never guessed at.
-            let line_start = source[..heading_start].rfind('\n').map_or(0, |i| i + 1);
-            let prefix = &source[line_start..heading_start];
+            let prefix = &source[line_start(source, heading_start)..heading_start];
             if prefix.len() > 3 || prefix.bytes().any(|b| b != b' ') {
                 return Err(StructuralEditError::UnsupportedHeadingStyle);
             }
@@ -88,12 +98,6 @@ fn change_heading_level(
         }
     }
 
-    let mut shifted_subtree = source[node.full_range.as_range()].to_string();
-    for (start, old_marker_len, new_marker) in marker_edits.iter().rev() {
-        let local_start = start - node.full_range.start;
-        shifted_subtree.replace_range(local_start..local_start + old_marker_len, new_marker);
-    }
-
     // RFC-065 §4.3: only relocate when the node has a *real* (non-root)
     // parent. A root-parented section promoted with a following sibling
     // used to relocate to `parent.full_range.end`, which for the root is
@@ -102,6 +106,114 @@ fn change_heading_level(
     let relocate = delta < 0
         && has_following_sibling(outline, id)?
         && node.parent_id.is_some_and(|p| p != outline.root_id());
+    // A section moved to the end of its parent takes its text out of the list item or quote it is
+    // in (RFC-078 §7.4): refused, as a heading behind a prefix is, with the list-or-quote words.
+    // Where it stays in place, its level changes in place and the container is untouched.
+    if relocate && node.in_container {
+        return Err(StructuralEditError::UnsupportedHeadingStyle);
+    }
+    Ok(LevelPlan {
+        subtree,
+        marker_edits,
+        relocate,
+    })
+}
+
+/// Why a promote (`delta` -1) or a demote (+1) of this section would be refused from the outline and
+/// the source alone, or `None`: what the Document Map's capability asks (RFC-078 §7.3). The operation
+/// is the same function, and then its postcondition.
+pub(crate) fn level_change_refusal(
+    outline: &Outline,
+    source: &str,
+    id: NodeId,
+    delta: i8,
+) -> Option<StructuralEditError> {
+    plan_level_change(outline, source, id, delta).err()
+}
+
+/// Whether `after`, the text a level change would produce, is read as the outline it was meant to
+/// make (RFC-078 §7.1): the same headings, with the same titles, each at the level it had, the
+/// section and what is under it moved by exactly `delta`, and a relocated section where it was sent.
+///
+/// A level change alters only a heading's marker, and the outline is the parser's reading of the
+/// whole text, which a marker can change far from itself: a `---` underline written below an earlier
+/// `---` closes a YAML metadata block between them, and what is inside it is no longer a heading.
+fn keeps_the_outline(
+    before: &Outline,
+    after: &str,
+    plan: &LevelPlan,
+    id: NodeId,
+    delta: i8,
+) -> Result<bool, StructuralEditError> {
+    let after = build_outline(after)?;
+    let all: Vec<_> = before.iter().filter(|n| !n.is_root()).collect();
+    let (moved, mut rest): (Vec<_>, Vec<_>) =
+        all.into_iter().partition(|n| plan.subtree.contains(&n.id));
+    if plan.relocate {
+        // After the last heading of the parent's own section: the parent, and what is under it.
+        let parent = before
+            .node(id)
+            .and_then(|n| n.parent_id)
+            .ok_or(StructuralEditError::StaleNode(id))?;
+        let at = rest
+            .iter()
+            .rposition(|n| is_descendant(before, parent, n.id))
+            .map_or(0, |i| i + 1);
+        for (offset, n) in moved.iter().enumerate() {
+            rest.insert(at + offset, n);
+        }
+    } else {
+        // In place: the subtree is one run of the document order, and stays where it was.
+        let first = before
+            .iter()
+            .filter(|n| !n.is_root())
+            .position(|n| n.id == id)
+            .ok_or(StructuralEditError::StaleNode(id))?;
+        for (offset, n) in moved.iter().enumerate() {
+            rest.insert(first + offset, n);
+        }
+    }
+    let expected: Vec<(u8, &str)> = rest
+        .iter()
+        .map(|n| {
+            let level = n.level.map_or(0, |l| l.as_u8() as i8);
+            let level = if plan.subtree.contains(&n.id) {
+                level + delta
+            } else {
+                level
+            };
+            (level as u8, n.title.as_str())
+        })
+        .collect();
+    let got: Vec<(u8, &str)> = after
+        .iter()
+        .filter(|n| !n.is_root())
+        .map(|n| (n.level.map_or(0, |l| l.as_u8()), n.title.as_str()))
+        .collect();
+    Ok(expected == got)
+}
+
+/// Core of promote/demote: shifts the selected section subtree one heading
+/// level while preserving its internal parent/child relationships.
+fn change_heading_level(
+    doc: &mut Document,
+    id: NodeId,
+    base_rev: DocumentRevision,
+    delta: i8, // -1 = promote, +1 = demote
+) -> Result<EditResult, StructuralEditError> {
+    check_revision(doc, base_rev)?;
+    let source = doc.source();
+    let outline = doc.outline();
+    let plan = plan_level_change(outline, source, id, delta)?;
+    let node = outline.node(id).ok_or(StructuralEditError::StaleNode(id))?;
+    let relocate = plan.relocate;
+
+    let mut shifted_subtree = source[node.full_range.as_range()].to_string();
+    for (start, old_marker_len, new_marker) in plan.marker_edits.iter().rev() {
+        let local_start = start - node.full_range.start;
+        shifted_subtree.replace_range(local_start..local_start + old_marker_len, new_marker);
+    }
+
     let new_source = if relocate {
         let parent_id = node.parent_id.ok_or(StructuralEditError::InvalidLevel)?;
         let parent = outline
@@ -142,6 +254,12 @@ fn change_heading_level(
         s.push_str(&source[range.end..]);
         s
     };
+
+    // The postcondition is asked of the text this would produce, before anything is changed, so that a
+    // refusal leaves the text, the revision and the history as they are (RFC-078 §7.1).
+    if !keeps_the_outline(outline, &new_source, &plan, id, delta)? {
+        return Err(StructuralEditError::UnsafePreservation);
+    }
 
     let full_range = ByteRange {
         start: 0,

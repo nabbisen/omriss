@@ -48,10 +48,11 @@ pub fn structural_refusal_key(error: &StructuralEditError) -> &'static str {
         StructuralEditError::SetextHasTwoLevels => "capability.disabled.setext_two_levels",
         StructuralEditError::InvalidLevel => "error.struct.level_limit",
         StructuralEditError::CannotMoveIntoDescendant => "error.struct.cannot_move_into_descendant",
+        // What a change would do to how the document is read (RFC-078 §7.1): said as it is.
+        StructuralEditError::UnsafePreservation => "error.struct.reads_differently",
         StructuralEditError::CannotMoveSelf
         | StructuralEditError::CannotDeleteRoot
         | StructuralEditError::NoAdjacentSibling
-        | StructuralEditError::UnsafePreservation
         | StructuralEditError::InvalidSplitOffset
         | StructuralEditError::InvalidTitle
         | StructuralEditError::Edit(_) => "error.struct.not_done",
@@ -104,7 +105,7 @@ mod refusal_tests {
             ),
             (
                 StructuralEditError::UnsafePreservation,
-                "error.struct.not_done",
+                "error.struct.reads_differently",
             ),
         ] {
             assert_eq!(structural_refusal_key(&error), key, "{error:?}");

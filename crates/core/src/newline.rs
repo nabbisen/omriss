@@ -59,9 +59,27 @@ pub(crate) fn split_first_line(s: &str) -> (&str, &str, &str) {
     }
 }
 
+/// Where the line that holds byte `at` of `s` starts: just after the last line break (`"\r\n"`, `"\n"` or
+/// `"\r"`) before `at`, else 0. The other half of [`split_first_line`]'s rule (RFC-078 §7.2): a search for
+/// `'\n'` alone, in a file whose line breaks are lone `\r`, finds no line start at all.
+pub(crate) fn line_start(s: &str, at: usize) -> usize {
+    s[..at].rfind(['\r', '\n']).map_or(0, |i| i + 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_starts_after_any_of_the_three_endings() {
+        assert_eq!(line_start("ab\ncd", 4), 3);
+        assert_eq!(line_start("ab\r\ncd", 5), 4);
+        assert_eq!(line_start("ab\rcd", 4), 3);
+        assert_eq!(line_start("ab\r\rcd", 5), 4);
+        assert_eq!(line_start("abcd", 3), 0);
+        assert_eq!(line_start("ab\n", 3), 3);
+        assert_eq!(line_start("", 0), 0);
+    }
 
     #[test]
     fn the_newline_rule() {

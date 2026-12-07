@@ -107,6 +107,10 @@ pub struct SectionNode {
     pub children: Vec<NodeId>,
     /// Zero-based index among siblings.
     pub ordinal: usize,
+    /// Whether the heading sits inside a list item, a block quote or a footnote: its lines carry
+    /// their container's prefix or indent, and moving its section elsewhere would take its text out of
+    /// the container (RFC-078 §7.4). Always `false` for the root.
+    pub in_container: bool,
 }
 
 impl SectionNode {

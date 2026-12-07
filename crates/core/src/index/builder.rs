@@ -20,6 +20,8 @@ struct RawHeading {
     /// The full heading element (ATX line or Setext lines) including the
     /// trailing newline when present (verified pulldown-cmark behavior).
     heading_range: ByteRange,
+    /// Inside a list item, block quote or footnote definition.
+    in_container: bool,
 }
 
 fn parser_options() -> Options {
@@ -42,14 +44,25 @@ fn convert_level(level: pulldown_cmark::HeadingLevel) -> HeadingLevel {
 fn collect_headings(source: &str) -> Vec<RawHeading> {
     let mut headings = Vec::new();
     let mut current: Option<RawHeading> = None;
+    // How many list items, block quotes and footnote definitions are open.
+    let mut containers = 0usize;
 
     for (event, range) in Parser::new_ext(source, parser_options()).into_offset_iter() {
         match event {
+            Event::Start(Tag::Item | Tag::BlockQuote(_) | Tag::FootnoteDefinition(_)) => {
+                containers += 1;
+            }
+            Event::End(
+                pulldown_cmark::TagEnd::Item
+                | pulldown_cmark::TagEnd::BlockQuote(_)
+                | pulldown_cmark::TagEnd::FootnoteDefinition,
+            ) => containers = containers.saturating_sub(1),
             Event::Start(Tag::Heading { level, .. }) => {
                 current = Some(RawHeading {
                     level: convert_level(level),
                     title: String::new(),
                     heading_range: ByteRange::from(range),
+                    in_container: containers > 0,
                 });
             }
             Event::End(pulldown_cmark::TagEnd::Heading(_)) => {
@@ -123,6 +136,7 @@ pub(crate) fn build_outline(source: &str) -> Result<Outline, IndexError> {
         full_range: ByteRange { start: 0, end: len },
         children: Vec::new(),
         ordinal: 0,
+        in_container: false,
     }];
 
     // Stack of (node index in `nodes`, level as depth with root = 0,
@@ -162,6 +176,7 @@ pub(crate) fn build_outline(source: &str) -> Result<Outline, IndexError> {
             },
             children: Vec::new(),
             ordinal,
+            in_container: heading.in_container,
         });
         nodes[parent_idx].children.push(id);
         stack.push((node_idx, depth, path));

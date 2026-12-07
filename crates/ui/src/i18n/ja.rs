@@ -19,6 +19,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "capability.disabled.external_change_conflict",
         "ディスク上のファイルが変更されました。編集前に再読み込みしてください。",
     ),
+    (
+        "capability.disabled.level_limit",
+        "この見出し、またはその下の見出しは、その向きにはこれ以上動かせません。見出しのレベルは1から6までです。",
+    ),
+    (
+        "capability.disabled.list_or_quote",
+        "この見出し、またはその下の見出しはリストか引用の中にあるため、omriss ではレベルを変えられません。変えたいときは、プレーンファイルテキストで直してください。",
+    ),
     ("capability.disabled.no_parent", "すでに最上位レベルです。"),
     (
         "capability.disabled.no_sibling",
@@ -274,6 +282,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "error.struct.not_done",
         "変更しませんでした。ドキュメントはそのままです。",
+    ),
+    (
+        "error.struct.reads_differently",
+        "この変更をするとドキュメントの一部が別の意味に読まれてしまうため、変更しませんでした。ドキュメントはそのままです。",
     ),
     (
         "error.struct.stale_node",

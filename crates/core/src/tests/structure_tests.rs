@@ -174,7 +174,7 @@ fn demote_blocked_at_h6_depth_limit() {
     assert!(matches!(
         caps.can_move_inside_previous,
         Capability::Disabled {
-            reason: CapabilityReason::NoSibling
+            reason: CapabilityReason::LevelLimit
         }
     ));
 }

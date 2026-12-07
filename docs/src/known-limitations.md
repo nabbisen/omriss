@@ -131,7 +131,9 @@ those two levels like any other. It cannot go **further in** than level 2: there
 is no underline for level 3, and going further would mean rewriting the heading
 in `#` style, which omriss never does as a side effect of moving a section. The
 same holds for a section that has a level-2 underlined heading under it. An
-underlined heading inside a list or a quote is not changed at all.
+underlined heading behind a list or quote marker (`- `, `> `) is not changed at all;
+one inside a list item that is indented under it is changed where it stands, and not
+moved out of the list.
 
 **Why:** setext has `===` and `---`, and nothing else. The Document Map says so
 where the button is off.

@@ -150,7 +150,8 @@ pub(crate) fn starts_with_atx_heading(s: &str) -> bool {
 /// (RFC-078 §3.1).
 pub(crate) fn setext_underline_run(heading: &str) -> Option<(usize, usize, u8)> {
     let without_end = heading.trim_end_matches(['\n', '\r']);
-    let line_start = without_end.rfind('\n').map_or(0, |i| i + 1);
+    // Any of the three line endings (RFC-078 §7.2).
+    let line_start = crate::newline::line_start(without_end, without_end.len());
     if line_start == 0 {
         return None; // one line only: not a setext heading
     }

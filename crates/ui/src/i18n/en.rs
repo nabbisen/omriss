@@ -19,6 +19,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "This file changed on disk. Reload before editing.",
     ),
     (
+        "capability.disabled.level_limit",
+        "A heading here can't go further that way: headings run from level 1 to level 6.",
+    ),
+    (
+        "capability.disabled.list_or_quote",
+        "A heading here is inside a list or a quote, where omriss does not change its level. To change it, edit it in the plain file text.",
+    ),
+    (
         "capability.disabled.no_parent",
         "Already at the outer level.",
     ),
@@ -273,6 +281,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "error.struct.not_done",
         "That change was not made. Your document is as it was.",
+    ),
+    (
+        "error.struct.reads_differently",
+        "That change would make omriss read part of your document differently, so it was not made. Your document is as it was.",
     ),
     (
         "error.struct.stale_node",

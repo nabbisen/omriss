@@ -36,6 +36,8 @@ impl CapabilityReasonCatalogKey for CapabilityReason {
             Self::UnsafePreservation => "capability.disabled.unsafe_preservation",
             Self::UnsupportedForFormat => "capability.disabled.unsupported_for_format",
             Self::SetextTwoLevels => "capability.disabled.setext_two_levels",
+            Self::LevelLimit => "capability.disabled.level_limit",
+            Self::ListOrQuote => "capability.disabled.list_or_quote",
             Self::ExternalChangeConflict => "capability.disabled.external_change_conflict",
         }
     }

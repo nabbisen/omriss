@@ -90,6 +90,12 @@ pub enum CapabilityReason {
     /// The heading, or one under it, is a setext heading (`Title` over `---`), which has
     /// only two levels: going further would rewrite it in `#` style (RFC-078 §3.2).
     SetextTwoLevels,
+    /// The heading, or one under it, is already at the limit the change goes toward: headings run from
+    /// level 1 to level 6 (RFC-078 §7.3: the operation's own refusal, not a copy of it).
+    LevelLimit,
+    /// The heading, or one under it, is inside a list item or a block quote, where omriss does not
+    /// change its level (or would have to take it out of the list or quote to do it; RFC-078 §7.4).
+    ListOrQuote,
     /// The file changed on disk. A session-level overlay applied after
     /// adapter capabilities are built; never produced by a format adapter
     /// itself (RFC-053 §6).
