@@ -19,6 +19,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
   on every change now builds them with exactly that version. The `omriss` program itself needs
   Rust 1.92 to build.
 
+### Fixed
+
+- `serde_json` is 1.0.157 (it was 1.0.154), for two advisories published on 2026-12-06
+  (RUSTSEC-2026-0649, RUSTSEC-2026-0650). omriss reads your JSON files with its own scanner, not
+  with `serde_json`; the library is used for the messages between the window's page and the
+  program.
+
 ## [0.18.1] - 2026-12-07
 
 ### Fixed

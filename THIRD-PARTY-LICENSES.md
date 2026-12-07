@@ -5911,7 +5911,7 @@ DEALINGS IN THE SOFTWARE.
 - serde 1.0.229 <https://github.com/serde-rs/serde>
 - serde_core 1.0.229 <https://github.com/serde-rs/serde>
 - serde_derive 1.0.229 <https://github.com/serde-rs/serde>
-- serde_json 1.0.154 <https://github.com/serde-rs/json>
+- serde_json 1.0.157 <https://github.com/serde-rs/json>
 - serde_repr 0.1.21 <https://github.com/dtolnay/serde-repr>
 - syn 1.0.109 <https://github.com/dtolnay/syn>
 - syn 2.0.119 <https://github.com/dtolnay/syn>
