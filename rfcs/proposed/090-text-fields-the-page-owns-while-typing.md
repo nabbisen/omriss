@@ -386,3 +386,31 @@ Decisions:
 
 The loaded runs pass on both binaries on this runner. They stay, for Task
 031's slow machine; the idle 40 ms run is what tells the binaries apart.
+
+## 13. PR 7 reviewed: round 2 (2026-12-08)
+
+Commit `93570de` was reviewed and is **not yet accepted**. The read-back release is right: it was checked
+against dioxus-desktop 0.7.9. `send` cannot panic, the word is sent once and after the answer, and an
+early word is queued for the script. The row menu needs these changes.
+
+1. **"Current node" is the node the menu pointed at**, as built. Refused operations get words, as built.
+2. **If the focus is refused, the operation does not run.** `run_on_node` ignores `focus`'s error today,
+   so "Move up" could succeed on the section the user was reading. On a refusal it stops, re-syncs, and
+   says the section no longer exists.
+3. **If the commit changed the outline, the operation stops.** Node ids are ordinal paths, so a commit
+   that adds a heading can make the menu's id name another node. The status says so in the stale-section
+   words.
+4. **A row menu closes when the session's focus leaves its node.** Today it stays open on B while the user
+   goes to A by Back, a breadcrumb or a card. That is the path where the old defect could be reached.
+5. **The words are true when the cause is a heading under this one:** "This heading, or one under it, …"
+   for the level limit and for the list-or-quote case. With RFC-078 §7.3 the Map no longer offers these
+   moves, but the words must still be true when one is refused.
+6. **A done operation clears a refusal's words** in the status line.
+7. **Tests exercise `Before`:** a field is mounted, and a mutation that swaps `moving` and `editing` is
+   caught. The "done" test's comment says what really happens (the join removes Two; the view is the
+   outline). The CHANGELOG does not claim that the old unused message was ever shown.
+8. **No Windows check, and no GUI step**, unless a refusal stays reachable after items 2–4 and RFC-078 §7.3.
+   The dev team says which.
+
+Order: RFC-078 round 2 first (item 5 uses its capability rule).
+Handoff: `rfcs/handoffs/090-text-fields-the-page-owns-while-typing/task-breakdown-pr-plan.md` ("PR 7, round 2").

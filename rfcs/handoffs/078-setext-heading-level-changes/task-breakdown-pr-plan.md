@@ -38,3 +38,9 @@ Work:
 Gates: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace
 --locked` with its counts, `check-rfcs`, `mdbook build docs`, the wasm32
 build, and Windows clippy `-D warnings`.
+
+## Round 2 (2026-12-08)
+
+Do RFC-078 §7 items 1–4. Item 1 (the postcondition) comes first; its test is the measured YAML input.
+Item 3's capability rule is also what RFC-090 PR 7 round 2 relies on.
+Report: `.git-exclude/review-request/078-setext-2/README.md`.

@@ -118,3 +118,39 @@ defect. That is the failure mode this section exists to prevent.
 5. RFC-065 §2.9's tests are re-aimed, not weakened (§4).
 6. `docs/src/known-limitations.md` is rewritten: the entry survives only for
    the beyond-two-levels case, with the true reason.
+
+## 7. PR 1 reviewed: round 2 (2026-12-08)
+
+Commit `c927b46` was reviewed and is **not yet accepted**. The swap, the title bytes, CRLF, undo and the
+list-item continuation case are right. One input loses a heading; that comes first.
+
+1. **A level change must never change how the document is read.** The outline enables YAML metadata
+   blocks, and pulldown-cmark accepts one anywhere in the document.
+   - Example (measured): in `# A\n\n---\nnote\n\nTitle\n===\n`, demoting `Title` returns `Ok`, the new
+     `---` closes the earlier `---`, and `Title` leaves the outline.
+   - **Decision: a postcondition on every level change, ATX and setext.** The edited source is re-indexed.
+     The change is kept only if the new outline has the same nodes, the same titles, and every level
+     moved exactly as intended. Otherwise it is refused with `UnsafePreservation` and nothing is written.
+   - The words: "That change would make omriss read part of your document differently, so it was not
+     made. Your document is as it was."
+   - The reviewer's input is a test, and so is a pluses (`+++`) variant if one can be built.
+2. **Line ends are found by all three line endings.** `level.rs` and `setext_underline_run` split on `\n`
+   only. A file with lone `\r` (which `newline.rs` supports) gets the list-or-quote refusal, which is false.
+   They use the newline module's line ends.
+3. **The Document Map's capability is the operation's own preflight**, run over the node and its subtree.
+   There is one rule, not two copies.
+   - Today the Map offers a demote that refuses for a child (`> C\n> ---` under the node).
+   - It also offers "move in" on an H3 with an H6 descendant (RFC-090 §13).
+   - A test: for every node of a set of generated documents, the capability says yes exactly when the
+     operation succeeds.
+4. **A heading inside a list item or a block quote** keeps its in-place level change. **A change that would
+   move text out of its container is refused**, with the list-or-quote words.
+   - Today promoting `Inner` in `# P\n\n- item\n\n  Inner\n  ---\n  text\n\n## Sib\n` relocates it, and
+     `text` leaves the list. ATX headings had the same flaw before this RFC.
+   - The index records whether a heading is inside a container. The CHANGELOG says what changed for ATX.
+5. **Kept as built:**
+   - the reason's wording (en and ja);
+   - the continuation case `- item\n\n  Inner\n  ---` is offered (correct by CommonMark);
+   - the `markdown_node_capabilities` signature change.
+
+Handoff: `rfcs/handoffs/078-setext-heading-level-changes/task-breakdown-pr-plan.md` ("Round 2").

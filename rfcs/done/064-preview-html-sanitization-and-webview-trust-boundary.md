@@ -453,3 +453,45 @@ same smoke run that would catch it breaking.
    for the architect, not part of H4.
 9. `PRIVACY.md` §4 is rewritten to the new behaviour. `docs/` describes the
    notice and the button. CHANGELOG.
+
+## 9f. H4 reviewed: round 2 (2026-12-08)
+
+Commit `f1f85c8` was reviewed and is **not yet accepted**. The image classifier holds: no Markdown produces a
+fetching `<img>` while the preview waits. These decisions and fixes come first:
+
+1. **Links are read as a browser reads them** (done by the architect, `8e1ec23`). `is_allowed_destination`
+   now reads the destination through `as_a_browser_reads_it` first. Before, `[x](java&#9;script:…)`,
+   `[x](&#32;javascript:…)` and `[x](<java	script:…>)` kept an `href` (character references are decoded
+   before the check). There is a test, and it fails without the fix.
+2. **The "loaded" sentence takes focus only when the button was just pressed.** Today it claims focus on
+   every insertion, including each reopening of the preview and each move to a section that has remote
+   images. The claim goes behind a flag that the press sets and the claim clears, as
+   `document_map_pane.rs` does. A focused sentence must also show its focus: no `outline: none` for it.
+3. **No DNS lookup without a click.** The page's head carries
+   `<meta http-equiv="x-dns-prefetch-control" content="off">`. Links stay links (§9d.3). A click is the
+   reader's own act. **Residual, recorded:** hover or pointer-down preconnect in WebView2 cannot be seen by
+   DevTools or by the log server, so it is not claimed either way.
+4. **Every check that says "no request" is shown to fail on a build that leaks.** The scratch build draws
+   the placeholders and also emits the remote `<img>`. Both the Linux log check and the Windows
+   no-request check must go red on it. Today the broken builds fail earlier, at the placeholder.
+5. **Test and script fixes:**
+   - `regress-remote-images.sh`'s wait re-reads the log on every try (today it expands `$(log_lines)` once).
+   - Its step 4 (Back, then Preview) is run, not only described.
+   - `editing_the_document_does_not_forget_the_choice` edits the document.
+6. **One source-reading helper for every source test.** It removes only test modules: `#[cfg(test)] mod x;`
+   and a `#[cfg(test)] mod x { … }` block. Today H4's `workspace_code()` and RFC-083's settings test both
+   cut each file at its first `#[cfg(test)]`, so code after it is invisible. Every source test in the
+   workspace uses the helper. A test of the helper puts real code after a test module and finds it.
+7. **§9e.1, corrected:** "a browser *may* read `\` as `/`". On `windows-latest`'s WebView2, `\\host\x` made no
+   request, while `//host/x` did. The rule keeps every backslash spelling waiting: the safe side, at the
+   cost of a placeholder at most.
+8. **Kept as built:**
+   - `mailto:` waits;
+   - the property tests `src="http:` and `src="https:`;
+   - the Japanese, reworded by the architect (`8e1ec23`).
+9. **PRIVACY.md's Effective date** is set to the release date when 0.19.0 is tagged.
+10. **Relative images show a broken image today, on Linux and Windows (§9e.8).** This is recorded as a
+    finding, not part of H4: a broken icon where the user expects their picture misleads. It is scheduled
+    by the architect separately.
+
+Handoff: `rfcs/handoffs/064-preview-html-sanitization-and-webview-trust-boundary/h4-task-breakdown-pr-plan.md` ("Round 2").

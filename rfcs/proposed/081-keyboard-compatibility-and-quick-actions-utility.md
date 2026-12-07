@@ -254,3 +254,48 @@ third copy of the same facts.
 9. **The keyboard reference cannot drift.** A test checks each key row of
    `docs/src/keyboard-reference.md` against the table: keys and commands,
    not wording, which RFC-080's vocabulary audit owns.
+
+## 9. First slice reviewed: round 2 (2026-12-08)
+
+Commit `a995899` was reviewed and is **not yet accepted**. No key that worked stops working, none fires
+twice, and the old binary fails German and French on Windows while this one passes. These decisions and
+fixes come first.
+
+1. **A key that prints a punctuation mark or a digit has no letter binding.** §8.5 is narrowed: a single
+   ASCII letter matches by the key; a single ASCII non-letter matches no letter; anything else (a
+   non-Latin letter, or a named value such as `Process`) falls back to the physical code.
+   - Today Ctrl+; undoes on Dvorak and opens Quick Actions on Colemak and Workman: bindings no one chose.
+2. **Search opens and focuses the search field. It never closes.** This holds for Ctrl+F and Quick Actions
+   alike; Esc (`CloseSearch`) closes. Choosing "Search" and having the panel disappear misleads. The
+   keyboard reference and the CHANGELOG say so.
+3. **No text field acts on an input method's Enter or Esc.**
+   - Today the section-title dialog (`split_dialog.rs`) submits or cancels on the Enter or Esc that
+     confirms a conversion, which is the everyday Japanese case.
+   - Every handler that acts on Enter or Esc in a field asks the one composition guard. A source test
+     finds any `Code::Enter` or `Code::Escape` match without it.
+4. **A listed command that cannot act says why.**
+   - "Up one level" from Quick Actions in the plain file text leaves it, as Esc does.
+   - In the overview, the status line says there is no level above.
+5. **The keys that run a command keep them from the WebView.** First the Windows runner measures whether
+   Ctrl+F and Ctrl+P open WebView2's find bar or print dialog. If they do, every chord that runs a command
+   prevents its default.
+6. **Checks that cannot pass by testing nothing:**
+   - The Windows layouts step: `record` only when the window's layout cannot be confirmed. A confirmed
+     layout whose page sees another key is FAIL. Both the undo and the redo keys are checked as seen.
+     The US case must pass, or the step fails.
+   - `regress-commands.sh`: each negative check comes after a positive one that proves the app is there
+     and readable.
+   - The empty-arm source test ignores whitespace (`=> { }`, `=> {\n}`).
+7. **Recorded, not built now** (study, item 11):
+   - macOS's Enter after `compositionend` with `isComposing` false (a page-side guard would be needed);
+   - ⌘+` being the system's window switch;
+   - Korean: the first Ctrl+S or Ctrl+Z while a syllable is composing is the input method's (by §8.7).
+     `known-limitations.md` says this one.
+8. **Kept as built:**
+   - Back and Forward from the toolbar resync and prune;
+   - the unreachable Esc branch is gone;
+   - five commands are unlisted;
+   - no JIS step is given to the owner;
+   - the `keyboard-types` dependency of `omriss-ui`.
+
+Handoff: `rfcs/handoffs/081-keyboard-compatibility-and-quick-actions-utility/task-breakdown-pr-plan.md` ("Round 2").

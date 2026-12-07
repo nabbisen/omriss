@@ -208,3 +208,8 @@ Build this with RFC-078's Document Map work (0.19.0 item 6), after it.
    `windows-checks.yml`.
 
 Report: `.git-exclude/review-request/090-findings/README.md`
+
+## PR 7, round 2 (2026-12-08)
+
+After RFC-078 round 2. Do RFC-090 §13 items 2–8.
+Report: `.git-exclude/review-request/090-findings-2/README.md`.

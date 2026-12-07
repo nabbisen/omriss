@@ -52,3 +52,9 @@ Docs:
 Gates: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace
 --locked` with its counts, `check-rfcs`, `mdbook build docs`,
 `check-workflows.sh`, the wasm32 build, and Windows clippy `-D warnings`.
+
+## Round 2 (2026-12-08)
+
+Do RFC-083 §11 items 1–7. Item 1 (two processes) and item 2 (values kept) come first.
+Use the shared source-reading helper from RFC-064 §9f.6.
+Report: `.git-exclude/review-request/083-settings-storage-2/README.md`.

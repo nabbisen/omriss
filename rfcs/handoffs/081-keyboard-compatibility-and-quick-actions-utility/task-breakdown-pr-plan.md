@@ -53,3 +53,9 @@ Constraints for the slice:
 Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
 --workspace --locked` with its counts, `check-rfcs`, `mdbook build docs`,
 `check-workflows.sh`, the wasm32 build, and Windows clippy `-D warnings`.
+
+## Round 2 (2026-12-08)
+
+Do RFC-081 §9 items 1–6. Item 5 is measured first on the Windows runner, and the measurement is reported.
+Item 7 is `known-limitations.md` only (Korean).
+Report: `.git-exclude/review-request/081-binding-table-2/README.md`.

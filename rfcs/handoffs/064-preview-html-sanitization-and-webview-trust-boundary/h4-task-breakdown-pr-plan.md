@@ -52,3 +52,9 @@ Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
 --workspace --locked` with its counts, `check-rfcs`, `mdbook build docs`,
 `check-workflows.sh`, the wasm32 build, and Windows clippy `-D warnings`.
 Mutations: list each one and show that it is caught.
+
+## Round 2 (2026-12-08)
+
+Do RFC-064 §9f items 2–6. Item 1 is done (`8e1ec23`); items 7–10 need nothing from you.
+The source-reading helper (item 6) is shared: RFC-083 round 2 and RFC-081 round 2 use it, so build it first.
+Report: `.git-exclude/review-request/064-h4-remote-images-2/README.md`.

@@ -207,3 +207,60 @@ The design:
      decision.
 8. `font_size` and `line_wrap` stay as stored until item 10 makes them real.
    Old files load unchanged.
+
+## 11. Storage reviewed: round 2 (2026-12-08)
+
+Commit `fff01a3` was reviewed and is **not yet accepted**. A damaged file is moved aside before any write,
+and an unreadable one is never written. Two ways of losing settings remain, and both come first.
+
+1. **Two omriss processes must not overwrite each other.** Today each process writes its whole start-up
+   copy, so B's recent list, without X, removes the X that A just added. The old load-change-save merged
+   them; one copy per process broke that.
+   - **Decision:** every write first runs the start-up reader, applies the change to what it read, and
+     writes that.
+   - The outcome of that read is handled exactly as at start: a file that is not TOML is moved aside
+     first, and a file that cannot be read is not written.
+   - The in-memory copy becomes what was written.
+   - Still one writer function, `SettingsStore::update`.
+   - Level 2 test: two stores on one path, interleaved changes, nothing lost.
+2. **A value this build cannot read is kept in the file as written**, until this build writes that
+   setting itself (a choice in the UI; for the recent list, an open). This session uses the starting
+   value. Today the value is removed at the next write, so a newer omriss's `language = "fr"` would be
+   lost to an older one. §10.3 (keep what you don't understand) wins over §10.2's "reset".
+   - **The notice** names the setting at every start while the file holds it: true each time.
+   - A recent list with some bad entries keeps the good ones (as built). It is named as "some entries of
+     the recent files list", and those entries go at the list's next write.
+3. **Comments, key order and formatting in a hand-edited file are kept.** Writes use `toml_edit`
+   (already in the tree through `toml`; its licence is checked). Only the changed value's text changes.
+4. **Every notice is true in every case:**
+   - A file that could not be **read** is not said to be "not set aside". New text: "Your settings file
+     {file} could not be read, so omriss left it as it is and is using its starting settings. Settings
+     are not saved in this session."
+   - The could-not-move text stays for the could-not-move case.
+   - "Could not be saved": "omriss will try again the next time a setting changes". The notice is
+     removed when a later write succeeds, because it is no longer true.
+   - Dismiss is keyed by the notice, not by its row number.
+5. **The failure paths are tested on every platform and as root:**
+   - a non-empty **directory** at `settings.toml.bak` makes the move-aside fail everywhere (a unit test,
+     not `cfg(unix)`);
+   - a Windows check holds `settings.toml` open with `FileShare.None` while omriss starts: it is not
+     read, not moved, and not written.
+6. **Test reach:**
+   - The source test uses the shared source-reading helper (RFC-064 §9f.6); today it cuts each file at
+     its first `#[cfg(test)]`.
+   - The `update` caller check finds any caller, not only the text `settings.write().update(`.
+   - `regress-settings.sh` fails when the page cannot be read: every `page_has … && fail` gets a
+     positive check first.
+7. `locale.rs`'s doc comment says `AppSettings` has a language.
+8. **Kept as built:**
+   - a file that cannot be read is left in place;
+   - `durable_write::move_aside`;
+   - `on_language`;
+   - a repaired file is rewritten only by the next change;
+   - "no settings folder" is told once.
+   - The Japanese was reworded by the architect (`8e1ec23`).
+9. **Residual, recorded:** a second process can rename a file that the first one has just written over
+   the `.bak`, in the window between its read and its rename. With item 1, the second process re-reads a
+   whole file and does not move it; only a damage that happens exactly in that window is affected.
+
+Handoff: `rfcs/handoffs/083-user-settings/task-breakdown-pr-plan.md` ("Round 2").
