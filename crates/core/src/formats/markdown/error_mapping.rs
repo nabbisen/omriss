@@ -28,9 +28,9 @@ fn map_structural_error(error: StructuralEditError) -> StructureErrorKind {
         | StructuralEditError::UnsafePreservation
         | StructuralEditError::InvalidSplitOffset
         | StructuralEditError::InvalidTitle => StructureErrorKind::UnsafeRange,
-        StructuralEditError::UnsupportedHeadingStyle | StructuralEditError::InvalidLevel => {
-            StructureErrorKind::UnsupportedFeature
-        }
+        StructuralEditError::UnsupportedHeadingStyle
+        | StructuralEditError::SetextHasTwoLevels
+        | StructuralEditError::InvalidLevel => StructureErrorKind::UnsupportedFeature,
         StructuralEditError::Edit(edit_error) => map_edit_error(edit_error).kind,
     }
 }

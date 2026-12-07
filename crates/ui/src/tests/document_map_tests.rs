@@ -34,6 +34,7 @@ fn every_capability_reason_has_a_non_empty_catalog_key() {
         CapabilityReason::UnsafePreservation,
         CapabilityReason::UnsupportedForFormat,
         CapabilityReason::ExternalChangeConflict,
+        CapabilityReason::SetextTwoLevels,
     ];
     for r in &reasons {
         assert!(
@@ -46,6 +47,46 @@ fn every_capability_reason_has_a_non_empty_catalog_key() {
             r.catalog_key()
         );
     }
+}
+
+/// RFC-078 §3.2: where a setext heading cannot go further in, the Document Map shows why, in both
+/// languages, in words that say what is true and what to do.
+#[test]
+fn a_setext_h2_cannot_move_in_and_the_map_says_why_in_both_languages() {
+    use crate::i18n::{Locale, t};
+    let session = session_with("# One\n\nFirst\n---\nbody\n\nSecond\n---\nbody\n");
+    let root = session.document_map_nodes();
+    let one = &root.children[0];
+    let second = &one.children[1];
+    assert_eq!(second.title, "Second");
+    let Capability::Disabled { reason } = second.capabilities.can_move_inside_previous else {
+        panic!("a setext H2 cannot move in: it would need an H3");
+    };
+    assert_eq!(reason, CapabilityReason::SetextTwoLevels);
+    // Moving it out is open: its underline swaps.
+    assert!(second.capabilities.can_move_out_one_level.is_allowed());
+
+    let en = t(Locale::En, reason.catalog_key());
+    let ja = t(Locale::Ja, reason.catalog_key());
+    assert!(
+        en.contains("only two levels") && en.contains("# style"),
+        "{en}"
+    );
+    assert!(en.contains("plain file text"), "it says what to do: {en}");
+    assert!(
+        ja.contains("2つのレベル") && ja.contains("「#」形式"),
+        "{ja}"
+    );
+    assert!(
+        ja.contains("プレーンファイルテキスト"),
+        "it says what to do: {ja}"
+    );
+    assert_ne!(en, ja);
+    assert_ne!(
+        en,
+        reason.catalog_key(),
+        "the key is in the English catalog"
+    );
 }
 
 // ── DocumentMapNode tree ──────────────────────────────────────────────────────

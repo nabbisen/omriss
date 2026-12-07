@@ -9,6 +9,7 @@
 //! own copy until RFC-053 S3 reconciles it onto these types. The duplication
 //! is temporary and intentional (RFC-053 task-breakdown-pr-plan, S2).
 
+use crate::doc::structural::setext_underline_run;
 use crate::index::outline::HeadingLevel;
 use crate::{NodeId, Outline};
 
@@ -19,7 +20,10 @@ use super::{Capability, CapabilityReason, NodeCapabilities};
 /// `id` must be a non-root node that exists in `outline`; the document root
 /// has no per-action capabilities of its own — callers use
 /// [`NodeCapabilities::hidden`] for it, exactly as `omriss-ui` does today.
-pub fn markdown_node_capabilities(outline: &Outline, id: NodeId) -> NodeCapabilities {
+///
+/// `source` is the text `outline` was built from: whether a heading is underlined (setext) or
+/// marked with `#` is in it, and a setext heading has only two levels (RFC-078).
+pub fn markdown_node_capabilities(outline: &Outline, source: &str, id: NodeId) -> NodeCapabilities {
     let node = outline
         .node(id)
         .expect("markdown_node_capabilities: id must exist in outline");
@@ -50,6 +54,12 @@ pub fn markdown_node_capabilities(outline: &Outline, id: NodeId) -> NodeCapabili
         if at_max_depth {
             Capability::Disabled {
                 reason: CapabilityReason::NoSibling,
+            }
+        } else if setext_h2_in_subtree(outline, source, id) {
+            // The level change moves the whole subtree down: an H2 underlined with `---` would
+            // become H3, which setext does not have (RFC-078 §3.2).
+            Capability::Disabled {
+                reason: CapabilityReason::SetextTwoLevels,
             }
         } else {
             Capability::Allowed
@@ -115,6 +125,27 @@ pub fn markdown_node_capabilities(outline: &Outline, id: NodeId) -> NodeCapabili
         can_delete: Capability::Allowed,
         can_show_plain_text: Capability::Allowed,
     }
+}
+
+/// Whether the node, or a heading under it, is a setext H2 (`Title` over `---`): demoting the
+/// subtree would need an H3 for it.
+fn setext_h2_in_subtree(outline: &Outline, source: &str, id: NodeId) -> bool {
+    let mut stack = vec![id];
+    while let Some(current) = stack.pop() {
+        let Some(node) = outline.node(current) else {
+            continue;
+        };
+        if node.level == Some(HeadingLevel::H2)
+            && source
+                .get(node.heading_range.as_range())
+                .and_then(setext_underline_run)
+                .is_some_and(|(_, _, ch)| ch == b'-')
+        {
+            return true;
+        }
+        stack.extend(node.children.iter().copied());
+    }
+    false
 }
 
 /// Returns `(previous sibling, next sibling)` of `id` within its parent's

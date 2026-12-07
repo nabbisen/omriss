@@ -5,8 +5,9 @@
 //! - record an `EditRecord` for byte-exact undo/redo (RFC-044);
 //! - never partially mutate the document.
 //!
-//! Operations on Setext headings (level detected from underline style) are
-//! rejected for promote/demote in M5; convert them to ATX first via raw view.
+//! A setext heading (underlined with `===` or `---`) changes level by swapping its underline
+//! character, within H1 and H2; going beyond two levels is refused, never converted to `#` style
+//! (RFC-078).
 
 mod delete_split_merge;
 mod error;
@@ -21,5 +22,7 @@ pub use move_ops::MoveTarget;
 pub(crate) use delete_split_merge::{delete_section, merge_with_prev_sibling, split_section};
 pub(crate) use level::{demote_section, promote_section};
 pub(crate) use move_ops::move_section;
-pub(crate) use preflight::{document_newline, heading_line_terminator, joining_separator};
+pub(crate) use preflight::{
+    document_newline, heading_line_terminator, joining_separator, setext_underline_run,
+};
 pub(crate) use rename::rename_section;

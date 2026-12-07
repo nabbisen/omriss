@@ -140,6 +140,40 @@ pub(crate) fn starts_with_atx_heading(s: &str) -> bool {
     )
 }
 
+/// Where the underline of a setext heading is, given the heading's own text (its title line or
+/// lines and its underline, as `heading_range` holds them): the byte offset of the run of `=`
+/// or `-`, its length, and which character it is. `None` when the last line is not an underline
+/// (an ATX heading, which has no second line).
+///
+/// Whatever is around the run is not part of it: up to three spaces of indent before it, spaces
+/// or tabs after it, and the line ending. A level change replaces the run and nothing else
+/// (RFC-078 §3.1).
+pub(crate) fn setext_underline_run(heading: &str) -> Option<(usize, usize, u8)> {
+    let without_end = heading.trim_end_matches(['\n', '\r']);
+    let line_start = without_end.rfind('\n').map_or(0, |i| i + 1);
+    if line_start == 0 {
+        return None; // one line only: not a setext heading
+    }
+    let line = &without_end[line_start..];
+    let bytes = line.as_bytes();
+    let indent = bytes.iter().take_while(|&&b| b == b' ').count();
+    if indent > 3 {
+        return None;
+    }
+    let ch = *bytes.get(indent)?;
+    if ch != b'=' && ch != b'-' {
+        return None;
+    }
+    let run = bytes[indent..].iter().take_while(|&&b| b == ch).count();
+    if !bytes[indent + run..]
+        .iter()
+        .all(|&b| b == b' ' || b == b'\t')
+    {
+        return None;
+    }
+    Some((line_start + indent, run, ch))
+}
+
 /// The separator needed so `left` (ending in an existing heading or body
 /// line) correctly terminates before fresh, caller-authored `right` starts
 /// — RFC-065 §2.1's left edge specifically, where `right` is brand-new

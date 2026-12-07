@@ -18,11 +18,15 @@ pub(super) fn find_node(
         .ok_or(StructureErrorKind::UnsafeRange)
 }
 
-pub(super) fn structure_node(outline: &Outline, section: &SectionNode) -> StructureNode {
+pub(super) fn structure_node(
+    outline: &Outline,
+    source: &str,
+    section: &SectionNode,
+) -> StructureNode {
     let capabilities = if section.is_root() {
         NodeCapabilities::hidden()
     } else {
-        markdown_node_capabilities(outline, section.id)
+        markdown_node_capabilities(outline, source, section.id)
     };
 
     StructureNode {

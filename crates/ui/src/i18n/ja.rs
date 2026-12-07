@@ -30,6 +30,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("capability.disabled.root_node", "これはトップレベルです。"),
     (
+        "capability.disabled.setext_two_levels",
+        "=== や --- で下線を引いた見出しには、2つのレベルしかありません。これ以上変えると見出しが「#」形式に書き換わるため、書いたままにしています。変えたいときは、プレーンファイルテキストで直してください。",
+    ),
+    (
         "capability.disabled.unsafe_preservation",
         "この編集はファイルの他の部分を変更する可能性があります。",
     ),

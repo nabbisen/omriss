@@ -9,7 +9,8 @@ use crate::{Document, Outline};
 
 use super::error::StructuralEditError;
 use super::preflight::{
-    check_revision, document_newline, is_descendant, joining_separator, starts_with_atx_heading,
+    check_revision, document_newline, is_descendant, joining_separator, setext_underline_run,
+    starts_with_atx_heading,
 };
 
 /// Builds a new ATX marker string for `current_level ± delta`.
@@ -45,24 +46,51 @@ fn change_heading_level(
         .filter(|candidate| is_descendant(outline, id, candidate.id))
         .map(|candidate| candidate.id)
         .collect();
-    let mut marker_edits = Vec::with_capacity(subtree_ids.len());
+    // What each heading of the subtree changes: where, how many bytes, and what they become. An
+    // ATX heading's `#` run is replaced by a longer or shorter one; a setext heading's underline
+    // run (`===` or `---`) by the other character, the same length (RFC-078 §3.1). A setext
+    // heading that would leave H1/H2 is refused, and nothing else on its lines is touched.
+    let mut marker_edits: Vec<(usize, usize, String)> = Vec::with_capacity(subtree_ids.len());
     for node_id in subtree_ids {
         let n = outline
             .node(node_id)
             .ok_or(StructuralEditError::StaleNode(node_id))?;
         let level = n.level.ok_or(StructuralEditError::StaleNode(node_id))?;
         let heading_start = n.heading_range.start;
-        if !starts_with_atx_heading(&source[heading_start..]) {
-            return Err(StructuralEditError::UnsupportedHeadingStyle);
+        if starts_with_atx_heading(&source[heading_start..]) {
+            let new_marker =
+                adjusted_marker(level, delta).ok_or(StructuralEditError::InvalidLevel)?;
+            marker_edits.push((heading_start, level.as_u8() as usize, new_marker));
+        } else {
+            let heading = &source[n.heading_range.as_range()];
+            // The title line must start its line (up to three spaces) and the underline must be
+            // found whole: behind `- ` or `> ` neither is, and the level change is refused as
+            // it was before RFC-078, never guessed at.
+            let line_start = source[..heading_start].rfind('\n').map_or(0, |i| i + 1);
+            let prefix = &source[line_start..heading_start];
+            if prefix.len() > 3 || prefix.bytes().any(|b| b != b' ') {
+                return Err(StructuralEditError::UnsupportedHeadingStyle);
+            }
+            let (offset, run, ch) = setext_underline_run(heading)
+                .ok_or(StructuralEditError::UnsupportedHeadingStyle)?;
+            // `===` is H1, `---` is H2: there is no setext H3, and nothing above H1.
+            let new_ch = match (ch, delta) {
+                (b'-', -1) => b'=',
+                (b'=', 1) => b'-',
+                (b'=', -1) => return Err(StructuralEditError::InvalidLevel),
+                _ => return Err(StructuralEditError::SetextHasTwoLevels),
+            };
+            marker_edits.push((
+                heading_start + offset,
+                run,
+                (new_ch as char).to_string().repeat(run),
+            ));
         }
-        let new_marker = adjusted_marker(level, delta).ok_or(StructuralEditError::InvalidLevel)?;
-        let old_marker_len = level.as_u8() as usize;
-        marker_edits.push((heading_start, old_marker_len, new_marker));
     }
 
     let mut shifted_subtree = source[node.full_range.as_range()].to_string();
-    for (heading_start, old_marker_len, new_marker) in marker_edits.iter().rev() {
-        let local_start = heading_start - node.full_range.start;
+    for (start, old_marker_len, new_marker) in marker_edits.iter().rev() {
+        let local_start = start - node.full_range.start;
         shifted_subtree.replace_range(local_start..local_start + old_marker_len, new_marker);
     }
 

@@ -32,6 +32,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("capability.disabled.root_node", "This is the top level."),
     (
+        "capability.disabled.setext_two_levels",
+        "Headings underlined with === or --- have only two levels. Going further would rewrite this heading in # style, so omriss leaves it as you wrote it. To change it, edit it in the plain file text.",
+    ),
+    (
         "capability.disabled.unsafe_preservation",
         "Editing this could change other parts of the file.",
     ),

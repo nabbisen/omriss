@@ -161,6 +161,105 @@ fn parsed_or_skip(source: &str) -> Option<Document> {
     Document::parse(source.to_string()).ok()
 }
 
+/// Whether `id` is a setext heading (RFC-078): its heading text's last line is an underline, a run
+/// of one of `=` / `-` with up to three spaces before it. An ATX heading is one line.
+fn is_setext(doc: &Document, id: NodeId) -> bool {
+    let Some(node) = doc.outline().node(id) else {
+        return false;
+    };
+    let text = &doc.source()[node.heading_range.as_range()];
+    let text = text.trim_end_matches(['\n', '\r']);
+    let Some(last) = text.rsplit('\n').next().filter(|_| text.contains('\n')) else {
+        return false;
+    };
+    let t = last
+        .trim_end_matches(['\r', ' ', '\t'])
+        .trim_start_matches(' ');
+    last.len() - last.trim_start_matches(' ').len() <= 3
+        && !t.is_empty()
+        && (t.bytes().all(|b| b == b'=') || t.bytes().all(|b| b == b'-'))
+}
+
+/// A heading's text up to, not including, its last line: the title lines.
+fn title_lines(doc: &Document, id: NodeId) -> String {
+    let node = doc.outline().node(id).expect("node exists");
+    let text = &doc.source()[node.heading_range.as_range()];
+    let text = text.trim_end_matches(['\n', '\r']);
+    text[..text.rfind('\n').map_or(0, |i| i + 1)].to_string()
+}
+
+/// How many (document, setext heading, operation) cases of `draws` generated documents changed a
+/// setext heading's level, and how many were refused for being beyond two levels: the count that
+/// shows P2 reaches these operations (RFC-078 §5).
+fn setext_level_changes_in(draws: usize) -> (usize, usize, usize) {
+    use proptest::strategy::{Strategy, ValueTree};
+    use proptest::test_runner::{Config, TestRunner};
+    let mut runner = TestRunner::new(Config::default());
+    let strategy = inert_markdown_source_strategy();
+    let (mut promoted, mut demoted, mut refused) = (0, 0, 0);
+    for _ in 0..draws {
+        let source = strategy.new_tree(&mut runner).unwrap().current();
+        let Some(doc) = parsed_or_skip(&source) else {
+            continue;
+        };
+        let ids: Vec<NodeId> = doc
+            .outline()
+            .iter()
+            .filter(|n| !n.is_root())
+            .map(|n| n.id)
+            .collect();
+        for id in ids.into_iter().filter(|id| is_setext(&doc, *id)) {
+            for promote in [true, false] {
+                let mut d = parsed_or_skip(&source).unwrap();
+                let rev = d.revision();
+                let before_count = d.outline().len();
+                let before_titles = title_multiset(d.outline());
+                let titles_before = title_lines(&d, id);
+                let result = if promote {
+                    d.promote_section(id, rev)
+                } else {
+                    d.demote_section(id, rev)
+                };
+                match result {
+                    Ok(_) => {
+                        // The property itself, on exactly these cases.
+                        assert_eq!(d.outline().len(), before_count);
+                        assert_eq!(title_multiset(d.outline()), before_titles);
+                        assert!(
+                            d.source().contains(&titles_before),
+                            "the title lines changed: {titles_before:?} not in {:?}",
+                            d.source()
+                        );
+                        if promote { promoted += 1 } else { demoted += 1 }
+                    }
+                    Err(omriss_core::StructuralEditError::SetextHasTwoLevels) => refused += 1,
+                    Err(_) => {}
+                }
+            }
+        }
+    }
+    (promoted, demoted, refused)
+}
+
+/// RFC-066 P2 holds over setext level changes (RFC-078 §5), and the generator produces them: the
+/// counts are printed (`cargo test -- --nocapture`) and must be well above zero.
+#[test]
+fn p2_reaches_setext_level_changes() {
+    let (promoted, demoted, refused) = setext_level_changes_in(1000);
+    eprintln!(
+        "P2 over 1000 generated documents: {promoted} setext promotes, {demoted} setext demotes, {refused} refused beyond two levels"
+    );
+    assert!(
+        promoted >= 50,
+        "only {promoted} setext promotes were reached"
+    );
+    assert!(demoted >= 50, "only {demoted} setext demotes were reached");
+    assert!(
+        refused >= 50,
+        "only {refused} beyond-two-levels refusals were reached"
+    );
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 

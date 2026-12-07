@@ -16,8 +16,14 @@ pub enum StructuralEditError {
     StaleNode(NodeId),
     /// Target node no longer exists in the current outline (move ops).
     StaleTarget(NodeId),
-    /// Setext headings are not supported for promote/demote in M5.
+    /// A setext heading whose lines sit behind a container prefix (`- `, `> `): its underline
+    /// is not found whole at the start of its line, so a level change is not offered, as before
+    /// RFC-078 (it is never guessed at).
     UnsupportedHeadingStyle,
+    /// A setext heading would have to go beyond two levels. Setext has only `===` (H1) and
+    /// `---` (H2); going further would rewrite the heading in `#` style, which a level change
+    /// never does (RFC-078 §3.2, §3.3).
+    SetextHasTwoLevels,
     /// Cannot promote an H1 or demote an H6.
     InvalidLevel,
     /// Cannot move a section into one of its own descendants.
@@ -52,12 +58,14 @@ impl std::fmt::Display for StructuralEditError {
             ),
             Self::StaleNode(id) => write!(f, "source node stale: {id:?}"),
             Self::StaleTarget(id) => write!(f, "target node stale: {id:?}"),
-            Self::UnsupportedHeadingStyle => {
-                write!(
-                    f,
-                    "promote/demote requires ATX headings (# …); convert setext first"
-                )
-            }
+            Self::UnsupportedHeadingStyle => write!(
+                f,
+                "this heading sits inside a list or quote in a form omriss does not change the level of"
+            ),
+            Self::SetextHasTwoLevels => write!(
+                f,
+                "setext headings have only two levels: going further would rewrite this heading in # style"
+            ),
             Self::InvalidLevel => write!(
                 f,
                 "heading level limit reached (H1 cannot be promoted; H6 cannot be demoted)"

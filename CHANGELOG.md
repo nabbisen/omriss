@@ -100,6 +100,21 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A heading underlined with `===` or `---` can be moved out and in** (RFC-078). Before, the
+  Document Map offered a section whose heading was underlined, and choosing to move it out or in
+  said it could not. Now the underline changes: `---` (level 2) becomes `===` (level 1) when you
+  move the section out, and back when you move it in. Only the underline's character changes: its
+  length, its indent, any spaces after it and the line ending (Windows or Unix) stay as they were,
+  and the title line is not touched, whatever it says (a title that starts with `#` stays as typed).
+  The sections under it move with it as before. Such headings have only two levels, so a level-2
+  heading cannot be moved *in* to level 3, nor a section with a level-2 underlined heading under it
+  moved in; omriss does not turn the heading into a `#` heading for you. The Document Map says why
+  the button is off: "Headings underlined with === or --- have only two levels. Going further would
+  rewrite this heading in # style, so omriss leaves it as you wrote it. To change it, edit it in the
+  plain file text." (English and Japanese). An underlined heading inside a list or a quote is still
+  not changed, as before. `omriss-core` changes: `StructuralEditError::SetextHasTwoLevels`,
+  `CapabilityReason::SetextTwoLevels`, and `markdown_node_capabilities` now takes the document's
+  source.
 - **The licences of what omriss is built from now come with it.**
   `THIRD-PARTY-LICENSES.md` holds the licence texts of the Rust crates in a build of
   omriss and of the Rust standard library. The Linux tarball and the Windows package carry it,

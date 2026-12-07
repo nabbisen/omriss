@@ -83,7 +83,7 @@ impl DocumentFormatAdapter for MarkdownAdapter {
 
         let nodes = outline
             .iter()
-            .map(|section| structure_node(outline, section))
+            .map(|section| structure_node(outline, source, section))
             .collect();
 
         Ok(DocumentStructure {

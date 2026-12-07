@@ -87,6 +87,9 @@ pub enum CapabilityReason {
     UnsafePreservation,
     /// This action is not defined for the active format.
     UnsupportedForFormat,
+    /// The heading, or one under it, is a setext heading (`Title` over `---`), which has
+    /// only two levels: going further would rewrite it in `#` style (RFC-078 §3.2).
+    SetextTwoLevels,
     /// The file changed on disk. A session-level overlay applied after
     /// adapter capabilities are built; never produced by a format adapter
     /// itself (RFC-053 §6).

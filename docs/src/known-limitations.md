@@ -124,20 +124,21 @@ document you open again starts with its remote images waiting.
 
 ## Heading Style Limitations
 
-### Setext Headings Cannot Be Moved In or Out
+### Underlined Headings Have Only Two Levels
 
-Setext headings (underlined with `===` or `---`) are displayed correctly in
-the Document Map but cannot be moved in or out using structure actions.
+A heading underlined with `===` (level 1) or `---` (level 2) moves between
+those two levels like any other. It cannot go **further in** than level 2: there
+is no underline for level 3, and going further would mean rewriting the heading
+in `#` style, which omriss never does as a side effect of moving a section. The
+same holds for a section that has a level-2 underlined heading under it. An
+underlined heading inside a list or a quote is not changed at all.
 
-**Why:** ATX headings use a simple prefix change (`##` → `#`); Setext
-headings require replacing the underline character on a different line, which
-creates a more complex source range replacement.
-
-**Owner:** RFC-078 — H1 and H2 become changeable in 0.19.0; beyond two levels stays refused.
+**Why:** setext has `===` and `---`, and nothing else. The Document Map says so
+where the button is off.
 
 **Workaround:** Open the plain file text view (Ctrl+\`), choose **Edit**, and
-convert the heading to an ATX heading there (or in an external editor) before
-using the structure actions normally.
+change the heading to a `#` heading there (or in an external editor); then it
+moves like any other.
 
 ---
 

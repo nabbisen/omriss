@@ -13,7 +13,8 @@ impl super::EditorSession {
             .ok_or(omriss_core::StructuralEditError::NoFocusedSection)
     }
 
-    /// Whether the focused section can be promoted (not H1, not setext).
+    /// Whether the focused section can be promoted (not H1). A setext heading is promoted by its
+    /// underline (RFC-078); the Document Map says when it cannot be moved.
     pub fn can_promote(&self) -> bool {
         self.view
             .focused()
@@ -23,7 +24,8 @@ impl super::EditorSession {
             .unwrap_or(false)
     }
 
-    /// Whether the focused section can be demoted (not H6, not setext).
+    /// Whether the focused section can be demoted (not H6). Whether a setext heading has a level to
+    /// go to is the Document Map's capability (RFC-078).
     pub fn can_demote(&self) -> bool {
         self.view
             .focused()

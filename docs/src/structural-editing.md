@@ -19,9 +19,12 @@ Buttons are disabled when the operation would be invalid:
 
 - You cannot move an H1 heading farther out; it is already at the top level.
 - You cannot move an H6 heading deeper.
-- Setext-style headings (`Title\n======`) are not supported for these actions;
-  use the plain file text view to inspect them before converting them to ATX
-  headings in an external editor.
+- A heading underlined with `===` (level 1) or `---` (level 2) moves between
+  those two levels by changing its underline; its title line is not touched.
+  Such headings have only two levels, so a level-2 underlined heading cannot be
+  moved in, nor a section that has one under it; the button says why.
+  omriss does not turn an underlined heading into a `#` heading for you.
+- An underlined heading inside a list or a quote is not changed.
 
 When moving a non-last child out one level, omriss places the moved section
 after the parent section's remaining children. This keeps following siblings
