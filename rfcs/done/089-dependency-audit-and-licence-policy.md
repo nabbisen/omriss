@@ -375,3 +375,21 @@ runs the tag's own scripts, which is what a real run does, and the rehearsal
 must stay faithful to it. Mixing `main`'s script with the tag's tree
 (option 2) was rejected for that reason. Until 0.19.0, `[Unreleased]` has
 notes, so a dry run from `main` works.
+
+### 9.9 PR 2b accepted; serde_json 1.0.157 (2026-12-07)
+
+**PR 2b accepted** (`dd6e5f7`, review fixes `6d1866e`): one function,
+`ask_dialog`, asks every `rfd` dialog and times it. "No file" in under 300 ms
+is said in the status line, in both locales, as §9.8 decided. A source test
+fails if any other code asks a dialog. On Linux it was shown with no portal
+and no `zenity` (Open and Save As, en and ja); with the portal, Escape still
+says nothing. On Windows the dialog cannot be made to fail on the runner, so
+the Windows checks prove the other half: a real Cancel shows no error.
+The Japanese wording was read by the architect and kept.
+
+**serde_json 1.0.157.** Two advisories published on 2026-12-06
+(RUSTSEC-2026-0649, RUSTSEC-2026-0650) made `scripts/audit.sh` fail on
+`main`. Updated rather than ignored: it is a patch release, the published
+crates still build with Rust 1.88, and the notices were regenerated.
+omriss's own JSON reading does not use `serde_json`; Dioxus uses it for the
+messages between the page and the program.

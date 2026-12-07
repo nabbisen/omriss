@@ -136,7 +136,7 @@ Report: `.git-exclude/review-request/0.18.1-rc-3/README.md`
 
 **PR 2 accepted and pushed (2026-12-07; RFC §9.8).**
 
-## PR 2b — a dialog that never opened is said (RFC §9.8)
+## PR 2b — a dialog that never opened is said (RFC §9.8) — accepted (§9.9)
 
 - One function wraps every `rfd` call (Open, Save As, any other), timing it.
   "No file" in under 300 ms is `DialogDidNotOpen`; otherwise `Cancelled`. The
