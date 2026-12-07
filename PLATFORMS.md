@@ -82,8 +82,10 @@ Native file dialogs (`rfd` crate) use the platform's standard picker:
 - Windows: IFileOpenDialog / IFileSaveDialog
 
 If there is no portal and no `zenity` (a headless or minimal Linux system), the dialog cannot open, and
-`rfd` 0.18 returns "no file", exactly as when you cancel: omriss cannot tell the two apart and shows
-nothing (measured, RFC-089 §9.2.3; see the known limitations).
+`rfd` 0.18 returns "no file", exactly as when you cancel. omriss tells them apart by time: a "no file" in under
+300 ms (the failure takes a few milliseconds; a person needs a window drawn, seen and dismissed) means the dialog never
+opened, and the status line says so, and for Save As that nothing was saved (RFC-089 §9.8). A failure slower than that
+still looks like a cancel (see the known limitations).
 
 ### Config Directory
 

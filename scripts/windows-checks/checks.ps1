@@ -475,6 +475,9 @@ function Run-Dialog {
         $t2 = Get-WindowTitle
         if ($t2 -ne $t1) { throw ('cancel: the window title changed from "' + $t1 + '" to "' + $t2 + '"') }
         if ((Read-Text $src) -cne $text) { throw 'cancel: the file changed' }
+        # A real cancel says nothing (RFC-089 9.8): no error line, and not the words of a dialog that never opened.
+        if (Invoke-Cdp '!!document.querySelector("footer.statusbar .status-error")') { throw ('cancel: the status line shows an error: "' + (Status-Line) + '"') }
+        if ((Page-Text) -match 'could not open') { throw 'cancel: the page says the dialog could not open' }
         Add-Result ($label + ': cancel') 'pass' 'Cancel closed the dialog; the document, its title and the file are as they were'
         # Save As with a new name
         Click-Js (Js-ByExactText 'button' 'Save As\u2026') 20 'the Save As button'

@@ -10,9 +10,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 - **The file dialog is `rfd` 0.18** (it was 0.15). On Linux it asks the desktop's file-chooser
   portal, and if that is not there it runs `zenity` if it is installed. If neither is there, the
-  dialog still cannot open, and omriss shows nothing, as before: a dialog that cannot open and
-  one you cancelled look the same to omriss (see the known limitations). Open, Save As and Cancel
-  work as they did. Three warnings about unmaintained libraries (`zbus` and two more) are gone
+  dialog cannot open, and omriss now says so in the status line, in English and Japanese: no file was
+  opened, or, for Save As, nothing was saved and your text is still here. (Before, nothing happened and
+  nothing was said.) A dialog you cancel still says nothing. Open, Save As and Cancel work as they did. Three warnings about unmaintained libraries (`zbus` and two more) are gone
   from the build, and 386 lines of notices with them.
 - The published libraries `omriss-core` and `omriss-ui` still build with Rust 1.88, and a check
   on every change now builds them with exactly that version. The `omriss` program itself needs

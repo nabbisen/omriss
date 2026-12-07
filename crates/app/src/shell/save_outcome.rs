@@ -8,8 +8,8 @@
 use omriss_ui::EditorSession;
 
 use crate::file::durable_write::Durability;
-use crate::file::file_dialog::SaveOutcome;
-use crate::shell::failure_text::save_failure_key;
+use crate::file::file_dialog::{DialogKind, SaveOutcome};
+use crate::shell::failure_text::{dialog_did_not_open_key, save_failure_key};
 
 /// Applies `outcome` to the session, and returns the status key to show (`None` when
 /// the user cancelled and nothing happened).
@@ -25,6 +25,8 @@ pub(crate) fn apply_save_outcome(
 ) -> Option<&'static str> {
     match outcome {
         SaveOutcome::Cancelled => None,
+        // Nothing was written and nothing changed; the status says so (RFC-089 §9.8).
+        SaveOutcome::DialogDidNotOpen => Some(dialog_did_not_open_key(DialogKind::Save)),
         SaveOutcome::Failed { kind } => Some(save_failure_key(kind)),
         SaveOutcome::Saved {
             path,

@@ -200,7 +200,7 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
 
 - **Unsigned macOS builds**: Gatekeeper will warn. Right-click → Open to bypass.
 - **Linux Wayland**: Runs via XWayland; native Wayland support follows upstream.
-- **File dialogs on headless Linux**: May silently return no file if no portal is available.
+- **File dialogs on headless Linux**: with no desktop file-chooser portal and no `zenity`, the dialog cannot open. omriss says so in the status line when that is known at once (the usual case: it is known within a third of a second), and for Save As says that nothing was saved. A dialog that fails more slowly than that, for instance a portal that has to time out first, still looks like a cancel and shows no message. Opening a file by giving its path to `omriss` always works.
 - **Linux: omriss may open your Markdown files without your having chosen it, once its
   desktop entry is installed.** 0.18.0 installs no desktop entry itself: the release
   tarball carries one, and a package that installs it (the planned Flatpak) or you, by

@@ -171,3 +171,29 @@ fn the_warning_has_words_in_both_locales_and_says_both_things() {
     assert!(!en.to_lowercase().contains("fail") && !en.to_lowercase().contains("could not"));
     assert!(!ja.contains("失敗"));
 }
+
+/// RFC-089 §9.8: the dialog never opened, so nothing was written and nothing changed; the status
+/// says nothing was saved. A cancel, as before, says nothing.
+#[test]
+fn a_dialog_that_never_opened_changes_nothing_and_says_nothing_was_saved() {
+    let mut session = dirty_session(Path::new("a.md"));
+    let key = apply_save_outcome(&mut session, SaveOutcome::DialogDidNotOpen);
+    assert_eq!(
+        key,
+        Some(crate::shell::failure_text::dialog_did_not_open_key(
+            crate::file::file_dialog::DialogKind::Save
+        ))
+    );
+    assert!(session.is_dirty(), "the document is still unsaved");
+    assert!(
+        t(Locale::En, key.unwrap()).contains("nothing was saved"),
+        "{}",
+        t(Locale::En, key.unwrap())
+    );
+    // A cancel says nothing, as today.
+    assert_eq!(
+        apply_save_outcome(&mut session, SaveOutcome::Cancelled),
+        None
+    );
+    assert!(session.is_dirty());
+}

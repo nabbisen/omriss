@@ -12,6 +12,7 @@ use std::io::ErrorKind;
 use omriss_ui::i18n::{Locale, t, t_args};
 
 use crate::file::failure::{IoReason, OpenFailure};
+use crate::file::file_dialog::DialogKind;
 
 /// The message under an open failure's title.
 pub(crate) fn open_failure_message(locale: Locale, failure: &OpenFailure) -> String {
@@ -60,5 +61,22 @@ pub(crate) fn save_failure_key(kind: ErrorKind) -> &'static str {
 
 #[cfg(test)]
 mod dialog_tests;
+/// The status message (a catalog key) for a dialog that never opened (RFC-089 §9.8). It says that
+/// nothing was opened, or that nothing was saved and the text is still here; **on Linux** it adds what
+/// the dialog needs there, which is no part of any other system's message.
+pub(crate) fn dialog_did_not_open_key(kind: DialogKind) -> &'static str {
+    dialog_did_not_open_key_on(kind, cfg!(target_os = "linux"))
+}
+
+/// [`dialog_did_not_open_key`] for either kind of system, so both can be tested on one.
+pub(crate) fn dialog_did_not_open_key_on(kind: DialogKind, linux: bool) -> &'static str {
+    match (kind, linux) {
+        (DialogKind::Open, false) => "error.dialog.did_not_open.open",
+        (DialogKind::Open, true) => "error.dialog.did_not_open.open_linux",
+        (DialogKind::Save, false) => "error.dialog.did_not_open.save",
+        (DialogKind::Save, true) => "error.dialog.did_not_open.save_linux",
+    }
+}
+
 #[cfg(test)]
 mod tests;

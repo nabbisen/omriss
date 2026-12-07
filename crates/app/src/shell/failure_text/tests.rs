@@ -6,8 +6,12 @@ use std::path::Path;
 
 use omriss_ui::i18n::Locale;
 
-use super::{open_failure_message, open_io_key, save_failure_key};
+use super::{
+    dialog_did_not_open_key, dialog_did_not_open_key_on, open_failure_message, open_io_key,
+    save_failure_key,
+};
 use crate::file::failure::{IoReason, OpenFailure};
+use crate::file::file_dialog::DialogKind;
 
 const LOCALES: [Locale; 2] = [Locale::En, Locale::Ja];
 
@@ -176,4 +180,90 @@ fn a_file_over_the_ceiling_is_told_its_limit_and_that_it_was_not_changed() {
         other.contains("7 MB") && !other.contains("100 MB"),
         "{other}"
     );
+}
+
+// ── a dialog that never opened (RFC-089 §9.8) ──────────────────────────────────
+
+fn did_not_open_words(kind: DialogKind, linux: bool, locale: Locale) -> String {
+    omriss_ui::i18n::t(locale, dialog_did_not_open_key_on(kind, linux)).to_string()
+}
+
+#[test]
+fn every_dialog_message_exists_in_both_locales() {
+    for kind in [DialogKind::Open, DialogKind::Save] {
+        for linux in [false, true] {
+            for locale in LOCALES {
+                let key = dialog_did_not_open_key_on(kind, linux);
+                let words = did_not_open_words(kind, linux, locale);
+                assert!(
+                    !words.is_empty() && words != key,
+                    "{key} in {locale:?}: {words:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn open_says_no_file_was_opened_and_save_says_nothing_was_saved_and_the_text_is_still_here() {
+    assert!(did_not_open_words(DialogKind::Open, false, Locale::En).contains("no file was opened"));
+    let save = did_not_open_words(DialogKind::Save, false, Locale::En);
+    assert!(save.contains("nothing was saved"), "{save}");
+    assert!(save.contains("Your text is still here"), "{save}");
+    let save_ja = did_not_open_words(DialogKind::Save, false, Locale::Ja);
+    assert!(save_ja.contains("何も保存されていません"), "{save_ja}");
+    assert!(save_ja.contains("残っています"), "{save_ja}");
+    // Opening never says anything was saved.
+    for locale in LOCALES {
+        let open = did_not_open_words(DialogKind::Open, true, locale);
+        assert!(!open.contains("saved") && !open.contains("保存"), "{open}");
+    }
+}
+
+#[test]
+fn only_linux_is_told_about_the_portal_and_zenity() {
+    for kind in [DialogKind::Open, DialogKind::Save] {
+        for locale in LOCALES {
+            let plain = did_not_open_words(kind, false, locale);
+            let linux = did_not_open_words(kind, true, locale);
+            assert!(
+                !plain.contains("zenity")
+                    && !plain.contains("portal")
+                    && !plain.contains("ポータル"),
+                "{plain}"
+            );
+            assert!(linux.contains("zenity"), "{linux}");
+            assert!(
+                linux.starts_with(&plain),
+                "the Linux message is the plain one with the sentence added: {linux}"
+            );
+        }
+    }
+    // What this system picks is by the system it is built for.
+    let on_this_system = dialog_did_not_open_key(DialogKind::Open);
+    assert_eq!(
+        on_this_system,
+        dialog_did_not_open_key_on(DialogKind::Open, cfg!(target_os = "linux"))
+    );
+}
+
+#[test]
+fn none_of_the_messages_blames_the_user_or_carries_the_systems_words() {
+    for kind in [DialogKind::Open, DialogKind::Save] {
+        for linux in [false, true] {
+            for locale in LOCALES {
+                let words = did_not_open_words(kind, linux, locale).to_lowercase();
+                for blame in [
+                    "you must",
+                    "you failed",
+                    "you did not",
+                    "your fault",
+                    "invalid",
+                    "os error",
+                ] {
+                    assert!(!words.contains(blame), "{words}");
+                }
+            }
+        }
+    }
 }

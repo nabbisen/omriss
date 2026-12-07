@@ -32,8 +32,11 @@ case "$case_name" in
   no-portal-no-zenity) command -v zenity >/dev/null 2>&1 && gui_abort "zenity is on this PATH; this case needs none" ;;
 esac
 
-# The status bar's message: the line before the file's path in the window's text.
-status_line() { gui_tree | grep -o '\\n[^\\]*\\n/[^\\]*' | head -1 | sed -e 's/^\\n//' -e 's/\\n.*//' || true; }
+# The status bar's message: the text of the first node after the status bar's landmark (any language).
+status_line() {
+  gui_tree | awk '/xml-roles=contentinfo/ {f=1; next} f && /text=/ {print; exit}' \
+    | sed -E "s/^.*text=[\"']//; s/[\"']\$//" | cut -c1-260 || true
+}
 a_window_appeared() { gui__chooser_window >/dev/null 2>&1; }
 cancel_chooser() { # focus the chooser, then Escape, as a person would
   local c; c=$(gui__chooser_window) || return 0
@@ -66,9 +69,10 @@ if a_window_appeared; then
 fi
 gui_shot "dialog-$case_name-open"
 # --- Save As
-gui_wait_until "the Save As button is in the tree" gui_tree_has "[button] 'Save As"
+SAVE_AS=${OMRISS_GUI_SAVE_AS:-Save As}   # the button's name in the language of the run
+gui_wait_until "the Save As button is in the tree" gui_tree_has "[button] '$SAVE_AS"
 # The press can time out: the dialog is shown on the application's own thread, so the application does not answer while it is up.
-python3 -W ignore -I "$GUI_DIR/atspi_act.py" omriss button 'Save As' >/dev/null 2>&1 || true
+python3 -W ignore -I "$GUI_DIR/atspi_act.py" omriss button "$SAVE_AS" >/dev/null 2>&1 || true
 sleep 4
 see "Save As, after 4 s"
 if a_window_appeared; then

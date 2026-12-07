@@ -9,8 +9,9 @@ use dioxus::prelude::*;
 use omriss_ui::{EditorSession, StructuralEditError};
 
 use crate::file::failure::OpenFailure;
-use crate::file::file_dialog::{self, OpenOutcome, SaveOutcome};
+use crate::file::file_dialog::{self, DialogKind, OpenOutcome, SaveOutcome};
 use crate::shell::app_ctx::{AppCtx, Modal, commit_pending, has_unsaved, sync_draft};
+use crate::shell::failure_text::dialog_did_not_open_key;
 use crate::shell::save_outcome::apply_save_outcome;
 use crate::storage::settings::AppSettings;
 use omriss_components::draft_sync::Before;
@@ -33,6 +34,10 @@ fn document_replaced(mut ctx: AppCtx) {
 pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
     match outcome {
         OpenOutcome::Cancelled => {}
+        // The dialog never opened (RFC-089 §9.8): said in the status line, never a silent nothing.
+        OpenOutcome::DialogDidNotOpen => ctx
+            .status
+            .set(dialog_did_not_open_key(DialogKind::Open).into()),
         OpenOutcome::Failed { failure } => {
             ctx.modal.set(Modal::OpenError { failure });
         }
@@ -259,7 +264,8 @@ pub(crate) fn handle_reload(mut ctx: AppCtx) {
             }
         }
         OpenOutcome::Failed { failure } => ctx.modal.set(Modal::OpenError { failure }),
-        OpenOutcome::Cancelled => {}
+        // `open_markdown_path` shows no dialog, so neither of these can come from it.
+        OpenOutcome::Cancelled | OpenOutcome::DialogDidNotOpen => {}
     }
 }
 

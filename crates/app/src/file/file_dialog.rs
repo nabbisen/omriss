@@ -8,6 +8,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use omriss_ui::{ContentStamp, FileTextProfile};
 
@@ -23,6 +24,9 @@ const JSON_EXTENSIONS: &[&str] = &["json"];
 pub enum OpenOutcome {
     /// The user dismissed the dialog or no path was provided.
     Cancelled,
+    /// The dialog never opened: "no file" came back faster than a person could have answered
+    /// (RFC-089 §9.8). Nothing was opened, and the user is told so.
+    DialogDidNotOpen,
     /// File could not be read, and why.
     Failed { failure: OpenFailure },
     /// Text (BOM stripped), the file's path, profile, and the stamp of the bytes read.
@@ -41,6 +45,8 @@ pub enum OpenOutcome {
 pub enum SaveOutcome {
     /// The user dismissed the Save As dialog.
     Cancelled,
+    /// The dialog never opened (RFC-089 §9.8). Nothing was written, and the user is told so.
+    DialogDidNotOpen,
     /// Write failed; in-memory state is untouched. `kind` is why (the operating
     /// system's own text is dropped).
     Failed { kind: std::io::ErrorKind },
@@ -77,6 +83,57 @@ fn all_extensions() -> Vec<&'static str> {
 pub struct DialogLabels {
     /// The default filter: every supported extension.
     pub all_supported: String,
+}
+
+// ── the one place a dialog is asked (RFC-089 §9.8) ─────────────────────────────
+
+/// A "no file" that comes back sooner than this did not come from a person: a dialog has to be
+/// drawn, seen and dismissed, which takes hundreds of milliseconds, and `rfd` 0.18 cannot say
+/// "could not open" except as the same `None` a cancel is. Measured failures took 0.5 to 7 ms.
+/// A failure slower than this still looks like a cancel (known-limitations.md).
+pub(crate) const NO_PERSON_ANSWERS_WITHIN: Duration = Duration::from_millis(300);
+
+/// Which dialog is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DialogKind {
+    Open,
+    Save,
+}
+
+/// What a dialog came back with.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum DialogAnswer {
+    File(PathBuf),
+    /// "No file", after a person's time: the dialog was dismissed.
+    Cancelled,
+    /// "No file", faster than a person could: the dialog never opened.
+    DidNotOpen,
+}
+
+/// Asks `ask`, timing it with `clock` (the time since any fixed start; a test passes a made-up
+/// one), and says what came back. The rule lives here and nowhere else.
+pub(crate) fn timed_dialog(
+    clock: &mut dyn FnMut() -> Duration,
+    ask: impl FnOnce() -> Option<PathBuf>,
+) -> DialogAnswer {
+    let start = clock();
+    let answer = ask();
+    let elapsed = clock().saturating_sub(start);
+    match answer {
+        Some(path) => DialogAnswer::File(path),
+        None if elapsed < NO_PERSON_ANSWERS_WITHIN => DialogAnswer::DidNotOpen,
+        None => DialogAnswer::Cancelled,
+    }
+}
+
+/// **Every `rfd` dialog of the application is asked here**, so none keeps a copy of the rule
+/// (`only_this_function_asks_a_dialog` reads the sources to hold it to that).
+fn ask_dialog(dialog: rfd::FileDialog, kind: DialogKind) -> DialogAnswer {
+    let origin = Instant::now();
+    timed_dialog(&mut || origin.elapsed(), || match kind {
+        DialogKind::Open => dialog.pick_file(),
+        DialogKind::Save => dialog.save_file(),
+    })
 }
 
 /// The shared open/save dialog. The first filter is the dialog's default, so
@@ -159,10 +216,11 @@ fn write_atomic(
 
 /// Shows the open dialog and reads the chosen Markdown file.
 pub fn open_markdown(labels: &DialogLabels) -> OpenOutcome {
-    let Some(path) = markdown_dialog(labels).pick_file() else {
-        return OpenOutcome::Cancelled;
-    };
-    open_path(&path)
+    match ask_dialog(markdown_dialog(labels), DialogKind::Open) {
+        DialogAnswer::File(path) => open_path(&path),
+        DialogAnswer::Cancelled => OpenOutcome::Cancelled,
+        DialogAnswer::DidNotOpen => OpenOutcome::DialogDidNotOpen,
+    }
 }
 
 /// Opens a Markdown file at a known path without showing a dialog.
@@ -197,12 +255,13 @@ pub fn save_markdown(
     profile: &FileTextProfile,
     labels: &DialogLabels,
 ) -> SaveOutcome {
-    let target = match existing {
-        Some(path) => Some(path.to_path_buf()),
-        None => markdown_dialog(labels).save_file(),
-    };
-    let Some(path) = target else {
-        return SaveOutcome::Cancelled;
+    let path = match existing {
+        Some(path) => path.to_path_buf(),
+        None => match ask_dialog(markdown_dialog(labels), DialogKind::Save) {
+            DialogAnswer::File(path) => path,
+            DialogAnswer::Cancelled => return SaveOutcome::Cancelled,
+            DialogAnswer::DidNotOpen => return SaveOutcome::DialogDidNotOpen,
+        },
     };
     save_to_path(&path, source, profile, &durable_write::write_durably)
 }
@@ -243,6 +302,8 @@ pub fn changed_on_disk(path: &Path, known: Option<ContentStamp>) -> bool {
     }
 }
 
+#[cfg(test)]
+mod dialog_tests;
 #[cfg(test)]
 mod disk_change_tests;
 #[cfg(test)]

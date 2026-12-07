@@ -171,6 +171,22 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("editor.preview", "プレビュー"),
     ("editor.source", "ソース"),
     (
+        "error.dialog.did_not_open.open",
+        "ファイルの選択画面を開けなかったため、ファイルは開かれていません。",
+    ),
+    (
+        "error.dialog.did_not_open.open_linux",
+        "ファイルの選択画面を開けなかったため、ファイルは開かれていません。選択画面を表示するには、お使いのデスクトップのファイル選択ポータルか zenity が必要です。ファイルのパスを omriss に渡して開くこともできます。",
+    ),
+    (
+        "error.dialog.did_not_open.save",
+        "ファイルの選択画面を開けなかったため、何も保存されていません。入力した内容はこのまま残っています。",
+    ),
+    (
+        "error.dialog.did_not_open.save_linux",
+        "ファイルの選択画面を開けなかったため、何も保存されていません。入力した内容はこのまま残っています。選択画面を表示するには、お使いのデスクトップのファイル選択ポータルか zenity が必要です。ファイルのパスを omriss に渡して開くこともできます。",
+    ),
+    (
         "error.input_not_received",
         "直前の入力が omriss に届かず、何も保存されていません。入力欄のテキストをコピーしてください（Ctrl+A、Ctrl+C）。",
     ),

@@ -170,6 +170,22 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("editor.preview", "Preview"),
     ("editor.source", "Source"),
     (
+        "error.dialog.did_not_open.open",
+        "The file dialog could not open, so no file was opened.",
+    ),
+    (
+        "error.dialog.did_not_open.open_linux",
+        "The file dialog could not open, so no file was opened. omriss needs your desktop's file-chooser portal, or zenity, to show it. You can also open a file by giving its path to omriss.",
+    ),
+    (
+        "error.dialog.did_not_open.save",
+        "The file dialog could not open, so nothing was saved. Your text is still here.",
+    ),
+    (
+        "error.dialog.did_not_open.save_linux",
+        "The file dialog could not open, so nothing was saved. Your text is still here. omriss needs your desktop's file-chooser portal, or zenity, to show it. You can also open a file by giving its path to omriss.",
+    ),
+    (
         "error.input_not_received",
         "Your latest typing has not reached omriss, so nothing was saved. Copy the text in the box (Ctrl+A, Ctrl+C).",
     ),
