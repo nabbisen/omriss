@@ -49,8 +49,14 @@ log_lines() { grep -c . "$W/requests.log" 2>/dev/null || true; }
 log_has_lines() { [ "$(log_lines)" -gt 0 ]; }
 result() { printf 'RESULT %-28s %s\n' "$1" "$2"; }
 fail() { result "$1" "FAIL: $2"; gui_shot "remote-images-FAIL"; log_dump; exit 1; }
-# The tree reports the sentence's own node as focused (the loaded sentence, by its words).
-gui__sentence_focused() { gui_focused | grep -qF "Remote images are loaded for this document."; }
+# The tree reports the loaded sentence's own node as focused: exactly one focused node, a paragraph in the
+# notice (a `status`, which AT-SPI calls a status bar) inside the Preview landmark. Its words are checked on
+# the page by the steps around it; the focused node has no name of its own.
+gui__sentence_focused() {
+  local got; got=$(python3 -I "$GUI_DIR/atspi_focused.py" omriss --ancestors) || return 1
+  [ "$(grep -c . <<<"$got")" = 1 ] \
+    && grep -q "^\[paragraph\] '' < \[status bar\] '' < \[landmark\] 'Preview'" <<<"$got"
+}
 log_dump() { printf '  request log (%s lines):\n' "$(log_lines)"; sed 's/^/    /' "$W/requests.log"; }
 
 gui_launch "$W/doc.md"
