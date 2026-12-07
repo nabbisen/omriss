@@ -45,6 +45,109 @@ fn the_row_menu_contains_focus_and_takes_arrows() {
     assert!(has("role", "menu"));
 }
 
+// ── RFC-090 §13.2: Rename and Delete take the same first half as the other actions ───────────────
+
+mod rename_and_delete {
+    use std::cell::Cell;
+
+    use dioxus::prelude::*;
+    use omriss_core::NodeId;
+    use omriss_ui::i18n::Locale;
+    use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw};
+
+    use super::super::NodeRowMenu;
+    use crate::structure_request::StructureRequest;
+    use crate::test_keys::{click, settle};
+    use crate::test_texts::elements_in;
+
+    /// The session, the status and the request the menu was mounted with.
+    type Mounted = (
+        Signal<EditorSession>,
+        Signal<String>,
+        Signal<Option<StructureRequest>>,
+    );
+
+    thread_local! {
+        static SIGNALS: Cell<Option<Mounted>> = const { Cell::new(None) };
+        static GONE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    const DOC: &str = "# One\nbody one\n\n# Two\nbody two\n";
+
+    /// The menu of the section "Two", or of one that is not in the document (`GONE`), while the user
+    /// reads "One".
+    fn host() -> Element {
+        let session = use_signal(|| {
+            let mut s = EditorSession::open(DOC.to_string(), None).unwrap();
+            let one = s.document_map_nodes().children[0].id;
+            s.focus(node_id_from_raw(one)).unwrap();
+            s
+        });
+        let status = use_signal(String::new);
+        let request: Signal<Option<StructureRequest>> = use_signal(|| None);
+        SIGNALS.with(|c| c.set(Some((session, status, request))));
+        let mut node: DocumentMapNode = session.read().document_map_nodes().children[1].clone();
+        if GONE.with(Cell::get) {
+            node.id = NodeId(0xdead_beef).0;
+        }
+        rsx! {
+            NodeRowMenu {
+                node,
+                session,
+                locale: use_signal(Locale::default),
+                draft: use_signal(String::new),
+                status,
+                request,
+                menu_open_for: use_signal(|| None),
+            }
+        }
+    }
+
+    fn press(label: &str, gone: bool) -> (Option<StructureRequest>, String, String) {
+        GONE.with(|g| g.set(gone));
+        let mut dom = VirtualDom::new(host);
+        dom.rebuild_in_place();
+        settle(&mut dom);
+        let button = elements_in(&dom)
+            .into_iter()
+            .find(|e| e.tag == "button" && e.text == label)
+            .and_then(|e| e.id)
+            .unwrap_or_else(|| panic!("no {label} button"));
+        click(&mut dom, button);
+        let (session, status, request) = SIGNALS.with(Cell::get).unwrap();
+        let title = session
+            .peek()
+            .current_snapshot()
+            .map(|s| s.title)
+            .unwrap_or_default();
+        (*request.peek(), status.peek().clone(), title)
+    }
+
+    #[test]
+    fn rename_and_delete_of_a_section_that_is_there_ask_for_their_dialog() {
+        for (label, expected) in [
+            ("Rename", StructureRequest::Rename),
+            ("Delete", StructureRequest::Delete),
+        ] {
+            let (request, status, title) = press(label, false);
+            assert_eq!(request, Some(expected), "{label}");
+            assert_eq!(status, "", "{label}");
+            assert_eq!(title, "Two", "the session moved to the section pointed at");
+        }
+    }
+
+    /// The section the menu points at is gone: no dialog about the section the user is reading.
+    #[test]
+    fn rename_and_delete_of_a_section_that_is_gone_ask_for_nothing_and_say_so() {
+        for label in ["Rename", "Delete"] {
+            let (request, status, title) = press(label, true);
+            assert_eq!(request, None, "{label}: a dialog about the wrong section");
+            assert_eq!(status, "error.struct.stale_node", "{label}");
+            assert_eq!(title, "One", "{label}: the session did not move");
+        }
+    }
+}
+
 // ── RFC-090 §9, §10: after a row-menu operation, the view is where the document is ───────────────
 
 mod after_an_operation {
@@ -193,20 +296,193 @@ mod after_an_operation {
     #[test]
     fn a_done_operation_leaves_the_field_on_the_node_the_session_shows_too() {
         in_runtime(|| {
-            // The user reads Two; the row menu of Two joins it into One, so the session is on
-            // One, which now holds both bodies.
+            // The user reads Two; the row menu of Two joins it into One. The join removes Two, and
+            // the session is left on no section: the view is the outline, and the field holds nothing
+            // (One's text, with Two's added, is in the document, not in the field).
             let (text_before, session, draft, status) = run("Two", "Two", |s| s.merge_focused_up());
             assert_ne!(session.read().source(), DOC, "the join was done");
             let (title, body) = shown(&session);
-            // What the field holds is the text of the node the session is on, which is not what
-            // the user was reading.
-            assert_eq!(*draft.read(), body, "on {title:?}");
+            assert_eq!(title, "", "no section is open after the join");
+            assert_eq!(
+                *draft.read(),
+                body,
+                "the field holds what the view shows: nothing"
+            );
             assert_ne!(
                 *draft.read(),
                 text_before,
                 "the field followed the document: {title:?}"
             );
             assert!(!status.read().starts_with("error."), "{:?}", status.read());
+        });
+    }
+
+    // ── RFC-090 §13.2, §13.3, §13.6: when the action does not run, and what the status says ──────
+
+    use std::cell::Cell;
+
+    /// Runs an operation that says whether it ran.
+    fn run_noting(
+        viewing: &str,
+        target: NodeId,
+        typed: Option<&str>,
+        words: &str,
+    ) -> (bool, Signal<EditorSession>, Signal<String>, Signal<String>) {
+        let mut session = Signal::new(EditorSession::open(DOC.to_string(), None).unwrap());
+        let view_id = find(&session.read().document_map_nodes(), viewing).unwrap();
+        session.write().focus(view_id).unwrap();
+        let mut draft = Signal::new(String::new());
+        let status = Signal::new(words.to_string());
+        sync(&session, &mut draft, status, Before::moving(&session));
+        if let Some(text) = typed {
+            draft.set(text.to_string());
+        }
+        let ran = Cell::new(false);
+        run_on_node(session, draft, status, target, |s| {
+            ran.set(true);
+            s.move_focused_up()
+        });
+        (ran.get(), session, draft, status)
+    }
+
+    /// §13.2: the focus is refused (the section is gone): nothing runs on the section the user
+    /// was reading, the field shows where the session is, and the status says it is gone.
+    #[test]
+    fn a_menu_for_a_section_that_is_gone_does_nothing_to_the_one_being_read() {
+        in_runtime(|| {
+            let gone = NodeId(0xdead_beef);
+            let (ran, session, draft, status) = run_noting("Two", gone, None, "");
+            assert!(
+                !ran,
+                "the operation ran on the section the user was reading"
+            );
+            assert_eq!(session.read().source(), DOC, "nothing changed");
+            let (title, body) = shown(&session);
+            assert_eq!(title, "Two", "the session did not move");
+            assert_eq!(*draft.read(), body, "the field shows the section it is on");
+            assert_eq!(*status.read(), "error.struct.stale_node");
+        });
+    }
+
+    /// §13.3: the commit of what was pending adds a heading, so the menu's ids may name another
+    /// section: the operation stops, and the status says so.
+    #[test]
+    fn a_commit_that_adds_a_heading_stops_the_operation() {
+        in_runtime(|| {
+            let target = {
+                let s = EditorSession::open(DOC.to_string(), None).unwrap();
+                find(&s.document_map_nodes(), "Two").unwrap()
+            };
+            let (ran, session, draft, status) = run_noting(
+                "One",
+                target,
+                Some("body one\n\n# Added by typing\nmore\n"),
+                "",
+            );
+            assert!(!ran, "the operation ran after the commit renamed the ids");
+            assert!(
+                session.read().source().contains("# Added by typing"),
+                "what was typed was committed, as it always is"
+            );
+            assert_eq!(*status.read(), "error.struct.stale_node");
+            let (_, body) = shown(&session);
+            assert_eq!(
+                *draft.read(),
+                body,
+                "the field shows what the session shows"
+            );
+        });
+    }
+
+    /// Not only the count: a commit that leaves as many headings, but others (typing opens a code fence
+    /// that swallows the rest, after two new headings), changes what the menu's ids name.
+    #[test]
+    fn a_commit_that_leaves_as_many_headings_but_other_ones_stops_the_operation() {
+        in_runtime(|| {
+            let target = {
+                let s = EditorSession::open(DOC.to_string(), None).unwrap();
+                find(&s.document_map_nodes(), "Two").unwrap()
+            };
+            let (ran, session, _, status) =
+                run_noting("One", target, Some("body one\n\n# A\n# B\n```\n"), "");
+            let titles: Vec<_> = session
+                .read()
+                .outline_items()
+                .into_iter()
+                .map(|i| i.title)
+                .collect();
+            assert_eq!(titles.len(), 3, "as many headings as before: {titles:?}");
+            assert!(
+                !ran,
+                "the operation ran on whatever the id names now: {titles:?}"
+            );
+            assert_eq!(*status.read(), "error.struct.stale_node");
+        });
+    }
+
+    /// The one refusal the Document Map still offers (RFC-078 §7.1: only the edited text can show it):
+    /// demoting `Title` would close a YAML metadata block, so the status says the document would be
+    /// read differently, and the document, the view and the field are as they were.
+    #[test]
+    fn the_refusal_the_map_cannot_foresee_is_said_in_its_own_words() {
+        in_runtime(|| {
+            let doc = "# A\n\n---\nnote\n\nTitle\n===\n\n# Last\nz\n";
+            let mut session = Signal::new(EditorSession::open(doc.to_string(), None).unwrap());
+            let title = find(&session.read().document_map_nodes(), "Title").unwrap();
+            let last = find(&session.read().document_map_nodes(), "Last").unwrap();
+            session.write().focus(last).unwrap();
+            let mut draft = Signal::new(String::new());
+            let status = Signal::new(String::new());
+            sync(&session, &mut draft, status, Before::moving(&session));
+            run_on_node(session, draft, status, title, |s| s.demote_focused());
+            assert_eq!(*status.read(), "error.struct.reads_differently");
+            assert_eq!(session.read().source(), doc, "nothing was written");
+            let (shown_title, body) = shown(&session);
+            assert_eq!(
+                shown_title, "Title",
+                "the session is on the section pointed at"
+            );
+            assert_eq!(*draft.read(), body);
+        });
+    }
+
+    /// The same commit without a new heading does not stop it.
+    #[test]
+    fn a_commit_that_changes_only_the_body_does_not_stop_the_operation() {
+        in_runtime(|| {
+            let target = {
+                let s = EditorSession::open(DOC.to_string(), None).unwrap();
+                find(&s.document_map_nodes(), "Two").unwrap()
+            };
+            let (ran, session, _, _) =
+                run_noting("One", target, Some("body one, typed on\n\n"), "");
+            assert!(ran);
+            assert!(session.read().source().contains("typed on"));
+        });
+    }
+
+    /// §13.6: a done operation clears the words of an earlier refusal, and only those.
+    #[test]
+    fn a_done_operation_clears_a_refusals_words_and_only_those() {
+        in_runtime(|| {
+            let two = {
+                let s = EditorSession::open(DOC.to_string(), None).unwrap();
+                find(&s.document_map_nodes(), "Two").unwrap()
+            };
+            for words in ["error.struct.level_limit", "error.struct.reads_differently"] {
+                let (ran, _, _, status) = run_noting("One", two, None, words);
+                assert!(ran);
+                assert_eq!(
+                    *status.read(),
+                    "",
+                    "{words} was about something that did not happen"
+                );
+            }
+            for words in ["status.saved", "error.save_failed"] {
+                let (ran, _, _, status) = run_noting("One", two, None, words);
+                assert!(ran);
+                assert_eq!(*status.read(), words, "{words} is not a refusal's");
+            }
         });
     }
 

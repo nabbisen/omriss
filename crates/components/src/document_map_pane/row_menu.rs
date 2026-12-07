@@ -3,7 +3,10 @@
 use dioxus::prelude::*;
 use omriss_core::{EditResult, NodeId, StructuralEditError};
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw, structural_refusal_key};
+use omriss_ui::{
+    DocumentMapNode, EditorSession, is_structural_refusal_key, node_id_from_raw,
+    structural_refusal_key,
+};
 
 use crate::draft_sync::Before;
 use crate::structure_request::StructureRequest;
@@ -11,33 +14,91 @@ use crate::structure_request::StructureRequest;
 use super::draft::{commit_draft_if_dirty, sync_draft};
 use super::node_tree::{capability_title, disabled_title};
 
-/// The one sequence of every row-menu operation on a node (RFC-090 §9, §10): commit what is
-/// pending, focus the node, run the operation, and then **show where the document is**, whether
-/// or not the operation was done.
+/// The headings of the document as the Document Map shows them: each one's id and title, in order.
+/// What a menu was opened on is a place in this; if it is not the same after a commit, the menu's id
+/// may name another section (ids are ordinal paths).
+fn outline_shape(session: &Signal<EditorSession>) -> Vec<(u64, String)> {
+    fn walk(node: &DocumentMapNode, out: &mut Vec<(u64, String)>) {
+        out.push((node.id, node.title.clone()));
+        for child in &node.children {
+            walk(child, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&session.peek().document_map_nodes(), &mut out);
+    out
+}
+
+/// What the status line says when the section a menu was opened on is not there any more.
+const STALE: &str = "error.struct.stale_node";
+
+/// The first half of every row-menu action on a node (RFC-090 §9, §13.2, §13.3): commit what is
+/// pending, check that the menu still points at the section it was opened on, and move to it.
+///
+/// It stops, with the document as it is and the field showing it, when:
+///
+/// * the commit is refused (its words are in the status line);
+/// * **the commit changed the outline** (a heading was typed in the text): the ids of the menu are
+///   ordinal paths and may now name another section, so nothing is done to it;
+/// * **the focus is refused**: the section is gone. The operation would otherwise run on the section
+///   the user was reading.
+///
+/// In the last two the status says the section no longer exists, and the field is shown again for
+/// where the session is. Otherwise it returns what the action will have been, taken before the focus
+/// moves: a move if it is refused, an edit of the structure if it is done (RFC-090 §8.1).
+fn point_at_node(
+    session: &mut Signal<EditorSession>,
+    draft: &mut Signal<String>,
+    status: &mut Signal<String>,
+    node_id: NodeId,
+) -> Option<(Before, Before)> {
+    let shape = outline_shape(session);
+    if !commit_draft_if_dirty(session, draft, status) {
+        return None;
+    }
+    if outline_shape(session) != shape {
+        sync_draft(session, draft, *status, Before::editing(session));
+        status.set(STALE.into());
+        return None;
+    }
+    let moving = Before::moving(session);
+    let editing = Before::editing(session);
+    if session.write().focus(node_id).is_err() {
+        sync_draft(session, draft, *status, moving);
+        status.set(STALE.into());
+        return None;
+    }
+    Some((moving, editing))
+}
+
+/// The one sequence of every row-menu operation on a node (RFC-090 §9, §10): [`point_at_node`], run
+/// the operation, and then **show where the document is**, whether or not the operation was done.
 ///
 /// The row menu focuses its node first. If the operation is refused the document does not
 /// change, but the focus has moved, so what the field holds (the text of the section the user was
 /// in) would sit under the heading of the section they pointed at, and the next typing would
 /// be committed into it. So a refusal re-syncs the field to the node the session is now on, like
-/// any other move to a node, and says why in the status line.
-pub(super) fn run_on_node(
+/// any other move to a node, and says why in the status line. A done operation clears the words
+/// of an earlier refusal (§13.6): they were about something that did not happen.
+pub(crate) fn run_on_node(
     mut session: Signal<EditorSession>,
     mut draft: Signal<String>,
     mut status: Signal<String>,
     node_id: NodeId,
     operation: impl FnOnce(&mut EditorSession) -> Result<EditResult, StructuralEditError>,
 ) {
-    if !commit_draft_if_dirty(&mut session, &mut draft, &mut status) {
+    let Some((moving, editing)) = point_at_node(&mut session, &mut draft, &mut status, node_id)
+    else {
         return;
-    }
-    // What this will have been, taken before the focus moves: a move if it is refused, an edit
-    // of the structure if it is done (RFC-090 §8.1).
-    let moving = Before::moving(&session);
-    let editing = Before::editing(&session);
-    let _ = session.write().focus(node_id);
+    };
     let result = operation(&mut session.write());
     match result {
-        Ok(_) => sync_draft(&session, &mut draft, status, editing),
+        Ok(_) => {
+            sync_draft(&session, &mut draft, status, editing);
+            if is_structural_refusal_key(&status.peek()) {
+                status.set(String::new());
+            }
+        }
         Err(error) => {
             sync_draft(&session, &mut draft, status, moving);
             status.set(structural_refusal_key(&error).into());
@@ -150,16 +211,15 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_rename.is_allowed(),
                     title: disabled_title(lang, &caps.can_rename),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
+                        // The same first half as every other action: a rename of the wrong section
+                        // is not offered (RFC-090 §13.2).
+                        let Some((moving, _)) =
+                            point_at_node(&mut session.clone(), &mut draft.clone(), &mut status.clone(), node_id)
+                        else {
+                            menu_open_for.set(None);
                             return;
-                        }
-                        let before = Before::moving(&session);
-                        let _ = session.write().focus(node_id);
-                        sync_draft(&session, &mut draft.clone(), status, before);
+                        };
+                        sync_draft(&session, &mut draft.clone(), status, moving);
                         request.set(Some(StructureRequest::Rename));
                         menu_open_for.set(None);
                     },
@@ -193,16 +253,13 @@ pub(super) fn NodeRowMenu(
                     role: "menuitem",
                     disabled: !caps.can_delete.is_allowed(),
                     onclick: move |_| {
-                        if !commit_draft_if_dirty(
-                            &mut session.clone(),
-                            &mut draft.clone(),
-                            &mut status.clone(),
-                        ) {
+                        let Some((moving, _)) =
+                            point_at_node(&mut session.clone(), &mut draft.clone(), &mut status.clone(), node_id)
+                        else {
+                            menu_open_for.set(None);
                             return;
-                        }
-                        let before = Before::moving(&session);
-                        let _ = session.write().focus(node_id);
-                        sync_draft(&session, &mut draft.clone(), status, before);
+                        };
+                        sync_draft(&session, &mut draft.clone(), status, moving);
                         request.set(Some(StructureRequest::Delete));
                         menu_open_for.set(None);
                     },

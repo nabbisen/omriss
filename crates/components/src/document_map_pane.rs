@@ -16,7 +16,7 @@
 mod create_buttons;
 mod draft;
 mod node_tree;
-mod row_menu;
+pub(crate) mod row_menu;
 
 use dioxus::prelude::*;
 use dioxus_swdir_tree::item_tree::node::NodeId as SwNodeId;
@@ -97,6 +97,20 @@ pub fn DocumentMapPane(
         let is_raw = session.read().is_raw();
         let format = session.read().format();
         let opening = session.read().opening();
+
+        // A row menu is for the section it was opened on: opening it moves the session there. When the
+        // session's focus leaves that section, by Back, a breadcrumb, a card or a search result, the
+        // menu closes: left open on B while the user goes to A, its actions would run with a stale
+        // idea of where they are (RFC-090 §13.4). The reads are `peek`s: this runs on the session.
+        let focused = match view {
+            ViewMode::Focus(id) => Some(id.0),
+            _ => None,
+        };
+        let open = *menu_open_for.peek();
+        if open.is_some() && open != focused {
+            menu_open_for.set(None);
+            menu_node_sig.set(None);
+        }
 
         // The item tree and the row menus' tree are rebuilt only when the
         // structure changed. A focus change alters only which row is selected
@@ -600,6 +614,8 @@ pub fn DocumentMapPane(
 
 #[cfg(test)]
 mod empty_tests;
+#[cfg(test)]
+mod menu_focus_tests;
 #[cfg(test)]
 mod opening_tests;
 #[cfg(test)]

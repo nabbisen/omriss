@@ -117,7 +117,14 @@ fn the_effect_peeks_every_signal_it_also_writes() {
         body.contains("item_tree.write()"),
         "the guard is looking at the right text"
     );
-    for signal in ["item_tree", "map_root_sig", "is_raw_sig", "format_sig"] {
+    for signal in [
+        "item_tree",
+        "map_root_sig",
+        "is_raw_sig",
+        "format_sig",
+        "menu_open_for",
+        "menu_node_sig",
+    ] {
         assert!(
             !body.contains(&format!("{signal}.read()")),
             "the effect reads `{signal}` with read(): that subscribes it to its own writes and it \

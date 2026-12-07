@@ -497,6 +497,65 @@ fn a_refused_edit_after_a_pending_move_leaves_the_view_where_the_move_went() {
     assert_eq!(page.status(), NOT_RUN);
 }
 
+// ── The Document Map's row menu (RFC-090 §13.7) ────────────────────────────────
+
+use crate::document_map_pane::row_menu::run_on_node;
+
+/// A row menu's structural edit, done while the page holds typing omriss has not received, is
+/// taken back exactly: it is an edit of the structure (`Before::editing`), not a move. Swapped with
+/// `moving`, the typing would be committed to the section it was made in and the edit would stand.
+#[test]
+fn a_row_menu_edit_that_is_done_is_taken_back_when_typing_was_late() {
+    let mut page = Page::on(SECTIONS, "Two");
+    let three = page.node("Three");
+    page.run(|s| {
+        run_on_node(s.session, s.draft, s.status, three, |session| {
+            session.move_focused_up()
+        })
+    });
+    let _ = page.render();
+    let moved = page.source();
+    assert_ne!(moved, MARKDOWN, "the move was done");
+    let sent = take();
+    assert!(!sent.is_empty(), "the field was written to");
+    for write in &sent {
+        page.answer(write, changed("\nalpha late\n\n"));
+    }
+    assert_eq!(page.source(), MARKDOWN, "the move is taken back exactly");
+    assert_eq!(page.status(), NOT_RUN);
+    assert!(
+        page.draft().contains("alpha late"),
+        "and the typing stays in the field"
+    );
+}
+
+/// A row menu's action that is refused is a move to the section pointed at: the typing is committed
+/// to the section it was made in, as any move does, and the new section is shown.
+#[test]
+fn a_row_menu_edit_that_is_refused_is_a_move_and_the_late_typing_is_committed_where_it_was_made() {
+    let mut page = Page::on(SECTIONS, "Two");
+    let one = page.node("One");
+    page.run(|s| {
+        // The first section cannot go further up.
+        run_on_node(s.session, s.draft, s.status, one, |session| {
+            session.move_focused_up()
+        })
+    });
+    let _ = page.render();
+    assert_eq!(page.source(), MARKDOWN, "a refusal changes nothing");
+    let sent = take();
+    assert!(!sent.is_empty(), "the field was written to");
+    for write in &sent {
+        page.answer(write, changed("\nalpha late\n\n"));
+    }
+    assert!(
+        page.source().contains("alpha late"),
+        "the late typing was committed: {:?}",
+        page.source()
+    );
+    assert_eq!(page.title(), "One", "and the view is where the move went");
+}
+
 /// Applied writes are done with: a later refusal does not reach back past them.
 #[test]
 fn an_applied_write_is_not_taken_back_by_a_later_refusal() {

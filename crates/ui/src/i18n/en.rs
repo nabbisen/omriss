@@ -20,11 +20,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "capability.disabled.level_limit",
-        "A heading here can't go further that way: headings run from level 1 to level 6.",
+        "This heading, or one under it, can't go further that way: headings run from level 1 to level 6.",
     ),
     (
         "capability.disabled.list_or_quote",
-        "A heading here is inside a list or a quote, where omriss does not change its level. To change it, edit it in the plain file text.",
+        "This heading, or one under it, is inside a list or a quote, where omriss does not make this change. To change it, edit it in the plain file text.",
     ),
     (
         "capability.disabled.no_parent",
@@ -272,7 +272,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "error.struct.level_limit",
-        "This heading can't go further that way: headings run from level 1 to level 6.",
+        "This heading, or one under it, can't go further that way: headings run from level 1 to level 6.",
     ),
     (
         "error.struct.no_sibling",
@@ -292,7 +292,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "error.struct.unsupported_style",
-        "This heading is inside a list or a quote, where omriss does not change its level. To change it, edit it in the plain file text.",
+        "This heading, or one under it, is inside a list or a quote, where omriss does not make this change. To change it, edit it in the plain file text.",
     ),
     ("focus.children", "Subsections"),
     ("focus.empty_body", "This section has no body yet."),

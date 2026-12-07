@@ -59,9 +59,25 @@ pub fn structural_refusal_key(error: &StructuralEditError) -> &'static str {
     }
 }
 
+/// The words [`structural_refusal_key`] can give: whether `key` is one of them. A done operation clears
+/// a refusal's words from the status line, and nothing else (RFC-090 §13.6).
+pub fn is_structural_refusal_key(key: &str) -> bool {
+    const KEYS: [&str; 8] = [
+        "error.stale_edit",
+        "error.struct.stale_node",
+        "error.struct.unsupported_style",
+        "capability.disabled.setext_two_levels",
+        "error.struct.level_limit",
+        "error.struct.cannot_move_into_descendant",
+        "error.struct.reads_differently",
+        "error.struct.not_done",
+    ];
+    KEYS.contains(&key)
+}
+
 #[cfg(test)]
 mod refusal_tests {
-    use super::structural_refusal_key;
+    use super::{is_structural_refusal_key, structural_refusal_key};
     use omriss_core::{NodeId, StructuralEditError};
 
     /// Each refusal says what is true of it (RFC-090 §10): a level at its limit is not "stale",
@@ -109,6 +125,68 @@ mod refusal_tests {
             ),
         ] {
             assert_eq!(structural_refusal_key(&error), key, "{error:?}");
+        }
+    }
+
+    /// §13.5: where a heading under this one can be the cause, the words say so, in both languages.
+    #[test]
+    fn the_words_for_a_cause_under_the_heading_say_so() {
+        use crate::i18n::{Locale, t};
+        for key in [
+            "error.struct.level_limit",
+            "error.struct.unsupported_style",
+            "capability.disabled.level_limit",
+            "capability.disabled.list_or_quote",
+        ] {
+            assert!(
+                t(Locale::En, key).starts_with("This heading, or one under it, "),
+                "{key}: {}",
+                t(Locale::En, key)
+            );
+            assert!(
+                t(Locale::Ja, key).starts_with("この見出し、またはその下の見出し"),
+                "{key}: {}",
+                t(Locale::Ja, key)
+            );
+        }
+    }
+
+    /// Every word a refusal can have is known as one, so that a done operation clears it, and
+    /// only it: other words (a save that failed, "Saved") are not a refusal's.
+    #[test]
+    fn every_refusal_key_is_known_as_one_and_nothing_else_is() {
+        let id = NodeId(1);
+        for error in [
+            StructuralEditError::RevisionMismatch {
+                expected: omriss_core::DocumentRevision(1),
+                actual: omriss_core::DocumentRevision(1),
+            },
+            StructuralEditError::StaleNode(id),
+            StructuralEditError::StaleTarget(id),
+            StructuralEditError::UnsupportedHeadingStyle,
+            StructuralEditError::SetextHasTwoLevels,
+            StructuralEditError::InvalidLevel,
+            StructuralEditError::CannotMoveIntoDescendant,
+            StructuralEditError::CannotMoveSelf,
+            StructuralEditError::NoFocusedSection,
+            StructuralEditError::CannotDeleteRoot,
+            StructuralEditError::NoAdjacentSibling,
+            StructuralEditError::UnsafePreservation,
+            StructuralEditError::InvalidSplitOffset,
+            StructuralEditError::InvalidTitle,
+            StructuralEditError::Edit(omriss_core::EditError::NothingToUndo),
+        ] {
+            let key = structural_refusal_key(&error);
+            assert!(is_structural_refusal_key(key), "{error:?}: {key}");
+        }
+        for other in [
+            "",
+            "status.saved",
+            "status.ready",
+            "error.save_failed",
+            "status.action_not_run",
+        ] {
+            assert!(!is_structural_refusal_key(other), "{other}");
         }
     }
 }

@@ -62,7 +62,7 @@ mod breadcrumb;
 mod chord;
 mod command_palette;
 mod confirm_delete_dialog;
-mod document_map_pane;
+pub(crate) mod document_map_pane;
 mod document_title;
 mod error_dialog;
 mod ext_modified_dialog;

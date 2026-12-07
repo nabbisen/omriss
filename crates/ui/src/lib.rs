@@ -52,7 +52,9 @@ pub use interface::commands::{
     listed_commands,
 };
 pub use interface::document_map::{CapabilityReasonCatalogKey, DocumentMapNode, node_id_from_raw};
-pub use interface::errors::{StructureErrorKindCatalogKey, structural_refusal_key};
+pub use interface::errors::{
+    StructureErrorKindCatalogKey, is_structural_refusal_key, structural_refusal_key,
+};
 pub use interface::node_item::NodeItem;
 pub use interface::title::{PRODUCT_NAME, display_title, window_title};
 pub use session::{

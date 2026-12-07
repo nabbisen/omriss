@@ -99,9 +99,16 @@ project adheres to [Semantic Versioning](https://semver.org/).
   nothing to join), omriss moved to the section but kept the text of the one you were in, under
   the other's heading, and what you typed next would have gone into the wrong section. Now,
   refused or not, the writing area shows the section omriss is on, and the status bar says the
-  change was not made and why (English and Japanese). The old message for "an underlined
-  heading cannot be moved" said it could not be moved at all, which is no longer so (see
-  *Added*); it now says what is true. This could happen in 0.18.0.
+  change was not made and why (English and Japanese). This could happen in 0.18.0.
+- **The row menu no longer acts on a section it cannot find, or on one whose place in the list has
+  changed.** If the section the menu was opened on is gone, nothing is done (the action used to run on
+  the section you were reading) and the status bar says so. The same when what you had typed was
+  saved first and added a heading: the menu's idea of "this section" could now be another one, so it
+  does nothing and says so. This holds for Rename and Delete too. A row menu also closes when you go
+  to another section (Back, a breadcrumb, a card, a search result) while it is open. When a change is
+  refused, the words say "This heading, or one under it" where a heading under it is the cause (the
+  level limit, a list or a quote); and when a later change is done, the earlier refusal's words leave
+  the status bar.
 - **A check that omriss's reading of the text box had not finished could leave a script waiting in
   the window.** When the writing area was closed while omriss was reading the text box back, the
   page script that had answered kept waiting for omriss to say it had the answer, and never ended.
