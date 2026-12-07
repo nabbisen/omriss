@@ -7,22 +7,38 @@
 
 use dioxus::prelude::*;
 
+/// One notice: what makes it the same notice, and its words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoticeLine {
+    /// Names this notice, whatever else is shown with it. A click dismisses **this** key, and the
+    /// row is keyed by it, so a notice that comes or goes meanwhile cannot make a click dismiss
+    /// another (RFC-083 §11.4).
+    pub key: String,
+    pub text: String,
+}
+
 #[component]
 pub fn NoticeBanner(
-    lines: Vec<String>,
+    lines: Vec<NoticeLine>,
     dismiss_label: String,
-    on_dismiss: EventHandler<usize>,
+    on_dismiss: EventHandler<String>,
 ) -> Element {
     rsx! {
-        for (index, line) in lines.into_iter().enumerate() {
-            div { key: "{index}", class: "settings-notice", role: "alert",
-                span { class: "settings-notice-text", "{line}" }
+        for line in lines {
+            div { key: "{line.key}", class: "settings-notice", role: "alert",
+                span { class: "settings-notice-text", "{line.text}" }
                 button {
                     class: "settings-notice-dismiss",
-                    onclick: move |_| on_dismiss.call(index),
+                    onclick: {
+                        let key = line.key.clone();
+                        move |_| on_dismiss.call(key.clone())
+                    },
                     "{dismiss_label}"
                 }
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

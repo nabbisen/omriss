@@ -684,10 +684,34 @@ function Run-Settings {
         if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
         Start-Sleep -Seconds 1
         $after = Read-Text $file
-        foreach ($kept in 'line_wrap = false', 'language = "ja"', 'future_key = "from a newer omriss"', 'font_size = 14') {
+        # The wrong value stays in the file as written (RFC-083 11.2): a newer omriss may have written it.
+        foreach ($kept in 'line_wrap = false', 'language = "ja"', 'future_key = "from a newer omriss"', 'font_size = "huge"') {
             if ($after.IndexOf($kept) -lt 0) { throw ('after the two actions the file lacks "' + $kept + '": ' + $after) }
         }
-        Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one is the default'
+        Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one stays in the file as written'
+
+        # 3. A file another program holds open (FileShare.None): not read, not moved and not written (RFC-083 11.5).
+        Stop-Omriss
+        $mine = $script:Utf8.GetBytes("font_size = 21`nrecent_files = [ `"/mine.md`" ]`n")
+        Reset-Profile $mine $false
+        $lock = [IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            Start-Omriss $Exe $doc $Out -KeepSettings
+            if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no notice for a file that could not be read' }
+            Save-Shot $Out 'settings-locked-notice'
+            $page = Page-Text
+            if ($page -notmatch 'could not be read, so omriss left it as it is and is using its starting settings') { throw ('the notice for a file that could not be read is not the true one: ' + ($page -replace '\s+', ' ')) }
+            if ($page -match 'could not set it aside') { throw 'a file that could not be read is said to be "not set aside"' }
+            Click-Js (Js-ByExactText 'button' '\u00ab Hide') 20 'the Hide button'
+            if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
+            Start-Sleep -Seconds 2
+            $page = Page-Text
+            if ($page -match 'could not be saved') { throw 'a write was tried on a file that could not be read' }
+            if (Test-Path $bak) { throw 'a file that could not be read was moved aside' }
+        }
+        finally { $lock.Dispose() }
+        if (-not (Same-Bytes ([IO.File]::ReadAllBytes($file)) $mine)) { throw 'the file that was held open changed' }
+        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) omriss starts, says it could not be read and left it, writes nothing and moves nothing; the bytes are as they were'
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'settings-failed' } catch { } }
     finally { try { Stop-Omriss } catch { } }

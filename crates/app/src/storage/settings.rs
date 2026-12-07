@@ -10,10 +10,13 @@
 //! recent-files list, but never document bodies or headings.
 //!
 //! Failure policy (RFC-083 §10): the user is never blocked from opening the editor by a
-//! bad config file, and never loses a setting silently. A wrong value resets that value
-//! only; a file that cannot be read is set aside, never overwritten; and in each case the
-//! user is told, in words. Settings are loaded **once**, at start (`read`), and changed
-//! through **one** writer, [`store::SettingsStore`] (`store`).
+//! bad config file, and never loses a setting silently. A wrong value is not used, and
+//! stays in the file until that setting is changed (§11.2); a file that is not TOML is set
+//! aside, one that cannot be read is left, neither is overwritten; and in each case the
+//! user is told, in words. Settings are read at start, and changed through **one** writer,
+//! [`store::SettingsStore`] (`store`), which reads the file again before each write and
+//! edits it in place (§11.1, §11.3), so that two omriss processes do not lose each other's
+//! changes.
 
 use std::path::PathBuf;
 
@@ -24,7 +27,7 @@ mod values;
 pub(crate) use read::{Loaded, Outcome, UnreadableWhy, load_settings_file};
 #[cfg(test)]
 pub(crate) use store::SaveWhy;
-pub(crate) use store::{SettingsNotice, SettingsStore};
+pub(crate) use store::{SettingsNotice, SettingsStore, SettingsUpdate};
 pub(crate) use values::SettingValue;
 
 /// Maximum number of paths kept in the recent-files list.
@@ -49,10 +52,6 @@ pub struct AppSettings {
     /// The language the user chose, as a BCP 47 tag (RFC-083 §10.7). **Absent means "follow
     /// the computer"**, detected at start, so nothing changes for anyone who never chose.
     pub language: Option<String>,
-
-    /// Keys this version does not know, kept and written back unchanged (RFC-083 §10.3): a
-    /// settings file written by a newer omriss survives a run of an older one.
-    unknown: toml::Table,
 }
 
 fn default_font_size() -> u8 {
@@ -70,7 +69,6 @@ impl Default for AppSettings {
             line_wrap: default_true(),
             document_map_visible: default_true(),
             language: None,
-            unknown: toml::Table::new(),
         }
     }
 }

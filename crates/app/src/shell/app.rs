@@ -14,16 +14,16 @@ use crate::shell::actions::{
     handle_confirm_delete, handle_ext_modified_choice, handle_load, handle_section_title_choice,
     handle_unsaved_choice,
 };
-use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
+use crate::shell::app_ctx::{AppCtx, Modal, change_settings, dismiss_notice};
 use crate::shell::dispatch::{command_for_key, dispatch, open_search_if_available};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
-use crate::storage::settings::SettingsStore;
+use crate::storage::settings::{SettingValue, SettingsStore};
 use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentSurfaces,
     DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, NoticeBanner,
-    OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction,
+    NoticeLine, OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction,
     SectionTitleChoice, SectionTitleDialog, StatusBar, StructureDialog, StructureRequest, Toolbar,
     UnreadablePane, UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
     use_focus_script, use_structure_requests,
@@ -262,18 +262,23 @@ pub fn App() -> Element {
                     },
                     // The language is remembered when it is chosen (RFC-083 §10.7).
                     on_language: move |chosen: Locale| {
-                        change_settings(ctx, |s| s.language = Some(chosen.tag().to_string()));
+                        change_settings(ctx, SettingValue::Language, |s| {
+                            s.language = Some(chosen.tag().to_string())
+                        });
                     },
                 }
                 // RFC-083 §10.6: told once, in words, until dismissed.
                 NoticeBanner {
-                    lines: notices.read().iter().map(|n| settings_notice_text(*locale.read(), n)).collect::<Vec<_>>(),
+                    lines: notices.read().iter().map(|n| NoticeLine {
+                        key: n.key(),
+                        text: settings_notice_text(*locale.read(), n),
+                    }).collect::<Vec<_>>(),
                     dismiss_label: t(*locale.read(), "settings.notice.dismiss").to_string(),
-                    on_dismiss: move |index: usize| {
+                    // By the notice itself, never by its row (RFC-083 §11.4): one added or removed
+                    // between the click and now cannot make it dismiss another.
+                    on_dismiss: move |key: String| {
                         let mut notices = notices;
-                        if index < notices.read().len() {
-                            notices.write().remove(index);
-                        }
+                        dismiss_notice(&mut notices.write(), &key);
                     },
                 }
 

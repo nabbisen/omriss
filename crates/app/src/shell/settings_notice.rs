@@ -5,7 +5,7 @@
 
 use omriss_ui::i18n::{Locale, t, t_args};
 
-use crate::storage::settings::SettingsNotice;
+use crate::storage::settings::{SettingsNotice, UnreadableWhy};
 
 /// The notices the start-up load produced, handed to the shell as launch context.
 #[derive(Debug, Clone, Default)]
@@ -36,13 +36,24 @@ pub(crate) fn settings_notice_text(locale: Locale, notice: &SettingsNotice) -> S
                 &[("backup", &backup.to_string_lossy())],
             )
         }
+        // Left where it was because it could not be read: nothing was tried on it (§11.4).
         SettingsNotice::Unreadable {
+            why: UnreadableWhy::CannotRead(_),
             file,
             kept_as: None,
-            ..
         } => t_args(
             locale,
             "settings.notice.unreadable_left",
+            &[("file", &file.to_string_lossy())],
+        ),
+        // Left where it was because it could not be set aside: the one case that says so.
+        SettingsNotice::Unreadable {
+            why: UnreadableWhy::NotToml,
+            file,
+            kept_as: None,
+        } => t_args(
+            locale,
+            "settings.notice.unreadable_not_moved",
             &[("file", &file.to_string_lossy())],
         ),
         SettingsNotice::CannotSave { why } => t_args(

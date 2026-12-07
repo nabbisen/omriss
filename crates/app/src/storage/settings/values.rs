@@ -1,8 +1,10 @@
-//! The settings' values, one at a time (RFC-083 §10.2, §10.3).
+//! The settings' values, one at a time (RFC-083 §10.2, §11.2).
 //!
-//! A file that is TOML is read **value by value**: a value of the wrong type, or out of range, takes
-//! its default and is named; every other value is used. A key this version does not know is kept
-//! and written back as it was.
+//! A file that is TOML is read **value by value**: a value of the wrong type, or out of range, is not
+//! used (this session takes the starting value) and is named; every other value is used. **Nothing is
+//! removed from the file by reading**: a value this build cannot read, and a key it does not know, stay
+//! as written (the store edits the file in place, `store.rs`), until this build writes that setting
+//! itself.
 
 use super::AppSettings;
 use omriss_ui::i18n::Locale;
@@ -11,6 +13,9 @@ use omriss_ui::i18n::Locale;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingValue {
     RecentFiles,
+    /// A recent list with some entries that are not text: the others are used (§11.2). Named as
+    /// "some entries of the recent files list". Written as `recent_files`, like the whole list.
+    SomeRecentFiles,
     FontSize,
     LineWrap,
     DocumentMap,
@@ -21,7 +26,7 @@ impl SettingValue {
     /// The key in the file.
     pub(crate) fn key(self) -> &'static str {
         match self {
-            SettingValue::RecentFiles => "recent_files",
+            SettingValue::RecentFiles | SettingValue::SomeRecentFiles => "recent_files",
             SettingValue::FontSize => "font_size",
             SettingValue::LineWrap => "line_wrap",
             SettingValue::DocumentMap => "document_map_visible",
@@ -33,6 +38,7 @@ impl SettingValue {
     pub(crate) fn name_key(self) -> &'static str {
         match self {
             SettingValue::RecentFiles => "settings.name.recent_files",
+            SettingValue::SomeRecentFiles => "settings.name.some_recent_files",
             SettingValue::FontSize => "settings.name.font_size",
             SettingValue::LineWrap => "settings.name.line_wrap",
             SettingValue::DocumentMap => "settings.name.document_map",
@@ -42,8 +48,9 @@ impl SettingValue {
 
     /// Every setting, for the tests that check each one has words.
     #[cfg(test)]
-    pub(crate) const ALL: [SettingValue; 5] = [
+    pub(crate) const ALL: [SettingValue; 6] = [
         SettingValue::RecentFiles,
+        SettingValue::SomeRecentFiles,
         SettingValue::FontSize,
         SettingValue::LineWrap,
         SettingValue::DocumentMap,
@@ -53,8 +60,8 @@ impl SettingValue {
 
 impl AppSettings {
     /// Reads settings from a parsed table, one value at a time. Returns them and the values that
-    /// were wrong, each reset to its default. A value that is absent is not wrong: an older file
-    /// has no `language`.
+    /// were wrong, each at its default for this session (the file keeps what it said). A value that
+    /// is absent is not wrong: an older file has no `language`.
     pub(crate) fn from_table(mut table: toml::Table) -> (Self, Vec<SettingValue>) {
         let mut reset = Vec::new();
         let mut settings = AppSettings::default();
@@ -63,7 +70,8 @@ impl AppSettings {
             None => {}
             Some(toml::Value::Array(items)) => {
                 // A list is one value, but one wrong entry should not cost the others: the
-                // entries that are text are kept, and the list is named as repaired.
+                // entries that are text are used, and the list is named as "some entries" (§11.2).
+                // None that is text: the whole list is named.
                 let mut wrong = false;
                 for item in items {
                     match item {
@@ -73,7 +81,11 @@ impl AppSettings {
                 }
                 settings.recent_files.truncate(super::MAX_RECENT);
                 if wrong {
-                    reset.push(SettingValue::RecentFiles);
+                    reset.push(if settings.recent_files.is_empty() {
+                        SettingValue::RecentFiles
+                    } else {
+                        SettingValue::SomeRecentFiles
+                    });
                 }
             }
             Some(_) => reset.push(SettingValue::RecentFiles),
@@ -102,61 +114,15 @@ impl AppSettings {
 
         match table.remove(SettingValue::Language.key()) {
             None => {}
-            // An unknown tag is a wrong value (§10.7): it is not kept, and the language is
-            // detected as if none had been chosen.
+            // An unknown tag is a wrong value (§10.7): this session does not use it and detects the
+            // language as if none had been chosen. The file keeps it (§11.2): a newer omriss's.
             Some(toml::Value::String(tag)) if Locale::from_tag(&tag).is_some() => {
                 settings.language = Some(tag)
             }
             Some(_) => reset.push(SettingValue::Language),
         }
 
-        // What is left is not ours: kept as it was.
-        settings.unknown = table;
+        // What is left is not ours, and is not read into anything: the file keeps it.
         (settings, reset)
-    }
-
-    /// The file's contents as a table: the settings this version knows, and every key it does not,
-    /// as they were read.
-    pub(crate) fn to_table(&self) -> toml::Table {
-        let mut table = self.unknown.clone();
-        table.insert(
-            SettingValue::RecentFiles.key().into(),
-            toml::Value::Array(
-                self.recent_files
-                    .iter()
-                    .map(|p| toml::Value::String(p.clone()))
-                    .collect(),
-            ),
-        );
-        table.insert(
-            SettingValue::FontSize.key().into(),
-            toml::Value::Integer(i64::from(self.font_size)),
-        );
-        table.insert(
-            SettingValue::LineWrap.key().into(),
-            toml::Value::Boolean(self.line_wrap),
-        );
-        table.insert(
-            SettingValue::DocumentMap.key().into(),
-            toml::Value::Boolean(self.document_map_visible),
-        );
-        if let Some(tag) = &self.language {
-            table.insert(
-                SettingValue::Language.key().into(),
-                toml::Value::String(tag.clone()),
-            );
-        }
-        table
-    }
-
-    /// The text of the settings file.
-    pub(crate) fn to_toml(&self) -> std::io::Result<String> {
-        toml::to_string_pretty(&self.to_table()).map_err(std::io::Error::other)
-    }
-
-    /// The keys this version does not know (for tests).
-    #[cfg(test)]
-    pub(crate) fn unknown_keys(&self) -> &toml::Table {
-        &self.unknown
     }
 }

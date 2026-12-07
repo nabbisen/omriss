@@ -420,13 +420,17 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.name.line_wrap", "行の折り返し"),
     ("settings.name.recent_files", "最近使ったファイルの一覧"),
     (
+        "settings.name.some_recent_files",
+        "最近使ったファイルの一覧の一部の項目",
+    ),
+    (
         "settings.notice.cannot_save",
-        "設定を保存できませんでした（{why}）。今の変更は、omriss を閉じるまで有効です。",
+        "設定を保存できませんでした（{why}）。今の変更は、omriss を閉じるまで有効です。次に設定を変えたとき、もう一度保存を試みます。",
     ),
     ("settings.notice.dismiss", "閉じる"),
     (
         "settings.notice.repaired",
-        "一部の設定を読み込めなかったため、初期の状態に戻しました（{names}）。ほかの設定はそのままです。",
+        "一部の設定を読み込めませんでした（{names}）。それらは使わず、設定ファイルにはそのまま残します。omriss で変更すると書き換わります。ほかの設定は、そのまま使っています。",
     ),
     (
         "settings.notice.unreadable_kept",
@@ -434,6 +438,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "settings.notice.unreadable_left",
+        "設定ファイル {file} を読み込めなかったため、ファイルはそのままにして、初期の設定で動いています。今回は設定を保存しません。",
+    ),
+    (
+        "settings.notice.unreadable_not_moved",
         "設定ファイル {file} を読み込めず、別の場所に移すこともできませんでした。初期の設定で動いており、今回は設定を保存しません。ファイルはそのまま残ります。",
     ),
     (

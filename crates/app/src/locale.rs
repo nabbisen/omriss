@@ -10,17 +10,16 @@
 use omriss_ui::i18n::Locale;
 
 /// Detects the startup locale: the OS's preferred UI language if it maps to
-/// a locale this build ships, else English. There is no persisted explicit
-/// user locale choice today (`AppSettings` carries no such field) for this
-/// to take precedence over — RFC-043's "explicit setting if present" step
-/// has nothing to read yet.
+/// a locale this build ships, else English. The language the user chose, kept in
+/// `AppSettings::language` (RFC-083 §10.7), takes precedence over this: see
+/// [`startup_locale`], which is what the app starts with.
 pub(crate) fn detect_locale() -> Locale {
     locale_from_tag_or_default(os_locale_tag())
 }
 
 /// The language to start in (RFC-083 §10.7): the one the user chose, if the settings hold one,
 /// otherwise the one detected. **Absent means "follow the computer".** A stored tag this build does
-/// not ship never gets here: the loader resets it, and says so.
+/// not ship never gets here: the loader does not use it, says so, and leaves it in the file (§11.2).
 pub(crate) fn startup_locale(
     settings: &crate::storage::settings::AppSettings,
     detected: Locale,

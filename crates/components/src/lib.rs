@@ -98,7 +98,7 @@ pub use history_keys::{
     is_history_key,
 };
 pub use navigation::{Direction, go};
-pub use notice_banner::NoticeBanner;
+pub use notice_banner::{NoticeBanner, NoticeLine};
 pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;
 pub use preview_pane::PreviewPane;

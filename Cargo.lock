@@ -3118,6 +3118,7 @@ dependencies = [
  "rfd 0.18.0",
  "serde",
  "toml",
+ "toml_edit 0.20.2",
  "windows",
 ]
 

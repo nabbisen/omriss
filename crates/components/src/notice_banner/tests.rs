@@ -1,0 +1,63 @@
+//! RFC-083 §11.4: a notice is dismissed by what it is, never by its row.
+
+use dioxus::prelude::*;
+
+use super::{NoticeBanner, NoticeLine};
+use crate::test_keys::click;
+use crate::test_texts::elements_in;
+
+thread_local! {
+    static DISMISSED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn host() -> Element {
+    let lines = vec![
+        NoticeLine {
+            key: "first".into(),
+            text: "One".into(),
+        },
+        NoticeLine {
+            key: "second".into(),
+            text: "Two".into(),
+        },
+    ];
+    rsx! {
+        NoticeBanner {
+            lines,
+            dismiss_label: "Dismiss".to_string(),
+            on_dismiss: |key: String| DISMISSED.with(|d| d.borrow_mut().push(key)),
+        }
+    }
+}
+
+#[test]
+fn a_click_dismisses_the_notice_it_is_on_by_its_key() {
+    DISMISSED.with(|d| d.borrow_mut().clear());
+    let mut dom = VirtualDom::new(host);
+    dom.rebuild_in_place();
+    let buttons: Vec<_> = elements_in(&dom)
+        .into_iter()
+        .filter(|e| e.tag == "button")
+        .collect();
+    assert_eq!(buttons.len(), 2);
+    click(&mut dom, buttons[1].id.expect("a listener"));
+    click(&mut dom, buttons[0].id.expect("a listener"));
+    assert_eq!(
+        DISMISSED.with(|d| d.borrow().clone()),
+        vec!["second".to_string(), "first".to_string()]
+    );
+}
+
+#[test]
+fn each_notice_is_an_alert_with_its_words() {
+    let dom = {
+        let mut dom = VirtualDom::new(host);
+        dom.rebuild_in_place();
+        dom
+    };
+    let alerts: Vec<_> = elements_in(&dom)
+        .into_iter()
+        .filter(|e| e.attr("role") == Some("alert"))
+        .collect();
+    assert_eq!(alerts.len(), 2);
+}

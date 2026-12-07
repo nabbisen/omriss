@@ -8,7 +8,9 @@ use omriss_ui::i18n::{Locale, t};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::DialogLabels;
-use crate::storage::settings::{AppSettings, SettingsNotice, SettingsStore};
+use crate::storage::settings::{
+    AppSettings, SettingValue, SettingsNotice, SettingsStore, SettingsUpdate,
+};
 
 use omriss_components::SectionTitleAction;
 use omriss_components::draft_sync::{self, Before};
@@ -79,14 +81,39 @@ impl AppCtx {
     }
 }
 
-/// Changes a setting. **The one writer** (RFC-083 §10.5): it changes the copy the shell holds and
-/// writes it, and if the write fails it says so, once. Nothing reads the file again.
-pub(crate) fn change_settings(mut ctx: AppCtx, change: impl FnOnce(&mut AppSettings)) {
-    let told = ctx.settings.write().update(change);
-    if let Some(notice) = told {
-        ctx.notices.write().push(notice);
+/// Changes the setting `touched`. **The one writer** (RFC-083 §10.5, §11.1): the store reads the file
+/// again, applies the change to what it read and edits the file in that one value; if that fails it
+/// says so, once. A "could not be saved" notice goes when a later write succeeds, because it is no
+/// longer true (§11.4).
+pub(crate) fn change_settings(
+    mut ctx: AppCtx,
+    touched: SettingValue,
+    change: impl FnOnce(&mut AppSettings),
+) {
+    let update = ctx.settings.write().update(touched, change);
+    apply_update(&mut ctx.notices.write(), update);
+}
+
+/// What a change did, in what the user has been told: a notice that is no longer true goes, one that is new
+/// is added once (§11.4).
+pub(crate) fn apply_update(notices: &mut Vec<SettingsNotice>, update: SettingsUpdate) {
+    if update.saved {
+        notices.retain(|n| !matches!(n, SettingsNotice::CannotSave { .. }));
+    }
+    for notice in update.notices {
+        if !notices.iter().any(|n| n.key() == notice.key()) {
+            notices.push(notice);
+        }
     }
 }
+
+/// Dismisses the notice named `key`: by what it is, never by the row it was in (§11.4).
+pub(crate) fn dismiss_notice(notices: &mut Vec<SettingsNotice>, key: &str) {
+    notices.retain(|n| n.key() != key);
+}
+
+#[cfg(test)]
+mod tests;
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 //

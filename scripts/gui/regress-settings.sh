@@ -9,7 +9,8 @@
 #               everything) leave it so; the notice is dismissed; a restart has no notice and remembers the map.
 #   repaired    TOML with a wrong text size. The notice names it; the other values (line wrapping, a chosen
 #               language that wins over the computer's, a key from a newer omriss) are kept through the same two
-#               actions; the restart is clean.
+#               actions; **the wrong value stays in the file as written** (RFC-083 §11.2), so the notice is there
+#               at the restart too: true each time.
 #   unreadable  mode 000. The notice says nothing is saved in this session; the file's bytes are unchanged after
 #               the same two actions, and nothing was moved. (Skipped when the user can read anything.)
 #
@@ -29,6 +30,14 @@ printf '# Notes\n\nSome words.\n' > "$W/doc.md"
 # The whole text of the page (the accessible tree truncates text; this does not).
 page() { python3 -W ignore -I "$GUI_DIR/atspi_text.py" omriss section ''; }
 page_has() { local t; t=$(page 2>/dev/null) || return 1; grep -qF -- "$1" <<<"$t"; }
+# page_lacks TEXT — the page was read, it is the application's page (it holds the document's title), and
+# TEXT is not on it. `page_has X && fail` passed when the page could not be read at all: an absence is
+# only shown on a page that was read (RFC-083 §11.6).
+page_lacks() {
+  local t; t=$(page 2>/dev/null) || return 1
+  grep -qF -- "Notes" <<<"$t" || return 1
+  ! grep -qF -- "$1" <<<"$t"
+}
 
 result() { printf 'RESULT %-12s %-46s %s\n' "$1" "$2" "$3"; }
 fail() { result "$1" "$2" "FAIL: $3"; gui_shot "settings-FAIL-$1"; exit 1; }
@@ -80,33 +89,36 @@ for c in "${cases[@]}"; do
       gui_shot "settings-damaged-notice"
       gui_press button 'Dismiss'
 
-      page_has "could not be read, so omriss" && fail "$c" "dismissed" "the notice is still there"
+      page_has "Notes" || fail "$c" "the page can be read" "no page text"
+      page_lacks "could not be read, so omriss" || fail "$c" "dismissed" "the notice is still there (or the page cannot be read)"
       result "$c" "dismissed" "pass"
       gui_quit
       gui_launch "$W/doc.md"
-      page_has "could not be read" && fail "$c" "restart is clean" "a notice came back"
+      page_has "Notes" || fail "$c" "the page can be read" "no page text"
+      page_lacks "could not be read" || fail "$c" "restart is clean" "a notice came back (or the page cannot be read)"
       gui_tree_has "Show Document Map" || fail "$c" "the map is still hidden" "it is shown"
       result "$c" "restart: no notice, the map choice kept" "pass"
       ;;
     repaired)
-      page_has "were set back to how they start: text size" || fail "$c" "the notice names the value" "$(page | head -c 300)"
+      page_has "Some of your settings could not be read: text size" || fail "$c" "the notice names the value" "$(page | head -c 300)"
       gui_tree_has "Open…" || fail "$c" "the language the file chose (English) wins over the computer's (Japanese)" "the toolbar is not English"
       result "$c" "notice names text size; the chosen language wins" "pass"
       hide_the_map
       [ "$(toml_get "$SETTINGS" line_wrap)" = false ] || fail "$c" "line_wrap kept" "$(cat "$SETTINGS")"
       [ "$(toml_get "$SETTINGS" language)" = en ] || fail "$c" "language kept" "$(cat "$SETTINGS")"
       [ "$(toml_get "$SETTINGS" future_key)" = "from a newer omriss" ] || fail "$c" "the unknown key kept" "$(cat "$SETTINGS")"
-      [ "$(toml_get "$SETTINGS" font_size)" = 14 ] || fail "$c" "the wrong value is the default" "$(cat "$SETTINGS")"
-      result "$c" "other values and the unknown key kept" "pass"
+      [ "$(toml_get "$SETTINGS" font_size)" = huge ] || fail "$c" "the wrong value stays as written" "$(cat "$SETTINGS")"
+      result "$c" "other values, the unknown key and the wrong value kept" "pass"
       gui_press button 'Dismiss'
       gui_quit
       gui_launch "$W/doc.md"
-      page_has "were set back" && fail "$c" "restart is clean" "the notice came back"
-      result "$c" "restart: clean" "pass"
+      page_has "Some of your settings could not be read: text size" || fail "$c" "the notice is true at every start while the file holds it" "$(page | head -c 300)"
+      result "$c" "restart: the notice again (the file still holds it)" "pass"
       export OMRISS_GUI_LANG=$LANG_WAS
       ;;
     unreadable)
-      page_has "will not save settings in this session" || fail "$c" "the notice says nothing is saved" "$(page | head -c 300)"
+      page_has "Settings are not saved in this session" || fail "$c" "the notice says nothing is saved" "$(page | head -c 300)"
+      page_lacks "could not set it aside" || fail "$c" "a file that could not be read is not said to be 'not set aside'" "the could-not-move words are on the page (or the page cannot be read)"
       result "$c" "notice: no settings saved this session" "pass"
       hide_the_map
       chmod_back

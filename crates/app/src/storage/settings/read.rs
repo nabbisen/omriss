@@ -1,7 +1,8 @@
 //! The loader (RFC-083 §10.1, §10.4): one file, three outcomes.
 //!
 //! * **Read**: every value is used. A missing file is not a fault: it is "Read" with the defaults.
-//! * **Repaired**: the file is TOML but some values were wrong; each took its default.
+//! * **Repaired**: the file is TOML but some values were wrong; each is not used, and the file keeps
+//!   it as written until this build writes that setting itself (§11.2).
 //! * **Unreadable**: the file exists but cannot be read, or is not TOML.
 //!
 //! **An unreadable file is never overwritten.** One that is not TOML is moved aside, to
@@ -42,6 +43,9 @@ pub(crate) struct Loaded {
     /// Whether this session may write the file. `false` when the file could not be read, or could
     /// not be moved aside: what it holds is not ours to overwrite.
     pub writable: bool,
+    /// The file's text, when it was read and is TOML: what an edit starts from (RFC-083 §11.3). `None`
+    /// when there is no file, or none that this session may use.
+    pub text: Option<String>,
 }
 
 /// The backup's path: `settings.toml.bak` beside the file.
@@ -51,8 +55,9 @@ pub(crate) fn backup_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Loads the settings file at `path`. This is the one reader: it is called at start-up and nowhere else
-/// (`settings_tests::only_start_up_loads_the_settings_file` holds the source to it).
+/// Loads the settings file at `path`. This is the one reader: it is called at start-up, and by the store
+/// before each write, which edits what it read (RFC-083 §11.1), and nowhere else
+/// (`one_reader_one_writer::only_the_store_reads_the_settings_file` holds the source to it).
 pub(crate) fn load_settings_file(path: &Path) -> Loaded {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -62,6 +67,7 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
                 settings: AppSettings::default(),
                 outcome: Outcome::Read,
                 writable: true,
+                text: None,
             };
         }
         // It is there and cannot be read: it is not ours to touch.
@@ -73,16 +79,19 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
                     kept_as: None,
                 },
                 writable: false,
+                text: None,
             };
         }
     };
     // (A byte order mark an editor on Windows may have added is read past by the TOML reader itself:
     // `a_byte_order_mark_is_not_part_of_the_text` holds that.)
-    let table = std::str::from_utf8(&bytes)
-        .ok()
-        .and_then(|text| toml::from_str::<toml::Table>(text).ok());
-    match table {
-        Some(table) => {
+    let parsed = std::str::from_utf8(&bytes).ok().and_then(|text| {
+        toml::from_str::<toml::Table>(text)
+            .ok()
+            .map(|table| (table, text.to_string()))
+    });
+    match parsed {
+        Some((table, text)) => {
             let (settings, reset) = AppSettings::from_table(table);
             let outcome = if reset.is_empty() {
                 Outcome::Read
@@ -93,6 +102,7 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
                 settings,
                 outcome,
                 writable: true,
+                text: Some(text),
             }
         }
         None => {
@@ -106,6 +116,7 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
                     kept_as: moved.then_some(backup),
                 },
                 writable: moved,
+                text: None,
             }
         }
     }

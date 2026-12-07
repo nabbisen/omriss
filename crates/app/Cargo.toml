@@ -31,6 +31,7 @@ keyboard-types      = { workspace = true }
 dirs                = { workspace = true }
 serde               = { workspace = true }
 toml                = { workspace = true }
+toml_edit           = { workspace = true }
 
 # Task 013: Windows-only startup locale detection (GetUserPreferredUILanguages).
 # Already in the dependency tree transitively via tao/wry (dioxus-desktop's

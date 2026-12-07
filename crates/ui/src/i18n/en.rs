@@ -419,13 +419,17 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.name.line_wrap", "line wrapping"),
     ("settings.name.recent_files", "the recent files list"),
     (
+        "settings.name.some_recent_files",
+        "some entries of the recent files list",
+    ),
+    (
         "settings.notice.cannot_save",
-        "Your settings could not be saved: {why}. What you change now is used until you close omriss.",
+        "Your settings could not be saved: {why}. What you change now is used until you close omriss, and omriss will try again the next time a setting changes.",
     ),
     ("settings.notice.dismiss", "Dismiss"),
     (
         "settings.notice.repaired",
-        "Some of your settings could not be read and were set back to how they start: {names}. Your other settings are kept.",
+        "Some of your settings could not be read: {names}. omriss is not using them, and keeps them in your settings file as they are until you change them in omriss. Your other settings are used as they are.",
     ),
     (
         "settings.notice.unreadable_kept",
@@ -433,6 +437,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "settings.notice.unreadable_left",
+        "Your settings file {file} could not be read, so omriss left it as it is and is using its starting settings. Settings are not saved in this session.",
+    ),
+    (
+        "settings.notice.unreadable_not_moved",
         "Your settings file {file} could not be read, and omriss could not set it aside. omriss is using its starting settings and will not save settings in this session, so the file stays as it is.",
     ),
     (

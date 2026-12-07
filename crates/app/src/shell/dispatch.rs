@@ -15,6 +15,7 @@ use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save
 use crate::shell::app_ctx::{
     AppCtx, change_settings, commit_pending, leave_raw_guarded, sync_draft,
 };
+use crate::storage::settings::SettingValue;
 use omriss_components::draft_sync::{self, Before};
 use omriss_components::{Direction, HistoryKey, OverviewKey, act_on_history, act_on_overview, go};
 
@@ -40,7 +41,9 @@ pub(crate) fn toggle_document_map(mut ctx: AppCtx) {
     ctx.map_visible.set(visible);
     // Through the one writer (RFC-083 §10.5): the map still does what was asked if this cannot be
     // saved, and the user is told, once.
-    change_settings(ctx, |s| s.document_map_visible = visible);
+    change_settings(ctx, SettingValue::DocumentMap, |s| {
+        s.document_map_visible = visible
+    });
 }
 
 // ── The dispatcher ────────────────────────────────────────────────────────────

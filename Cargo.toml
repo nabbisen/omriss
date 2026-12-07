@@ -58,6 +58,9 @@ pulldown-cmark      = { version = "0.13", default-features = false }
 # general
 serde               = { version = "1", features = ["derive"] }
 toml                = "0.8"
+# Settings are edited in place (RFC-083 §11.3): comments, key order and formatting stay. The line
+# `toml` 0.8 is built on, so it is already in the tree: this adds a direct edge, not a crate.
+toml_edit           = "0.20"
 
 # test
 criterion           = { version = "0.5", features = ["html_reports"] }
