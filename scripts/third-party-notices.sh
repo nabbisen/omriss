@@ -107,7 +107,7 @@ import hashlib, json, os, re, sys
 notices, tree, about, loader_sha256, rust_mit_sha256, rust_apache_sha256 = sys.argv[1:7]
 std_parts = dict(zip(("addr2line's LICENSE-MIT", "object's LICENSE-MIT", "compiler_builtins' LICENSE.txt",
                       "libm's LICENSE.txt"), sys.argv[7:11]))
-OWN = {"omriss", "omriss-components", "omriss-core", "omriss-ui"}
+OWN = {"omriss", "omriss-components", "omriss-core", "omriss-source-text", "omriss-ui"}
 # cargo-about evaluates cfg() against all the targets at once, so it lists these although no single
 # target builds them. More notices than needed, never fewer; a new name here is looked at first.
 OVER_LISTED = {"uds_windows", "winapi", "windows_x86_64_gnu"}

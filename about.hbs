@@ -18,7 +18,7 @@ This file is generated from `Cargo.lock`. Do not edit it: run
 ## {{{name}}} (`{{{id}}}`)
 
 {{#each used_by}}
-{{#unless (or (eq crate.name "omriss") (eq crate.name "omriss-components") (eq crate.name "omriss-core") (eq crate.name "omriss-ui"))}}
+{{#unless (or (eq crate.name "omriss") (eq crate.name "omriss-components") (eq crate.name "omriss-core") (eq crate.name "omriss-ui") (eq crate.name "omriss-source-text"))}}
 - {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} <{{{crate.repository}}}>{{/if}}{{#unless ../source_path}}{{#if crate.authors}}, by {{#each crate.authors}}{{#unless @first}}; {{/unless}}{{{this}}}{{/each}}{{/if}}{{/unless}}
 {{/unless}}
 {{/each}}
