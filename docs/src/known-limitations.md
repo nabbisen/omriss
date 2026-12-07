@@ -106,6 +106,20 @@ exactly as written, HTML included. If you need to see how a document's HTML
 actually renders, open it in a web browser or a dedicated Markdown renderer
 outside omriss.
 
+### Remote Images Wait Until You Ask
+
+The preview does not load an image from a web address (`http:` or `https:`, or
+written as `//host/…`) until you press **Load remote images** in the notice at the
+top of the preview. Until then each one is a box that says "Remote image not loaded",
+with its description and its address as text. Loading an image tells its server
+your address and when you opened the document, which matters for a document someone
+else sent you.
+
+The choice is for the open document and this session only. It is not saved, so a
+document you open again starts with its remote images waiting.
+
+**By design** (RFC-064 §9e). See PRIVACY.md §4.
+
 ---
 
 ## Heading Style Limitations

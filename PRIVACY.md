@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective:** 2026-10-21
+**Effective:** 2026-12-07
 
 ## 1. Summary
 
@@ -8,8 +8,9 @@ omriss is a local-first desktop editor. It has no account, no telemetry, no
 analytics, no crash reporting, no advertising, and no update check. It sends
 nothing about you or your documents anywhere.
 
-There is one exception, and it is the only one: previewing a Markdown document
-that links to a remote image will load that image. See §4.
+There is one exception, and it is the only one: a Markdown document that links
+to a remote image can load that image in the preview, but only after you press
+**Load remote images**. Until you do, nothing is requested. See §4.
 
 ## 2. Information we collect
 
@@ -41,15 +42,26 @@ omriss never copies them elsewhere and never scans your filesystem.
 
 ## 4. Remote images in Markdown preview
 
-If a Markdown document contains an image with an `http` or `https` address —
-`![alt](https://example.com/image.png)` — then opening the **preview** for that
-document makes your computer request that image from that server. The server
-will see your IP address and the fact that something requested the image. This
-is how any Markdown preview works, but you should know it is the one case where
-viewing a document reaches the network.
+A Markdown document can contain an image that lives on another computer:
+`![alt](https://example.com/image.png)`. Loading it makes your computer request it
+from that server, and the server sees your IP address and that something
+requested the image. This matters for documents you did not write: someone can
+use a remote image to learn when you opened their document.
 
-This matters for documents you did not write. A document from someone else can
-use a remote image to learn when you opened it.
+**omriss does not load remote images until you ask.** When you open the preview,
+a remote image is shown as a box that says "Remote image not loaded", with the
+image's description and its address as plain text. At the top of the preview a
+notice says how many remote images are waiting, so that no one can tell you
+opened the document, and offers **Load remote images**. Press it and the
+document is shown as written.
+
+- The choice belongs to the document you have open, for this session only. When
+  you open another document, or the same one again, remote images wait again.
+- The choice is not stored anywhere. omriss keeps no list of documents you
+  trust: such a list would itself be a record of what you read.
+- Images next to your document, written as a relative path
+  (`![alt](pictures/photo.png)`), are not remote and are not affected.
+- Links are not images. A link is only followed when you follow it.
 
 What omriss does *not* do:
 
@@ -58,9 +70,6 @@ What omriss does *not* do:
 - Link and image addresses using schemes other than `http`, `https`, `mailto`
   or a relative path are discarded.
 - The plain file text view never loads anything remote.
-
-If this concerns you, do not open the preview for documents you do not trust;
-the editor and the plain file text view are unaffected.
 
 ## 5. File and system access
 

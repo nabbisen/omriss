@@ -17,6 +17,9 @@ report says so and the architect decides, instead of handing the owner a step.
 - **Truth is the saved file's bytes**, read back after the action.
 - **The page is read, never written**, through WebView2's DevTools port (opened by the policy
   `AdditionalBrowserArguments`, set on the disposable runner).
+- **What the page asks the network for is read from DevTools' events** (`Network.requestWillBeSent`,
+  `Enable-CdpNetwork` and `Get-NetRequests`), which fire when the page decides to ask, before any
+  connection is tried: a request to a port with no listener is seen, which is all the `remote` item needs.
 - **The native file dialog is found by UI Automation** (a `#32770` window of the application) and
   driven with keys: the name is typed, Enter opens or saves, Escape cancels. UI Automation's
   `SetValue` on the dialog's controls timed out on the runner.
@@ -26,7 +29,7 @@ report says so and the architect decides, instead of handing the owner a step.
 | File | What it is |
 |---|---|
 | `lib.ps1` | the helpers: input, windows, the page, the dialog, results |
-| `checks.ps1` | the items: `typing`, `large`, `japanese`, `language`, `reduced`, `dialog`, `measure` |
+| `checks.ps1` | the items: `typing`, `large`, `japanese`, `language`, `reduced`, `dialog`, `remote`, `measure` |
 | `install-japanese.ps1` | installs the Japanese input method the `japanese` item types through |
 
 ## Results

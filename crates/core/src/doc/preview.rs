@@ -53,6 +53,89 @@ fn is_allowed_destination(url: &str) -> bool {
     )
 }
 
+/// What the preview does with an image, by where its destination points (RFC-064 §9e.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageDestination {
+    /// A relative reference with no scheme and no authority: a path, with or without a
+    /// fragment. It resolves against the document's own origin, never the network. Shown at once.
+    Local,
+    /// Anything that can reach another host: `http:`, `https:`, and every scheme-relative
+    /// spelling (`//host`, `\\host`, `/\host`, `\/host`). Waits for the reader (§9d), and **so
+    /// does anything this function cannot classify**.
+    Remote,
+    /// What H2 drops (`javascript:`, `data:`, `file:`, ...): the image gets no `src` at all.
+    Refused,
+}
+
+/// A URL as a browser reads it before it parses it (WHATWG URL, basic URL parser): leading and
+/// trailing C0 controls and spaces are stripped, and every tab and line break is removed wherever
+/// it is. `java<TAB>script:` is the scheme `javascript` to a WebView.
+fn as_a_browser_reads_it(url: &str) -> String {
+    url.trim_matches(|c: char| c <= ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect()
+}
+
+/// The scheme of `url` as a browser finds it: a letter, then letters, digits, `+`, `-` or `.`, up
+/// to the first colon. Anything else before the colon means no scheme: the reference is relative.
+fn scheme_of(url: &str) -> Option<&str> {
+    let scheme = &url[..url.find(':')?];
+    let mut chars = scheme.chars();
+    let first = chars.next()?;
+    (first.is_ascii_alphabetic()
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')))
+    .then_some(scheme)
+}
+
+/// Classifies an image's destination (RFC-064 §9e.1). One function, and the only decision about it.
+/// **Local only by an allow list**: what is unclear is remote.
+pub fn image_destination(url: &str) -> ImageDestination {
+    let read = as_a_browser_reads_it(url);
+    // Two slashes of either kind start an authority (a browser reads `\` as `/`). On Windows the
+    // page's own base is an http origin, so these are network fetches there.
+    let mut first_two = read.chars().take(2);
+    if matches!(
+        (first_two.next(), first_two.next()),
+        (Some('/' | '\\'), Some('/' | '\\'))
+    ) {
+        return ImageDestination::Remote;
+    }
+    match scheme_of(&read) {
+        None => ImageDestination::Local,
+        // What H2 allows and is not local: remote. `mailto:` cannot be fetched as an image, but it
+        // is not a local path either, so it waits with the rest.
+        Some(scheme)
+            if ["http", "https", "mailto"]
+                .iter()
+                .any(|s| scheme.eq_ignore_ascii_case(s)) =>
+        {
+            ImageDestination::Remote
+        }
+        Some(_) => ImageDestination::Refused,
+    }
+}
+
+/// Whether remote images are shown or wait for the reader (RFC-064 §9e.4). Chosen by the caller,
+/// never global; the UI passes `Wait` until the reader asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteImages<'a> {
+    /// A remote image renders as a visible placeholder in words, with its alt text and URL as plain
+    /// text. `label` is the placeholder's sentence ("Remote image not loaded") in the reader's
+    /// language: this crate has no locale, so the caller hands it the words.
+    Wait { label: &'a str },
+    /// A remote image renders as the `<img>` the document wrote.
+    Load,
+}
+
+/// A rendered preview and what the reader may want to know about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Preview {
+    pub html: String,
+    /// How many images in it are remote, whether they were loaded or are waiting.
+    pub remote_images: usize,
+}
+
 fn heading_tag(level: HeadingLevel) -> u8 {
     match level {
         HeadingLevel::H1 => 1,
@@ -66,7 +149,7 @@ fn heading_tag(level: HeadingLevel) -> u8 {
 
 // ── rendering ─────────────────────────────────────────────────────────────────
 
-fn render_html(markdown: &str) -> String {
+fn render_html(markdown: &str, images: RemoteImages) -> Preview {
     let opts = Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH
@@ -78,8 +161,27 @@ fn render_html(markdown: &str) -> String {
     let mut table_alignments: Vec<Alignment> = Vec::new();
     let mut table_col: usize = 0;
     let mut in_table_head = false;
+    // An image being read: its alt text is the text of everything inside it (§9e.3).
+    let mut image: Option<ImageUnderRead> = None;
+    let mut remote_images = 0;
 
     for event in parser {
+        if let Some(read) = image.as_mut() {
+            match event {
+                Event::End(TagEnd::Image) if read.nested == 0 => {
+                    let finished = image.take().expect("an image was being read");
+                    out.push_str(&finished.render(images, &mut remote_images));
+                }
+                Event::Start(Tag::Image { .. }) => read.nested += 1,
+                Event::End(TagEnd::Image) => read.nested -= 1,
+                Event::Text(t) | Event::Code(t) | Event::Html(t) | Event::InlineHtml(t) => {
+                    read.alt.push_str(&t)
+                }
+                Event::SoftBreak | Event::HardBreak => read.alt.push(' '),
+                _ => {}
+            }
+            continue;
+        }
         match event {
             // ── block elements ────────────────────────────────────────────────
             Event::Start(Tag::Paragraph) => out.push_str("<p>"),
@@ -188,17 +290,13 @@ fn render_html(markdown: &str) -> String {
             Event::Start(Tag::Image {
                 dest_url, title, ..
             }) => {
-                // RFC-064 §4.2: same scheme check as links; a disallowed
-                // source drops only the `src` attribute.
-                let src_attr = if is_allowed_destination(&dest_url) {
-                    format!(" src=\"{}\"", html_escape(&dest_url))
-                } else {
-                    String::new()
-                };
-                let alt = html_escape(&title);
-                out.push_str(&format!("<img{src_attr} alt=\"{alt}\">"));
+                image = Some(ImageUnderRead {
+                    dest: dest_url.to_string(),
+                    title: title.to_string(),
+                    alt: String::new(),
+                    nested: 0,
+                });
             }
-            Event::End(TagEnd::Image) => {}
 
             // ── text ──────────────────────────────────────────────────────────
             Event::Text(text) => out.push_str(&html_escape(&text)),
@@ -235,29 +333,102 @@ fn render_html(markdown: &str) -> String {
             _ => {}
         }
     }
-    out
+    Preview {
+        html: out,
+        remote_images,
+    }
+}
+
+/// An image whose events are still arriving: `![alt](dest "title")` is a start, the alt text as
+/// ordinary inline events, and an end.
+struct ImageUnderRead {
+    dest: String,
+    title: String,
+    alt: String,
+    /// Images inside this one's alt text (`![a ![b](c)](d)`): their text is part of the alt.
+    nested: usize,
+}
+
+impl ImageUnderRead {
+    /// The HTML for this image, adding one to `remote` if it is remote. Everything from the
+    /// document is escaped here (RFC-064 §4.1), the destination in the placeholder too.
+    fn render(&self, images: RemoteImages, remote: &mut usize) -> String {
+        let alt = html_escape(&self.alt);
+        let title = if self.title.is_empty() {
+            String::new()
+        } else {
+            format!(" title=\"{}\"", html_escape(&self.title))
+        };
+        let shown = || {
+            format!(
+                "<img src=\"{}\" alt=\"{alt}\"{title}>",
+                html_escape(&self.dest)
+            )
+        };
+        match image_destination(&self.dest) {
+            ImageDestination::Refused => format!("<img alt=\"{alt}\"{title}>"),
+            ImageDestination::Local => shown(),
+            ImageDestination::Remote => {
+                *remote += 1;
+                match images {
+                    RemoteImages::Load => shown(),
+                    RemoteImages::Wait { label } => {
+                        // A statement in words, not a gap (§9e.2): plain, selectable text. The
+                        // URL is text: not a link, and not an `<img>`, so nothing about it fetches.
+                        let alt_part = if self.alt.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" <span class=\"remote-image-alt\">{alt}</span>")
+                        };
+                        format!(
+                            "<span class=\"remote-image\"><span class=\"remote-image-label\">{}</span>{alt_part} <span class=\"remote-image-url\">{}</span></span>",
+                            html_escape(label),
+                            html_escape(&self.dest)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ── public API ────────────────────────────────────────────────────────────────
 
 /// Returns the focused section body rendered as HTML, or `None` when the
-/// node does not exist in the outline.
-pub fn section_html(doc: &crate::Document, id: crate::NodeId) -> Option<String> {
+/// node does not exist in the outline. Remote images wait or load as `images` says.
+pub fn section_html(
+    doc: &crate::Document,
+    id: crate::NodeId,
+    images: RemoteImages,
+) -> Option<String> {
+    section_preview(doc, id, images).map(|p| p.html)
+}
+
+/// [`section_html`] with how many of its images are remote, so the UI can say how many wait.
+pub fn section_preview(
+    doc: &crate::Document,
+    id: crate::NodeId,
+    images: RemoteImages,
+) -> Option<Preview> {
     let node = doc.outline().node(id)?;
     let body = doc.source().get(node.body_range.as_range())?;
-    Some(render_html(body))
+    Some(render_html(body, images))
 }
 
 /// Returns the full document rendered as a single HTML string, headings
 /// included. Useful for whole-document export or reference.
-pub fn document_html(doc: &crate::Document) -> String {
-    render_html(doc.source())
+pub fn document_html(doc: &crate::Document, images: RemoteImages) -> String {
+    render_html(doc.source(), images).html
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Document;
+
+    const WAIT: RemoteImages<'static> = RemoteImages::Wait {
+        label: "Remote image not loaded",
+    };
 
     fn doc(md: &str) -> Document {
         Document::parse(md.to_string()).unwrap()
@@ -267,14 +438,14 @@ mod tests {
     fn section_html_renders_bold() {
         let d = doc("# A\nHello **world**\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(html.contains("<strong>world</strong>"), "{html}");
     }
 
     #[test]
     fn document_html_includes_heading() {
         let d = doc("# Title\nbody\n");
-        let html = document_html(&d);
+        let html = document_html(&d, WAIT);
         assert!(html.contains("<h1>Title</h1>"), "{html}");
     }
 
@@ -282,21 +453,21 @@ mod tests {
     fn empty_body_yields_empty_or_minimal_html() {
         let d = doc("# A\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(html.trim().is_empty() || html.contains("<p>"), "{html}");
     }
 
     #[test]
     fn unknown_node_returns_none() {
         let d = doc("# A\n");
-        assert!(section_html(&d, crate::NodeId(999_999_999)).is_none());
+        assert!(section_html(&d, crate::NodeId(999_999_999), WAIT).is_none());
     }
 
     #[test]
     fn japanese_body_does_not_panic() {
         let d = doc("# 日本語\n東京は日本の首都です。\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(html.contains("東京"), "{html}");
     }
 
@@ -304,7 +475,7 @@ mod tests {
     fn code_fence_renders_pre_code() {
         let d = doc("# A\n```rust\nfn main() {}\n```\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(html.contains("<pre><code>"), "{html}");
     }
 
@@ -312,7 +483,7 @@ mod tests {
     fn html_escapes_angle_brackets() {
         let d = doc("# A\n1 < 2 > 0\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(html.contains("&lt;"), "{html}");
         assert!(html.contains("&gt;"), "{html}");
         assert!(!html.contains("<2"), "{html}");
@@ -373,11 +544,14 @@ mod tests {
             let source = format!("# A\n{vector}\n");
             let d = doc(&source);
             let id = d.outline().root().children[0];
-            let section = section_html(&d, id).unwrap();
-            assert_no_dangerous_markers(&section, vector);
+            // Waiting or loaded: the choice never changes what H1 and H2 refuse.
+            for images in [WAIT, RemoteImages::Load] {
+                let section = section_html(&d, id, images).unwrap();
+                assert_no_dangerous_markers(&section, vector);
 
-            let whole = document_html(&d);
-            assert_no_dangerous_markers(&whole, vector);
+                let whole = document_html(&d, images);
+                assert_no_dangerous_markers(&whole, vector);
+            }
         }
     }
 
@@ -391,7 +565,7 @@ mod tests {
             "# A\n<img src=x onerror=\"alert(1)\">\n\n<a href=\"x\" onmouseover=\"alert(1)\">click</a>\n",
         );
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(
             html.contains("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"),
             "{html}"
@@ -407,7 +581,7 @@ mod tests {
     fn raw_html_block_and_inline_html_render_as_visible_text() {
         let d = doc("# A\n<script>alert(1)</script>\n\nSome <b>bold</b> text.\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         // The tags themselves are visible, escaped text, not live markup.
         assert!(html.contains("&lt;script&gt;"), "{html}");
         assert!(html.contains("&lt;b&gt;"), "{html}");
@@ -418,22 +592,24 @@ mod tests {
     fn javascript_scheme_link_drops_the_href_but_keeps_the_text() {
         let d = doc("# A\n[click me](javascript:alert(1))\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, WAIT).unwrap();
         assert!(!html.contains("javascript:"), "{html}");
         assert!(html.contains("click me"), "{html}");
     }
 
     #[test]
     fn data_scheme_image_drops_the_src() {
-        // Alt-text fidelity for images is a pre-existing, unrelated concern
-        // (`Tag::Image::title` is the optional `"title"` in `![alt](url
-        // "title")`, not the alt text itself — this renderer has never
-        // captured the accumulated inline text as `alt`) — out of RFC-064's
-        // scope, flagged separately rather than fixed here.
+        // RFC-064 §9e.3: this test recorded that the alt text was never captured (`Tag::Image`'s
+        // `title` is the optional `"title"` in `![alt](url "title")`, and the alt text spilled out
+        // as body text). It is re-aimed, not removed: the `src` is still dropped, and now the alt
+        // text is where it belongs.
         let d = doc("# A\n![evil](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
-        assert!(!html.contains("data:"), "{html}");
+        for images in [WAIT, RemoteImages::Load] {
+            let html = section_html(&d, id, images).unwrap();
+            assert!(!html.contains("data:"), "{html}");
+            assert!(html.contains("<img alt=\"evil\">"), "{html}");
+        }
     }
 
     #[test]
@@ -450,7 +626,7 @@ mod tests {
         ] {
             let d = doc(&format!("# A\n{source}\n"));
             let id = d.outline().root().children[0];
-            let html = section_html(&d, id).unwrap();
+            let html = section_html(&d, id, WAIT).unwrap();
             assert!(
                 html.contains(expected_href),
                 "expected {expected_href:?} in rendered output for {source:?}: {html}"
@@ -459,12 +635,12 @@ mod tests {
     }
 
     #[test]
-    fn allowed_image_scheme_still_renders_its_source() {
+    fn allowed_image_scheme_still_renders_its_source_once_the_reader_asks() {
         let d = doc("# A\n![alt text](https://example.com/pic.png)\n");
         let id = d.outline().root().children[0];
-        let html = section_html(&d, id).unwrap();
+        let html = section_html(&d, id, RemoteImages::Load).unwrap();
         assert!(
-            html.contains("src=\"https://example.com/pic.png\""),
+            html.contains("<img src=\"https://example.com/pic.png\" alt=\"alt text\">"),
             "{html}"
         );
     }
@@ -473,8 +649,8 @@ mod tests {
     fn source_text_is_byte_identical_across_a_preview_render() {
         let source = "# A\n<img src=x onerror=\"alert(1)\">\n\n[c](javascript:alert(1))\n";
         let d = doc(source);
-        let _ = document_html(&d);
-        let _ = section_html(&d, d.outline().root().children[0]);
+        let _ = document_html(&d, WAIT);
+        let _ = section_html(&d, d.outline().root().children[0], WAIT);
         assert_eq!(
             d.source(),
             source,

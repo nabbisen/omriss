@@ -8,6 +8,19 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Remote images in the preview wait until you ask.** An image from a web address
+  (`http:`, `https:`, or written `//host/…`) used to be loaded the moment you opened the
+  preview, which told its server your address and that you had opened the document. Now each
+  one is a box that says "Remote image not loaded", with the image's description and its address
+  as text, and a notice at the top of the preview says how many are waiting and offers **Load
+  remote images**. Press it and the document is shown as written. The choice is for the document
+  you have open, for this session only: it is not saved, and opening the document again starts
+  with the images waiting. Images beside your document (a relative path) and links are not
+  affected. PRIVACY.md §4 describes it. (Also, `//host/x.png` and `\\host\x.png` are now treated
+  as remote like `https:`; before, the preview let them through unchecked.)
+- **An image's description is its own text now.** In the preview, `![the description](picture.png)`
+  used to put the description's text beside the picture and its optional title in the image's
+  description. The text inside the brackets is now the description, and the title stays a title.
 - **The file dialog is `rfd` 0.18** (it was 0.15). On Linux it asks the desktop's file-chooser
   portal, and if that is not there it runs `zenity` if it is installed. If neither is there, the
   dialog cannot open, and omriss now says so in the status line, in English and Japanese: no

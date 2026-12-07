@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 use omriss_ui::EditorSession;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::{Locale, t, t_args};
 
 #[component]
 pub fn PreviewPane(
@@ -12,7 +12,10 @@ pub fn PreviewPane(
     on_close: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
-    let html = session.read().preview_html();
+    let preview = session.read().preview(lang);
+    let loaded = session.read().remote_images_loaded();
+    let html = preview.html;
+    let waiting = preview.remote_images;
     let title = session
         .read()
         .current_snapshot()
@@ -33,6 +36,37 @@ pub fn PreviewPane(
                     onclick: move |_| on_close.call(()),
                     "aria-label": t(lang, "editor.source"),
                     "\u{2190} {t(lang, \"editor.source\")}"
+                }
+            }
+            // RFC-064 §9e.4: the notice appears only when the preview holds a remote image.
+            // Pressing the button removes it, so the sentence that replaces it takes focus
+            // (`data-focus-claim`, RFC-087 §8.5) rather than letting it fall to the page.
+            if waiting > 0 && !loaded {
+                div { class: "preview-remote-notice", role: "status",
+                    p {
+                        if waiting == 1 {
+                            {t(lang, "preview.remote.notice_one")}
+                        } else {
+                            {t_args(lang, "preview.remote.notice", &[("count", &waiting.to_string())])}
+                        }
+                    }
+                    button {
+                        class: "preview-remote-load",
+                        onclick: move |_| session.write().load_remote_images(),
+                        {t(lang, "preview.remote.load")}
+                    }
+                }
+            }
+            if waiting > 0 && loaded {
+                div {
+                    class: "preview-remote-notice",
+                    role: "status",
+                    "data-focus-claim": "true",
+                    p {
+                        tabindex: "-1",
+                        "data-focus-claim-target": "true",
+                        {t(lang, "preview.remote.loaded")}
+                    }
                 }
             }
             if html.trim().is_empty() {

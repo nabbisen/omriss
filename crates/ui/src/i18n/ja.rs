@@ -357,6 +357,20 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.no_results", "該当するコマンドがありません。"),
     ("palette.placeholder", "アクションを検索…"),
     ("palette.title", "クイックアクション"),
+    ("preview.remote.label", "リモート画像は読み込まれていません"),
+    ("preview.remote.load", "リモート画像を読み込む"),
+    (
+        "preview.remote.loaded",
+        "この文書では、リモート画像を読み込んでいます。",
+    ),
+    (
+        "preview.remote.notice",
+        "このプレビューには、読み込まれていないリモート画像が{count}枚あります。読み込まない間は、このプレビューを開いたことが相手に知られません。",
+    ),
+    (
+        "preview.remote.notice_one",
+        "このプレビューには、読み込まれていないリモート画像が1枚あります。読み込まない間は、このプレビューを開いたことが相手に知られません。",
+    ),
     ("raw.back", "エディタに戻る"),
     ("raw.edit", "編集"),
     (

@@ -65,3 +65,17 @@ made up by omriss, not in your file, so they are not searched.
 Press **Ctrl+Shift+P** (or the **Preview** button in the editor) to see
 the focused section body rendered as HTML. The view is read-only — switching
 back to edit mode restores the textarea with the draft unchanged.
+
+### Images that live on another computer
+
+A Markdown document can show an image from a web address
+(`![diagram](https://example.com/diagram.png)`). Loading it tells that server your
+address and that you opened the document, so the preview does not load it until you
+say so. A remote image is shown as a box that says **Remote image not loaded**, with
+its description and its address as text, and a notice at the top of the preview says
+how many are waiting. Press **Load remote images** and the document is shown as
+written.
+
+Your choice belongs to the document you have open, for this session only: opening a
+document again starts with remote images waiting, and nothing about it is saved.
+Links are not affected: opening a link is something you do on purpose.

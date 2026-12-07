@@ -51,7 +51,10 @@ mod tests;
 pub use doc::document::{Document, FocusSnapshot, OutlineItem};
 pub use doc::edit::{EditResult, ReplaceSectionBody};
 pub use doc::history::{DEFAULT_HISTORY_CAPACITY, EditHistory, EditRecord};
-pub use doc::preview::{document_html, section_html};
+pub use doc::preview::{
+    ImageDestination, Preview, RemoteImages, document_html, image_destination, section_html,
+    section_preview,
+};
 pub use doc::revision::DocumentRevision;
 pub use doc::structural::{MoveTarget, StructuralEditError};
 pub use error::{DocumentError, EditError, IndexError};

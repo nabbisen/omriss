@@ -19,7 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,reduced,dialog,measure',
+    [string]$Items = 'typing,large,japanese,language,reduced,dialog,remote,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -510,6 +510,91 @@ function Run-Dialog {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# -- remote images wait for the reader (RFC-064 9e.7; RFC-091 3.2 item 4) --
+# A document with the five image kinds. The page's network events (DevTools) are the evidence: nothing
+# may be asked for while the images wait, and the remote kinds are asked for once the button is
+# pressed. Port 9 has no listener on the runner: the request is made, and refused, which is all that
+# is needed; a request that was only *tried* is a request that left the page.
+
+function Run-Remote {
+    $label = 'remote images'
+    $dir = Join-Path $work 'remote'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $doc = Join-Path $dir 'doc.md'
+    $png = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
+    [IO.File]::WriteAllBytes((Join-Path $dir 'local.png'), $png)
+    $md = @(
+        '# Images', '',
+        'An http image: ![an http image](http://127.0.0.1:9/http.png)', '',
+        'An https image: ![an https image](https://127.0.0.1:9/https.png)', '',
+        'A scheme-relative image: ![a scheme-relative image](//127.0.0.1:9/scheme.png)', '',
+        'A backslash image: ![a backslash image](<\\\\127.0.0.1:9\backslash.png>)', '',
+        'A relative image: ![a relative image](local.png)', ''
+    ) -join "`n"
+    Write-Bytes $doc $md
+    $remote = '127\.0\.0\.1:9'
+    try {
+        Start-Omriss $Exe $doc $Out
+        [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)
+        if (-not (Invoke-Cdp '!!document.querySelector("textarea[aria-label=\"Edit section text\"]")')) {
+            Click-Js (Card-Js 'Images') 15 'the Images card'
+        }
+        if (-not (Wait-Js 'document.querySelector("textarea[aria-label=\"Edit section text\"]")' 30)) { throw 'the section did not open' }
+        Enable-CdpNetwork
+        Click-Js (Js-ByExactText 'button' 'Preview') 20 'the Preview button'
+        if (-not (Wait-Js 'document.querySelector(".preview-body .remote-image")' 30)) { throw 'the preview shows no placeholder' }
+        Start-Sleep -Seconds 2
+        Save-Shot $Out 'remote-waiting'
+
+        # 1. The placeholders say it in words, with each URL as text; the notice counts four and has the button.
+        $page = Page-Text
+        foreach ($url in 'http://127.0.0.1:9/http.png', 'https://127.0.0.1:9/https.png', '//127.0.0.1:9/scheme.png', '\\127.0.0.1:9\backslash.png') {
+            if ($page.IndexOf($url) -lt 0) { throw ('the placeholder does not show ' + $url + '; the page says: ' + ($page -replace '\s+', ' ')) }
+        }
+        $placeholders = [int](Invoke-Cdp 'document.querySelectorAll(".preview-body .remote-image").length')
+        if ($placeholders -ne 4) { throw ('expected 4 placeholders, found ' + $placeholders) }
+        if ($page -notmatch 'This preview has 4 remote images that were not loaded') { throw ('the notice does not count four: ' + ($page -replace '\s+', ' ')) }
+        if (-not (Invoke-Cdp '!!document.querySelector(".preview-remote-load")')) { throw 'there is no Load remote images button' }
+        Add-Result ($label + ': placeholders') 'pass' 'four remote images each show "Remote image not loaded", their alt text and their URL as text; the notice counts four and offers the button'
+
+        # 2. Nothing was asked for while they wait. Time is given for a request that is slow to start.
+        Start-Sleep -Seconds 8
+        $early = @(Get-NetRequests $remote)
+        if ($early.Count -gt 0) { throw ('the page asked for ' + $early.Count + ' remote image(s) before the button: ' + ($early -join ' ')) }
+        Add-Result ($label + ': no request while waiting') 'pass' 'no network request to the image host from the page in 10 s with the preview open'
+
+        # 3. The button: all four kinds are then asked for. This also shows the capture can see a request at all.
+        Click-Js '(document.querySelector(".preview-remote-load"))' 15 'the Load remote images button'
+        if (-not (Wait-Js 'document.querySelector(".preview-remote-notice") && document.querySelector(".preview-remote-notice").innerText.indexOf("loaded for this document")>=0' 15)) { throw 'the notice did not change to say the images are loaded' }
+        $late = @()
+        $deadline = (Get-Date).AddSeconds(20)
+        while ((Get-Date) -lt $deadline) {
+            $late = @(Get-NetRequests $remote)
+            if (@($late | Where-Object { $_ -match 'http\.png' }).Count -gt 0 -and @($late | Where-Object { $_ -match 'https\.png' }).Count -gt 0 -and @($late | Where-Object { $_ -match 'scheme\.png' }).Count -gt 0) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        Save-Shot $Out 'remote-loaded'
+        $missing = @()
+        # The backslash kind is not required: whether a WebView2 page asks for `\\host\x` is the engine's
+        # own parsing, recorded below. The classifier makes it wait either way (safe by default).
+        foreach ($name in 'http.png', 'https.png', 'scheme.png') {
+            if (@($late | Where-Object { $_ -like ('*' + $name) }).Count -eq 0) { $missing += $name }
+        }
+        if ($missing.Count -gt 0) { throw ('after the button these were not asked for: ' + ($missing -join ', ') + '; the page asked for: ' + ($late -join ' ')) }
+        if (Invoke-Cdp '!!document.querySelector(".preview-body .remote-image")') { throw 'a placeholder is still on the page after the button' }
+        if (Invoke-Cdp '!!document.querySelector(".preview-remote-load")') { throw 'the button is still there after it was pressed' }
+        Add-Result ($label + ': requests after the button') 'pass' ('the page asked for http, https and the scheme-relative image (`//host` became http://host): ' + ($late -join ' '))
+        $backslashAsked = @($late | Where-Object { $_ -like '*backslash.png' }).Count -gt 0
+        Add-Result ($label + ': the backslash image, once loaded') 'record' ('a page asked the network for the backslash image (`\\host\x`): ' + $backslashAsked + '. It waits like the others either way.')
+
+        # 4. What a relative image shows (RFC-064 9e.8): recorded, not changed here.
+        $rel = Invoke-Cdp '(function(){var i=document.querySelector(".preview-body img[src$=\"local.png\"]");if(!i)return "no img element";return "complete="+i.complete+" naturalWidth="+i.naturalWidth;})()'
+        Add-Result ($label + ': a relative image, today') 'record' ('the relative image element: ' + $rel + '. Not changed by this item.')
+    }
+    catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'remote-failed' } catch { } }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # -- the two measurements for RFC-080 and the contrast themes (RFC-091 3.1 items 3 and 4) --
 # Results recorded for the architect, not pass or fail. They change the runner's settings and put them
 # back, so this item runs last.
@@ -624,6 +709,7 @@ try {
             'language' { Run-Language }
             'reduced' { Run-Reduced }
             'dialog' { Run-Dialog }
+            'remote' { Run-Remote }
             'measure' { Run-Measure }
             default { throw ('unknown item: ' + $item) }
         }

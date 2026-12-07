@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# RFC-064 §9e.7: no remote image is fetched until the reader presses "Load remote images".
+#
+#     bash scripts/gui/regress-remote-images.sh                 (OMRISS_BIN names the build)
+#
+# A local server (log_server.py) logs every connection that reaches it. The document holds the five
+# image kinds: `http:`, `https:`, scheme-relative (`//host`), backslash (`\\host`) and a relative
+# path. The log must be empty with the preview open and the images waiting, and filled after the
+# button. It prints one RESULT line per step, and the log as it stood.
+#
+# **Run it on a build that makes the classifier say Local** (`build-remote-images.sh OUT_DIR`): it must
+# fail there. A check no broken build fails proves nothing.
+#
+# Linux note: the page's own origin here is a custom scheme, so a scheme-relative or backslash image
+# resolves against that and never reaches the server; on Windows the origin is http and it does. The
+# log therefore proves `http:` and `https:` here, and `windows-checks.yml` proves all four there.
+set -uo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+gui_init
+W="$OMRISS_GUI_WORK/remote-images"
+rm -rf "$W"; mkdir -p "$W"
+python3 -I "$GUI_DIR/log_server.py" "$W/port" "$W/requests.log" &
+SERVER_PID=$!
+trap 'kill "$SERVER_PID" 2>/dev/null; gui__cleanup' EXIT
+gui_wait_until "the logging server is listening" test -s "$W/port"
+PORT=$(cat "$W/port")
+python3 -I -c 'import sys,binascii; open(sys.argv[1],"wb").write(binascii.unhexlify("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cf00000301010018dd8db00000000049454e44ae426082"))' "$W/local.png"
+
+# Four backslashes in the file are two in the destination: a backslash escapes in Markdown.
+cat > "$W/doc.md" <<MD
+# Images
+
+An http image: ![an http image](http://127.0.0.1:$PORT/http.png)
+
+An https image: ![an https image](https://127.0.0.1:$PORT/https.png)
+
+A scheme-relative image: ![a scheme-relative image](//127.0.0.1:$PORT/scheme.png)
+
+A backslash image: ![a backslash image](<\\\\\\\\127.0.0.1:$PORT\\backslash.png>)
+
+A relative image: ![a relative image](local.png)
+MD
+
+log_lines() { grep -c . "$W/requests.log" 2>/dev/null || true; }
+result() { printf 'RESULT %-28s %s\n' "$1" "$2"; }
+fail() { result "$1" "FAIL: $2"; gui_shot "remote-images-FAIL"; log_dump; exit 1; }
+log_dump() { printf '  request log (%s lines):\n' "$(log_lines)"; sed 's/^/    /' "$W/requests.log"; }
+
+gui_launch "$W/doc.md"
+gui_wait_until "the section is open" gui_tree_has "Edit section text"
+gui_press button 'Preview'
+gui_wait_until "the preview is open" gui_tree_has "Source"
+sleep 2   # a build that fetched the images would have done so by now
+
+# 1. Waiting: the placeholders say so, in words, with each URL.
+for url in "http://127.0.0.1:$PORT/http.png" "https://127.0.0.1:$PORT/https.png" "//127.0.0.1:$PORT/scheme.png"; do
+  gui_tree_has "$url" || fail "placeholder shows the URL" "$url is not on the page as text"
+done
+gui_tree_has "an http image" || fail "placeholder shows the alt text" "no alt text on the page"
+gui_tree_has "This preview has 4 remote images that were not loaded" || fail "the notice counts four" "$(gui_tree | grep -i 'remote image' | head -3)"
+gui_tree_has "Load remote images" || fail "the button is there" "no button"
+result "placeholders and notice" "pass (four remote images waiting, each URL shown)"
+gui_shot "remote-images-waiting"
+
+# 2. Waiting: nothing reached the server. Give a stray request time to arrive.
+sleep 6
+[ "$(log_lines)" = 0 ] || fail "no request while waiting" "$(log_lines) connection(s) reached the server"
+result "no request while waiting" "pass (log empty after 6 s)"
+
+# 3. The button: the images load, and the server is asked.
+gui_press button 'Load remote images'
+gui_wait_until "the notice says images are loaded" gui_tree_has "Remote images are loaded for this document."
+gui_wait_until "the server was asked" test "$(log_lines)" -gt 0
+sleep 3
+gui_tree_has "Remote image not loaded" && fail "images loaded" "a placeholder is still on the page"
+gui_tree_has "Load remote images" && fail "the button is gone" "still there"
+result "requests after the button" "pass ($(log_lines) connection(s))"
+gui_shot "remote-images-loaded"
+log_dump
+grep -q 'GET /http.png' "$W/requests.log" || fail "the http image was asked for" "no GET /http.png"
+grep -q 'x16\|\\x16' "$W/requests.log" && result "the https image" "its TLS hello reached the server"
+
+# 4. The choice is this document's, for this session: Back to the source and into the preview again
+# keeps it; it is never written (RFC-064 §9e.4), so a new opening starts waiting (ui tests).
+gui_quit
+result "done" "ok"

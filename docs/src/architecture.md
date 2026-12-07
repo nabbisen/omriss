@@ -163,7 +163,7 @@ parser — see RFC-032 §4 for the criteria.
 | `DocumentMapPane` | session (document_map_nodes), locale, draft | session (focus/structure), draft sync |
 | `OverviewPane` | session (children), locale | session (via focus), draft |
 | `FocusedContentPane` | session (snapshot), locale, draft, preview_open | draft (every key), session (content commit), preview_open (toggle) |
-| `PreviewPane` | session (preview HTML), locale | on_close callback |
+| `PreviewPane` | session (preview HTML, remote-image count and choice), locale | on_close callback; session (`load_remote_images`) |
 | `Breadcrumb` | session (path), locale, draft | session (jump) |
 | `SearchPanel` | session (search), locale | session (navigate result) |
 | `CommandPalette` | locale | via on_execute callback |

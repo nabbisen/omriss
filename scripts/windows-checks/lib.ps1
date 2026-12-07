@@ -427,12 +427,13 @@ function Close-Cdp {
     $script:Ws = $null
 }
 
-# Evaluates an expression in the page and returns its value (for reading: nothing here changes the page).
-function Invoke-Cdp([string]$Expression) {
+# Sends one DevTools command and returns its `result` object. Every network event that arrives while it
+# waits is kept (see Enable-CdpNetwork): the page is read, never written, and these are what it asked for.
+function Send-Cdp([string]$Method, $Params) {
     if (-not $script:Ws) { throw 'no DevTools connection' }
     $script:CdpId++
     $id = $script:CdpId
-    $msg = @{ id = $id; method = 'Runtime.evaluate'; params = @{ expression = $Expression; returnByValue = $true } } | ConvertTo-Json -Compress -Depth 6
+    $msg = @{ id = $id; method = $Method; params = $Params } | ConvertTo-Json -Compress -Depth 6
     $bytes = [Text.Encoding]::UTF8.GetBytes($msg)
     if (-not $script:Ws.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).Wait(20000)) { throw 'DevTools send timed out' }
     $buffer = New-Object byte[] 65536
@@ -446,13 +447,36 @@ function Invoke-Cdp([string]$Expression) {
             $ms.Write($buffer, 0, $r.Count)
         } until ($r.EndOfMessage)
         $o = [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json
+        if ($o.PSObject.Properties['method'] -and $o.method -eq 'Network.requestWillBeSent') {
+            [void]$script:NetRequests.Add([string]$o.params.request.url)
+        }
         if ($o.PSObject.Properties['id'] -and $o.id -eq $id) {
             if ($o.PSObject.Properties['error']) { throw ('DevTools: ' + $o.error.message) }
-            if ($o.result.PSObject.Properties['exceptionDetails']) { throw ('the page: ' + $o.result.exceptionDetails.text) }
-            if ($o.result.result.PSObject.Properties['value']) { return $o.result.result.value }
-            return $null
+            return $o.result
         }
     }
+}
+
+# Evaluates an expression in the page and returns its value (for reading: nothing here changes the page).
+function Invoke-Cdp([string]$Expression) {
+    $result = Send-Cdp 'Runtime.evaluate' @{ expression = $Expression; returnByValue = $true }
+    if ($result.PSObject.Properties['exceptionDetails']) { throw ('the page: ' + $result.exceptionDetails.text) }
+    if ($result.result.PSObject.Properties['value']) { return $result.result.value }
+    return $null
+}
+
+# From here on, every request the page makes is recorded (RFC-064 9e.7: "no request leaves the WebView").
+# `Network.requestWillBeSent` fires when the page decides to ask, before any connection is tried, so a
+# request to a port nobody listens on is seen too. Events arrive while a command waits for its answer:
+# Get-NetRequests sends a no-op first, so what has happened by now has been read.
+$script:NetRequests = New-Object System.Collections.ArrayList
+function Enable-CdpNetwork {
+    $script:NetRequests = New-Object System.Collections.ArrayList
+    [void](Send-Cdp 'Network.enable' @{})
+}
+function Get-NetRequests([string]$Match) {
+    [void](Invoke-Cdp '1')
+    return @($script:NetRequests | Where-Object { $_ -match $Match })
 }
 
 # What the page says on the screen (the status line included).

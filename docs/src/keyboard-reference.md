@@ -45,6 +45,7 @@ Below the section text editor, the footer contains:
 | Control | Action |
 |---------|--------|
 | **Preview** button | Toggle rendered Markdown preview (same as Ctrl+Shift+P) |
+| **Load remote images** button | In the preview, only when it holds an image from a web address: loads those images for this document, this session. Reachable with Tab |
 
 Structure actions are in the Document Map, not the Writing Area. Top-level
 creation uses `+ Top`; selected-section creation uses `+ Inside` and

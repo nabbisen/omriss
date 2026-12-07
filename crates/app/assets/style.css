@@ -778,6 +778,23 @@ header.toolbar { display: flex; align-items: center; gap: 6px;
 .preview-body em { font-style: italic; }
 .preview-body del { text-decoration: line-through; color: var(--muted); }
 
+/* RFC-064 §9e: a remote image that waits for the reader is a statement in words, not a gap. */
+.preview-remote-notice {
+  border: 1px solid var(--panel-edge); border-radius: 6px; padding: 8px 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.preview-remote-notice p { margin: 0; flex: 1 1 24em; }
+.preview-remote-notice p:focus { outline: none; }
+.preview-remote-load { font-size: 12px; padding: 3px 10px; }
+.preview-body .remote-image {
+  display: inline-block; max-width: 100%; box-sizing: border-box;
+  border: 1px dashed var(--muted); border-radius: 6px; padding: 6px 10px; margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.preview-body .remote-image-label { font-weight: 600; margin-right: 0.5em; }
+.preview-body .remote-image-url { color: var(--muted); font-family: ui-monospace, monospace;
+  font-size: 0.88em; user-select: text; }
+
 /* Preview toggle button in editor-actions */
 .btn-preview { font-size: 12px; padding: 3px 10px; }
 .btn-preview.active { background: var(--accent-soft); border-color: var(--accent); }

@@ -159,6 +159,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/dialog -Items dialog
 
+      # Remote images wait for the reader (RFC-064 §9e.7, RFC-091 §3.2 item 4): the page's network events
+      # show nothing asked for until "Load remote images", and the `http:`, `https:` and `//host` images asked for after it.
+      - name: Remote images wait for the reader
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/remote -Items remote
+
       # Text size, forced colors and the contrast themes (RFC-091 §3.1 items 3 and 4): recorded, not judged.
       # Last, because it changes the runner's settings.
       - name: Text size, forced colors and the contrast themes

@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use omriss_core::{
     Document, DocumentError, DocumentFormat, DocumentRevision, EditError, EditResult,
-    FocusSnapshot, NodeId, ReplaceSectionBody, document_newline,
+    FocusSnapshot, NodeId, RemoteImages, ReplaceSectionBody, document_newline,
 };
 
 use self::structure_bridge::StructureCache;
@@ -27,6 +27,7 @@ use crate::editor::structure_change::{
 use crate::editor::view_state::{ViewMode, ViewState};
 use crate::file::content_stamp::ContentStamp;
 use crate::file::file_profile::FileTextProfile;
+use crate::i18n::{Locale, t};
 
 /// The next opening's number ([`EditorSession::opening`]).
 static NEXT_OPENING: AtomicU64 = AtomicU64::new(1);
@@ -87,6 +88,10 @@ pub struct EditorSession {
     /// False only for the initial startup state — used to decide whether
     /// to show the welcome screen.
     document_open: bool,
+    /// Whether the reader asked for this document's remote images (RFC-064 §9e.4). For this
+    /// session of this document only: a new opening starts with images waiting, and the choice is
+    /// never written anywhere (a list of trusted documents would be a record of what is read).
+    remote_images_loaded: bool,
     /// Which format's structure this session should project (RFC-054 J3).
     /// `document` itself is always a parsed Markdown `Document` regardless
     /// of `format` (RFC-054 §0.1: a non-Markdown document "rides on
@@ -185,6 +190,7 @@ impl EditorSession {
             file_path,
             profile,
             document_open: true,
+            remote_images_loaded: false,
             format,
             structure_cache: RefCell::new(None),
             structure_change: None,
@@ -452,13 +458,32 @@ impl EditorSession {
         }
     }
 
-    /// Renders the focused section body as HTML for the preview pane (RFC-045).
-    /// Returns an empty string when no section is focused or body is empty.
-    pub fn preview_html(&self) -> String {
+    /// Renders the focused section body as HTML for the preview pane (RFC-045), and says how
+    /// many of its images are remote. Remote images wait for the reader unless they asked
+    /// ([`load_remote_images`](Self::load_remote_images)). The placeholder's words are in `locale`.
+    /// The HTML is empty when no section is focused or its body is empty.
+    pub fn preview(&self, locale: Locale) -> omriss_core::Preview {
+        let label = t(locale, "preview.remote.label");
+        let images = if self.remote_images_loaded {
+            RemoteImages::Load
+        } else {
+            RemoteImages::Wait { label }
+        };
         self.view
             .focused()
-            .and_then(|id| omriss_core::section_html(&self.document, id))
+            .and_then(|id| omriss_core::section_preview(&self.document, id, images))
             .unwrap_or_default()
+    }
+
+    /// Whether this document's remote images are loaded (RFC-064 §9e.4).
+    pub fn remote_images_loaded(&self) -> bool {
+        self.remote_images_loaded
+    }
+
+    /// The reader asked for this document's remote images. Held for as long as this session is,
+    /// and not stored.
+    pub fn load_remote_images(&mut self) {
+        self.remote_images_loaded = true;
     }
 }
 

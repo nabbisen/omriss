@@ -353,6 +353,20 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.no_results", "No matching commands."),
     ("palette.placeholder", "Search actions\u{2026}"),
     ("palette.title", "Quick Actions"),
+    ("preview.remote.label", "Remote image not loaded"),
+    ("preview.remote.load", "Load remote images"),
+    (
+        "preview.remote.loaded",
+        "Remote images are loaded for this document.",
+    ),
+    (
+        "preview.remote.notice",
+        "This preview has {count} remote images that were not loaded, so no one can tell you opened it.",
+    ),
+    (
+        "preview.remote.notice_one",
+        "This preview has 1 remote image that was not loaded, so no one can tell you opened it.",
+    ),
     ("raw.back", "Back to editor"),
     ("raw.edit", "Edit"),
     (
