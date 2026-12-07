@@ -330,3 +330,48 @@ Pushed (`e034b68`).
 - The choices are accepted: the self-test also runs in `verify`, and a
   mismatch tells the user to re-run the whole workflow.
 - `release` and `publish` build nothing, so they do not compare.
+
+### 9.8 PR 2 accepted; a dialog that never opened is said (2026-12-07)
+
+**Accepted and pushed** (`8434f12`):
+- `rfd` 0.18; the three `zbus` ignores and 386 lines of notices are gone;
+- `crates/app` declares Rust 1.92, while `omriss-core` and `omriss-ui` keep
+  1.88, built in CI by `check-msrv.sh` (new job `msrv`);
+- the Windows checks pass on the 0.18 build (`47743835848`), including a
+  Save As name without an extension.
+
+**The question PR 2 stopped at:** with `rfd` 0.18, "cancelled" and "could not
+open" are both `None`. Today, on a Linux with no portal and no `zenity`, Open
+and Save As do nothing at all. The user is not told why, and with Save As,
+not told that nothing was saved. That misleads.
+
+**Decision: a "no file" that comes back faster than any person could cancel
+means the dialog never opened, and omriss says so.**
+- Measured: the failure returns in 0.5 to 7 ms. A person needs a window
+  drawn, seen and dismissed, which takes hundreds of milliseconds.
+- **The limit is 300 ms**, from the call to its answer. Faster than that,
+  "no file" is reported as "the dialog did not open". Slower, it is a cancel,
+  as today.
+- **When it speaks, it is right.** A portal that answers at once, with no
+  window, has also not opened one. A failure slower than 300 ms, such as a
+  portal that times out first, still looks like a cancel. That is today's
+  behaviour, so nothing is made worse, and it stays in
+  `known-limitations.md`, narrowed to that case.
+- **The message**, in the status line, in both locales, plain and never
+  blaming. It says what happened and what to do:
+  - Open: the file dialog could not open, so no file was opened.
+  - Save As: the file dialog could not open, so **nothing was saved**. Your
+    text is still here.
+  - On Linux, both add: omriss needs the desktop's file-chooser portal or
+    `zenity`. A file can also be opened by passing its path to `omriss`.
+- Every caller of the dialog goes through one function that times it. No
+  caller keeps its own copy of the rule.
+
+Handoff: `rfcs/handoffs/089-dependency-audit-and-licence-policy/` (PR 2b).
+
+**RFC-091 PR 3** (`9a6a0ac`, a dry run of a released tag) is accepted as
+built. Its CI proof waits for the first tag cut after it, 0.19.0: a dry run
+runs the tag's own scripts, which is what a real run does, and the rehearsal
+must stay faithful to it. Mixing `main`'s script with the tag's tree
+(option 2) was rejected for that reason. Until 0.19.0, `[Unreleased]` has
+notes, so a dry run from `main` works.

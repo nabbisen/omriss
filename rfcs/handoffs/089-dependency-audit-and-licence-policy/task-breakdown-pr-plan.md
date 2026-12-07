@@ -133,3 +133,33 @@ Report: in the 0.18.1 candidate's second report (`.git-exclude/review-request/0.
 - `check-workflows.sh` passes. A dry run proves it; the architect runs it.
 
 Report: `.git-exclude/review-request/0.18.1-rc-3/README.md`
+
+**PR 2 accepted and pushed (2026-12-07; RFC §9.8).**
+
+## PR 2b — a dialog that never opened is said (RFC §9.8)
+
+- One function wraps every `rfd` call (Open, Save As, any other), timing it.
+  "No file" in under 300 ms is `DialogDidNotOpen`; otherwise `Cancelled`. The
+  limit is one named constant. The clock is injectable for the tests.
+- The status-line messages of §9.8, en and ja, with the Linux sentence on
+  Linux only. With Save As, "nothing was saved" and "your text is still here".
+- Nothing else changes: a cancel still says nothing, as today.
+- `known-limitations.md`, `PLATFORMS.md` and the CHANGELOG entry: narrowed to
+  what remains. A dialog that fails slower than the limit still looks like a
+  cancel.
+- Tests:
+  - a fake dialog answering at 5 ms gives the message, and at 2 s gives
+    none;
+  - Save As's message says nothing was saved;
+  - every `rfd` call site goes through the wrapper, by a source test.
+- Mutations, each caught: the wrapper bypassed at one call site; the limit
+  ignored.
+- Linux proof: `measure-file-dialog.sh`.
+  - No portal and no `zenity`: the message appears, for Open and for Save As.
+  - With the portal: Escape shows nothing.
+
+  Screenshots.
+- Windows: the dialog cannot be made to fail on the runner. Say so. The
+  existing dialog checks must stay green: a real cancel there says nothing.
+
+Report: `.git-exclude/review-request/089-dialog-did-not-open/README.md`
