@@ -106,10 +106,14 @@ split-commit() {
   holds "$SPLIT_Q"
 }
 
+# One key press saves the split and moves: Forward, while the field still has the keyboard.
+# (Search would not do: opening it takes the focus, which saves the split first.)
 split-move() {
-  start m.md "$MD"; body; type_split
-  search beta 'Document › Two'
-  arm q; gui_press button 'Document › Two'; late q
+  start m.md "$MD"; body
+  search beta 'Document › Two'; gui_press button 'Document › Two'; shows Two; close_search
+  body; gui_key alt+Left; sleep 1.5; shows One
+  body; gui_key ctrl+End; type_split
+  arm q; gui_key alt+Right; late q
   shows Two; not_refused
   save; holds "$SPLIT_Q"
 }
