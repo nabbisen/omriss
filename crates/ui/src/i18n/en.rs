@@ -444,6 +444,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("settings.notice.dismiss", "Dismiss"),
     (
+        "settings.notice.read_again",
+        "omriss can read your settings file again and saved your change to it. The other settings in it are kept and are used the next time omriss starts.",
+    ),
+    (
         "settings.notice.repaired",
         "Some of your settings could not be read: {names}. omriss is not using them, and keeps them in your settings file as they are until you change them in omriss. Your other settings are used as they are.",
     ),

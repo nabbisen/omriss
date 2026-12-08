@@ -77,7 +77,7 @@ mod durable {
         s.push_recent("/a.md");
         s.font_size = 18;
         write_settings(&path, &s).unwrap();
-        let back = load_settings_file(&path);
+        let back = load_settings_file(&path, false);
         assert_eq!(back.outcome, Outcome::Read);
         assert_eq!(back.settings, s);
         // Nothing but the file itself: no temporary beside it.
@@ -156,7 +156,7 @@ mod loader {
     #[test]
     fn a_missing_file_is_not_a_fault() {
         let dir = scratch("missing");
-        let loaded = load_settings_file(&dir.join("settings.toml"));
+        let loaded = load_settings_file(&dir.join("settings.toml"), false);
         assert_eq!(loaded.outcome, Outcome::Read);
         assert_eq!(loaded.settings, AppSettings::default());
     }
@@ -168,7 +168,7 @@ mod loader {
             "old",
             b"recent_files = [\"/a.md\"]\nfont_size = 18\nline_wrap = false\n",
         );
-        let loaded = load_settings_file(&path);
+        let loaded = load_settings_file(&path, false);
         assert_eq!(loaded.outcome, Outcome::Read, "absent is not wrong");
         let s = loaded.settings;
         assert_eq!(s.recent_files, vec!["/a.md"]);
@@ -203,7 +203,7 @@ mod loader {
             lines.retain(|l| !l.starts_with(key));
             lines.push(wrong);
             let (dir, path) = file("wrong", lines.join("\n").as_bytes());
-            let loaded = load_settings_file(&path);
+            let loaded = load_settings_file(&path, false);
             assert_eq!(
                 loaded.outcome,
                 Outcome::Repaired { reset: vec![which] },
@@ -263,7 +263,7 @@ mod loader {
             "several",
             b"font_size = \"x\"\nline_wrap = 1\nrecent_files = [\"/a.md\"]\n",
         );
-        let loaded = load_settings_file(&path);
+        let loaded = load_settings_file(&path, false);
         assert_eq!(
             loaded.outcome,
             Outcome::Repaired {
@@ -277,7 +277,7 @@ mod loader {
     #[test]
     fn a_recent_list_with_one_wrong_entry_keeps_the_others_and_is_named() {
         let (dir, path) = file("list", b"recent_files = [\"/a.md\", 3, \"/b.md\"]\n");
-        let loaded = load_settings_file(&path);
+        let loaded = load_settings_file(&path, false);
         assert_eq!(loaded.settings.recent_files, vec!["/a.md", "/b.md"]);
         assert_eq!(
             loaded.outcome,
@@ -289,7 +289,7 @@ mod loader {
         // A list with no entry that is text is named whole.
         let (dir2, path2) = file("list-none", b"recent_files = [1, 2]\n");
         assert_eq!(
-            load_settings_file(&path2).outcome,
+            load_settings_file(&path2, false).outcome,
             Outcome::Repaired {
                 reset: vec![SettingValue::RecentFiles]
             }
@@ -301,7 +301,7 @@ mod loader {
     #[test]
     fn a_byte_order_mark_is_not_part_of_the_text() {
         let (dir, path) = file("bom", b"\xEF\xBB\xBFfont_size = 20\n");
-        let loaded = load_settings_file(&path);
+        let loaded = load_settings_file(&path, false);
         assert_eq!(loaded.outcome, Outcome::Read);
         assert_eq!(loaded.settings.font_size, 20);
         let _ = fs::remove_dir_all(dir);
@@ -352,7 +352,7 @@ mod loader {
         assert!(told(store.update(SettingChange::FontSize(20))).is_none());
         assert!(path.exists());
         assert_eq!(fs::read(&bak).unwrap(), damaged);
-        assert_eq!(load_settings_file(&path).settings.font_size, 20);
+        assert_eq!(load_settings_file(&path, false).settings.font_size, 20);
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -529,7 +529,7 @@ mod writer {
             damaged,
             "the damaged bytes are still there"
         );
-        let now = load_settings_file(&path);
+        let now = load_settings_file(&path, false);
         assert_eq!(now.outcome, Outcome::Read, "and the new file is whole");
         assert_eq!(now.settings.recent_files, vec!["/opened.md"]);
         assert!(!now.settings.document_map_visible);
@@ -556,7 +556,7 @@ mod writer {
             }]
         );
         let _ = store.update(SettingChange::Opened("/opened.md".to_string()));
-        let now = load_settings_file(&path).settings;
+        let now = load_settings_file(&path, false).settings;
         assert!(!now.line_wrap);
         assert_eq!(now.recent_files, vec!["/opened.md", "/mine.md"]);
         assert_eq!(now.language.as_deref(), Some("ja"));
@@ -1035,7 +1035,7 @@ mod round_two {
         );
         assert!(update.saved);
         assert_eq!(fs::read(dir.join("settings.toml.bak")).unwrap(), damaged);
-        let now = load_settings_file(&path).settings;
+        let now = load_settings_file(&path, false).settings;
         assert_eq!(now.recent_files, vec!["/x.md"]);
         // §12.3: with nothing to merge with, the session's own settings are written, not the defaults.
         assert_eq!(
@@ -1077,7 +1077,7 @@ mod round_two {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
         let later = store.update(SettingChange::DocumentMap(false));
         assert!(later.saved, "{later:?}");
-        let on_disk = load_settings_file(&path).settings;
+        let on_disk = load_settings_file(&path, false).settings;
         assert_eq!(on_disk.font_size, 18, "what the file held is kept");
         assert_eq!(on_disk.recent_files, vec!["/y.md", "/x.md"]);
         assert!(!on_disk.document_map_visible);
@@ -1227,7 +1227,7 @@ mod round_two {
         assert!(notices.is_empty());
         let update = store.update(SettingChange::FontSize(22));
         assert!(update.saved && update.notices.is_empty(), "{update:?}");
-        assert_eq!(load_settings_file(&path).settings.font_size, 22);
+        assert_eq!(load_settings_file(&path, false).settings.font_size, 22);
         assert_eq!(fs::read(&path).unwrap(), b"\xEF\xBB\xBFfont_size = 22\n");
         let _ = fs::remove_dir_all(dir);
     }
@@ -1286,7 +1286,7 @@ mod round_two {
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         let third = store.update(SettingChange::LineWrap(false));
         assert!(third.saved, "the next write that can be, is: {third:?}");
-        let on_disk = load_settings_file(&path).settings;
+        let on_disk = load_settings_file(&path, false).settings;
         assert_eq!(
             on_disk.font_size, 33,
             "the change that could not be written was written"
@@ -1418,7 +1418,7 @@ mod round_three {
         a.writes_work_again();
         let any = a.update(SettingChange::DocumentMap(false));
         assert!(any.saved, "{any:?}");
-        let on_disk = load_settings_file(&path).settings;
+        let on_disk = load_settings_file(&path, false).settings;
         assert_eq!(
             on_disk.recent_files,
             vec!["/from-a.md", "/from-b-2.md", "/from-b-1.md"],
@@ -1473,7 +1473,7 @@ mod round_three {
         assert_eq!(a.pending_len(), before);
         a.writes_work_again();
         a.update(SettingChange::FontSize(20));
-        let on_disk = load_settings_file(&path).settings;
+        let on_disk = load_settings_file(&path, false).settings;
         let expected: Vec<String> = (15..25).rev().map(|i| format!("/{i}.md")).collect();
         assert_eq!(on_disk.recent_files, expected);
         assert!(
@@ -1528,7 +1528,7 @@ mod round_three {
         fs::remove_dir_all(&path).unwrap();
         let third = open(&mut store, "/y.md");
         assert!(third.saved, "{third:?}");
-        let on_disk = load_settings_file(&path).settings;
+        let on_disk = load_settings_file(&path, false).settings;
         assert_eq!(on_disk.recent_files, vec!["/y.md", "/x.md"]);
         assert!(!on_disk.document_map_visible);
         let _ = fs::remove_dir_all(dir);
@@ -1569,7 +1569,7 @@ mod round_three {
             }]
         );
         assert_eq!(
-            load_settings_file(&path).settings.recent_files,
+            load_settings_file(&path, false).settings.recent_files,
             vec!["/y.md", "/x.md"]
         );
         let _ = fs::remove_dir_all(dir);
@@ -1587,7 +1587,7 @@ mod round_three {
         fs::remove_file(&path).unwrap();
         let update = store.update(SettingChange::DocumentMap(false));
         assert!(update.saved, "{update:?}");
-        let on_disk = load_settings_file(&path).settings;
+        let on_disk = load_settings_file(&path, false).settings;
         assert_eq!(
             on_disk.font_size, 21,
             "the session's settings, not the defaults"
@@ -1638,8 +1638,8 @@ mod round_three {
         let _ = fs::remove_dir_all(dir);
     }
 
-    /// A failure that has stopped being true goes: a file that was left and is read now, a save that
-    /// failed and works now. A set-aside notice stays: the old file is still there.
+    /// A failure that has stopped being true goes: "left as it is" when a read finds nothing to leave,
+    /// even if the write after it fails (§13.3), and "could not be saved" when a write works.
     #[test]
     fn a_notice_goes_when_it_stops_being_true_and_one_that_is_still_true_stays() {
         use crate::shell::app_ctx::apply_update;
@@ -1652,12 +1652,10 @@ mod round_three {
         fs::remove_dir_all(&path).unwrap();
         store.fail_writes();
         apply_update(&mut notices, open(&mut store, "/x.md"));
-        assert_eq!(
-            notices.len(),
-            2,
-            "the file is readable now, and the write failed: {notices:?}"
+        assert!(
+            matches!(notices[..], [SettingsNotice::CannotSave { .. }]),
+            "the file could be looked at, and the write failed: {notices:?}"
         );
-        assert!(matches!(notices[1], SettingsNotice::CannotSave { .. }));
         store.writes_work_again();
         apply_update(&mut notices, open(&mut store, "/y.md"));
         assert!(notices.is_empty(), "{notices:?}");
@@ -1702,20 +1700,23 @@ mod round_three {
     /// A failure that keeps happening is one notice; a dismissed one does not come back with the next change.
     #[test]
     fn a_failure_is_told_once_until_a_write_succeeds() {
+        use crate::shell::app_ctx::{apply_update, dismiss_notice};
         let (dir, path) = dir_with("once", b"font_size = 18\n");
-        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        let (mut store, mut notices) = SettingsStore::load_at(Some(path.clone()));
         store.fail_writes();
-        let told_now = |u: SettingsUpdate| u.notices.len();
-        assert_eq!(told_now(open(&mut store, "/a.md")), 1);
-        assert_eq!(told_now(open(&mut store, "/b.md")), 0);
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert_eq!(notices.len(), 1);
+        let key = notices[0].key();
+        dismiss_notice(&mut notices, &key);
+        apply_update(&mut notices, open(&mut store, "/b.md"));
+        assert!(notices.is_empty(), "it came back: {notices:?}");
         store.writes_work_again();
-        assert!(open(&mut store, "/c.md").saved);
+        let written = open(&mut store, "/c.md");
+        assert!(written.saved);
+        apply_update(&mut notices, written);
         store.fail_writes();
-        assert_eq!(
-            told_now(open(&mut store, "/d.md")),
-            1,
-            "a success re-arms it"
-        );
+        apply_update(&mut notices, open(&mut store, "/d.md"));
+        assert_eq!(notices.len(), 1, "a success re-arms it");
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1756,5 +1757,287 @@ mod round_three {
             assert!(text(&path).contains("font_size = 22"), "{label}");
             let _ = fs::remove_dir_all(dir);
         }
+    }
+}
+
+// ── RFC-083 §13: round 4 ──────────────────────────────────────────────────────────────────────────
+
+mod round_four {
+    use super::round_two::{dir_with, open, text};
+    use super::*;
+    use crate::shell::app_ctx::apply_update;
+    use std::fs;
+
+    // ── 1. A whole-file write reports every setting it wrote ──
+
+    /// A value was wrong at start; the file then goes missing, or is set aside, and is written whole.
+    /// The wrong value is in no file this build keeps, so "repaired" no longer says it is.
+    #[test]
+    fn a_whole_file_write_ends_the_repaired_notice() {
+        for (label, spoil) in [("whole-missing", None), ("whole-aside", Some(&b"[[["[..]))] {
+            let (dir, path) = dir_with(
+                label,
+                b"font_size = \"huge\"\nlanguage = 5\nrecent_files = 3\n",
+            );
+            let (mut store, mut notices) = SettingsStore::load_at(Some(path.clone()));
+            assert!(matches!(notices[..], [SettingsNotice::Repaired { .. }]));
+            match spoil {
+                None => fs::remove_file(&path).unwrap(),
+                Some(bytes) => fs::write(&path, bytes).unwrap(),
+            }
+            // A change of one setting that is none of the wrong ones.
+            let update = store.update(SettingChange::DocumentMap(false));
+            assert!(update.saved, "{label}: {update:?}");
+            assert_eq!(update.written.len(), 5, "{label}: {:?}", update.written);
+            apply_update(&mut notices, update);
+            assert!(
+                !notices
+                    .iter()
+                    .any(|n| matches!(n, SettingsNotice::Repaired { .. })),
+                "{label}: {notices:?}"
+            );
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    /// An edit of the file reports what it edited, and no more: the wrong value is still in it.
+    #[test]
+    fn an_edit_reports_only_what_it_edited() {
+        let (dir, path) = dir_with("edit-reports", b"font_size = \"huge\"\n");
+        let (mut store, mut notices) = SettingsStore::load_at(Some(path.clone()));
+        let update = store.update(SettingChange::DocumentMap(false));
+        assert_eq!(update.written, vec![SettingValue::DocumentMap]);
+        apply_update(&mut notices, update);
+        assert!(matches!(notices[..], [SettingsNotice::Repaired { .. }]));
+        assert!(text(&path).contains("font_size = \"huge\""));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    // ── 2. A session that started on the defaults and later reads the file ──
+
+    /// A store whose file could not be read at start (a directory is at its place, which every system
+    /// refuses to read), then made readable with `bytes`.
+    fn started_locked_out(
+        label: &str,
+        bytes: &[u8],
+    ) -> (PathBuf, PathBuf, SettingsStore, Vec<SettingsNotice>) {
+        let dir = super::durable::scratch(label);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        fs::create_dir_all(&path).unwrap();
+        let (store, notices) = SettingsStore::load_at(Some(path.clone()));
+        fs::remove_dir_all(&path).unwrap();
+        fs::write(&path, bytes).unwrap();
+        (dir, path, store, notices)
+    }
+
+    #[test]
+    fn reading_the_file_later_says_that_its_other_settings_wait_for_the_next_start() {
+        let (dir, path, mut store, mut notices) = started_locked_out(
+            "read-again",
+            b"font_size = 21\nlanguage = \"ja\"\ndocument_map_visible = false\n",
+        );
+        assert!(notices[0].says_a_file_was_left());
+        let update = open(&mut store, "/a.md");
+        assert!(update.saved);
+        apply_update(&mut notices, update);
+        assert_eq!(notices, vec![SettingsNotice::ReadAgain]);
+        assert!(text(&path).contains("font_size = 21") && text(&path).contains("/a.md"));
+        // Once: the next change says nothing more.
+        let next = open(&mut store, "/b.md");
+        assert!(next.notices.is_empty(), "{next:?}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// The read works and the write does not: "left as it is" goes, "could not be saved" is said, and
+    /// "can read it again, and saved" waits for a write that works.
+    #[test]
+    fn read_again_is_said_when_the_change_is_saved_not_before() {
+        let (dir, _, mut store, mut notices) =
+            started_locked_out("read-again-later", b"font_size = 21\n");
+        store.fail_writes();
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert!(
+            matches!(notices[..], [SettingsNotice::CannotSave { .. }]),
+            "{notices:?}"
+        );
+        store.writes_work_again();
+        apply_update(&mut notices, open(&mut store, "/b.md"));
+        assert_eq!(notices, vec![SettingsNotice::ReadAgain]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A file that is gone, or set aside, was not read: nothing says it was.
+    #[test]
+    fn a_file_that_was_not_read_is_not_said_to_be_read_again() {
+        let (dir, path, mut store, mut notices) = started_locked_out("not-read-gone", b"x = 1\n");
+        fs::remove_file(&path).unwrap();
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert!(notices.is_empty(), "{notices:?}");
+        let _ = fs::remove_dir_all(dir);
+
+        let (dir, _, mut store, mut notices) = started_locked_out("not-read-aside", b"[[[");
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert!(
+            matches!(
+                notices[..],
+                [SettingsNotice::Unreadable {
+                    kept_as: Some(_),
+                    ..
+                }]
+            ),
+            "{notices:?}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A session that read its file at start did not start on the defaults: a later lock and release
+    /// says nothing about the next start.
+    #[test]
+    fn a_session_that_read_its_file_at_start_never_says_it() {
+        let (dir, path) = dir_with("read-at-start", b"font_size = 21\n");
+        let (mut store, mut notices) = SettingsStore::load_at(Some(path.clone()));
+        fs::remove_file(&path).unwrap();
+        fs::create_dir_all(&path).unwrap();
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert_eq!(notices.len(), 1);
+        fs::remove_dir_all(&path).unwrap();
+        fs::write(&path, b"font_size = 21\n").unwrap();
+        apply_update(&mut notices, open(&mut store, "/b.md"));
+        assert!(notices.is_empty(), "{notices:?}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    // ── 3. "Could not be read" goes when a read succeeds ──
+
+    /// And is told again if the file is left once more, though no write has succeeded between.
+    #[test]
+    fn a_file_left_again_after_a_read_is_told_again() {
+        let (dir, path, mut store, mut notices) =
+            started_locked_out("left-again", b"font_size = 21\n");
+        store.fail_writes();
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert!(!notices.iter().any(SettingsNotice::says_a_file_was_left));
+        fs::remove_file(&path).unwrap();
+        fs::create_dir_all(&path).unwrap();
+        apply_update(&mut notices, open(&mut store, "/b.md"));
+        assert!(
+            notices.iter().any(SettingsNotice::says_a_file_was_left),
+            "the file is left again and nothing says so: {notices:?}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// "Can read your settings file again" stops being so when the file is left once more.
+    #[test]
+    fn read_again_goes_when_the_file_is_left_once_more() {
+        let (dir, path, mut store, mut notices) =
+            started_locked_out("again-then-left", b"font_size = 21\n");
+        apply_update(&mut notices, open(&mut store, "/a.md"));
+        assert_eq!(notices, vec![SettingsNotice::ReadAgain]);
+        fs::remove_file(&path).unwrap();
+        fs::create_dir_all(&path).unwrap();
+        apply_update(&mut notices, open(&mut store, "/b.md"));
+        assert!(
+            matches!(&notices[..], [n] if n.says_a_file_was_left()),
+            "{notices:?}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    // ── 4. A second set-aside never replaces this session's backup ──
+
+    #[test]
+    fn a_second_set_aside_takes_the_next_free_name_and_is_a_second_notice() {
+        let (dir, path) = dir_with("twice", b"first [[[");
+        fs::write(dir.join("settings.toml.bak"), b"an older session's").unwrap();
+        // Taken by something this session did not make: left alone.
+        fs::write(dir.join("settings.toml.bak.2"), b"older too").unwrap();
+        let (mut store, mut notices) = SettingsStore::load_at(Some(path.clone()));
+        let first = dir.join("settings.toml.bak");
+        assert_eq!(
+            fs::read(&first).unwrap(),
+            b"first [[[",
+            "the first replaces an older one"
+        );
+
+        for (bytes, name) in [
+            (&b"second [[["[..], "settings.toml.bak.3"),
+            (&b"third [[["[..], "settings.toml.bak.4"),
+        ] {
+            fs::write(&path, bytes).unwrap();
+            apply_update(&mut notices, open(&mut store, "/a.md"));
+            assert_eq!(fs::read(dir.join(name)).unwrap(), bytes, "{name}");
+            assert!(
+                notices.iter().any(|n| matches!(
+                    n,
+                    SettingsNotice::Unreadable { kept_as: Some(kept), .. } if kept == &dir.join(name)
+                )),
+                "its notice names {name}: {notices:?}"
+            );
+        }
+        assert_eq!(fs::read(&first).unwrap(), b"first [[[");
+        assert_eq!(
+            fs::read(dir.join("settings.toml.bak.2")).unwrap(),
+            b"older too"
+        );
+        assert_eq!(
+            notices.len(),
+            3,
+            "one notice for each file kept: {notices:?}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// The first set-aside of a session that happens at a write, not at start, is `.bak` too.
+    #[test]
+    fn the_first_set_aside_of_a_session_is_bak_wherever_it_happens() {
+        let (dir, path) = dir_with("first-at-write", b"font_size = 18\n");
+        fs::write(dir.join("settings.toml.bak"), b"an older session's").unwrap();
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        fs::write(&path, b"one [[[").unwrap();
+        open(&mut store, "/a.md");
+        assert_eq!(fs::read(dir.join("settings.toml.bak")).unwrap(), b"one [[[");
+        fs::write(&path, b"two [[[").unwrap();
+        open(&mut store, "/b.md");
+        assert_eq!(fs::read(dir.join("settings.toml.bak")).unwrap(), b"one [[[");
+        assert_eq!(
+            fs::read(dir.join("settings.toml.bak.2")).unwrap(),
+            b"two [[["
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn read_again_is_said_in_both_languages() {
+        use crate::shell::settings_notice::settings_notice_text;
+        use omriss_ui::i18n::Locale;
+        assert_eq!(
+            settings_notice_text(Locale::En, &SettingsNotice::ReadAgain),
+            "omriss can read your settings file again and saved your change to it. The other settings in it are kept and are used the next time omriss starts."
+        );
+        let ja = settings_notice_text(Locale::Ja, &SettingsNotice::ReadAgain);
+        assert!(ja.contains("次に omriss を起動したとき"), "{ja}");
+    }
+
+    // ── 2 (the screen). Nothing reads the settings back into the screen ──
+
+    /// "The other settings are used the next time omriss starts" is true because the screen reads the
+    /// settings at start only: the language in `main`, the map and the recent list in the shell's first
+    /// render. The one later read is the recent list after a file is opened.
+    #[test]
+    fn the_screen_reads_the_settings_only_where_it_is_listed() {
+        let read = |text: &str| omriss_source_text::without_test_modules(text);
+        let main = read(include_str!("../../main.rs"));
+        let app = read(include_str!("../../shell/app.rs"));
+        let actions = read(include_str!("../../shell/actions.rs"));
+        let dispatch = read(include_str!("../../shell/dispatch.rs"));
+        let ctx = read(include_str!("../../shell/app_ctx.rs"));
+        let count = |code: &str| code.matches(".settings()").count();
+        assert_eq!(count(&main), 1, "the language, at start");
+        assert_eq!(count(&app), 2, "the map and the recent list, at start");
+        assert_eq!(count(&actions), 1, "the recent list, after an open");
+        assert_eq!(count(&dispatch), 0);
+        assert_eq!(count(&ctx), 0);
     }
 }

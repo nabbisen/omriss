@@ -27,7 +27,7 @@ mod values;
 pub(crate) use read::{Loaded, Outcome, UnreadableWhy, load_settings_file};
 #[cfg(test)]
 pub(crate) use store::SaveWhy;
-pub(crate) use store::{SettingChange, SettingsNotice, SettingsStore, SettingsUpdate};
+pub(crate) use store::{Found, SettingChange, SettingsNotice, SettingsStore, SettingsUpdate};
 pub(crate) use values::SettingValue;
 
 /// Maximum number of paths kept in the recent-files list.

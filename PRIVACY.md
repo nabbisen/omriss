@@ -37,8 +37,9 @@ Both live in a single plain-text file on your own device:
 
 You can delete that file at any time. omriss will start again with its defaults
 and an empty recent-files list. If omriss could not read the file, it keeps the old
-one beside it as `settings.toml.bak` and tells you; that copy holds the same paths,
-so delete it too if you want them gone. Nothing is kept anywhere else.
+one beside it as `settings.toml.bak` (or `settings.toml.bak.2` and so on, if that
+happens again before you close omriss) and tells you; those copies hold the same
+paths, so delete them too if you want them gone. Nothing is kept anywhere else.
 
 Documents you edit are read from, and written to, exactly the paths you choose.
 omriss never copies them elsewhere and never scans your filesystem.

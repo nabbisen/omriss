@@ -64,6 +64,10 @@ pub(crate) enum SettingsNotice {
     },
     /// A change could not be written.
     CannotSave { why: SaveWhy },
+    /// This session started on the starting settings, because the file could not be used, and has now
+    /// read it and written into it. The screen stays as it is; what else the file holds is used at the
+    /// next start (§13.2).
+    ReadAgain,
 }
 
 impl SettingsNotice {
@@ -82,19 +86,22 @@ impl SettingsNotice {
                     (UnreadableWhy::NotToml, Some(_)) => "not_toml_set_aside",
                     (UnreadableWhy::NotToml, None) => "not_toml_left",
                 };
-                format!("unreadable:{cause}:{}", file.display())
+                // The backup's name too: a second file set aside is a second notice (§13.4).
+                let kept = kept_as
+                    .as_ref()
+                    .map(|backup| format!(":{}", backup.display()))
+                    .unwrap_or_default();
+                format!("unreadable:{cause}:{}{kept}", file.display())
             }
             SettingsNotice::CannotSave { why } => format!("cannot_save:{}", why.key()),
+            SettingsNotice::ReadAgain => "read_again".to_string(),
         }
     }
 
-    /// Whether this notice stops being true when a write succeeds (§12.2, §12.4): a change that
-    /// could not be written is now written, and a file that was left is now read.
-    pub(crate) fn ends_with_a_write(&self) -> bool {
-        matches!(
-            self,
-            SettingsNotice::CannotSave { .. } | SettingsNotice::Unreadable { kept_as: None, .. }
-        )
+    /// Whether this notice says that a file was left where it is. It stops being true when a later
+    /// read finds nothing to leave, whether or not the write after it works (§13.3).
+    pub(crate) fn says_a_file_was_left(&self) -> bool {
+        matches!(self, SettingsNotice::Unreadable { kept_as: None, .. })
     }
 }
 
@@ -151,16 +158,31 @@ impl SettingChange {
     }
 }
 
+/// What a change found at the settings file's place, when it read it before writing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Found {
+    /// There is no settings folder: nothing was read.
+    #[default]
+    NotLooked,
+    /// A file that cannot be used is there, and is left as it is.
+    Left,
+    /// Nothing to leave: the file was read, or there was none, or it was set aside just now.
+    Clear,
+}
+
 /// What a change did, for the shell to show.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SettingsUpdate {
+    /// What the read before the write found.
+    pub found: Found,
     /// Notices to show now: one not shown before (a file left or set aside at this write, a first failure
     /// to save).
     pub notices: Vec<SettingsNotice>,
-    /// The file was written. What was true only while it was not (§12.2) is then removed, and so is
-    /// each name of a "repaired" notice that this write has written itself (§12.4).
+    /// The file was written. "Could not be saved" is then removed, and so is each name of a
+    /// "repaired" notice that this write has written itself (§12.4).
     pub saved: bool,
-    /// The settings this write wrote (`saved` only).
+    /// The settings this write wrote (`saved` only): every one, when the file was written whole
+    /// (§13.1).
     pub written: Vec<SettingValue>,
 }
 
@@ -176,6 +198,11 @@ pub(crate) struct SettingsStore {
     /// The changes of this session that are not in the file yet (§12.1), in order. They are written,
     /// as changes, by the next write that can be. Never copied as values.
     pending: Vec<SettingChange>,
+    /// The file could not be used at start, and was left: the session runs on the starting settings and
+    /// no write of it has succeeded yet (§13.2).
+    started_without_the_file: bool,
+    /// This session has set a file aside: the next one takes another name (§13.4).
+    set_aside: bool,
     /// What writes the file: [`write_text`]. A field so that a test can make a write fail on every
     /// system and as root, where a read-only folder does not.
     writer: fn(&std::path::Path, &str) -> io::Result<()>,
@@ -190,6 +217,8 @@ impl Default for SettingsStore {
             path: None,
             told: Vec::new(),
             pending: Vec::new(),
+            started_without_the_file: false,
+            set_aside: false,
             writer: write_text,
         }
     }
@@ -216,7 +245,15 @@ impl SettingsStore {
         };
         let Loaded {
             settings, outcome, ..
-        } = load_settings_file(&file);
+        } = load_settings_file(&file, false);
+        let started_without_the_file = matches!(outcome, Outcome::Unreadable { kept_as: None, .. });
+        let set_aside = matches!(
+            outcome,
+            Outcome::Unreadable {
+                kept_as: Some(_),
+                ..
+            }
+        );
         let mut notices = Vec::new();
         match outcome {
             Outcome::Read => {}
@@ -234,6 +271,8 @@ impl SettingsStore {
                 path,
                 told: notices.iter().map(SettingsNotice::key).collect(),
                 pending: Vec::new(),
+                started_without_the_file,
+                set_aside,
                 writer: write_text,
             },
             notices,
@@ -251,7 +290,8 @@ impl SettingsStore {
     /// * **TOML**: the change, with every earlier one that could not be written, is applied in order to
     ///   what was read, and the file's text is edited in those values only (§11.3, §12.1);
     /// * **missing, or not TOML and set aside now**: there is nothing to merge with, so the file is
-    ///   written whole from this session's settings (§12.3);
+    ///   written whole from this session's settings (§12.3), and reports every setting as written
+    ///   (§13.1);
     /// * **cannot be read, or cannot be set aside**: it is not written *this time*; the change stays
     ///   pending and the next change tries again (§12.2). A brief lock by another program does not
     ///   stop saving until restart.
@@ -268,10 +308,13 @@ impl SettingsStore {
             settings: mut current,
             outcome,
             text,
-        } = load_settings_file(&path);
-        let mut left = false;
+        } = load_settings_file(&path, self.set_aside);
+        told.found = Found::Clear;
         if let Outcome::Unreadable { why, kept_as } = outcome {
-            left = kept_as.is_none();
+            match &kept_as {
+                Some(_) => self.set_aside = true,
+                None => told.found = Found::Left,
+            }
             self.tell(
                 SettingsNotice::Unreadable {
                     why,
@@ -282,9 +325,13 @@ impl SettingsStore {
                 &mut told,
             );
         }
-        if left {
+        if told.found == Found::Left {
             return told;
         }
+        // What was told of a file that was left is no longer so (§13.3): forgotten here too, so that
+        // the next time it is left it is told again.
+        self.told
+            .retain(|key| !key.starts_with("unreadable:") || is_set_aside_key(key));
         let keys: Vec<SettingValue> = {
             let mut keys: Vec<SettingValue> = Vec::new();
             for one in &self.pending {
@@ -294,6 +341,7 @@ impl SettingsStore {
             }
             keys
         };
+        let read_the_file = text.is_some();
         let result = match text {
             Some(text) => {
                 for one in &self.pending {
@@ -301,16 +349,17 @@ impl SettingsStore {
                 }
                 edited_text(&text, &current, &keys)
                     .and_then(|out| (self.writer)(&path, &out))
-                    .map(|()| current)
+                    .map(|()| (current, keys))
             }
-            // Missing, or set aside just now: the session's settings are the user's settings.
+            // Missing, or set aside just now: the session's settings are the user's settings, and
+            // every one of them is what the new file holds.
             None => {
                 let whole = self.settings.clone();
-                (self.writer)(&path, &new_file_text(&whole)).map(|()| whole)
+                (self.writer)(&path, &new_file_text(&whole)).map(|()| (whole, EVERY.to_vec()))
             }
         };
         match result {
-            Ok(now) => {
+            Ok((now, written)) => {
                 self.settings = now;
                 self.pending.clear();
                 // A success re-arms every notice: a later failure is told again.
@@ -319,8 +368,11 @@ impl SettingsStore {
                 for notice in new {
                     self.tell(notice, &mut told);
                 }
+                if std::mem::take(&mut self.started_without_the_file) && read_the_file {
+                    self.tell(SettingsNotice::ReadAgain, &mut told);
+                }
                 told.saved = true;
-                told.written = keys;
+                told.written = written;
             }
             Err(e) => self.tell(
                 SettingsNotice::CannotSave {
@@ -370,6 +422,11 @@ impl SettingsStore {
             told.notices.push(notice);
         }
     }
+}
+
+/// Whether `key` is that of a file set aside: that stays true, unlike a file that was left.
+fn is_set_aside_key(key: &str) -> bool {
+    key.starts_with("unreadable:not_toml_set_aside:")
 }
 
 /// Copies one setting from `from` to `to`.
@@ -455,16 +512,19 @@ fn restore_style(original: &str, mut edited: String) -> String {
     }
 }
 
+/// Every setting this version has: what a new file holds.
+const EVERY: [SettingValue; 5] = [
+    SettingValue::RecentFiles,
+    SettingValue::FontSize,
+    SettingValue::LineWrap,
+    SettingValue::DocumentMap,
+    SettingValue::Language,
+];
+
 /// The text of a new settings file: every setting this version has.
 fn new_file_text(settings: &AppSettings) -> String {
     let mut doc = Document::new();
-    for one in [
-        SettingValue::RecentFiles,
-        SettingValue::FontSize,
-        SettingValue::LineWrap,
-        SettingValue::DocumentMap,
-        SettingValue::Language,
-    ] {
+    for one in EVERY {
         put(&mut doc, settings, one);
     }
     doc.to_string()

@@ -445,6 +445,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("settings.notice.dismiss", "閉じる"),
     (
+        "settings.notice.read_again",
+        "設定ファイルをまた読み込めるようになったので、変更した内容を保存しました。ファイルにあるほかの設定はそのまま残してあり、次に omriss を起動したときから使われます。",
+    ),
+    (
         "settings.notice.repaired",
         "一部の設定を読み込めませんでした（{names}）。それらは使わず、設定ファイルにはそのまま残します。omriss で変更すると書き換わります。ほかの設定は、そのまま使っています。",
     ),

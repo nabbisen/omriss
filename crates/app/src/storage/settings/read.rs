@@ -5,8 +5,9 @@
 //!   it as written until this build writes that setting itself (§11.2).
 //! * **Unreadable**: the file exists but cannot be read, or is not TOML.
 //!
-//! **An unreadable file is never overwritten.** One that is not TOML is moved aside, to
-//! `settings.toml.bak` (replacing an older backup), before anything is written. One that cannot be
+//! **An unreadable file is never overwritten.** One that is not TOML is moved aside before anything
+//! is written: to `settings.toml.bak` (replacing an older session's backup), and, when this session has
+//! set one aside already, to the next free `settings.toml.bak.2`, `.3`, … (§13.4). One that cannot be
 //! read, or cannot be moved, is left where it is and **is not written this time**: what the user
 //! changes is used, and is written by the first write that finds the file readable again (§12.2).
 
@@ -46,17 +47,32 @@ pub(crate) struct Loaded {
     pub text: Option<String>,
 }
 
-/// The backup's path: `settings.toml.bak` beside the file.
-pub(crate) fn backup_path(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".bak");
-    path.with_file_name(name)
+/// Where a file that is not TOML is set aside, beside it. The first one of a session is
+/// `settings.toml.bak`, which replaces an older session's. A later one in the same session takes the
+/// first name of `settings.toml.bak.2`, `.3`, … that nothing has, so it replaces nothing: this
+/// session's backups are all still there (§13.4).
+fn backup_path(path: &Path, set_aside_before: bool) -> PathBuf {
+    let named = |suffix: String| {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(suffix);
+        path.with_file_name(name)
+    };
+    if !set_aside_before {
+        return named(".bak".to_string());
+    }
+    let mut number = 2u32;
+    // (`symlink_metadata`: a link that leads nowhere is still a name that is taken.)
+    while named(format!(".bak.{number}")).symlink_metadata().is_ok() {
+        number += 1;
+    }
+    named(format!(".bak.{number}"))
 }
 
 /// Loads the settings file at `path`. This is the one reader: it is called at start-up, and by the store
 /// before each write, which edits what it read (RFC-083 §11.1), and nowhere else
 /// (`one_reader_one_writer::only_the_store_reads_the_settings_file` holds the source to it).
-pub(crate) fn load_settings_file(path: &Path) -> Loaded {
+/// `set_aside_before`: this session has set a file aside already ([`backup_path`]).
+pub(crate) fn load_settings_file(path: &Path, set_aside_before: bool) -> Loaded {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         // No file yet: the defaults, and a first save makes one.
@@ -102,7 +118,7 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
         }
         None => {
             // Not TOML: moved aside before anything is written.
-            let backup = backup_path(path);
+            let backup = backup_path(path, set_aside_before);
             let moved = crate::file::durable_write::move_aside(path, &backup).is_ok();
             Loaded {
                 settings: AppSettings::default(),

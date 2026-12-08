@@ -34,6 +34,7 @@ fn a_cannot_save_notice_goes_when_a_write_succeeds_and_the_others_stay() {
             notices: vec![],
             saved: true,
             written: vec![],
+            ..SettingsUpdate::default()
         },
     );
     assert_eq!(notices, vec![repaired(), unreadable()]);
@@ -56,6 +57,7 @@ fn a_new_notice_is_added_once() {
                 notices: vec![cannot_save()],
                 saved: false,
                 written: vec![],
+                ..SettingsUpdate::default()
             },
         );
     }

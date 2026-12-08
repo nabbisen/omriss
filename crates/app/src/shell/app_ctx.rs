@@ -8,7 +8,9 @@ use omriss_ui::i18n::{Locale, t};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::DialogLabels;
-use crate::storage::settings::{SettingChange, SettingsNotice, SettingsStore, SettingsUpdate};
+use crate::storage::settings::{
+    Found, SettingChange, SettingsNotice, SettingsStore, SettingsUpdate,
+};
 
 use omriss_components::SectionTitleAction;
 use omriss_components::draft_sync::{self, Before};
@@ -90,13 +92,20 @@ pub(crate) fn change_settings(mut ctx: AppCtx, change: SettingChange) {
     apply_update(&mut ctx.notices.write(), update);
 }
 
-/// What a change did, in what the user has been told (§12.2, §12.4):
-/// * a notice that stops being true when a write succeeds goes (a failed save, a file that was left);
+/// What a change did, in what the user has been told (§12.2, §12.4, §13):
+/// * "left as it is" goes when a read finds nothing to leave, whether or not the write works; and
+///   "can read your settings file again" goes when the file is left once more;
+/// * "could not be saved" goes when a write succeeds;
 /// * a "repaired" notice loses each setting this write has written itself, and goes when none is left;
 /// * a notice that is new is added, unless one of its kind and cause is there already.
 pub(crate) fn apply_update(notices: &mut Vec<SettingsNotice>, update: SettingsUpdate) {
+    match update.found {
+        Found::Clear => notices.retain(|n| !n.says_a_file_was_left()),
+        Found::Left => notices.retain(|n| *n != SettingsNotice::ReadAgain),
+        Found::NotLooked => {}
+    }
     if update.saved {
-        notices.retain(|n| !n.ends_with_a_write());
+        notices.retain(|n| !matches!(n, SettingsNotice::CannotSave { .. }));
         for notice in notices.iter_mut() {
             if let SettingsNotice::Repaired { reset } = notice {
                 reset.retain(|v| !update.written.iter().any(|w| w.key() == v.key()));

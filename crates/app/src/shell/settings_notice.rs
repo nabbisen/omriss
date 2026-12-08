@@ -75,5 +75,6 @@ pub(crate) fn settings_notice_text(locale: Locale, notice: &SettingsNotice) -> S
             "settings.notice.cannot_save",
             &[("why", t(locale, why.key()))],
         ),
+        SettingsNotice::ReadAgain => t(locale, "settings.notice.read_again").to_string(),
     }
 }

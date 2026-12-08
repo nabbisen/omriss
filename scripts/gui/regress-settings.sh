@@ -13,8 +13,9 @@
 #               at the restart too: true each time.
 #   unreadable  mode 000. The notice says what is changed is used now and saved when the file can be read again; the
 #               file's bytes are unchanged after the same two actions, and nothing was moved. Then the file can be
-#               read again (mode 644) and the next change is written, with the earlier one, and the notice goes
-#               (RFC-083 §12.2: no state lasts until restart). (Skipped when the user can read anything.)
+#               read again (mode 644) and the next change writes it, with the document opened meanwhile in its recent
+#               list (an earlier change that nothing later replaces) and the values it held; the notice becomes the
+#               one about the next start (RFC-083 §12.2, §13.2, §13.5). (Skipped when the user can read anything.)
 #
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
@@ -128,15 +129,18 @@ for c in "${cases[@]}"; do
       cmp -s "$SETTINGS" "$W/unreadable.bytes" || fail "$c" "the file is as it was" "it changed"
       [ ! -e "$CONF/settings.toml.bak" ] || fail "$c" "nothing was moved" ".bak exists"
       result "$c" "the file is untouched after open + hide" "pass"
-      # The file can be read again: the next change is written (with the hide before it), and the notice goes.
+      # The file can be read again: the next change is written, with what was changed before it.
       chmod_back
       gui_press button 'Show Document Map'
       gui_wait_until "the map is shown" gui_tree_has "Hide Document Map"
       gui_wait_until "the file was written" grep -q 'document_map_visible' "$SETTINGS"
       [ "$(toml_get "$SETTINGS" font_size)" = 30 ] || fail "$c" "what the file held is kept" "$(cat "$SETTINGS")"
       grep -q '/mine.md' "$SETTINGS" || fail "$c" "the recent file the file held is kept" "$(cat "$SETTINGS")"
-      page_lacks "saved when omriss can read the file again" || fail "$c" "the notice goes when the file is written" "it is still on the page (or the page cannot be read)"
-      result "$c" "readable again: the next change is written, the notice goes" "pass"
+      grep -q 'doc.md' "$SETTINGS" || fail "$c" "the document opened while the file could not be read is in its recent list" "$(cat "$SETTINGS")"
+      gui_wait_until "the notice about the next start" page_has "omriss can read your settings file again and saved your change to it"
+      page_has "The other settings in it are kept and are used the next time omriss starts" || fail "$c" "it says when the other settings are used" "$(page | head -c 400)"
+      page_lacks "saved when omriss can read the file again" || fail "$c" "the old notice goes" "it is still on the page (or the page cannot be read)"
+      result "$c" "readable again: written with the earlier open; the notice says the rest waits" "pass"
       ;;
   esac
   gui_quit

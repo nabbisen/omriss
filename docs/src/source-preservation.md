@@ -49,8 +49,9 @@ omriss reads its settings file when it starts, and again just before it changes 
 and it changes it only through one place. Only the value you changed is rewritten:
 the file is edited in place, so your comments, the order of its lines and its line
 endings stay (a file that mixes Windows and Unix line endings is written with the first
-one it has, throughout), and so does whatever another omriss window changed meanwhile (two omriss
-windows do not lose each other's recent files or language). If something in the file
+one it has, throughout), and so does whatever another omriss window changed meanwhile. Two omriss
+windows keep each other's settings, except changes made at the same instant: omriss does not lock
+the file. If something in the file
 is wrong, omriss says so, in words, in a notice under the toolbar that stays until you
 dismiss it:
 
@@ -61,20 +62,24 @@ dismiss it:
   that setting yourself. Settings from a newer omriss, which this version does not
   know, are kept as written.
 - **The file is not readable as settings at all**: it is moved aside, as
-  `settings.toml.bak` next to it (replacing an older backup), before anything new is
-  written, and the notice gives its full path. Your old file is still there, byte for
-  byte.
+  `settings.toml.bak` next to it (replacing the backup an earlier run made), before
+  anything new is written, and the notice gives its full path. Your old file is still
+  there, byte for byte. If it happens again before you close omriss, the new one is
+  kept as `settings.toml.bak.2` (then `.3`, and so on), so neither replaces the other.
 - **The file cannot be read or moved** (for example, its permissions, or another
   program holding it open): omriss leaves it as it is, says so, and uses what you
   change. Each change tries the file again, and the changes it could not write are
   written, as changes, by the first write that finds the file readable. A brief lock
   by another program therefore does not stop settings from being saved until you
-  restart omriss. It never writes over a file it could not read.
+  restart omriss. It never writes over a file it could not read. If this happened
+  when omriss started, it is running on its starting settings: once it has read the
+  file and saved your change into it, it says that the other settings in it are used
+  the next time it starts. The window does not change under you.
 - **Settings cannot be saved** (a read-only folder, a full disk): the notice says why,
   once, and that omriss will try again the next time a setting changes. What you change
   is used until you close omriss, and is written when a later write can be, on top of
-  whatever another omriss window saved meanwhile. The notice goes when one succeeds, as
-  does the notice for a file that could not be read, once it is read and written. A
+  whatever another omriss window saved meanwhile. The notice goes when one succeeds.
+  The notice for a file that could not be read goes as soon as the file can be read. A
   notice about values it could not read loses each name as omriss writes that setting
   itself.
 

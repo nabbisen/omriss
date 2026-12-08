@@ -618,9 +618,10 @@ function Run-Remote {
 }
 
 # -- settings are never lost silently (RFC-083 10; RFC-091 3 item 5) --
-# Two damaged settings files, each started, used and restarted: the notice is on the page and in words,
-# the old bytes are kept as settings.toml.bak (never overwritten), the ordinary actions that used to
-# destroy a damaged file (opening a document, hiding the map) leave it so, and a restart is clean.
+# Three settings files, each started and used: one that is not TOML (the notice names settings.toml.bak,
+# which holds the old bytes, still after opening a document and hiding the map; a restart has no notice),
+# one with a wrong value (the notice names it; the other values stay), and one held open by another program
+# while omriss starts (what is changed meanwhile is written once the lock is gone).
 
 function Same-Bytes([byte[]]$A, [byte[]]$B) {
     if ($A.Length -ne $B.Length) { return $false }
@@ -690,13 +691,13 @@ function Run-Settings {
         }
         Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one stays in the file as written'
 
-        # 3. A file another program holds open (FileShare.None) while omriss starts (RFC-083 12.2, 12.6). What this step claims is what
-        # it can see: the notice's words; that a change is used while the file cannot be read; and that, once the lock is gone, the NEXT change
-        # is written with the earlier one (no state lasts until restart), the values the file held are kept, and the notice goes. It does not
-        # claim that nothing was written or moved while locked: the lock makes the system refuse that, whatever omriss tries (the unit tests
-        # hold it).
+        # 3. A file another program holds open (FileShare.None) while omriss starts (RFC-083 12.2, 13.2, 13.5). While it is held, the
+        # document given on the command line is opened and the map is hidden. Checked: the notice's words; once the lock is gone, that the
+        # NEXT change writes the file with the earlier open in its recent list (a change that nothing later replaces) and the values it held;
+        # that the notice becomes the one about the next start; and that the screen does not switch to the file's language. Not checked here:
+        # that nothing was written or moved while locked (the lock makes the system refuse that, whatever omriss tries; unit tests hold it).
         Stop-Omriss
-        $mine = $script:Utf8.GetBytes("font_size = 21`nrecent_files = [ `"/mine.md`" ]`n")
+        $mine = $script:Utf8.GetBytes("font_size = 21`nrecent_files = [ `"/mine.md`" ]`nlanguage = `"ja`"`n")
         Reset-Profile $mine $false
         $lock = [IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         try {
@@ -708,22 +709,29 @@ function Run-Settings {
             if ($page -notmatch 'What you change is used now and saved when omriss can read the file again') { throw ('the notice does not say that what is changed waits: ' + ($page -replace '\s+', ' ')) }
             if ($page -match 'could not set it aside') { throw 'a file that could not be read is said to be "not set aside"' }
             if ($page -match 'this session') { throw 'the notice says that nothing is saved in this session' }
+            # The document is on the page: its open has been made, and the file is still held.
+            if (-not (Wait-Js 'document.querySelector(".body-editor")' 30)) { throw 'the document did not open while the file could not be read' }
             Click-Js (Js-ByExactText 'button' '\u00ab Hide') 20 'the Hide button'
             if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide while the file could not be read' }
         }
         finally { $lock.Dispose() }
-        # The lock is gone: the next change is written, with the hide before it.
+        # The lock is gone: the next change is written, with what was changed before it.
         Click-Js 'document.querySelector(".map-strip")' 20 'the map strip (show the map)'
         if (-not (Wait-Js '!document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not show' }
         $written = $false
         for ($i = 0; $i -lt 30 -and -not $written; $i++) { Start-Sleep -Milliseconds 500; $written = ((Read-Text $file) -match 'document_map_visible = true') }
         if (-not $written) { throw ('the change after the lock was not written: ' + (Read-Text $file)) }
         $now = Read-Text $file
-        foreach ($kept in 'font_size = 21', '/mine.md') {
+        # doc.md was opened while the file was held, and nothing after it opens a file.
+        foreach ($kept in 'font_size = 21', '/mine.md', 'language = "ja"', 'doc.md') {
             if ($now.IndexOf($kept) -lt 0) { throw ('after the write the file lacks "' + $kept + '": ' + $now) }
         }
-        if (Invoke-Cdp '!!document.querySelector(".settings-notice")') { throw 'the notice stayed after the file was written' }
-        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) the notice says the file was left, that what is changed is used now and saved when the file can be read again, and the map hides; once the lock is gone the next change is written (the values the file held are kept) and the notice goes'
+        if (-not (Wait-Js 'document.body.innerText.indexOf("omriss can read your settings file again and saved your change to it") >= 0' 15)) { throw ('the notice does not say the file is read again: ' + ((Page-Text) -replace '\s+', ' ')) }
+        $page = Page-Text
+        if ($page -notmatch 'The other settings in it are kept and are used the next time omriss starts') { throw ('the notice does not say when the other settings are used: ' + ($page -replace '\s+', ' ')) }
+        if ($page -match 'could not be read') { throw 'the notice that the file could not be read stayed after it was read' }
+        if (-not (Invoke-Cdp ('!!' + (Js-ByExactText 'button' '\u00ab Hide')))) { throw 'the screen changed language without being asked' }
+        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) the notice says the file was left; the document opens and the map hides; once the lock is gone the next change writes the file with that open in its recent list and the values it held, the notice becomes the one about the next start, and the screen stays English'
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'settings-failed' } catch { } }
     finally { try { Stop-Omriss } catch { } }

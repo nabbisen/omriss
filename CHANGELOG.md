@@ -70,15 +70,18 @@ project adheres to [Semantic Versioning](https://semver.org/).
   value is not used and every other setting is kept; the wrong value, and settings from a newer
   omriss that this version does not know, stay in the file as written until you change that setting
   yourself; a file that is not settings at all is moved aside as `settings.toml.bak` with your old
-  text exactly, never overwritten; and a file that cannot be read or moved is left alone, what you
+  text exactly (it replaces the backup an earlier run made; a second one in the same run is kept as
+  `settings.toml.bak.2`, and so on); and a file that cannot be read or moved is left alone, what you
   change is used, and it is written by the first change that finds the file readable again (a
-  brief lock by a scanner or a sync program does not stop saving until you restart). In each case
+  brief lock by a scanner or a sync program does not stop saving until you restart). If omriss
+  could not use the file when it started, it says, once it can, that your other settings are used
+  the next time it starts: the language and the window do not change under you. In each case
   omriss tells you, in words, in a notice under the toolbar that stays until you dismiss it, in
   English and Japanese; a notice goes when it stops being true. The file is changed through one
   place, which reads it again just before each write and edits only the value that changed, so
   your comments and line order stay, a file is written with the first line ending it has, and two
-  omriss windows do not overwrite each other's recent files or language, even when one of them
-  could not write for a while.
+  omriss windows keep each other's settings, even when one of them could not write for a while,
+  except changes made at the same instant: the file is not locked.
 - **The language you choose is remembered.** Choosing English or Japanese from the toolbar is kept
   for the next start. If you have never chosen, omriss follows your computer as before.
 - **Remote images in the preview wait until you ask.** An image from a web address
