@@ -308,6 +308,9 @@ that text area.
 **0.20.0 — M17, "Ready for every direction":** RFC-082 (RTL readiness), RFC-073
 §4.2 redesigned for CLDR plural categories, RFC-080 §5.6 (large-size layout),
 RFC-060 F-1 if `dioxus-swdir-tree` is ready.
+**Added 2026-12-09 (owner approval):** RFC-092, drag and drop on the Document Map
+(before, after or into a row; one undo step; refused drops say why before release; the editor view follows
+the drop through the row menu's path; Linux and Windows checks).
 
 Principles the owner set for this work: no look is best for everyone — follow
 the system, let people adjust, keep today's look as the default; new keys are

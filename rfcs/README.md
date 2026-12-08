@@ -113,11 +113,12 @@ RFC-059, RFC-060, and RFC-061, which remain Proposed.
 | 089 | [Dependency Audit and Licence Policy](./done/089-dependency-audit-and-licence-policy.md) | M13 |
 | 090 | [Text Fields the Page Owns While the User Types](./proposed/090-text-fields-the-page-owns-while-typing.md) | file integrity |
 | 091 | [A Release With No Hand Steps](./proposed/091-a-release-with-no-hand-steps.md) | 0.19.0 |
+| 092 | [Drag and Drop on the Document Map](./proposed/092-drag-and-drop-on-the-document-map.md) | 0.20.0 |
 
 ## Archive
 
 No RFCs withdrawn or superseded yet.
 
-Next free RFC number: **092**.
+Next free RFC number: **093**.
 
 Run `scripts/check-rfcs.sh` to verify invariants.

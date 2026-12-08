@@ -1,0 +1,155 @@
+# RFC-092: Drag and Drop on the Document Map
+
+**Project:** omriss — Omriss Editor
+**Milestone:** 0.20.0 (M17) (owner approval, 2026-12-09)
+**Status.** Proposed
+**Document type:** Feature design
+**Primary audience:** Architect, implementation team, QA engineer
+**Depends on:** RFC-049 (the Document Map's structural editing), RFC-024 (moves), RFC-023 and RFC-078
+(level changes and their postcondition), RFC-090 §13–§16 (the row menu's first half, late typing)
+**Related RFCs:** RFC-060 (`dioxus-swdir-tree`), RFC-086, RFC-087, RFC-091 §3.2 (a Windows check per item)
+
+---
+
+## 1. Summary
+
+A section can be moved by dragging its row in the Document Map and dropping it **before** a row, **after**
+a row, or **inside** a row as its last child. Its level follows from where it lands. The drop is one
+change, one undo step, made only if the document comes out as intended, and it is refused with a reason
+the user can read before letting go.
+
+RFC-049 §open question 1 left drag and drop "after menu-based movement is stable". As of 0.19.0 it is:
+the row menu's moves are exact, are found by position across a commit, and keep late typing (RFC-078 §10,
+RFC-090 §16). The owner asked for drag and drop on 2026-12-09, as an omriss-like way to think about the
+structure of a text.
+
+## 2. What exists
+
+- `dioxus-swdir-tree` 0.9.3 (Apache-2.0), the Map's tree, already has the gesture:
+  - `ItemDragMsg` (`Pressed`, `Entered`/`Exited(target, position)`, `Released`, `Cancelled`) is made from
+    mouse events, not HTML5 drag and drop, so it behaves the same in WebKitGTK and WebView2.
+  - `ItemDragOutcome::Completed { sources, target, position }` reports the drop, with
+    `DropPosition::{Before, Into, After}`. The widget changes nothing itself; the host rebuilds its model and
+    calls `set_tree`.
+  - Its own validity (S11.12): the target is live and is not a source, there is no sibling slot at the
+    root, and no cycle.
+- **omriss discards the event today:** `document_map_pane.rs`, `ItemTreeEvent::Drag(_) => {}`. A press on a
+  row reaches omriss only as `Selected`.
+
+## 3. What a drop means in a Markdown document
+
+Let S be the dragged section (with its subtree), and T the row it is dropped on.
+
+| Drop | S lands | S's new level |
+|---|---|---|
+| Before T | immediately before T's heading | T's level |
+| After T | immediately after T's whole section (T's subtree included) | T's level |
+| Into T | after T's whole section, as T's last child | T's level + 1 |
+
+- **The whole subtree keeps its shape.** Every heading in S shifts by the same amount, as a level change
+  shifts it today.
+- **A drop where S already is** (before its next sibling, after its previous one, or into its parent as the
+  last child when it is already last) is **no change**: nothing is written, and no undo step is made.
+- **One section per drop.** If the tree hands over more than one source (a multiple selection), the drop
+  is refused with words, not narrowed to one. The Map's selection is single today; the rule keeps it
+  honest if that changes.
+- **Markdown only in this RFC.** JSON rows offer no drop zones. JSON's keys and array elements are another
+  design (an object's order is not meaning, and an array's is).
+
+## 4. One change, made only if it reads as intended
+
+- **One new core operation**, `move_section_to(id, target, position, revision)`, as a **pure text
+  function** like `level_change_text` and `moved_text` (RFC-078 §8.3, §10). It cuts S's text, shifts its
+  levels with the existing per-heading edit (the `#` run, or the setext underline within two levels), and
+  inserts it with the existing `joining_separator`. It is not a sequence of existing operations: each step
+  would be its own undo entry, and a middle state could be refused when the result is not.
+- **The same postcondition**, extended to the whole intended outline:
+  - the new outline is exactly the intended one: same nodes, titles, the intended order and levels, the
+    same containers (RFC-078 §8.1);
+  - every link reference label leads where it did (RFC-078 §9.1).
+
+  Otherwise it is refused with `ReadsDifferently` and nothing is written.
+- **The same refusals as today, with their words** (RFC-090 §13.5): level beyond 6 or below 1 ("This
+  heading, or one under it, …"); a setext heading beyond two levels; a heading in, or a seam at, a list or
+  quote (RFC-078 §7.4, §8.1); into its own subtree.
+- **Undo** takes the whole drop back in one step, and redo makes it again.
+
+## 5. Before the user lets go
+
+- **The drop zone says whether a drop there will be made.** On entering a zone, the Map asks
+  `move_section_to` as a dry run, once per (source, target, position, revision), and keeps the answer, as
+  the open row menu does (RFC-078 §8.3).
+  - A zone that would be made shows the usual insertion line, or the outline of the target for "inside".
+  - A zone that would be refused shows that it is not a place to drop, and its reason is in the tooltip
+    and in the live region, so it is said, not only drawn.
+- **Release over a refused zone** changes nothing and says why in the status line.
+- **Esc cancels** a drag (the widget's `Cancelled`), and so does a release over nothing.
+- **A press that does not move is a click**, and opens the row as today (`ItemDragOutcome::Clicked`). The
+  click and the drag are one event stream, so routing drags must not delay or swallow clicks; a test holds
+  it.
+- **Long maps:** dragging toward the top or bottom edge scrolls the Map. If the widget does not, omriss
+  adds it; it is measured first and reported.
+
+## 6. The editor view follows the drop (owner, 2026-12-09)
+
+A drop is one more way into the row menu's path, not a second refresh mechanism:
+
+1. **Commit pending typing, then find both S and T by where their headings are** (`commit_and_find`,
+   RFC-090 §14.1). A commit can change both ids, so both are tracked across it. If either cannot be found,
+   stop with the stale-section words and show the document as it is.
+2. **Run `move_section_to`**, taking `Before` as the row menu does, for the late-typing machinery
+   (RFC-090 §8.1, §15).
+3. **The session is on the moved section afterwards.** The Map selects its row, the field shows its text
+   (`sync_draft`), and focus returns to its row. The user dragged it, so it is the subject.
+4. **Late keys** that arrive during the drop are placed where they were typed, or said (RFC-090 §15, §16).
+5. **The status line says what happened**, in both locales: "Moved “{title}” before “{target}”." /
+   "…after…" / "…into…". A refusal says why.
+
+## 7. Nothing is mouse-only
+
+The row menu's moves (up, down, in, out) stay the keyboard way and reach every position a drop reaches,
+in steps. No new keyboard drag is added in this RFC: one keyboard model is enough, and RFC-081's study
+(item 11) decides any new keys. The live region announces the drop's result, and a refused zone's reason,
+so a screen reader user who uses a mouse hears what happened.
+
+## 8. Validation
+
+- **Level 1, core** (`move_section_to`):
+  - every (S, T, position) over generated documents, ATX and setext, with containers and duplicate link
+    definitions in the generator;
+  - the result is the intended outline, or a refusal with the right reason;
+  - the dry run and the operation always agree;
+  - no-op drops write nothing;
+  - one undo restores the exact bytes, CRLF and lone CR included.
+- **Level 2, components:**
+  - a drag over the mounted Map with the field mounted;
+  - the drop after typing a new heading (both ids shift);
+  - a click that is not a drag still opens the row;
+  - Esc cancels;
+  - a refused zone says why;
+  - the field, the selection and focus end on the moved section.
+- **Linux GUI** (`scripts/gui/`, xdotool): press, move and release on real rows. The file's bytes after
+  save are the truth. A red run on a build that discards the drop.
+- **Windows** (RFC-091 §3.2): the same with `SendInput` mouse events on `windows-latest`, read through the
+  DevTools port. A red run on a build without the change.
+- Mutations for each rule above, each caught.
+
+## 9. Out of scope
+
+- JSON drag and drop (§3).
+- Several sections in one drop (§3).
+- Dragging between documents or windows, or from the Map into the writing area.
+- Dragging cards in the overview (possible later; the same operation would serve it).
+- A keyboard drag mode (§7).
+
+## 10. Acceptance criteria
+
+1. A section is moved before, after or into another row by dragging, as §3 says, in one undo step.
+2. Every drop that is made reads as intended (§4). Every drop that is refused says why, before release and
+   after it (§5).
+3. After a drop, the field, the Map's selection and focus are on the moved section. Pending and late typing
+   is kept where it was typed (§6).
+4. Clicks on rows behave as before. Esc cancels a drag.
+5. Linux and Windows checks pass on the change and fail on a build without it (§8).
+6. The keyboard reference and the user guide describe drag and drop, and the row menu as its keyboard
+   equivalent. The CHANGELOG says so.
