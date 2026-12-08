@@ -55,7 +55,7 @@ addEventListener('keydown', function (e) {
   window.__omrissLate = e.key === 'F9' ? 'Q' : '7';
 }, true);
 </script>"""
-    edit("crates/app/src/main.rs", "omriss_components::STARTUP_HEAD,",
+    edit("crates/app/src/shell/page_head.rs", "omriss_components::STARTUP_HEAD,",
          'format!("{}{}", r#"' + arm + '"#, omriss_components::STARTUP_HEAD),')
 PY
 
