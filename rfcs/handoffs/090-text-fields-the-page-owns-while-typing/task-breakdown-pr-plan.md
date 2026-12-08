@@ -229,3 +229,8 @@ Report: `.git-exclude/review-request/090-findings-4/README.md`.
 
 Do RFC-090 §16 items 1–5.
 Report: `.git-exclude/review-request/090-findings-5/README.md`.
+
+## PR 7, round 6 (2026-12-09; before the 0.19.0 tag)
+
+Do RFC-090 §17 items 1–3.
+Report: `.git-exclude/review-request/090-findings-6/README.md`.

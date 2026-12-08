@@ -515,3 +515,29 @@ The dev team's questions:
    to the copy. Both §15.2 examples still slide to the line start they need. All three are tests.
 5. **After a Move from the row menu, focus returns to the moved section's own ⋯**, by the node the
    operation leaves, not the pre-move id, which now names another row (answers (8)).
+
+## 17. Round 5 accepted; round 6 before the tag (2026-12-09)
+
+**Accepted:** `2a00112`, and `868e872` (serde 1.0.230; 1.0.229 was yanked and failed the audit on
+`main`).
+- Late keys with no place are appended only as one inserted run; otherwise they are not made, and the
+  status says so.
+- Back and Forward survive a taken-back action.
+- JSON values are tracked by their own start.
+- A run slides to the nearest line start.
+- After a Move, focus goes to the moved section's own ⋯.
+
+**Round 6, before the 0.19.0 tag:**
+
+1. **After a Move, the writing area stays on the moved section.** This applies to all four moves, from
+   the row menu and from the keys alike. This flaw is older than 0.19.0: the view keeps an ordinal id, so
+   after "Move down" on A the user is looking at B. The dev team recommended this fix, and it is right.
+   Core already says where the section went (`EditResult::section_start`).
+2. **The design is not bent for a test.** The late keys after a heading on the last line with no line
+   ending *can* be placed (they begin at the heading's line end), so they are placed. If no reachable state
+   is left for C, C is tested at level 1 with a constructed state, and stays as a defence.
+3. **A burst that was "not made" stays not made** for the rest of that burst. Later keys of it are not
+   appended, and the status keeps "not made".
+
+**Recorded, not built:** in a JSON document's plain file text, `[1, 2]` → `[10, 1, 2]` records the edit
+inside the value, so Back, Forward or an open row can follow `10` for `1`. No text changes. It is rare.

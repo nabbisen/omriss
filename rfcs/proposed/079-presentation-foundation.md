@@ -111,3 +111,56 @@ smaller matrix run at level 3 through `scripts/gui/`.
 - `style.css` scales from one root size and has no physical sides.
 - The layout check runs in CI, or the spike's report and the owner's decision
   on the fallback are recorded here.
+
+## 7. The spike answered; decisions (2026-12-09)
+
+The spike's report is `.git-exclude/review-request/079-spike/README.md`; its prototype is in `evidence/`,
+and nothing of it was committed. **The proposed mechanism works**, with no browser driver, no Node and no
+runtime dependency. §3.3's three questions:
+1. **The server-side render matches the desktop's structure** for the 7 views compared, element for
+   element.
+2. **Only Chromium and a dev-dependency are needed:** `dioxus-ssr` 0.7.9, which adds `askama_escape`.
+   44 pages run in about 9 s.
+3. **A deliberate overflow fails it**, 3 of 3.
+
+What the real check must do, as the spike found:
+- render the real `App`, in the `omriss` crate, through a `cfg(test)` hook that reaches each view by
+  real commands through `dispatch`;
+- give the text areas their text (the renderer writes `initial_value` as an attribute, which an engine
+  ignores);
+- ask for 87 px more height than the viewport;
+- compare old and new CSS **in one run**, never against stored numbers, because fonts differ between
+  machines.
+
+**Decisions:**
+
+1. **The root becomes 100 %, and the body is set to `0.875rem`** (option b). Today's root is 14 px, so
+   `1rem` is 14 px, which nobody reading the CSS expects. With a 16 px root, every px value of today is
+   an exact binary fraction of a rem (14 px = 0.875rem, 13 px = 0.8125rem), so **the comparison's
+   tolerance is 0**. If a measured rounding needs one, it is at most 0.05 px, and it is stated with the
+   value that needed it.
+2. **Two modes of one check:**
+   - **Assert** (the CI gate on every change): no horizontal overflow; no clipped text without the full
+     text available; WCAG 1.4.12's spacing breaks nothing. There is an allow-list with reasons; its first
+     entry is the plain file text at 640 px, which scrolls by design.
+   - **Compare** (for any change to the CSS): every measured box before and after, the before CSS taken
+     from the merge base, in the same run.
+3. **Target size is recorded, not asserted, until RFC-080 sets its minimum and meets it.** The spike
+   found targets under 24 × 24 px on 40 of 44 pages; that is RFC-080's data. The check then asserts
+   RFC-080's figure.
+4. **The views the check must cover** beyond the spike: JSON views, the unreadable pane, an open row menu,
+   the title and open-error dialogs, the settings menu, the notice banner, and the hidden Map. Dialogs,
+   the notice and the hidden Map are compared with the desktop's structure, as the 7 views were.
+5. **CI runs it on `ubuntu-latest`** with the runner's own Chromium or Chrome, headless, with background
+   networking off. On `windows-latest`, the Windows checks run **the same measurement script** in the real
+   WebView2, through the DevTools port, on the views they already open. Chromium and WebView2 share an
+   engine, but this is the one place to see whether they agree.
+6. **§3.1's "root element" is `<html>`.** `lang` and `dir` are set on `document.documentElement` and
+   change when the locale changes.
+7. **§6's Windows screen-reader check is not the owner's** (owner, 2026-12-05: nothing is given to the
+   owner to run). The Windows checks read `lang` and `dir` from the real WebView2's page. Orca on Linux is
+   the dev team's level-3 spot check. Whether Narrator speaks Japanese in its Japanese voice is left to
+   RFC-061's participants, and recorded as unchecked by machine.
+8. §2's counts are old (`style.css` is 1197 lines today). The source test is the count that matters.
+
+Handoff: `rfcs/handoffs/079-presentation-foundation/`.
