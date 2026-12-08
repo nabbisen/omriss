@@ -117,7 +117,13 @@ pub(super) fn NodeRowMenu(
     mut menu_open_for: Signal<Option<u64>>,
 ) -> Element {
     let lang = *locale.read();
-    let caps = node.capabilities.clone();
+    // Drawn from the document as it is when this renders, not as it was when the menu opened, with the
+    // two level changes run as the whole operation, so a button that is enabled is a change that is
+    // made (RFC-078 §8.3, RFC-090 §14.4). The session keeps the answer for the revision.
+    let caps = session
+        .read()
+        .exact_capabilities(node.id)
+        .unwrap_or_else(|| node.capabilities.clone());
     let node_id = node_id_from_raw(node.id);
 
     rsx! {

@@ -9,7 +9,7 @@
 //! own copy until RFC-053 S3 reconciles it onto these types. The duplication
 //! is temporary and intentional (RFC-053 task-breakdown-pr-plan, S2).
 
-use crate::doc::structural::{StructuralEditError, level_change_refusal};
+use crate::doc::structural::{StructuralEditError, level_change_dry_run, level_change_refusal};
 use crate::index::outline::HeadingLevel;
 use crate::{NodeId, Outline};
 
@@ -117,6 +117,31 @@ pub fn markdown_node_capabilities(outline: &Outline, source: &str, id: NodeId) -
     }
 }
 
+/// The capabilities of `id` with its two level changes **exact** (RFC-078 §8.3): each one the cheap
+/// preflight allows is run as the whole operation, postcondition included, on the text, and is
+/// offered only if it would be made.
+///
+/// [`markdown_node_capabilities`] is asked for every row on every revision and runs the preflight only
+/// (a change is then refused in the same words as the operation refuses it, but one that only the edited
+/// text can tell is still offered). This one costs the operation's own cost, indexing the edited text
+/// once for each of the two changes, so the Document Map asks it for the one row whose menu is open,
+/// once per revision. `cheap` is that row's capabilities as the first function gave them.
+pub fn markdown_exact_capabilities(
+    outline: &Outline,
+    source: &str,
+    id: NodeId,
+    cheap: &NodeCapabilities,
+) -> NodeCapabilities {
+    let mut caps = cheap.clone();
+    if caps.can_move_inside_previous.is_allowed() {
+        caps.can_move_inside_previous = capability_of(level_change_dry_run(outline, source, id, 1));
+    }
+    if caps.can_move_out_one_level.is_allowed() {
+        caps.can_move_out_one_level = capability_of(level_change_dry_run(outline, source, id, -1));
+    }
+    caps
+}
+
 /// The capability a level change has, given what the operation's preflight says of it.
 fn capability_of(refusal: Option<StructuralEditError>) -> Capability {
     let Some(error) = refusal else {
@@ -126,6 +151,7 @@ fn capability_of(refusal: Option<StructuralEditError>) -> Capability {
         StructuralEditError::SetextHasTwoLevels => CapabilityReason::SetextTwoLevels,
         StructuralEditError::InvalidLevel => CapabilityReason::LevelLimit,
         StructuralEditError::UnsupportedHeadingStyle => CapabilityReason::ListOrQuote,
+        StructuralEditError::ReadsDifferently => CapabilityReason::ReadsDifferently,
         _ => CapabilityReason::UnsafePreservation,
     };
     Capability::Disabled { reason }

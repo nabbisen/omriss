@@ -506,3 +506,109 @@ mod after_an_operation {
         }
     }
 }
+
+// ── RFC-078 §8.3, RFC-090 §14.4: the buttons are drawn from the document as it is, with the operation run ──
+
+mod exact_buttons {
+    use std::cell::Cell;
+
+    use dioxus::prelude::*;
+    use omriss_ui::i18n::Locale;
+    use omriss_ui::{EditorSession, node_id_from_raw};
+
+    use super::super::NodeRowMenu;
+    use crate::test_keys::settle;
+    use crate::test_texts::elements_in;
+
+    thread_local! {
+        static SESSION: Cell<Option<Signal<EditorSession>>> = const { Cell::new(None) };
+        static DOC: Cell<&'static str> = const { Cell::new("") };
+        static MENU_OF: Cell<&'static str> = const { Cell::new("") };
+    }
+
+    /// The menu of the section titled `MENU_OF`, over the document `DOC`. The `node` prop is what the
+    /// map had when the menu opened and is never refreshed here: the session changes under it.
+    fn host() -> Element {
+        let session =
+            use_signal(|| EditorSession::open(DOC.with(Cell::get).to_string(), None).unwrap());
+        SESSION.with(|c| c.set(Some(session)));
+        let title = MENU_OF.with(Cell::get);
+        let node = use_hook(|| {
+            fn find(
+                n: &omriss_ui::DocumentMapNode,
+                title: &str,
+            ) -> Option<omriss_ui::DocumentMapNode> {
+                if n.title == title {
+                    return Some(n.clone());
+                }
+                n.children.iter().find_map(|c| find(c, title))
+            }
+            find(&session.peek().document_map_nodes(), title).unwrap()
+        });
+        rsx! {
+            NodeRowMenu {
+                node,
+                session,
+                locale: use_signal(|| Locale::En),
+                draft: use_signal(String::new),
+                status: use_signal(String::new),
+                request: use_signal(|| None),
+                menu_open_for: use_signal(|| None),
+            }
+        }
+    }
+
+    fn disabled(dom: &VirtualDom, label: &str) -> bool {
+        let button = elements_in(dom)
+            .into_iter()
+            .find(|e| e.tag == "button" && e.text == label)
+            .unwrap_or_else(|| panic!("no {label} button"));
+        button.attr("disabled") == Some("true")
+    }
+
+    fn mounted(doc: &'static str, menu_of: &'static str) -> VirtualDom {
+        DOC.with(|d| d.set(doc));
+        MENU_OF.with(|m| m.set(menu_of));
+        let mut dom = VirtualDom::new(host);
+        dom.rebuild_in_place();
+        settle(&mut dom);
+        dom
+    }
+
+    const MOVE_IN: &str = "Move inside previous section";
+
+    /// The row's capability says yes and only the edited text says no: the open menu says no.
+    #[test]
+    fn a_level_change_the_operation_would_refuse_is_not_offered_by_the_open_menu() {
+        let dom = mounted("# A\n\n---\nnote\n\nTitle\n===\n", "Title");
+        assert!(disabled(&dom, MOVE_IN));
+        let ok = mounted("# A\n\nnote\n\nTitle\n===\n", "Title");
+        assert!(
+            !disabled(&ok, MOVE_IN),
+            "the same demotion without the earlier rule is offered"
+        );
+    }
+
+    /// The menu is drawn from the document as it is, not as the map was when it opened: `C` has an H6
+    /// under it, so it cannot move inside `B`; the H6 is deleted, and the button is enabled.
+    #[test]
+    fn the_buttons_follow_the_document_under_an_open_menu() {
+        let mut dom = mounted("# A\n\n## B\n\n## C\n\n###### Deep\n", "C");
+        assert!(
+            disabled(&dom, MOVE_IN),
+            "an H6 under it: it cannot go a level down"
+        );
+        let session = SESSION.with(Cell::get).unwrap();
+        dom.in_scope(ScopeId::ROOT, || {
+            let deep = session.peek().document_map_nodes().children[0].children[1].children[0].id;
+            let mut s = session.write_unchecked();
+            s.focus(node_id_from_raw(deep)).unwrap();
+            s.delete_focused().unwrap();
+        });
+        settle(&mut dom);
+        assert!(
+            !disabled(&dom, MOVE_IN),
+            "the H6 is gone: the change can be made"
+        );
+    }
+}

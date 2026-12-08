@@ -38,6 +38,7 @@ impl CapabilityReasonCatalogKey for CapabilityReason {
             Self::SetextTwoLevels => "capability.disabled.setext_two_levels",
             Self::LevelLimit => "capability.disabled.level_limit",
             Self::ListOrQuote => "capability.disabled.list_or_quote",
+            Self::ReadsDifferently => "capability.disabled.reads_differently",
             Self::ExternalChangeConflict => "capability.disabled.external_change_conflict",
         }
     }

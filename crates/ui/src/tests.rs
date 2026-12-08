@@ -7,6 +7,7 @@ mod view_state_tests;
 mod disk_sync_tests;
 mod document_map_tests;
 mod errors_tests;
+mod exact_capabilities_tests;
 mod line_ending_tests;
 mod pane_structure_tests;
 mod raw_edit_tests;

@@ -107,6 +107,13 @@ pub struct EditorSession {
     /// cache's *contents*, not a handle to the same cell, so two sessions
     /// never see each other's cached structure.
     structure_cache: RefCell<Option<StructureCache>>,
+    /// The exact capabilities of the one node whose menu was asked for last, keyed on the revision and
+    /// the node (RFC-078 §8.3): the operation is run once per revision for an open menu, not on every
+    /// render. Cloned like the structure cache.
+    exact_cache: RefCell<Option<document_map_bridge::ExactCapabilities>>,
+    /// How many times the operation was run for an exact capability (a test counts them).
+    #[cfg(test)]
+    exact_runs: std::cell::Cell<u32>,
     /// An outline change the last mutation did not intend (RFC-071), or `None`.
     /// Set or cleared by every operation that rewrites the source; see
     /// [`EditorSession::structure_change`].
@@ -193,6 +200,9 @@ impl EditorSession {
             remote_images_loaded: false,
             format,
             structure_cache: RefCell::new(None),
+            exact_cache: RefCell::new(None),
+            #[cfg(test)]
+            exact_runs: std::cell::Cell::new(0),
             structure_change: None,
             raw_editing: false,
             raw_base: None,

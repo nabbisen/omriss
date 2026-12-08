@@ -96,6 +96,10 @@ pub enum CapabilityReason {
     /// The heading, or one under it, is inside a list item or a block quote, where omriss does not
     /// change its level (or would have to take it out of the list or quote to do it; RFC-078 §7.4).
     ListOrQuote,
+    /// The change would make omriss read part of the document differently (a heading lost or found, or
+    /// moved into another container): found by running the whole operation on the text, so only the
+    /// open row menu knows it (RFC-078 §8.3).
+    ReadsDifferently,
     /// The file changed on disk. A session-level overlay applied after
     /// adapter capabilities are built; never produced by a format adapter
     /// itself (RFC-053 §6).

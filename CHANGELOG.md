@@ -8,26 +8,37 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Moving a section in or out never changes how the rest of your document is read** (RFC-078).
-  omriss reads the result before it writes it, and keeps the change only if the document still has the
-  same headings, with the same titles, each at the level it had and the section (with what is under it)
-  moved by exactly one. Before, demoting an underlined heading could write a `---` that closed a YAML
-  metadata block opened by an earlier `---`, and the heading, with the text between, left the outline:
-  `# A`, a `---` line, a word, then `Title` over `===`. Now that change is refused: "That change would
-  make omriss read part of your document differently, so it was not made. Your document is as it was."
-  (English and Japanese). The same check runs for `#` headings.
+- **A level change is kept only if the document still reads as intended** (RFC-078). omriss reads the
+  result before it writes it, and keeps the change only if the document still has the same headings,
+  with the same titles, each at the level it had (the section and what is under it moved by exactly
+  one) and **each in the list item or quote it was in**. Before, demoting an underlined heading could
+  write a `---` that closed a YAML metadata block opened by an earlier `---`, and the heading, with the
+  text between, left the outline: `# A`, a `---` line, a word, then `Title` over `===`. Now that change
+  is refused: "That change would make omriss read part of your document differently, so it was not
+  made. Your document is as it was." (English and Japanese). The same check runs for `#` headings. It
+  checks the outline, the titles, the levels and the containers; nothing else about the text is
+  compared.
+- **Moving a section out no longer takes the next heading out of its quote or list.** A section's text
+  runs up to the next heading's `#`, after that heading's `> ` or `- `, so moving a section to the end
+  of its parent carried that prefix along: with `# P`, `## C`, a line of text and then `> ## D`,
+  promoting `C` left `D` outside its quote and an empty `>` behind. That is now refused, with the
+  list-or-quote words, when the heading that follows the section or the one that follows its parent is
+  in a quote or a list item.
 - **Underlined headings in files with old-Mac line endings** (a lone CR between lines) are now changed
   like the others; they were refused with the list-or-quote message, which was false.
 - **A heading inside a list item or a quote is changed where it stands, or not at all.** Moving a
   section *out* sends it to the end of its parent, which would take its text out of the list item or
   quote it is in: that is refused, with the list-or-quote words, for `#` headings as well (before, the
   text left the list). Where the section does not move, its level still changes in place.
-- **The Document Map offers exactly what the operation does, for what it can know beforehand.** It
-  offered "move in" on a section with a level-6 heading under it, and on one whose child was an
-  underlined heading in a quote; choosing it was refused. It now asks the operation's own preflight, over
-  the section and everything under it, and says why when it is off: the level limit and the list-or-quote
-  reason have their own words (English and Japanese). What only the edited text can show (the first
-  item above) is refused when chosen, with its own words.
+- **The Document Map's row menu offers exactly what will be done.** It offered "move in" on a section
+  with a level-6 heading under it, and on one whose child was an underlined heading in a quote;
+  choosing it was refused. The rows now ask the operation's own preflight, over the section and
+  everything under it, and the row menu you open runs the whole operation on the document as it is,
+  once per change to the document, so a button that is enabled is a change that is made. What is
+  refused says why, in its own words: the level limit, the list-or-quote reason, and "would make omriss
+  read part of your document differently" (English and Japanese). The menu is drawn from the document
+  as it is now, not as it was when the menu opened. Asking for every row of a long document is linear
+  in its size.
 - **Search only opens.** Ctrl+F, "Search" in Quick Actions and the toolbar's Search button open the
   search panel and put the cursor in its field; chosen again, they bring the cursor back to the field.
   None of them closes the panel: Esc does. Before, Ctrl+F and Quick Actions closed it, which made

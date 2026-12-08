@@ -48,11 +48,13 @@ pub fn structural_refusal_key(error: &StructuralEditError) -> &'static str {
         StructuralEditError::SetextHasTwoLevels => "capability.disabled.setext_two_levels",
         StructuralEditError::InvalidLevel => "error.struct.level_limit",
         StructuralEditError::CannotMoveIntoDescendant => "error.struct.cannot_move_into_descendant",
-        // What a change would do to how the document is read (RFC-078 §7.1): said as it is.
-        StructuralEditError::UnsafePreservation => "error.struct.reads_differently",
+        // What a level change would do to how the document is read (RFC-078 §7.1, §8.4): said as it is,
+        // and only of that. A merge's refusal keeps the words it had.
+        StructuralEditError::ReadsDifferently => "error.struct.reads_differently",
         StructuralEditError::CannotMoveSelf
         | StructuralEditError::CannotDeleteRoot
         | StructuralEditError::NoAdjacentSibling
+        | StructuralEditError::UnsafePreservation
         | StructuralEditError::InvalidSplitOffset
         | StructuralEditError::InvalidTitle
         | StructuralEditError::Edit(_) => "error.struct.not_done",
@@ -120,8 +122,12 @@ mod refusal_tests {
                 "error.struct.not_done",
             ),
             (
-                StructuralEditError::UnsafePreservation,
+                StructuralEditError::ReadsDifferently,
                 "error.struct.reads_differently",
+            ),
+            (
+                StructuralEditError::UnsafePreservation,
+                "error.struct.not_done",
             ),
         ] {
             assert_eq!(structural_refusal_key(&error), key, "{error:?}");
@@ -172,6 +178,7 @@ mod refusal_tests {
             StructuralEditError::CannotDeleteRoot,
             StructuralEditError::NoAdjacentSibling,
             StructuralEditError::UnsafePreservation,
+            StructuralEditError::ReadsDifferently,
             StructuralEditError::InvalidSplitOffset,
             StructuralEditError::InvalidTitle,
             StructuralEditError::Edit(omriss_core::EditError::NothingToUndo),

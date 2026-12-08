@@ -26,6 +26,7 @@ fn map_structural_error(error: StructuralEditError) -> StructureErrorKind {
         | StructuralEditError::CannotDeleteRoot
         | StructuralEditError::NoAdjacentSibling
         | StructuralEditError::UnsafePreservation
+        | StructuralEditError::ReadsDifferently
         | StructuralEditError::InvalidSplitOffset
         | StructuralEditError::InvalidTitle => StructureErrorKind::UnsafeRange,
         StructuralEditError::UnsupportedHeadingStyle

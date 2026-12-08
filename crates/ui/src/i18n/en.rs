@@ -38,6 +38,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "capability.disabled.read_only_format",
         "This file can be viewed, not edited yet.",
     ),
+    (
+        "capability.disabled.reads_differently",
+        "This change would make omriss read part of your document differently, so it is not offered.",
+    ),
     ("capability.disabled.root_node", "This is the top level."),
     (
         "capability.disabled.setext_two_levels",

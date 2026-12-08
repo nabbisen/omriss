@@ -3,7 +3,26 @@
 //! session state rather than document structure (RFC-053 §14), so it is added
 //! here, from the focused node.
 
+use omriss_core::formats::structure::{markdown_exact_capabilities, markdown_node_capabilities};
+use omriss_core::{DocumentFormat, DocumentRevision, NodeCapabilities, NodeId};
+
 use crate::interface::document_map::DocumentMapNode;
+
+/// One node's capabilities with its level changes made exact, and what they were made for.
+#[derive(Debug, Clone)]
+pub(super) struct ExactCapabilities {
+    revision: DocumentRevision,
+    id: u64,
+    capabilities: NodeCapabilities,
+}
+
+#[cfg(test)]
+impl super::EditorSession {
+    /// How many times the operation was run for an exact capability.
+    pub(crate) fn exact_runs(&self) -> u32 {
+        self.exact_runs.get()
+    }
+}
 
 impl super::EditorSession {
     /// Build a `DocumentMapNode` tree for the Document Map left panel.
@@ -19,5 +38,37 @@ impl super::EditorSession {
         let selected = self.view.focused();
         let (structure, _) = self.pane_view();
         super::structure_bridge::document_map_node(&structure, selected)
+    }
+
+    /// The capabilities an **open row menu** shows for the node `id`, from the document **as it is
+    /// now** (RFC-078 §8.3, RFC-090 §14.4): for Markdown, the node's capabilities with its two level
+    /// changes run as the whole operation on the text, so a change the menu offers is a change that is
+    /// made. `None` for any other format, and for a node that is not in the document (the caller keeps
+    /// what it has). The operation is run once per revision and node: the answer is kept until either
+    /// changes.
+    pub fn exact_capabilities(&self, id: u64) -> Option<NodeCapabilities> {
+        if self.format != DocumentFormat::Markdown {
+            return None;
+        }
+        let outline = self.document.outline();
+        let node = outline.node(NodeId(id)).filter(|n| !n.is_root())?;
+        let revision = self.document.revision();
+        if let Some(kept) = self.exact_cache.borrow().as_ref()
+            && kept.revision == revision
+            && kept.id == id
+        {
+            return Some(kept.capabilities.clone());
+        }
+        #[cfg(test)]
+        self.exact_runs.set(self.exact_runs.get() + 1);
+        let source = self.document.source();
+        let cheap = markdown_node_capabilities(outline, source, node.id);
+        let capabilities = markdown_exact_capabilities(outline, source, node.id, &cheap);
+        *self.exact_cache.borrow_mut() = Some(ExactCapabilities {
+            revision,
+            id,
+            capabilities: capabilities.clone(),
+        });
+        Some(capabilities)
     }
 }

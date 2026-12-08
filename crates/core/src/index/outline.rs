@@ -172,6 +172,38 @@ impl Outline {
         self.nodes.iter()
     }
 
+    /// The node that follows `id` in source order, if any: its first child, or the next heading when
+    /// it has none. Constant time: the position is kept.
+    pub fn following(&self, id: NodeId) -> Option<&SectionNode> {
+        self.by_id.get(&id).and_then(|&idx| self.nodes.get(idx + 1))
+    }
+
+    /// The last node of the section `id` and everything under it, in source order: `id` itself for a
+    /// section with no children. The next node in source order, [`Outline::following`] of this, is the
+    /// first heading after the whole section. Found along the last children, so it costs the depth.
+    pub fn last_in_section(&self, id: NodeId) -> Option<&SectionNode> {
+        let mut last = self.node(id)?;
+        while let Some(child) = last.children.last().and_then(|c| self.node(*c)) {
+            last = child;
+        }
+        Some(last)
+    }
+
+    /// `id` and every node under it, in source order. Found from the children, so it costs the size of
+    /// the section and not of the document.
+    pub fn section_ids(&self, id: NodeId) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        let mut stack = vec![id];
+        while let Some(current) = stack.pop() {
+            let Some(node) = self.node(current) else {
+                continue;
+            };
+            out.push(current);
+            stack.extend(node.children.iter().rev().copied());
+        }
+        out
+    }
+
     /// Number of nodes including the root.
     pub fn len(&self) -> usize {
         self.nodes.len()

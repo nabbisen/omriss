@@ -2,7 +2,9 @@
 //! the Document Map's capability is the operation's own preflight, and a heading in a list item or quote
 //! is changed in place or refused, never taken out of its container.
 
-use omriss_core::formats::structure::{Capability, CapabilityReason, markdown_node_capabilities};
+use omriss_core::formats::structure::{
+    Capability, CapabilityReason, markdown_exact_capabilities, markdown_node_capabilities,
+};
 use omriss_core::{Document, NodeId, StructuralEditError};
 
 fn id_of(doc: &Document, title: &str) -> NodeId {
@@ -56,7 +58,7 @@ fn demoting_a_heading_into_a_yaml_metadata_block_is_refused_and_changes_nothing(
         "# A\n\n---\nnote\n\nTitle\n===\n",
         "Title",
         1,
-        StructuralEditError::UnsafePreservation,
+        StructuralEditError::ReadsDifferently,
     );
 }
 
@@ -67,7 +69,7 @@ fn the_same_in_crlf_and_with_a_subtree() {
         "# A\r\n\r\n---\r\nnote\r\n\r\nTitle\r\n===\r\n\r\n## Child\r\n",
         "Title",
         1,
-        StructuralEditError::UnsafePreservation,
+        StructuralEditError::ReadsDifferently,
     );
 }
 
@@ -80,7 +82,7 @@ fn the_same_demotion_without_the_earlier_rule_is_made() {
 }
 
 /// Over every small document, demotions that would read differently exist and are all refused (as
-/// `UnsafePreservation`: `every_level_change_reads_as_intended` holds that every one that is made reads
+/// `ReadsDifferently`: `every_level_change_reads_as_intended` holds that every one that is made reads
 /// as intended). Without this the next test could pass over documents that never interact.
 #[test]
 fn small_documents_include_demotions_that_would_read_differently() {
@@ -91,7 +93,7 @@ fn small_documents_include_demotions_that_would_read_differently() {
         };
         for node in doc.outline().iter().filter(|n| !n.is_root()) {
             let (_, r) = change_at(&src, node.id, 1);
-            if r == Err(StructuralEditError::UnsafePreservation) {
+            if r == Err(StructuralEditError::ReadsDifferently) {
                 found += 1;
             }
         }
@@ -116,7 +118,7 @@ fn a_pluses_block_is_never_the_cause() {
                 let (_, r) = change_at(&src, node.id, delta);
                 assert_ne!(
                     r,
-                    Err(StructuralEditError::UnsafePreservation),
+                    Err(StructuralEditError::ReadsDifferently),
                     "{src:?} {delta} {:?}",
                     node.title
                 );
@@ -128,7 +130,11 @@ fn a_pluses_block_is_never_the_cause() {
 /// Every small document, from a few lines of Markdown that interact: headings, rules, underlines,
 /// metadata fences, a blank line and a word.
 fn documents() -> impl Iterator<Item = String> {
-    const LINES: [&str; 9] = ["# A", "## B", "T", "---", "===", "+++", "", "> T", "> ---"];
+    // Headings in a quote and in a list item are in the alphabet: the section range of the heading before
+    // them ends after their `> ` or `- ` (RFC-078 §8.1).
+    const LINES: [&str; 11] = [
+        "# A", "## B", "T", "---", "===", "+++", "", "> T", "> ---", "> ## D", "- ## E",
+    ];
     (1..=5usize).flat_map(|len| {
         let total = LINES.len().pow(len as u32);
         (0..total).map(move |mut n| {
@@ -210,6 +216,23 @@ fn every_level_change_reads_as_intended() {
                             "a heading was lost or made: {src:?} {delta:+} {:?}",
                             node.title
                         );
+                        // And no heading went into or out of a quote or a list item (§8.1).
+                        let containers = |d: &Document| {
+                            let mut v: Vec<(String, bool)> = d
+                                .outline()
+                                .iter()
+                                .filter(|n| !n.is_root())
+                                .map(|n| (n.title.clone(), n.in_container))
+                                .collect();
+                            v.sort();
+                            v
+                        };
+                        assert_eq!(
+                            containers(&before),
+                            containers(&doc),
+                            "a heading changed container: {src:?} {delta:+} {:?}",
+                            node.title
+                        );
                     }
                 }
             }
@@ -288,9 +311,10 @@ fn move_in_is_not_offered_when_a_child_would_be_refused() {
     );
 }
 
-/// For every node of every small document: where the Map says a level change is refused for a reason
-/// of the preflight, the operation refuses with exactly that reason; where it offers it, the operation
-/// is made, or refused only by its postcondition (which needs the edited text; see the report).
+/// For every node of every small document: where the Map's row says a level change is refused for a
+/// reason of the preflight, the operation refuses with exactly that reason; where it offers it, the
+/// operation is made, or refused only by its postcondition. (The row's capability is the cheap half; the
+/// open menu's is exact: the next test.)
 #[test]
 fn the_capability_is_the_operations_own_preflight_for_every_node() {
     let mut offered = 0;
@@ -312,7 +336,7 @@ fn the_capability_is_the_operations_own_preflight_for_every_node() {
                         offered += 1;
                         match r {
                             Ok(()) => {}
-                            Err(StructuralEditError::UnsafePreservation) => postcondition_only += 1,
+                            Err(StructuralEditError::ReadsDifferently) => postcondition_only += 1,
                             Err(e) => panic!(
                                 "offered, and refused by the preflight with {e:?}: {src:?} {delta:+} {:?}",
                                 node.title
@@ -351,9 +375,80 @@ fn the_capability_is_the_operations_own_preflight_for_every_node() {
         offered > 1000 && disabled > 1000,
         "offered {offered}, disabled {disabled}"
     );
-    // What the Map cannot tell from the outline and the source alone. Stated, not hidden.
     println!(
-        "offered {offered}, disabled {disabled}, offered but refused by the postcondition only: {postcondition_only}"
+        "offered {offered}, disabled {disabled}, offered by the row but refused by the postcondition only: {postcondition_only}"
+    );
+}
+
+/// RFC-078 §8.3: **the open menu's capability is exact.** For every node of every small document, a
+/// level change the exact capabilities offer is made, and one they do not offer is refused: with the
+/// reason the operation gives, and a `ReadsDifferently` where only the postcondition can say.
+#[test]
+fn the_open_menus_capability_is_exact_for_every_node() {
+    let mut offered = 0;
+    let mut by_postcondition = 0;
+    let mut refused = 0;
+    for src in documents() {
+        let Ok(doc) = Document::parse(src.clone()) else {
+            continue;
+        };
+        for node in doc.outline().iter().filter(|n| !n.is_root()) {
+            let cheap = markdown_node_capabilities(doc.outline(), doc.source(), node.id);
+            let exact = markdown_exact_capabilities(doc.outline(), doc.source(), node.id, &cheap);
+            for (delta, cap, row) in [
+                (
+                    1i8,
+                    &exact.can_move_inside_previous,
+                    &cheap.can_move_inside_previous,
+                ),
+                (
+                    -1,
+                    &exact.can_move_out_one_level,
+                    &cheap.can_move_out_one_level,
+                ),
+            ] {
+                let (_, r) = change_at(&src, node.id, delta);
+                let what = format!("{src:?} {delta:+} {:?}", node.title);
+                match cap {
+                    Capability::Allowed => {
+                        offered += 1;
+                        assert_eq!(r, Ok(()), "offered by the open menu, and not made: {what}");
+                    }
+                    Capability::Disabled { reason } => {
+                        refused += 1;
+                        let expected = match reason {
+                            CapabilityReason::SetextTwoLevels => {
+                                Some(StructuralEditError::SetextHasTwoLevels)
+                            }
+                            CapabilityReason::LevelLimit => Some(StructuralEditError::InvalidLevel),
+                            CapabilityReason::ListOrQuote => {
+                                Some(StructuralEditError::UnsupportedHeadingStyle)
+                            }
+                            CapabilityReason::ReadsDifferently => {
+                                by_postcondition += 1;
+                                assert!(
+                                    row.is_allowed(),
+                                    "only the cheap half's yes is made exact: {what}"
+                                );
+                                Some(StructuralEditError::ReadsDifferently)
+                            }
+                            CapabilityReason::NoSibling | CapabilityReason::NoParent => None,
+                            other => panic!("a reason nothing here gives: {other:?}: {what}"),
+                        };
+                        // No sibling to move into and no parent to move out of are the Map's rules, not
+                        // the operation's: it is not asked to agree with them.
+                        if let Some(expected) = expected {
+                            assert_eq!(r.err(), Some(expected), "{reason:?}: {what}");
+                        }
+                    }
+                    Capability::Hidden => panic!("hidden for a heading"),
+                }
+            }
+        }
+    }
+    assert!(
+        offered > 1000 && refused > 1000 && by_postcondition > 100,
+        "offered {offered}, refused {refused}, by the postcondition {by_postcondition}"
     );
 }
 
@@ -443,4 +538,122 @@ fn the_index_records_whether_a_heading_is_inside_a_container() {
             ("Plain".into(), false),
         ]
     );
+}
+
+// ── 5. RFC-078 §8: the neighbouring heading's container, the cost, and the exact menu ───────────────
+
+/// The measured input: C's section ends where D's `##` begins, after the `> `, so promoting C (which
+/// goes to the end of P) carried D's `> ` along, and D left its quote. Refused, nothing written.
+#[test]
+fn a_promote_that_would_take_the_next_heading_out_of_its_quote_is_refused() {
+    let src = "# P
+## C
+text
+> ## D
+# Q
+";
+    refused_and_unchanged(src, "C", -1, StructuralEditError::UnsupportedHeadingStyle);
+    assert_eq!(
+        caps_of(src, "C").1,
+        Capability::Disabled {
+            reason: CapabilityReason::ListOrQuote
+        },
+        "the row says so too: it is the preflight's"
+    );
+    // The same for a list item.
+    refused_and_unchanged(
+        "# P
+## C
+text
+- ## D
+# Q
+",
+        "C",
+        -1,
+        StructuralEditError::UnsupportedHeadingStyle,
+    );
+    // D is not in the way where C stays in place (no following sibling), or where nothing follows.
+    let (doc, r) = change(
+        "# P
+## C
+text
+> ## D
+",
+        "C",
+        1,
+    );
+    assert_eq!(r, Ok(()), "{:?}", doc.source());
+}
+
+/// The other seam: the heading that follows the parent's section is where the section is spliced in.
+#[test]
+fn a_promote_that_would_be_spliced_in_before_a_heading_in_a_quote_is_refused() {
+    let src = "# P
+## C
+### X
+## S
+> # Q
+";
+    refused_and_unchanged(src, "C", -1, StructuralEditError::UnsupportedHeadingStyle);
+    // Without the quote it is a plain relocation, and is made.
+    let (doc, r) = change(
+        "# P
+## C
+### X
+## S
+# Q
+",
+        "C",
+        -1,
+    );
+    assert_eq!(r, Ok(()), "{:?}", doc.source());
+}
+
+/// The capability costs the section and not the document: every row of a long document is asked, on every
+/// revision. 20000 headings in one flat run, and in sections of ten; measured, with a bound that a
+/// quadratic cost (a pass over the document for every row) would break by a wide margin.
+#[test]
+fn the_capability_of_every_row_is_linear_in_the_document() {
+    let mut flat = String::new();
+    let mut nested = String::new();
+    for i in 0..20_000 {
+        flat.push_str(&format!(
+            "## S{i}
+
+text
+
+"
+        ));
+        if i % 10 == 0 {
+            nested.push_str(&format!(
+                "# T{i}
+
+"
+            ));
+        }
+        nested.push_str(&format!(
+            "## S{i}
+
+text
+
+"
+        ));
+    }
+    for (label, src) in [("flat", flat), ("nested", nested)] {
+        let doc = Document::parse(src).unwrap();
+        let started = std::time::Instant::now();
+        let mut allowed = 0;
+        for node in doc.outline().iter().filter(|n| !n.is_root()) {
+            let c = markdown_node_capabilities(doc.outline(), doc.source(), node.id);
+            allowed += usize::from(c.can_move_inside_previous.is_allowed())
+                + usize::from(c.can_move_out_one_level.is_allowed());
+        }
+        let took = started.elapsed();
+        assert!(allowed > 10_000, "{label}: {allowed}");
+        assert!(
+            took < std::time::Duration::from_secs(8),
+            "{label}: the capability of {} rows took {took:?}",
+            doc.outline().len()
+        );
+    }
 }
