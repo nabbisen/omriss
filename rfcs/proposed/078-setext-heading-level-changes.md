@@ -154,3 +154,31 @@ list-item continuation case are right. One input loses a heading; that comes fir
    - the `markdown_node_capabilities` signature change.
 
 Handoff: `rfcs/handoffs/078-setext-heading-level-changes/task-breakdown-pr-plan.md` ("Round 2").
+
+## 8. Round 2 reviewed: round 3 (2026-12-08)
+
+`dc2dc00` is **not yet accepted**. The postcondition, the three line endings, `in_container` and the shared
+first half are right. One move still takes a heading out of its quote.
+
+1. **A promote that relocates still takes a neighbouring heading out of its container.**
+   - Measured: in `# P\n## C\ntext\n> ## D\n# Q\n`, promoting C gives `# P\n## D\n# C\ntext\n> \n# Q\n`. D
+     leaves the quote, and an empty `>` is left behind.
+   - A section's range ends at the next heading's `#`, after that heading's `> ` or `- `. The postcondition
+     compares only `(level, title)`.
+   - **Decision:** the postcondition compares `(level, title, in_container)`. Relocation is also refused
+     when a heading at either seam (the range's end, or the destination's) is in a container.
+   - The generator gains `> ##` and list ATX lines. This input is a test.
+2. **The subtree is found from `children`** (or by `full_range` containment), not by a filter over the whole
+   outline with a path built per candidate. The capability runs for every row on every revision, so it must
+   be linear.
+3. **The Map is exact: an open row menu runs the whole operation on a copy** (gap 1, option b). For each
+   level change it offers, it runs the operation with the postcondition, once per menu and document revision.
+   Rows keep the cheap first half, so nothing is re-indexed per row. A change the menu offers is then a change
+   that is made.
+4. **Words that are true:** `reads_differently` is said only for the postcondition. Merge's refusals
+   (`delete_split_merge.rs`) keep words of their own. The CHANGELOG does not say "never changes how the rest
+   of your document is read" beyond what the postcondition checks. The report's claims about Rename, Delete
+   and `+++` are corrected in the next report.
+5. The new Japanese was read by the architect, and one sentence was reworded (`d7fc2f6`).
+
+Handoff: `rfcs/handoffs/078-setext-heading-level-changes/task-breakdown-pr-plan.md` ("Round 3").

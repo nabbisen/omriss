@@ -44,3 +44,8 @@ build, and Windows clippy `-D warnings`.
 Do RFC-078 §7 items 1–4. Item 1 (the postcondition) comes first; its test is the measured YAML input.
 Item 3's capability rule is also what RFC-090 PR 7 round 2 relies on.
 Report: `.git-exclude/review-request/078-setext-2/README.md`.
+
+## Round 3 (2026-12-08)
+
+Do RFC-078 §8 items 1–4. Item 1 comes first; its test is the measured quote input.
+Report: `.git-exclude/review-request/078-setext-3/README.md`.

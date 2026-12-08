@@ -414,3 +414,33 @@ early word is queued for the script. The row menu needs these changes.
 
 Order: RFC-078 round 2 first (item 5 uses its capability rule).
 Handoff: `rfcs/handoffs/090-text-fields-the-page-owns-while-typing/task-breakdown-pr-plan.md` ("PR 7, round 2").
+
+## 14. PR 7 round 2 reviewed: round 3 (2026-12-08)
+
+`17b2dde` is **not yet accepted**. The refused focus, the menu closing, the words and the mounted-field tests
+are right. But the §13.3 check guards the wrong moment.
+
+1. **A node is found after a commit by where its heading is, not by its id.**
+   - Ids are ordinal paths, and a commit of pending typing happens *before* every way to a node: a row click,
+     opening a row menu, the tree's keys, a card.
+   - Measured by reading: type `\n# Added\nx` in One, then click Two's `⋯`. The id that named Two now names
+     Added, and the user acts on it.
+   - **Decision:** the one way to a node (`open_node`, and what the row menu uses) records the target
+     heading's start before the commit and maps it across the commit's replaced range. After the commit it
+     takes the node whose heading starts there. If none does, it stops with the stale-section words.
+   - The §13.3 shape check goes. Inside an open menu the pending typing is in the menu's own section, after
+     its heading, so the id cannot change; the check only stopped valid operations, with false words.
+2. **Tests start from states the app can reach:**
+   - a menu on the focused node;
+   - the click after typing a new heading, for a row, a menu and a card.
+   - The two stop branches are run with a mounted field, so `Before` is exercised there too.
+3. **Late typing after a commit that split a section** (plausible): if the field refuses the write, the text
+   put back may still hold the part already committed as a new section, so the next commit writes it again.
+   - Write the test first.
+   - If it reproduces, the text put back is never what was already committed. Say how before building it if
+     that is not simple; `commit_and_resync` may share the flaw.
+4. **The menu's buttons are drawn from the document as it is**, not as it was when the menu opened. With
+   RFC-078 §8.3 they come from the operation run on a copy, once per revision.
+5. No GUI or Windows step: with RFC-078 §8.3 no refusal stays reachable from the Map.
+
+Handoff: `rfcs/handoffs/090-text-fields-the-page-owns-while-typing/task-breakdown-pr-plan.md` ("PR 7, round 3"). After RFC-078 round 3.

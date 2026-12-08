@@ -825,7 +825,9 @@ function Measure-KeyDefault([string]$Letter, [string]$Where) {
         $after = Get-WindowSet
         $new = @($after | Where-Object { $before -notcontains $_ })
         Save-Shot $Out ('keydefault-' + $Letter + '-' + ($Where -replace ' ', '-'))
-        Add-Result $label 'record' ('the page saw ' + $seen + '; ' + $focus + '; windows before ' + $before.Count + ', after ' + $after.Count + '; new: ' + $(if ($new.Count) { $new -join ' ; ' } else { '(none)' }))
+        # RFC-081 §10: nothing is prevented because nothing appears; a window that does appear (a print
+        # dialog, a find window) is a FAIL, so a later WebView2 that shows one cannot go unnoticed.
+        Add-Result $label $(if ($new.Count) { 'FAIL' } else { 'pass' }) ('the page saw ' + $seen + '; ' + $focus + '; windows before ' + $before.Count + ', after ' + $after.Count + '; new: ' + $(if ($new.Count) { $new -join ' ; ' } else { '(none)' }))
         Send-Chord @('Escape'); Start-Sleep -Milliseconds 700
         $closed = @(Get-WindowSet | Where-Object { $before -notcontains $_ })
         Write-Log ('after Escape, windows that were not there before: ' + $(if ($closed.Count) { $closed -join ' ; ' } else { '(none)' }))

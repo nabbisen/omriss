@@ -264,3 +264,43 @@ and an unreadable one is never written. Two ways of losing settings remain, and 
    whole file and does not move it; only a damage that happens exactly in that window is affected.
 
 Handoff: `rfcs/handoffs/083-user-settings/task-breakdown-pr-plan.md` ("Round 2").
+
+## 12. Storage round 2 reviewed: round 3 (2026-12-08)
+
+`1dc49d1` and `46f7094` are **not yet accepted**:
+- The two-process merge, the kept values and `toml_edit` are right.
+- One path still loses settings, and a few notices can still be false.
+
+The rule becomes simpler: **a file is written only by a write that has just read it.**
+
+1. **A change that could not be written is replayed as a change, not copied as a value.** Today the
+   carry-over copies A's whole stored value (for example, its recent list) over the file. A list that B has
+   saved in the meantime is then lost again. Pending changes are kept as the changes themselves (open X;
+   map hidden; language ja). The next write that can write applies them in order to what it read.
+   - The test: two stores, a failed write in A, then two writes in B, then any change in A. Nothing B
+     saved is lost.
+2. **One rule for a file that cannot be read, at start and at every write.**
+   - It is not written this time. The change stays pending, and the next change tries again.
+   - **There is no "not saved in this session" state any more:** a brief Windows lock (Defender, OneDrive)
+     must not stop saving until restart.
+   - The notice: "Your settings file {file} could not be read, so omriss left it as it is. What you change
+     is used now and saved when omriss can read the file again." At start, add: "omriss is using its
+     starting settings."
+   - The "could not be saved" notice goes when a write succeeds.
+3. **A file that is missing, or was set aside, at a write** is written with the session's whole copy plus
+   the change. The session's values are the user's settings, and there is nothing else to merge with.
+4. **Notices are keyed by kind and cause, not by the path alone**, so a second, different notice is never
+   dropped. **A notice goes when it stops being true:** "Repaired" loses each name as this build writes that
+   setting, and goes when none is left.
+5. **Line endings are as the docs say.** A file is written with the first line ending it has. The docs say
+   "line endings stay, except in a file that mixes them, which is written with the first style found".
+   `toml_edit` strips `\r`, so the style is restored after it, as today, from the first ending rather than
+   from "any CRLF".
+6. **Checks claim only what they prove:**
+   - The Windows held-open step claims the notice text. "Moves nothing" is the system's own doing, and the
+     "could not be saved" check could never fail, so both go from its claims.
+   - The source test for one writer looks for the real write path (`write_durably` on the settings path),
+     not the test fixture's name.
+7. The Japanese of round 2 was read by the architect and kept.
+
+Handoff: `rfcs/handoffs/083-user-settings/task-breakdown-pr-plan.md` ("Round 3").

@@ -299,3 +299,19 @@ fixes come first.
    - the `keyboard-types` dependency of `omriss-ui`.
 
 Handoff: `rfcs/handoffs/081-keyboard-compatibility-and-quick-actions-utility/task-breakdown-pr-plan.md` ("Round 2").
+
+## 10. First slice accepted (2026-12-08)
+
+**Round 2 is accepted** (`0705597`, `17d4243`).
+- A punctuation key binds no letter.
+- Search only opens and focuses.
+- One composition guard serves every Enter and Esc in a field, and a source test finds any handler without it.
+- "Up one level" leaves the plain file text, or says why it cannot.
+- The layouts step fails on a confirmed layout whose page sees another key. Red proofs: German, run
+  `47944610571`; the US control, run `47948621443`.
+- The layout is confirmed on the window that takes the keys (`Chrome_RenderWidgetHostHWND`), because the
+  top-level window's layout lags one switch behind.
+
+**§9.5, decided: nothing is prevented.** On `windows-latest`, Ctrl+F and Ctrl+P open no find bar and no
+print dialog, and no new window. Each opens omriss's own Search or Quick Actions. A default that does nothing
+is not taken away. If a later WebView2 shows one, the Windows step `keydefaults` sees the new window and fails.

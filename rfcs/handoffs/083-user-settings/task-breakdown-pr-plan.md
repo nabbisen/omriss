@@ -58,3 +58,8 @@ Gates: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace
 Do RFC-083 §11 items 1–7. Item 1 (two processes) and item 2 (values kept) come first.
 Use the shared source-reading helper from RFC-064 §9f.6.
 Report: `.git-exclude/review-request/083-settings-storage-2/README.md`.
+
+## Round 3 (2026-12-08)
+
+Do RFC-083 §12 items 1–6. Item 1 comes first.
+Report: `.git-exclude/review-request/083-settings-storage-3/README.md`.

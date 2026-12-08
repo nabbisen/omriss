@@ -495,3 +495,16 @@ fetching `<img>` while the preview waits. These decisions and fixes come first:
     by the architect separately.
 
 Handoff: `rfcs/handoffs/064-preview-html-sanitization-and-webview-trust-boundary/h4-task-breakdown-pr-plan.md` ("Round 2").
+
+## 9g. H4 accepted (2026-12-08)
+
+**Round 2 is accepted:** `c615f64`, `e5d4c89`, `6915930` and `9571737`.
+- The "loaded" sentence claims focus only after the press, and it shows its focus.
+- The head turns DNS prefetch off.
+- Both "no request" checks go red on a build that leaks, after the placeholder step passes:
+  - Linux: the log server saw the requests;
+  - Windows: run `47940648989`.
+- One source-reading helper, `omriss-source-text`, serves every source test. It is an unpublished workspace
+  crate, listed as our own in the notices check.
+
+The residuals stay as recorded in §9f.3 and §9f.7. Relative images (§9f.10) are still to be scheduled.
