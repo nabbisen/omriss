@@ -32,4 +32,7 @@ pub struct EditResult {
     /// Whether the outline was rebuilt as part of this mutation
     /// (always true for M1 synchronous re-indexing).
     pub reindexed: bool,
+    /// For a move or a level change: where the heading of the section acted on starts now, in
+    /// post-edit coordinates. `None` for every other mutation.
+    pub section_start: Option<usize>,
 }

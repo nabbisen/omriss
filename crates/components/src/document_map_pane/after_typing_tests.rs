@@ -396,3 +396,69 @@ fn a_menu_opened_on_a_row_whose_heading_the_typing_swallowed_is_not_opened() {
         "no menu is open"
     );
 }
+
+/// The sections whose ⋯ asks for focus, each with the number it asks by (RFC-090 §16.5).
+fn asking_for_focus(dom: &VirtualDom) -> Vec<(String, String)> {
+    let (structure_root, _) = (signals().session.peek().document_map_nodes(), ());
+    fn title_of(node: &omriss_ui::DocumentMapNode, wanted: &str) -> Option<String> {
+        if format!("row-actions-{}", node.id) == wanted {
+            return Some(node.title.clone());
+        }
+        node.children.iter().find_map(|c| title_of(c, wanted))
+    }
+    elements_in(dom)
+        .into_iter()
+        .filter_map(|e| {
+            let n = e.attr("data-focus-take")?.to_string();
+            let title = title_of(&structure_root, e.attr("id")?)?;
+            Some((title, n))
+        })
+        .collect()
+}
+
+/// Opens the ⋯ of `title` and chooses the action whose words are under `key`.
+fn choose(dom: &mut VirtualDom, title: &str, key: &str) {
+    let button = menu_button(dom, title);
+    click(dom, button);
+    click_on(
+        dom,
+        "row-menu-item",
+        omriss_ui::i18n::t(Locale::En, key),
+        true,
+    );
+    settle(dom);
+}
+
+/// §16.5: after a Move, the ⋯ that takes focus is the moved section's, not the one that now has the
+/// id the menu was opened on; and each move asks anew.
+#[test]
+fn after_a_move_the_moved_sections_button_asks_for_focus() {
+    let mut dom = mounted(DOC);
+    assert!(asking_for_focus(&dom).is_empty());
+    choose(&mut dom, "Two", "document_map.action.move_down");
+    assert!(position(&source(), "# Three") < position(&source(), "# Two"));
+    assert_eq!(asking_for_focus(&dom), [("Two".into(), "1".into())]);
+    choose(&mut dom, "Two", "document_map.action.move_up");
+    assert!(position(&source(), "# Two") < position(&source(), "# Three"));
+    assert_eq!(asking_for_focus(&dom), [("Two".into(), "2".into())]);
+}
+
+/// Moved into the section before it, whose branch is closed: the branch is opened, so that the button
+/// is there to take focus. And out again.
+#[test]
+fn a_section_moved_into_a_closed_branch_is_shown_and_asks_for_focus() {
+    let mut dom = mounted(DOC);
+    assert_eq!(rows(&dom), ["One", "Two", "Three"]);
+    choose(
+        &mut dom,
+        "Three",
+        "document_map.action.move_inside_previous",
+    );
+    assert!(source().contains("## Three"), "{:?}", source());
+    assert!(
+        rows(&dom).contains(&"Three".to_string()),
+        "{:?}",
+        rows(&dom)
+    );
+    assert_eq!(asking_for_focus(&dom), [("Three".into(), "1".into())]);
+}

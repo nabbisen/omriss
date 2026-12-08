@@ -25,6 +25,8 @@ use crate::draft_sync;
 const NOT_RUN: &str = "status.action_not_run";
 /// The status after late keys whose place had changed (§15).
 const AT_END: &str = "status.late_keys_at_end";
+/// The status after late keys that could not be placed and were not written (§16.1).
+const NOT_MADE: &str = "status.late_keys_not_made";
 
 /// What an action was, kept from before it was taken: [`sync`](crate::draft_sync::sync)
 /// needs it to show the result, in case typing arrived meanwhile.
@@ -279,8 +281,8 @@ fn resolve(refused: Vec<Entry>) {
     };
 
     // Where the typing was made.
-    let origin = origin_of(&changes[0]);
-    let (destination, taken_back) = take_back(&mut session, changes, |_, _| {});
+    let mut origin = origin_of(&changes[0]);
+    let (destination, taken_back) = take_back(&mut session, changes, &mut origin, |_, _| {});
     if taken_back {
         status.set(NOT_RUN.into());
     }
@@ -363,13 +365,14 @@ fn origin_of(first: &Moved) -> Place {
     }
 }
 
-/// Takes back what was done to the history and the structure, the latest first; `reverted` hears of
-/// each action taken back, with the revision it had before and the one the document has now. Returns
+/// Takes back what was done to the history and the structure, the latest first. `origin` is re-dated
+/// for each action taken back, so that returning to it keeps Back and Forward (§16.2); `reverted` hears of each, with the checkpoint and the session as it now is. Returns
 /// where the last move went (once what followed that move is taken back: not where an action that now
 /// has not happened would have gone), and whether anything was taken back.
 fn take_back(
     session: &mut Signal<EditorSession>,
     mut changes: Vec<Moved>,
+    origin: &mut Place,
     mut reverted: impl FnMut(&Checkpoint, &EditorSession),
 ) -> (Option<Place>, bool) {
     let mut destination = None;
@@ -382,6 +385,7 @@ fn take_back(
             Kind::Action(checkpoint, step) => {
                 if session.write().revert(&checkpoint, step) {
                     taken_back = true;
+                    origin.redate(checkpoint.revision(), session.peek().revision());
                     reverted(&checkpoint, &session.peek());
                 }
             }
@@ -403,14 +407,15 @@ fn place_late_keys(apart: Apart, changes: Vec<Moved>, late: Late) {
         mut status,
         mut committed,
     } = apart;
-    let origin = changes
+    let mut origin = changes
         .first()
         .map_or_else(|| session.peek().place(), origin_of);
-    let (destination, taken_back) = take_back(&mut session, changes, |checkpoint, now| {
-        committed = committed
-            .clone()
-            .rebased(checkpoint.revision(), now.revision());
-    });
+    let (destination, taken_back) =
+        take_back(&mut session, changes, &mut origin, |checkpoint, now| {
+            committed = committed
+                .clone()
+                .rebased(checkpoint.revision(), now.revision());
+        });
     let destination = destination.unwrap_or_else(|| origin.clone());
     session.write().return_to(&destination);
     let (placed, next) = session.write().apply_late_keys(&committed, &late.held);
@@ -422,10 +427,12 @@ fn place_late_keys(apart: Apart, changes: Vec<Moved>, late: Late) {
         committed: next,
     }));
     late.show(session, status, &origin, &destination);
-    if placed == LateKeys::AtEnd {
-        status.set(AT_END.into());
-    } else if taken_back {
-        status.set(NOT_RUN.into());
+    // What became of the keys is said before "not done": it is the thing to act on.
+    match placed {
+        LateKeys::AtEnd => status.set(AT_END.into()),
+        LateKeys::NotMade => status.set(NOT_MADE.into()),
+        LateKeys::Placed | LateKeys::Nothing if taken_back => status.set(NOT_RUN.into()),
+        LateKeys::Placed | LateKeys::Nothing => {}
     }
 }
 

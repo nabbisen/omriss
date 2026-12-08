@@ -519,6 +519,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "status.late_keys_at_end",
         "Your last keys were added at the end of this section, because the place where you typed them had changed.",
     ),
+    (
+        "status.late_keys_not_made",
+        "Your last keys could not be placed, because the place where you typed them had changed, so they were not made. Type them again.",
+    ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "Mixed"),
     (

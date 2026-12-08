@@ -145,8 +145,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **Keys typed at the very moment a typed heading was saved are written once, where you typed them.**
   The section had just been split in two, and the text box still held both: the next save of it wrote
   the second part again. An unclosed code block typed at that moment could instead have removed the
-  sections after it. Only the new keys are written now. If their place has changed by then, they are
-  added at the end of the section, and the status bar says so (English and Japanese).
+  sections after it. Only the new keys are written now. If their place has changed by then, new text
+  typed in one spot is added at the end of the section; anything else (a deletion, a replacement,
+  typing in two spots) is not made. The status bar says which (English and Japanese).
+- **After Move up, Move down, Move inside previous section or Move out in the Map's row menu, the
+  keyboard is on the moved section's own ⋯.** It went back to the button at the old place, which by
+  then belonged to another section.
 - **A check that omriss's reading of the text box had not finished could leave a script waiting in
   the window.** When the writing area was closed while omriss was reading the text box back, the
   page script that had answered kept waiting for omriss to say it had the answer, and never ended.

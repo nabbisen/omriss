@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# RFC-090 §16.5: after a Move from a row's menu, the keyboard is on the **moved section's** own ⋯.
+#
+#     bash scripts/gui/regress-map-move.sh
+#
+# The ⋯ buttons all have one name, so which one has the keyboard is read by using it: Enter opens its
+# menu, which opens its section, and the heading of the Writing Area says which that is. Before 0.19.0
+# the focus went back to the button at the old place, which by then was another section's.
+#
+#   1. Move down: One goes after Two; Enter then opens One again.
+#   2. Move inside previous, on a section whose new place is a closed branch: the branch opens, and
+#      Enter opens the moved section.
+set -uo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+gui_init
+
+W="$OMRISS_GUI_WORK/map-move"
+rm -rf "$W"; mkdir -p "$W"
+doc="$W/doc.md"
+printf '# One\n\nfirst\n\n# Two\n\nsecond\n\n# Three\n\nthird\n' > "$doc"
+holds() { python3 -I -c 'import sys; sys.exit(0 if open(sys.argv[1], "rb").read() == sys.argv[2].encode() else 1)' "$doc" "$1"; }
+shows() { gui_tree_has "[heading] '$1"; }
+menu_is_open() { gui_tree_has "[menu item] 'Move"; }
+
+gui_launch "$doc" >/dev/null
+gui_wait_until "the document is open" gui_tree_has "[landmark] 'Document Map'"
+sleep 1
+
+# 1. The first row's ⋯, from the keyboard.
+gui_focus_node 'combo box' 'Section actions'; sleep 0.5
+gui_key Return; gui_wait_until "One's menu" menu_is_open
+gui_focus_node 'menu item' 'Move down'; sleep 0.3
+gui_key Return; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "One moved after Two" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n# Three\n\nthird\n'
+gui_key Return; gui_wait_until "a menu again" menu_is_open
+sleep 0.8
+gui_check "the keyboard was on One's own ⋯" shows One
+printf 'RESULT %-34s %s\n' move-down pass
+gui_key Escape; sleep 1
+
+# 2. The third row's ⋯ (Three), into the section before it.
+gui_focus_node 'combo box' 'Section actions'; sleep 0.3
+gui_key Tab; gui_key Tab; sleep 0.5
+gui_key Return; gui_wait_until "Three's menu" menu_is_open
+sleep 0.5
+gui_check "it is Three's menu" shows Three
+gui_focus_node 'menu item' 'Move inside previous'; sleep 0.3
+gui_key Return; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "Three is inside One" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n## Three\n\nthird\n'
+gui_key Return; gui_wait_until "a menu again" menu_is_open
+sleep 0.8
+gui_check "the keyboard was on Three's own ⋯" shows Three
+printf 'RESULT %-34s %s\n' move-inside-closed-branch pass
+
+echo "regress-map-move: done"

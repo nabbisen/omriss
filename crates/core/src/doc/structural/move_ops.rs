@@ -72,6 +72,7 @@ fn moved_text(
     // document boundary (the moved node's own heading newline, or the gap
     // it used to occupy) that the move removes, so each is checked with
     // `joining_separator` rather than assumed safe.
+    let section_start;
     let new_source = if insert_pos <= src_range.start {
         // Inserting before the source range: A | moved | C | D.
         let a = &source[..insert_pos];
@@ -84,6 +85,7 @@ fn moved_text(
             String::with_capacity(source.len() + sep_ab.len() + sep_bc.len() + sep_cd.len());
         s.push_str(a);
         s.push_str(sep_ab);
+        section_start = s.len();
         s.push_str(&moved);
         s.push_str(sep_bc);
         s.push_str(c);
@@ -104,6 +106,7 @@ fn moved_text(
         s.push_str(sep_ab);
         s.push_str(b);
         s.push_str(sep_bc);
+        section_start = s.len();
         s.push_str(&moved);
         s.push_str(sep_cd);
         s.push_str(d);
@@ -120,6 +123,7 @@ fn moved_text(
     }
     // What was rewritten: from the first of the two places to the last.
     Ok(Rewritten {
+        section_start,
         new_source,
         span: ByteRange {
             start: src_range.start.min(insert_pos),

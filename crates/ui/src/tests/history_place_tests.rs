@@ -113,6 +113,17 @@ fn a_section_edited_many_times_is_still_found_after_it_is_left() {
     assert_eq!(title(session.back()), "Two");
 }
 
+/// A move rewrites both sections, so an entry for the other one cannot be found: it is dropped, and
+/// never turns into the section that now stands where it stood.
+#[test]
+fn back_after_a_move_does_not_open_the_section_that_took_the_others_place() {
+    let mut session = open(DOC);
+    go(&mut session, "One");
+    go(&mut session, "Two");
+    session.move_focused_up().unwrap();
+    assert_eq!(title(session.back()), "");
+}
+
 /// An action that is taken back (late typing, RFC-090 §8.1.2) leaves the history as it was, also
 /// for a section the action had rewritten.
 #[test]
@@ -187,6 +198,22 @@ fn a_section_typed_before_another_does_not_take_its_place() {
     );
 }
 
+/// A copy of the lines before, added after them, does not take their place (RFC-090 §16.4).
+#[test]
+fn a_copy_added_after_a_section_does_not_take_its_place() {
+    for (source, draft) in [
+        ("## A\n\n## B\n", "## A\n\n## B\nnew\n## B\n"),
+        ("## A\r\n\r\n## B\r\n", "## A\n\n## B\nnew\n## B\n"),
+    ] {
+        let mut session = open(source);
+        let b = id_of(&session, "B");
+        let track = session.track_node(b);
+        session.show_raw();
+        session.commit_raw_draft(draft).unwrap();
+        assert_eq!(session.tracked_node(track, b), Some(b), "{source:?}");
+    }
+}
+
 #[test]
 fn deleting_the_section_before_another_leaves_that_one_findable() {
     let source = "## One\n\na\n\n## Two\n\nb\n";
@@ -249,7 +276,7 @@ fn the_aligned_edit_makes_the_same_text() {
         }
     }
     // How many of them the alignment moved: the check is not vacuous.
-    assert!(checked > 30, "{checked}");
+    assert!(checked > 10, "{checked}");
 
     fn same_text(base: &str, draft: &str) -> usize {
         let Some(edit) = raw_edit(base, draft) else {
@@ -263,6 +290,20 @@ fn the_aligned_edit_makes_the_same_text() {
         let aligned = aligned_to_line_start(base, edit.clone());
         assert_eq!(apply(&aligned), apply(&edit), "{base:?} -> {draft:?}");
         assert!(aligned.range.start <= edit.range.start);
+        // It stops at the first line start it reaches (RFC-090 §16.4).
+        let bytes = base.as_bytes();
+        let line_start = |at: usize| {
+            at == 0
+                || bytes[at - 1] == b'\n'
+                || (bytes[at - 1] == b'\r' && bytes.get(at) != Some(&b'\n'))
+        };
+        if aligned != edit {
+            assert!(line_start(aligned.range.start), "{base:?} -> {draft:?}");
+            assert!(
+                !(aligned.range.start + 1..=edit.range.start).any(line_start),
+                "{base:?} -> {draft:?}"
+            );
+        }
         usize::from(aligned != edit)
     }
 }

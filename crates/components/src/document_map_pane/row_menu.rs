@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 use omriss_core::{EditResult, NodeId, StructuralEditError};
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    DocumentMapNode, EditorSession, is_structural_refusal_key, node_id_from_raw,
+    DocumentMapNode, EditorSession, ViewMode, is_structural_refusal_key, node_id_from_raw,
     structural_refusal_key,
 };
 
@@ -47,6 +47,7 @@ fn point_at_node(
 
 /// The one sequence of every row-menu operation on a node (RFC-090 §9, §10): [`point_at_node`], run
 /// the operation, and then **show where the document is**, whether or not the operation was done.
+/// Returns where the section pointed at is now, when that can be said.
 ///
 /// The row menu focuses its node first. If the operation is refused the document does not
 /// change, but the focus has moved, so what the field holds (the text of the section the user was
@@ -60,24 +61,52 @@ pub(crate) fn run_on_node(
     mut status: Signal<String>,
     node_id: NodeId,
     operation: impl FnOnce(&mut EditorSession) -> Result<EditResult, StructuralEditError>,
-) {
-    let Some((moving, editing)) = point_at_node(&mut session, &mut draft, &mut status, node_id)
-    else {
-        return;
+) -> Option<NodeId> {
+    let (moving, editing) = point_at_node(&mut session, &mut draft, &mut status, node_id)?;
+    let pointed = match session.peek().view_mode() {
+        ViewMode::Focus(id) => Some(id),
+        _ => None,
     };
     let result = operation(&mut session.write());
     match result {
-        Ok(_) => {
+        Ok(done) => {
             sync_draft(&session, &mut draft, status, editing);
             if is_structural_refusal_key(&status.peek()) {
                 status.set(String::new());
             }
+            let start = done.section_start?;
+            session.peek().node_starting_at(start)
         }
         Err(error) => {
             sync_draft(&session, &mut draft, status, moving);
             status.set(structural_refusal_key(&error).into());
+            pointed
         }
     }
+}
+
+/// A row menu's Move (RFC-090 §16.5): the operation, and then the Map is told where the section went,
+/// so that focus returns to **that section's** ⋯. The id the menu was opened on now names another row.
+fn move_node(
+    session: Signal<EditorSession>,
+    draft: Signal<String>,
+    status: Signal<String>,
+    node_id: NodeId,
+    mut moved: Signal<Option<Moved>>,
+    operation: impl FnOnce(&mut EditorSession) -> Result<EditResult, StructuralEditError>,
+) {
+    if let Some(now) = run_on_node(session, draft, status, node_id, operation) {
+        let times = moved.peek().map_or(0, |m| m.times) + 1;
+        moved.set(Some(Moved { times, id: now.0 }));
+    }
+}
+
+/// The last section a row menu moved, and how many moves there have been: its ⋯ asks for focus once
+/// for each (`data-focus-take`, `focus.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Moved {
+    pub(super) times: u64,
+    pub(super) id: u64,
 }
 
 #[component]
@@ -89,6 +118,7 @@ pub(super) fn NodeRowMenu(
     status: Signal<String>,
     mut request: Signal<Option<StructureRequest>>,
     mut menu_open_for: Signal<Option<u64>>,
+    moved: Signal<Option<Moved>>,
 ) -> Element {
     let lang = *locale.read();
     // Drawn from the document as it is when this renders, not as it was when the menu opened, with the
@@ -141,7 +171,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_up.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_up),
                     onclick: move |_| {
-                        run_on_node(session, draft, status, node_id, |s| s.move_focused_up());
+                        move_node(session, draft, status, node_id, moved, |s| s.move_focused_up());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_up")}
@@ -155,7 +185,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_down.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_down),
                     onclick: move |_| {
-                        run_on_node(session, draft, status, node_id, |s| s.move_focused_down());
+                        move_node(session, draft, status, node_id, moved, |s| s.move_focused_down());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_down")}
@@ -169,7 +199,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_inside_previous.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_inside_previous),
                     onclick: move |_| {
-                        run_on_node(session, draft, status, node_id, |s| s.demote_focused());
+                        move_node(session, draft, status, node_id, moved, |s| s.demote_focused());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_inside_previous")}
@@ -183,7 +213,7 @@ pub(super) fn NodeRowMenu(
                     disabled: !caps.can_move_out_one_level.is_allowed(),
                     title: disabled_title(lang, &caps.can_move_out_one_level),
                     onclick: move |_| {
-                        run_on_node(session, draft, status, node_id, |s| s.promote_focused());
+                        move_node(session, draft, status, node_id, moved, |s| s.promote_focused());
                         menu_open_for.set(None);
                     },
                     {t(lang, "document_map.action.move_out_one_level")}

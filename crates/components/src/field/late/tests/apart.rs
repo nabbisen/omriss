@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 
-use super::{AT_END, NOT_RUN, changed, one_write};
+use super::{AT_END, Before, NOT_MADE, NOT_RUN, changed, one_write, sync};
 use crate::HistoryKey;
 use crate::field::Answer;
 use crate::field::page_stand_in::take;
@@ -149,69 +149,173 @@ fn an_action_after_the_split_is_taken_back_and_the_key_is_still_placed() {
     assert_eq!(page.status(), NOT_RUN);
 }
 
-/// §15 "C": the place of the keys changed under them (here by an edit that cannot be taken back as an
-/// action), and they are added at the end of the section on screen, and said.
-#[test]
-fn keys_whose_place_changed_are_added_at_the_end_of_the_section_on_screen() {
-    let mut page = Page::on(SECTIONS, "Two");
+// ── §16.1: when the committed text has no place ────────────────────────────
+
+/// Two's heading is the file's last line and has no line end: the Enter typed first becomes that line
+/// end, so the committed text begins before the section's body and cannot be said to be anywhere.
+const NO_LINE_END: Opening = opening("# One\n\nalpha\n\n# Two");
+const COMMITTED: &str = "# One\n\nalpha\n\n# Two\nhead\n# Split\ntail";
+
+fn unplaceable(held: &str) -> Page {
+    let mut page = Page::on(NO_LINE_END, "Two");
     split(&mut page);
-    let write = one_write();
-    page.run(|mut s| {
-        let mut session = s.session.write();
-        let at = session.source().find("# Split").unwrap();
-        let source = session.source().to_string();
-        // The bytes on both sides of where the key was typed are rewritten.
-        let rewritten = source.replace("tail\n# Three", "taXQ# Three");
-        assert_eq!(rewritten[..at], source[..at]);
-        let two = session.current_snapshot().unwrap().node_id;
-        session.focus(two).unwrap();
-        session.show_raw();
-        session.commit_raw_draft(&rewritten).unwrap();
-        session.leave_raw();
-        let two = session
-            .outline_items()
-            .into_iter()
-            .find(|i| i.title == "Two")
-            .unwrap()
-            .id;
-        session.focus(two).unwrap();
-    });
-    page.answer(&write, changed("\nhead\n# Split\ntail!"));
-    let source = page.source();
-    assert!(source.contains("# Two\n\nhead\n!"), "{source:?}");
-    assert_eq!(source.matches("# Split").count(), 1, "{source:?}");
+    assert_eq!(page.source(), COMMITTED);
+    refuse_once(&mut page, held);
+    page
+}
+
+/// One run of new text, wherever in the field it was typed (here at the end, and on the `# Split`
+/// line): that run and nothing else is added at the end of the section on screen.
+#[test]
+fn one_run_with_no_place_is_added_at_the_end_of_the_section_on_screen() {
+    for held in ["\nhead\n# Split\ntail!", "\nhead\n# Split!\ntail"] {
+        let mut page = unplaceable(held);
+        assert_eq!(
+            page.source(),
+            "# One\n\nalpha\n\n# Two\nhead\n!\n# Split\ntail",
+            "{held:?}"
+        );
+        assert_eq!(page.status(), AT_END);
+    }
+}
+
+/// Typing in two places, a replacement, and a Backspace across the split are not one run: writing
+/// them at the end would write the committed text a second time, or take out bytes nobody can find.
+#[test]
+fn anything_else_with_no_place_is_not_written_and_said() {
+    for held in [
+        "X\nhead\n# Split\ntail!",
+        "\nhead\n# Split\ntaXl",
+        "\nhead# Split\ntail",
+        "\nhea\n# Split\ntail",
+    ] {
+        let mut page = unplaceable(held);
+        assert_eq!(page.source(), COMMITTED, "{held:?}");
+        assert_eq!(page.status(), NOT_MADE, "{held:?}");
+        assert!(take().is_empty());
+    }
+}
+
+/// The same typing where the committed text does have a place is simply made there.
+#[test]
+fn the_same_typing_is_made_where_the_text_has_a_place() {
+    for (held, section) in [
+        ("X\nhead\n# Split\ntail!", "X\nhead\n# Split\ntail!"),
+        ("\nhead\n# Split\ntaXl", "\nhead\n# Split\ntaXl"),
+        ("\nhead# Split\ntail", "\nhead# Split\ntail"),
+        ("\nhead\n# Split!\ntail", "\nhead\n# Split!\ntail"),
+    ] {
+        let mut page = Page::on(SECTIONS, "Two");
+        split(&mut page);
+        refuse_once(&mut page, held);
+        let source = page.source();
+        let expected =
+            format!("# One\n\nalpha\n\n## Inner\n\ndeep\n\n# Two\n{section}\n# Three\n\ntail\n");
+        assert_eq!(source, expected, "{held:?}");
+        assert_eq!(page.status(), "", "{held:?}");
+    }
+}
+
+/// It is said instead of "not done" when an action was taken back too.
+#[test]
+fn not_made_is_said_rather_than_not_done() {
+    let mut page = Page::on(NO_LINE_END, "Two");
+    page.type_text(TYPED);
+    page.history(HistoryKey::Undo);
+    let mut writes = take();
+    assert_eq!(writes.len(), 1);
+    page.answer(&writes.remove(0), changed("\nhead\n# Split\ntaXl"));
+    assert_eq!(page.source(), COMMITTED, "the undo is taken back");
+    assert_eq!(page.status(), NOT_MADE);
+}
+
+/// When the click that saved the split also went elsewhere, the run goes to the end of the section
+/// that is on screen, which is the one the words speak of.
+#[test]
+fn after_a_move_a_run_with_no_place_goes_to_the_section_on_screen() {
+    let mut page = Page::on(NO_LINE_END, "Two");
+    page.type_text(TYPED);
+    page.go("One");
+    refuse_once(&mut page, "\nhead\n# Split\ntail!");
+    assert_eq!(page.title(), "One");
+    assert_eq!(
+        page.source(),
+        "# One\n\nalpha\n\n!\n# Two\nhead\n# Split\ntail"
+    );
     assert_eq!(page.status(), AT_END);
 }
 
-/// The same when the click that saved the split also went elsewhere: the keys go to the end of the
-/// section that is on screen, which is the one the words speak of.
+// ── §16.2: Back and Forward after an action is taken back ──────────────────
+
+/// The section the moved one changes places with, opened before it, is still where Back goes once the
+/// move is taken back, whether or not the commit before the move left the field apart.
 #[test]
-fn after_a_move_the_keys_whose_place_changed_go_to_the_section_on_screen() {
-    let mut page = Page::on(SECTIONS, "Two");
-    page.type_text(TYPED);
+fn back_survives_a_move_up_that_is_taken_back() {
+    for (typed, late) in [(TYPED, "\nhead\n# Split\ntail!"), ("\nplain", "\nplain!")] {
+        let mut page = Page::on(SECTIONS, "One");
+        page.go("Two");
+        page.answer(&one_write(), Answer::Applied);
+        page.type_text(typed);
+        page.run(|mut s| {
+            crate::draft_sync::commit_and_resync(&mut s.session, &mut s.draft, &mut s.status);
+            let before = Before::editing(&s.session);
+            assert!(s.session.write().move_focused_up().is_ok());
+            sync(&s.session, &mut s.draft, s.status, before);
+        });
+        let _ = page.render();
+        for write in &take() {
+            page.answer(write, changed(late));
+        }
+        assert_eq!(page.status(), NOT_RUN, "{typed:?}");
+        let back = page.run(|mut s| {
+            s.session.write().back();
+            s.session
+                .peek()
+                .focused_path()
+                .last()
+                .map(|item| item.title.clone())
+        });
+        assert_eq!(back.as_deref(), Some("One"), "{typed:?}");
+        // No write is left unanswered for the next page.
+        for write in &take() {
+            page.answer(write, Answer::Applied);
+        }
+    }
+}
+
+/// And when a move was made before the action: the view returns to where the typing was made, and
+/// then goes where the move went, with the history it had.
+#[test]
+fn back_survives_a_move_to_another_section_and_a_taken_back_action() {
+    let mut page = Page::on(SECTIONS, "Three");
+    page.go("Two");
+    page.answer(&one_write(), Answer::Applied);
+    page.type_text("\nplain");
     page.go("One");
-    let write = one_write();
     page.run(|mut s| {
-        let mut session = s.session.write();
-        // The bytes on both sides of where the key was typed are rewritten.
-        let rewritten = session.source().replace("tail\n# Three", "taXQ\n# Three");
-        let rewritten = rewritten.replace("taXQ\n# Three", "taXQ# Three");
-        session.show_raw();
-        session.commit_raw_draft(&rewritten).unwrap();
-        session.leave_raw();
-        let one = session
-            .outline_items()
-            .into_iter()
-            .find(|i| i.title == "One")
-            .unwrap()
-            .id;
-        session.focus(one).unwrap();
+        let before = Before::editing(&s.session);
+        assert!(s.session.write().move_focused_down().is_ok());
+        sync(&s.session, &mut s.draft, s.status, before);
     });
-    page.answer(&write, changed("\nhead\n# Split\ntail!"));
-    let source = page.source();
+    let _ = page.render();
+    for write in &take() {
+        page.answer(write, changed("\nplain!"));
+    }
     assert!(
-        source.starts_with("# One\n\nalpha\n\n!\n## Inner"),
-        "{source:?}"
+        page.source().contains("# Two\n\nplain!"),
+        "{:?}",
+        page.source()
     );
-    assert_eq!(page.status(), AT_END);
+    let back = |page: &mut Page| {
+        page.run(|mut s| {
+            s.session.write().back();
+            s.session
+                .peek()
+                .focused_path()
+                .last()
+                .map(|item| item.title.clone())
+        })
+    };
+    assert_eq!(back(&mut page).as_deref(), Some("Two"));
+    assert_eq!(back(&mut page).as_deref(), Some("Three"));
 }

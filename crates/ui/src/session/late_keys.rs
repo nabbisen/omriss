@@ -32,9 +32,13 @@ pub struct CommittedText {
 pub enum LateKeys {
     /// Written where they were typed.
     Placed,
-    /// Their place had changed: added at the end of the section on screen (§15, "C").
+    /// Their place had changed and they were one run of new text: that run was added at the end of
+    /// the section on screen (§15, "C").
     AtEnd,
-    /// There was nothing to write (or only a deletion whose place had changed, which is not made).
+    /// Their place had changed and they were more than that (a deletion, a replacement, typing in
+    /// two places), or the run could not be added: nothing was written (§16.1).
+    NotMade,
+    /// There was nothing to write.
     Nothing,
 }
 
@@ -107,11 +111,10 @@ impl EditorSession {
             next.at = at;
             return (LateKeys::Placed, next);
         }
-        let keys = typed(&committed.text, &text);
-        if keys.is_empty() || !self.add_at_end(committed.node, keys) {
-            return (LateKeys::Nothing, next);
+        match inserted(&committed.text, &text) {
+            Some(run) if self.add_at_end(committed.node, run) => (LateKeys::AtEnd, next),
+            _ => (LateKeys::NotMade, next),
         }
-        (LateKeys::AtEnd, next)
     }
 
     /// Where they were typed, or `None` when that cannot be said. The inner value is where the
@@ -166,8 +169,9 @@ impl EditorSession {
     }
 }
 
-/// What `now` has in place of the part of `then` that differs.
-fn typed<'a>(then: &str, now: &'a str) -> &'a str {
+/// The one run of text that `now` has and `then` does not, when that is the whole difference.
+/// Anything else would write again what is already written, or take out what cannot be found.
+fn inserted<'a>(then: &str, now: &'a str) -> Option<&'a str> {
     let head: usize = then
         .chars()
         .zip(now.chars())
@@ -181,5 +185,5 @@ fn typed<'a>(then: &str, now: &'a str) -> &'a str {
         .take_while(|(a, b)| a == b)
         .map(|(a, _)| a.len_utf8())
         .sum();
-    &now[head..now.len() - tail]
+    (head + tail == then.len()).then(|| &now[head..now.len() - tail])
 }

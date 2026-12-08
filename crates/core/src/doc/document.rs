@@ -310,6 +310,25 @@ impl Document {
     /// An offset at or after the end of what a change replaced moves with it, including a change that
     /// only inserted text at the offset: what is *at* that byte is now after the inserted text.
     pub fn map_offset_since(&self, from: DocumentRevision, offset: usize) -> Option<usize> {
+        self.map_since(from, offset, false)
+    }
+
+    /// Where the thing that started at `offset` of revision `from` starts now: like
+    /// [`map_offset_since`](Self::map_offset_since), except that an edit that replaced text
+    /// **beginning at** that byte with other text leaves the start where it is. That is a value
+    /// edited whole: the new one stands where the old one stood. Text inserted at the byte still
+    /// moves it, and an edit that only removes from there, or that replaced the byte from before
+    /// it, still cannot say.
+    pub fn map_start_since(&self, from: DocumentRevision, offset: usize) -> Option<usize> {
+        self.map_since(from, offset, true)
+    }
+
+    fn map_since(
+        &self,
+        from: DocumentRevision,
+        offset: usize,
+        a_replaced_start_stays: bool,
+    ) -> Option<usize> {
         if from == self.revision {
             return Some(offset);
         }
@@ -318,7 +337,9 @@ impl Document {
         for change in self.journal.range(first..) {
             if at >= change.range.end {
                 at = at - change.range.len() + change.new_len;
-            } else if at >= change.range.start {
+            } else if at >= change.range.start
+                && !(a_replaced_start_stays && at == change.range.start && change.new_len > 0)
+            {
                 return None;
             }
         }
@@ -368,6 +389,7 @@ impl Document {
                         end: range.start + replacement.len(),
                     },
                     reindexed: true,
+                    section_start: None,
                 })
             }
             Err(error) => {

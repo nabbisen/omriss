@@ -21,11 +21,10 @@ pub struct NodeTrack(Track);
 enum Track {
     /// The whole-document node: its id is kept.
     ById,
-    /// A node, and a byte of the text at this revision: `ahead` bytes before where the node starts.
+    /// A node, by the byte of the text where it starts at this revision.
     At {
         revision: DocumentRevision,
-        anchor: usize,
-        ahead: usize,
+        start: usize,
     },
     /// Not a node of the document when it was pointed at: there is nothing to find.
     Gone,
@@ -36,14 +35,9 @@ impl NodeTrack {
     /// was then (an action that was taken back).
     pub(crate) fn rebased(self, from: DocumentRevision, to: DocumentRevision) -> Self {
         match self.0 {
-            Track::At {
-                revision,
-                anchor,
-                ahead,
-            } if revision == from => Self(Track::At {
+            Track::At { revision, start } if revision == from => Self(Track::At {
                 revision: to,
-                anchor,
-                ahead,
+                start,
             }),
             _ => self,
         }
@@ -61,18 +55,22 @@ impl EditorSession {
         NodeTrack(match node.map(|n| n.source_range) {
             None => Track::Gone,
             Some(None) => Track::ById,
-            Some(Some(range)) => {
-                // A section is known by its heading's first byte: what is typed above it goes before
-                // that byte. A JSON value is replaced whole when it is edited, so it is known by the
-                // byte before it (a `:`, a `[`, a `,` or a space), which an edit of it leaves alone.
-                let ahead = usize::from(self.format == DocumentFormat::Json && range.start > 0);
-                Track::At {
-                    revision: self.document.revision(),
-                    anchor: range.start - ahead,
-                    ahead,
-                }
-            }
+            Some(Some(range)) => Track::At {
+                revision: self.document.revision(),
+                start: range.start,
+            },
         })
+    }
+
+    /// The node that starts at byte `start` of the document as it is now (never the whole-document
+    /// node): where a move says it put its section (`EditResult::section_start`, RFC-090 §16.5).
+    pub fn node_starting_at(&self, start: usize) -> Option<NodeId> {
+        let (structure, _) = self.pane_view();
+        structure
+            .nodes
+            .iter()
+            .find(|n| n.id != structure.root_id && n.source_range.is_some_and(|r| r.start == start))
+            .map(|n| n.id)
     }
 
     /// The node `track` is, in the document as it is now: the node that starts where the tracked one
@@ -82,21 +80,16 @@ impl EditorSession {
         match track.0 {
             Track::ById => Some(id),
             Track::Gone => None,
-            Track::At {
-                revision,
-                anchor,
-                ahead,
-            } => {
-                let start = self.document.map_offset_since(revision, anchor)? + ahead;
-                let (structure, _) = self.pane_view();
-                structure
-                    .nodes
-                    .iter()
-                    .find(|n| {
-                        n.id != structure.root_id
-                            && n.source_range.is_some_and(|r| r.start == start)
-                    })
-                    .map(|n| n.id)
+            Track::At { revision, start } => {
+                // A section is known by its heading's first byte, which an edit of the section leaves
+                // alone. A JSON value is replaced whole when it is edited, so the new text that begins
+                // where it began is that value (RFC-090 §16.3).
+                let start = if self.format == DocumentFormat::Json {
+                    self.document.map_start_since(revision, start)?
+                } else {
+                    self.document.map_offset_since(revision, start)?
+                };
+                self.node_starting_at(start)
             }
         }
     }

@@ -39,13 +39,19 @@ pub(crate) use rename::rename_section;
 struct Rewritten {
     new_source: String,
     span: ByteRange,
+    /// Where the heading of the section acted on starts in `new_source`.
+    section_start: usize,
 }
 
 fn apply_rewritten(
     doc: &mut Document,
     rewritten: Rewritten,
 ) -> Result<EditResult, StructuralEditError> {
-    let Rewritten { new_source, span } = rewritten;
+    let Rewritten {
+        new_source,
+        span,
+        section_start,
+    } = rewritten;
     let source = doc.source();
     let after = source.len() - span.end;
     debug_assert_eq!(source.get(..span.start), new_source.get(..span.start));
@@ -64,5 +70,8 @@ fn apply_rewritten(
         revision_before: result.old_revision,
         revision_after: result.new_revision,
     });
-    Ok(result)
+    Ok(EditResult {
+        section_start: Some(section_start),
+        ..result
+    })
 }

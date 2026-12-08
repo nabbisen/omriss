@@ -143,3 +143,45 @@ fn a_json_value_that_cannot_be_followed_is_not_found() {
     );
     assert_eq!(session.tracked_node(after_track, after), Some(after));
 }
+
+/// RFC-090 §16.3: an element put in at a value's start moves the value; it does not become it.
+#[test]
+fn a_json_element_inserted_before_another_does_not_take_its_place() {
+    for (source, draft) in [
+        ("[1, 2]\n", "[0, 1, 2]\n"),
+        ("{\"a\": [1, 2]}\n", "{\"a\": [0, 1, 2]}\n"),
+        ("[1,2]", "[0,1,2]"),
+    ] {
+        let mut session = open_as(source, DocumentFormat::Json);
+        let path: &[&str] = if source.starts_with('{') {
+            &["a", "1"]
+        } else {
+            &["1"]
+        };
+        let second: &[&str] = if source.starts_with('{') {
+            &["a", "2"]
+        } else {
+            &["2"]
+        };
+        let one = node_at(&session, path);
+        let track = session.track_node(one);
+        session.show_raw();
+        session.commit_raw_draft(draft).unwrap();
+        assert_eq!(
+            session.tracked_node(track, one),
+            Some(node_at(&session, second)),
+            "{source:?}"
+        );
+    }
+}
+
+/// A value taken out is not found in the one that moves up into its place.
+#[test]
+fn a_removed_json_element_is_not_found_in_the_next_one() {
+    let mut session = open_as("[1, 2]\n", DocumentFormat::Json);
+    let one = node_at(&session, &["1"]);
+    let track = session.track_node(one);
+    session.show_raw();
+    session.commit_raw_draft("[2]\n").unwrap();
+    assert_eq!(session.tracked_node(track, one), None);
+}

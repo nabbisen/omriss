@@ -62,6 +62,9 @@ pub fn DocumentMapPane(
     let mut map_root_sig: Signal<Option<DocumentMapNode>> = use_signal(|| None);
     let mut menu_open_for: Signal<Option<u64>> = use_signal(|| None);
     let mut menu_node_sig: Signal<Option<DocumentMapNode>> = use_signal(|| None);
+    // The section a row menu last moved (§16.5), and the one whose branch is still to be opened.
+    let moved: Signal<Option<row_menu::Moved>> = use_signal(|| None);
+    let mut revealed: Signal<u64> = use_signal(|| 0);
     let mut is_raw_sig = use_signal(|| false);
     // The opening whose branch has been expanded: once each (0.18.0 D.3).
     let mut opening_shown: Signal<Option<u64>> = use_signal(|| None);
@@ -170,6 +173,22 @@ pub fn DocumentMapPane(
             item_tree
                 .write()
                 .on_selected(root_sw_id, SelectionMode::Replace);
+        }
+
+        // A section a row menu moved is shown, whatever branch it landed in: its ⋯ takes the focus.
+        // Once for each move, so a branch the user closes afterwards stays closed.
+        if let Some(moved) = *moved.peek()
+            && *revealed.peek() != moved.times
+        {
+            let mut ancestors: Vec<SwNodeId> = Vec::new();
+            collect_ancestors(&root_node, SwNodeId(moved.id), &mut ancestors);
+            ancestors.reverse();
+            for id in ancestors {
+                if item_tree.peek().is_expanded(id) == Some(false) {
+                    item_tree.write().on_toggled(id);
+                }
+            }
+            revealed.set(moved.times);
         }
 
         // A document that opens shows, in the map, the level the Writing Area shows:
@@ -469,6 +488,9 @@ pub fn DocumentMapPane(
                         }
                         };
                         let menu_returns_to = (*menu_open_for.read()).map(|open| format!("row-actions-{open}"));
+                        let takes_focus = (*moved.read())
+                            .filter(|m| m.id == raw_id)
+                            .map(|m| m.times.to_string());
                         Some(rsx! {
                             div {
                                 key: "{raw_id}",
@@ -527,6 +549,7 @@ pub fn DocumentMapPane(
                                     // section **that was opened** (RFC-090 §15.5): after a commit the button
                                     // that was pressed may be another section's by now.
                                     "data-focus-return": menu_returns_to.clone(),
+                                    "data-focus-take": takes_focus.clone(),
                                     onmousedown: move |ev| ev.prevent_default(),
                                     onclick: move |ev| {
                                         ev.stop_propagation();
@@ -558,6 +581,7 @@ pub fn DocumentMapPane(
                                             status,
                                             request,
                                             menu_open_for,
+                                            moved,
                                         }
                                     }
                                 }

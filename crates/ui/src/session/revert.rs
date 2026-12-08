@@ -22,6 +22,16 @@ pub struct Place {
     raw_editing: bool,
 }
 
+impl Place {
+    /// For a document whose text at `to` is byte for byte what it was at `from` (an action that was
+    /// taken back): what this place remembers of `from` is remembered of `to`. A place kept from
+    /// before that action and returned to as it was would be looked for across the action and its
+    /// undo, and what the action rewrote would be dropped from Back and Forward (RFC-090 §16.2).
+    pub fn redate(&mut self, from: DocumentRevision, to: DocumentRevision) {
+        self.view.change_places(|at| at.rebased(from, to));
+    }
+}
+
 /// The step of the document's history that takes an action back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HistoryStep {
@@ -105,10 +115,7 @@ impl EditorSession {
         self.structure_change = checkpoint.structure_change;
         // The text is byte for byte what it was at the checkpoint, so its places are still true.
         let mut place = checkpoint.place.clone();
-        let now = self.document.revision();
-        place
-            .view
-            .change_places(|at| at.rebased(checkpoint.revision, now));
+        place.redate(checkpoint.revision, self.document.revision());
         self.return_to(&place);
         true
     }

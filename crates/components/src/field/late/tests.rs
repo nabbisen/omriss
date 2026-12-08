@@ -6,7 +6,7 @@
 use dioxus::prelude::*;
 use omriss_ui::{FileTextProfile, ViewMode};
 
-use super::{AT_END, Before, NOT_RUN};
+use super::{AT_END, Before, NOT_MADE, NOT_RUN};
 use crate::HistoryKey;
 use crate::draft_sync::{open_node, open_overview, open_preview, sync, zoom_out};
 use crate::field::page_stand_in::{Sent, take};

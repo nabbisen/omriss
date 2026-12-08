@@ -159,3 +159,63 @@ fn what_a_level_change_did_not_rewrite_is_carried_across_it() {
     assert_eq!(doc.map_offset_since(rev, d), None);
     assert_eq!(doc.map_offset_since(rev, q), Some(heading_of(&doc, "Q")));
 }
+
+/// `map_start_since` (RFC-090 §16.3): text put in place of text that began at the byte starts there;
+/// an insertion at the byte moves it, a removal from it or a replacement from before it cannot say.
+#[test]
+fn a_start_survives_what_begins_at_it_being_replaced() {
+    let at = |edit: (usize, usize, &str)| {
+        let mut doc = Document::parse("abcdef".to_string()).unwrap();
+        let rev = doc.revision();
+        replace(&mut doc, edit.0, edit.1, edit.2);
+        (doc.map_start_since(rev, 2), doc.map_offset_since(rev, 2))
+    };
+    assert_eq!(at((2, 4, "xyz")), (Some(2), None), "replaced from the byte");
+    assert_eq!(at((2, 2, "xy")), (Some(4), Some(4)), "inserted at it");
+    assert_eq!(at((2, 4, "")), (None, None), "removed from it");
+    assert_eq!(at((1, 4, "xy")), (None, None), "replaced from before it");
+    assert_eq!(at((0, 2, "")), (Some(0), Some(0)), "removed before it");
+    assert_eq!(at((3, 4, "xy")), (Some(2), Some(2)), "after it");
+}
+
+/// A move or a level change says where the heading it acted on starts afterwards.
+#[test]
+fn a_structural_edit_says_where_its_section_went() {
+    use omriss_core::MoveTarget;
+    let source = "# A\n\n## A1\n\nx\n\n## A2\n\ny\n\n# B\n\nb";
+    let starts = |doc: &Document, title: &str| heading_of(doc, title);
+    for (title, op) in [
+        ("A", "down"),
+        ("B", "up"),
+        ("A1", "down"),
+        ("A2", "up"),
+        ("A1", "out"),
+        ("A2", "in"),
+    ] {
+        let mut doc = Document::parse(source.to_string()).unwrap();
+        let find = |doc: &Document, title: &str| {
+            doc.outline().iter().find(|n| n.title == title).unwrap().id
+        };
+        let (id, rev) = (find(&doc, title), doc.revision());
+        let other = match title {
+            "A" => "B",
+            "B" => "A",
+            "A1" => "A2",
+            _ => "A1",
+        };
+        let other = find(&doc, other);
+        let result = match op {
+            "down" => doc.move_section(id, MoveTarget::After(other), rev),
+            "up" => doc.move_section(id, MoveTarget::Before(other), rev),
+            "out" => doc.promote_section(id, rev),
+            _ => doc.demote_section(id, rev),
+        }
+        .unwrap();
+        assert_eq!(
+            result.section_start,
+            Some(starts(&doc, title)),
+            "{title} {op}: {:?}",
+            doc.source()
+        );
+    }
+}

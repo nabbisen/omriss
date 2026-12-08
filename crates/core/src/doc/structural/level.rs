@@ -239,6 +239,7 @@ fn level_change_text(
         shifted_subtree.replace_range(local_start..local_start + old_marker_len, new_marker);
     }
 
+    let mut section_start = node.full_range.start;
     let new_source = if relocate {
         let parent_id = node.parent_id.ok_or(StructuralEditError::InvalidLevel)?;
         let parent = outline
@@ -267,6 +268,7 @@ fn level_change_text(
         s.push_str(sep_ab);
         s.push_str(b);
         s.push_str(sep_bc);
+        section_start = s.len();
         s.push_str(&shifted_subtree);
         s.push_str(sep_cd);
         s.push_str(d);
@@ -293,6 +295,7 @@ fn level_change_text(
         _ => node.full_range.end,
     };
     Ok(Rewritten {
+        section_start,
         new_source,
         span: ByteRange {
             start: node.full_range.start,

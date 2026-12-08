@@ -38,8 +38,9 @@ pub fn raw_edit(source: &str, draft: &str) -> Option<RawEdit> {
 }
 
 /// The same edit, **written where a person would say it was made** (RFC-090 §15.2): an inserted or a
-/// deleted run of lines that can slide left while the bytes match is moved to the earliest line start in
-/// that window. The text it makes is the same.
+/// deleted run of lines that does not begin at a line start is slid left, while the bytes match, to the
+/// nearest one. It is not slid further (§16.4): a run that is a copy of the lines before it would take
+/// their place. The text it makes is the same.
 ///
 /// A comparison takes the unchanged head first, so a section typed before `## Next` is found as inserted
 /// after `## N`, and what is carried across the edit (where `## Next` starts) then names the typed
@@ -65,18 +66,14 @@ pub fn aligned_to_line_start(source: &str, edit: RawEdit) -> RawEdit {
             || (bytes[at - 1] == b'\r' && bytes.get(at) != Some(&b'\n'))
     };
     let (mut at, length) = (edit.range.start, run.len());
-    let mut best = line_starts_at(at).then(|| (at, run.clone()));
     // One byte to the left is the same text when the byte passed over is the run's last.
-    while at > 0 && bytes[at - 1] == run[length - 1] {
+    while !line_starts_at(at) {
+        if bytes[at - 1] != run[length - 1] {
+            return edit;
+        }
         run.rotate_right(1);
         at -= 1;
-        if line_starts_at(at) {
-            best = Some((at, run.clone()));
-        }
     }
-    let Some((at, run)) = best else {
-        return edit;
-    };
     if inserted {
         // A line start is a character boundary, so the rotated run is whole text.
         match String::from_utf8(run) {

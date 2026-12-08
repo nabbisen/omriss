@@ -12,6 +12,7 @@
 //! | `data-focus-arrows` | on a scope: arrow keys, Home and End move between its controls |
 //! | `autofocus` | the control a scope focuses first; otherwise its first focusable control |
 //! | `data-focus-return="ID"` | on a control that opens a scope: focus returns to element `ID`, not to the control |
+//! | `data-focus-take="N"` | on a control: it takes focus once for each new `N` (a section a row menu moved) |
 //! | `data-focus-primary` | at most one per view: the view's primary surface, where focus falls back to |
 //! | `data-focus-claim` | on an element: when it is **added** to the page, focus goes to the `data-focus-claim-target` inside it, if it has one (RFC-087 §8.5) |
 //! | `data-focus-reveal` | on a claim target: a selector inside it, scrolled into view when the target takes focus |
@@ -160,20 +161,34 @@ const FOCUS_SCRIPT: &str = r#"
     if (current) current.scrollIntoView({ block: 'nearest' });
   };
 
+  // `data-focus-take="N"`: an element that asks for focus once for each new N, whether it appears
+  // with it or is given it (a row the Map drew again: RFC-090 §16.5).
+  let taken = null;
+  const take = (el) => {
+    const n = el.getAttribute('data-focus-take');
+    if (n === null || n === taken) return;
+    taken = n;
+    el.focus();
+  };
+
   new MutationObserver((records) => {
     for (const record of records) {
+      if (record.attributeName === 'data-focus-take') take(record.target);
       for (const node of record.addedNodes) {
         if (node.nodeType !== 1) continue;
         if (node.matches('[data-focus-scope]')) adopt(node);
         node.querySelectorAll('[data-focus-scope]').forEach(adopt);
         if (node.matches('[data-focus-claim]')) claim(node);
         node.querySelectorAll('[data-focus-claim]').forEach(claim);
+        if (node.matches('[data-focus-take]')) take(node);
+        node.querySelectorAll('[data-focus-take]').forEach(take);
       }
     }
     settle();
     scheduleCheck();
   }).observe(document.body, {
-    childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'],
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ['disabled', 'data-focus-take'],
   });
 
   // The script is installed after the first render, so a scope that is already

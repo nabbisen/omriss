@@ -24,6 +24,7 @@ fn the_row_menu_contains_focus_and_takes_arrows() {
                 status: use_signal(String::new),
                 request: use_signal(|| None),
                 menu_open_for: use_signal(|| None),
+                moved: use_signal(|| None),
             }
         }
     }
@@ -106,6 +107,7 @@ mod rename_and_delete {
                 status,
                 request,
                 menu_open_for,
+                moved: use_signal(|| None),
             }
         }
     }
@@ -629,6 +631,7 @@ mod exact_buttons {
                 status: use_signal(String::new),
                 request: use_signal(|| None),
                 menu_open_for: use_signal(|| None),
+                moved: use_signal(|| None),
             }
         }
     }

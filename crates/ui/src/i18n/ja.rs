@@ -517,6 +517,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "status.late_keys_at_end",
         "最後に入力した文字は、入力した場所が変わっていたため、このセクションの末尾に追加しました。",
     ),
+    (
+        "status.late_keys_not_made",
+        "入力した場所が変わっていたため、最後に入力した内容は反映していません。もう一度入力してください。",
+    ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "混在"),
     (

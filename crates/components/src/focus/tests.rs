@@ -530,6 +530,12 @@ fn the_read_only_text_has_a_translated_accessible_name_in_both_locales() {
 #[test]
 fn the_script_treats_a_disabled_focused_control_as_lost() {
     let script = super::FOCUS_SCRIPT;
-    assert!(script.contains("attributes: true, attributeFilter: ['disabled']"));
+    assert!(script.contains("attributes: true,"));
+    assert!(script.contains("attributeFilter: ['disabled', 'data-focus-take']"));
+    // RFC-090 §16.5: given to a control that is there, or arriving with one.
+    assert!(
+        script.contains("if (record.attributeName === 'data-focus-take') take(record.target);")
+    );
+    assert!(script.contains("node.querySelectorAll('[data-focus-take]').forEach(take);"));
     assert!(script.contains("if (active && active !== document.body && !active.disabled) return;"));
 }
