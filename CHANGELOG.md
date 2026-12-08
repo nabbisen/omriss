@@ -155,6 +155,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
   the window.** When the writing area was closed while omriss was reading the text box back, the
   page script that had answered kept waiting for omriss to say it had the answer, and never ended.
   It is now told in every case. Nothing you typed was affected. This could happen in 0.18.0.
+- `serde` is 1.0.230: its authors withdrew 1.0.229 from crates.io.
 - `serde_json` is 1.0.157 (it was 1.0.154), for two advisories published on 2026-12-06
   (RUSTSEC-2026-0649, RUSTSEC-2026-0650). omriss reads your JSON files with its own scanner, not
   with `serde_json`; the library is used for the messages between the window's page and the
