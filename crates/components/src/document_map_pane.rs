@@ -27,7 +27,7 @@ use omriss_ui::{
     DocumentMapNode, EditorSession, EmptyMap, ViewMode, document_map_title_key, node_id_from_raw,
 };
 
-use crate::draft_sync::{open_node, open_raw};
+use crate::draft_sync::{open_node_at, open_raw};
 use crate::structure_request::StructureRequest;
 use crate::unreadable::{too_large_message, unreadable_message};
 use create_buttons::SelectedSectionCreateButtons;
@@ -238,13 +238,13 @@ pub fn DocumentMapPane(
         ItemTreeEvent::Selected(id, mode) => {
             menu_open_for.set(None);
             let section_id = node_id_from_raw(id.0);
-            if open_node(
+            if let Some(opened) = open_node_at(
                 &mut session.clone(),
                 &mut draft.clone(),
                 &mut status.clone(),
                 section_id,
             ) {
-                item_tree.write().on_selected(id, mode);
+                item_tree.write().on_selected(SwNodeId(opened.0), mode);
             }
         }
         ItemTreeEvent::Drag(_) => {}
@@ -434,6 +434,39 @@ pub fn DocumentMapPane(
                         let row_label = map_node
                             .map(|n| n.display_title(lang))
                             .unwrap_or_else(|| row.label.clone());
+                        // Opens this row's menu, or closes it if it is open (§14.1: the menu is of the node
+                        // that was opened, which a commit may have moved, never of the id the row had).
+                        let mut toggle_menu = move || {
+                        let cur = *menu_open_for.read();
+                        if cur == Some(raw_id) {
+                            menu_open_for.set(None);
+                            menu_node_sig.set(None);
+                            return;
+                        }
+                        menu_open_for.set(None);
+                        menu_node_sig.set(None);
+                        // The menu is of the node opened, which a commit may have moved (§14.1).
+                        let Some(opened) = open_node_at(
+                            &mut session.clone(),
+                            &mut draft.clone(),
+                            &mut status.clone(),
+                            node_id,
+                        ) else {
+                            return;
+                        };
+                        let raw_id = opened.0;
+                        item_tree
+                            .write()
+                            .on_selected(SwNodeId(raw_id), SelectionMode::Replace);
+                        let fresh_root = session.read().document_map_nodes();
+                        if let Some(menu_node) =
+                            find_node(&fresh_root, raw_id).cloned()
+                        {
+                            map_root_sig.set(Some(fresh_root));
+                            menu_node_sig.set(Some(menu_node));
+                            menu_open_for.set(Some(raw_id));
+                        }
+                        };
                         Some(rsx! {
                             div {
                                 key: "{raw_id}",
@@ -444,7 +477,8 @@ pub fn DocumentMapPane(
                                     ev.stop_propagation();
                                     menu_open_for.set(None);
                                     menu_node_sig.set(None);
-                                    if open_node(
+                                    // The node opened is not always the row's: a commit can move it (§14.1).
+                                    if let Some(opened) = open_node_at(
                                         &mut session.clone(),
                                         &mut draft.clone(),
                                         &mut status.clone(),
@@ -452,7 +486,7 @@ pub fn DocumentMapPane(
                                     ) {
                                         item_tree
                                             .write()
-                                            .on_selected(SwNodeId(raw_id), SelectionMode::Replace);
+                                            .on_selected(SwNodeId(opened.0), SelectionMode::Replace);
                                     }
                                 },
                                 // Every row has the caret's slot at one width, so
@@ -490,33 +524,7 @@ pub fn DocumentMapPane(
                                     onmousedown: move |ev| ev.prevent_default(),
                                     onclick: move |ev| {
                                         ev.stop_propagation();
-                                        let cur = *menu_open_for.read();
-                                        if cur == Some(raw_id) {
-                                            menu_open_for.set(None);
-                                            menu_node_sig.set(None);
-                                            return;
-                                        }
-                                        menu_open_for.set(None);
-                                        menu_node_sig.set(None);
-                                        if !open_node(
-                                            &mut session.clone(),
-                                            &mut draft.clone(),
-                                            &mut status.clone(),
-                                            node_id,
-                                        ) {
-                                            return;
-                                        }
-                                        item_tree
-                                            .write()
-                                            .on_selected(SwNodeId(raw_id), SelectionMode::Replace);
-                                        let fresh_root = session.read().document_map_nodes();
-                                        if let Some(menu_node) =
-                                            find_node(&fresh_root, raw_id).cloned()
-                                        {
-                                            map_root_sig.set(Some(fresh_root));
-                                            menu_node_sig.set(Some(menu_node));
-                                            menu_open_for.set(Some(raw_id));
-                                        }
+                                        toggle_menu();
                                     },
                                     onkeydown: move |ev| {
                                         let activates_menu = matches!(ev.key(), Key::Enter)
@@ -526,33 +534,7 @@ pub fn DocumentMapPane(
                                         }
                                         ev.stop_propagation();
                                         ev.prevent_default();
-                                        let cur = *menu_open_for.read();
-                                        if cur == Some(raw_id) {
-                                            menu_open_for.set(None);
-                                            menu_node_sig.set(None);
-                                            return;
-                                        }
-                                        menu_open_for.set(None);
-                                        menu_node_sig.set(None);
-                                        if !open_node(
-                                            &mut session.clone(),
-                                            &mut draft.clone(),
-                                            &mut status.clone(),
-                                            node_id,
-                                        ) {
-                                            return;
-                                        }
-                                        item_tree
-                                            .write()
-                                            .on_selected(SwNodeId(raw_id), SelectionMode::Replace);
-                                        let fresh_root = session.read().document_map_nodes();
-                                        if let Some(menu_node) =
-                                            find_node(&fresh_root, raw_id).cloned()
-                                        {
-                                            map_root_sig.set(Some(fresh_root));
-                                            menu_node_sig.set(Some(menu_node));
-                                            menu_open_for.set(Some(raw_id));
-                                        }
+                                        toggle_menu();
                                     },
                                     "⋯"
                                 }
@@ -612,6 +594,8 @@ pub fn DocumentMapPane(
     }
 }
 
+#[cfg(test)]
+mod after_typing_tests;
 #[cfg(test)]
 mod empty_tests;
 #[cfg(test)]

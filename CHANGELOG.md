@@ -117,8 +117,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **The row menu no longer acts on a section it cannot find, or on one whose place in the list has
   changed.** If the section the menu was opened on is gone, nothing is done (the action used to run on
   the section you were reading) and the status bar says so. The same when what you had typed was
-  saved first and added a heading: the menu's idea of "this section" could now be another one, so it
-  does nothing and says so. This holds for Rename and Delete too. A row menu also closes when you go
+  saved first and added a heading before the section: the section is found again by where its heading
+  is (the saved text moved it), and the action is done to it, not to the section that now has its
+  place in the list. If what you typed removed the heading itself (a code fence that swallows it), the
+  menu is not opened, nothing is done and the status bar says the section is gone. The same holds for
+  a click on a row, on a card, or on a crumb, and for the row that is marked as selected. This holds
+  for Rename and Delete too. A row menu also closes when you go
   to another section (Back, a breadcrumb, a card, a search result) while it is open. When a change is
   refused, the words say "This heading, or one under it" where a heading under it is the cause (the
   level limit, a list or a quote); and when a later change is done, the earlier refusal's words leave

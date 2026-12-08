@@ -8,64 +8,38 @@ use omriss_ui::{
     structural_refusal_key,
 };
 
-use crate::draft_sync::Before;
+use crate::draft_sync::{Before, STALE_SECTION, commit_and_find};
 use crate::structure_request::StructureRequest;
 
-use super::draft::{commit_draft_if_dirty, sync_draft};
+use super::draft::sync_draft;
 use super::node_tree::{capability_title, disabled_title};
 
-/// The headings of the document as the Document Map shows them: each one's id and title, in order.
-/// What a menu was opened on is a place in this; if it is not the same after a commit, the menu's id
-/// may name another section (ids are ordinal paths).
-fn outline_shape(session: &Signal<EditorSession>) -> Vec<(u64, String)> {
-    fn walk(node: &DocumentMapNode, out: &mut Vec<(u64, String)>) {
-        out.push((node.id, node.title.clone()));
-        for child in &node.children {
-            walk(child, out);
-        }
-    }
-    let mut out = Vec::new();
-    walk(&session.peek().document_map_nodes(), &mut out);
-    out
-}
-
-/// What the status line says when the section a menu was opened on is not there any more.
-const STALE: &str = "error.struct.stale_node";
-
-/// The first half of every row-menu action on a node (RFC-090 §9, §13.2, §13.3): commit what is
-/// pending, check that the menu still points at the section it was opened on, and move to it.
+/// The first half of every row-menu action on a node (RFC-090 §9, §13.2, §14.1): commit what is
+/// pending, find the section the menu was opened on, and move to it.
 ///
 /// It stops, with the document as it is and the field showing it, when:
 ///
 /// * the commit is refused (its words are in the status line);
-/// * **the commit changed the outline** (a heading was typed in the text): the ids of the menu are
-///   ordinal paths and may now name another section, so nothing is done to it;
-/// * **the focus is refused**: the section is gone. The operation would otherwise run on the section
-///   the user was reading.
+/// * **the section is not there any more**: the commit's typing replaced its heading, or the
+///   focus is refused. The operation would otherwise run on another section. The status says the
+///   section no longer exists.
 ///
-/// In the last two the status says the section no longer exists, and the field is shown again for
-/// where the session is. Otherwise it returns what the action will have been, taken before the focus
-/// moves: a move if it is refused, an edit of the structure if it is done (RFC-090 §8.1).
+/// A commit that added or removed a heading *before* the section does not stop it: the section is found
+/// by where its heading starts, carried across the commit, and the menu's id (an ordinal path, which now
+/// names another section) is not used. Otherwise it returns what the action will have been, taken before
+/// the focus moves: a move if it is refused, an edit of the structure if it is done (RFC-090 §8.1).
 fn point_at_node(
     session: &mut Signal<EditorSession>,
     draft: &mut Signal<String>,
     status: &mut Signal<String>,
     node_id: NodeId,
 ) -> Option<(Before, Before)> {
-    let shape = outline_shape(session);
-    if !commit_draft_if_dirty(session, draft, status) {
-        return None;
-    }
-    if outline_shape(session) != shape {
-        sync_draft(session, draft, *status, Before::editing(session));
-        status.set(STALE.into());
-        return None;
-    }
+    let node_id = commit_and_find(session, draft, status, node_id)?;
     let moving = Before::moving(session);
     let editing = Before::editing(session);
     if session.write().focus(node_id).is_err() {
         sync_draft(session, draft, *status, moving);
-        status.set(STALE.into());
+        status.set(STALE_SECTION.into());
         return None;
     }
     Some((moving, editing))

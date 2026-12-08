@@ -161,10 +161,40 @@ pub fn commit_and_resync(
     true
 }
 
+/// What the status line says when the section a user pointed at is not there any more.
+pub(crate) const STALE_SECTION: &str = "error.struct.stale_node";
+
+/// Commits what is pending, and finds **the section the user pointed at** in the document the commit
+/// made (RFC-090 §14.1). Ids are ordinal paths, and the typing being committed can add or remove a
+/// heading before the section, so the id can name another section by then: the section is found by
+/// where its heading starts, carried across the commit's edit.
+///
+/// `None`, with the status saying why, and the field showing the document as it is, when the commit is
+/// refused, or the section is not there any more (its heading was replaced, or the edits cannot be
+/// followed). Nothing is done to any section then.
+pub(crate) fn commit_and_find(
+    session: &mut Signal<EditorSession>,
+    draft: &mut Signal<String>,
+    status: &mut Signal<String>,
+    id: omriss_core::NodeId,
+) -> Option<omriss_core::NodeId> {
+    let track = session.peek().track_node(id);
+    if !commit_or_block(session, draft, status) {
+        return None;
+    }
+    let found = session.peek().tracked_node(track, id);
+    if found.is_none() {
+        sync(session, draft, *status, Before::moving(session));
+        status.set(STALE_SECTION.into());
+    }
+    found
+}
+
 /// Opens node `id` — the one way every surface does it (RFC-085 §3.2): a map
 /// row, an overview card, a child card, a search result, a crumb. Commits what
-/// is pending first (a refused commit keeps the user where they are), focuses
-/// the node, then [`sync`]s the draft to that node's own committed content.
+/// is pending first (a refused commit keeps the user where they are), finds
+/// the section by where its heading is (the commit may have moved it, RFC-090
+/// §14.1), focuses it, then [`sync`]s the draft to that node's own committed content.
 /// No caller sets the draft itself: a draft built from anything but the
 /// focused node's content (the whole file, say, for a JSON root) reads as a
 /// change the user never made, and the next navigation commits it (RFC-085 F2).
@@ -175,15 +205,25 @@ pub fn open_node(
     status: &mut Signal<String>,
     id: omriss_core::NodeId,
 ) -> bool {
-    if !commit_or_block(session, draft, status) {
-        return false;
-    }
+    open_node_at(session, draft, status, id).is_some()
+}
+
+/// [`open_node`], returning the node that was opened: **not always `id`** (RFC-090 §14.1). A commit can
+/// add a heading before the section, and the section's id (an ordinal path) then differs. A caller that
+/// goes on to mark the node (a selected row, an open menu) uses this one, never the id it was given.
+pub fn open_node_at(
+    session: &mut Signal<EditorSession>,
+    draft: &mut Signal<String>,
+    status: &mut Signal<String>,
+    id: omriss_core::NodeId,
+) -> Option<omriss_core::NodeId> {
+    let id = commit_and_find(session, draft, status, id)?;
     let before = Before::moving(session);
     if session.write().focus(id).is_err() {
-        return false;
+        return None;
     }
     sync(session, draft, *status, before);
-    true
+    Some(id)
 }
 
 /// Opens the whole-document view, by the same sequence as [`open_node`].

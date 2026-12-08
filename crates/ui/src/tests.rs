@@ -9,6 +9,7 @@ mod document_map_tests;
 mod errors_tests;
 mod exact_capabilities_tests;
 mod line_ending_tests;
+mod node_track_tests;
 mod pane_structure_tests;
 mod raw_edit_tests;
 mod remote_images_tests;

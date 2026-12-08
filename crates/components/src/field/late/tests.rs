@@ -142,6 +142,67 @@ fn a_commit_write_that_is_refused_is_skipped_and_the_typing_is_the_drafts() {
     );
 }
 
+/// RFC-090 §14.3: a commit that split the section (the user typed a heading) and whose write the page
+/// refused because a key came in. What is put back in the field is never what was already committed
+/// as the new section: the next commit would write it again.
+#[test]
+#[ignore = "RFC-090 §14.3 reproduces; the architect decides how (report 090-findings-3)"]
+fn late_typing_after_a_commit_that_split_the_section_is_not_committed_twice() {
+    let mut page = Page::on(SECTIONS, "Two");
+    page.type_text("\nhead\n# Split\ntail");
+    page.commit();
+    let write = one_write();
+    assert_eq!(
+        page.source().matches("# Split").count(),
+        1,
+        "the split is committed"
+    );
+
+    // A key arrived before the write: the page keeps what it holds and answers with it.
+    page.answer(&write, changed("\nhead\n# Split\ntail!"));
+    page.answer(&one_settle(), changed("\nhead\n# Split\ntail!"));
+    // The next commit (a click, a save) takes what the field holds.
+    page.commit();
+    let source = page.source();
+    assert_eq!(
+        source.matches("# Split").count(),
+        1,
+        "what was committed is written again: {source:?}"
+    );
+    assert!(
+        source.contains("tail!"),
+        "the late key is not lost: {source:?}"
+    );
+}
+
+/// The same for a move: the click that commits the split also moves to another section, the page
+/// refuses that write, and the late typing is committed into the section it was made in (§8.1.2).
+#[test]
+#[ignore = "RFC-090 §14.3 reproduces; the architect decides how (report 090-findings-3)"]
+fn late_typing_after_a_move_that_committed_a_split_is_not_committed_twice() {
+    let mut page = Page::on(SECTIONS, "Two");
+    page.type_text("\nhead\n# Split\ntail");
+    page.go("Three");
+    let write = one_write();
+    assert_eq!(
+        page.source().matches("# Split").count(),
+        1,
+        "the split is committed"
+    );
+
+    page.answer(&write, changed("\nhead\n# Split\ntail!"));
+    let source = page.source();
+    assert_eq!(
+        source.matches("# Split").count(),
+        1,
+        "what was committed is written again: {source:?}"
+    );
+    assert!(
+        source.contains("tail!"),
+        "the late key is not lost: {source:?}"
+    );
+}
+
 #[test]
 fn a_settled_answer_does_not_undo_a_later_input() {
     let mut page = Page::on(SECTIONS, "Two");

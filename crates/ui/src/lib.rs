@@ -58,8 +58,8 @@ pub use interface::errors::{
 pub use interface::node_item::NodeItem;
 pub use interface::title::{PRODUCT_NAME, display_title, window_title};
 pub use session::{
-    Checkpoint, EditorSession, EmptyMap, HistoryStep, MAX_EDITABLE_PLAIN_TEXT_BYTES, Place,
-    RawCommit,
+    Checkpoint, EditorSession, EmptyMap, HistoryStep, MAX_EDITABLE_PLAIN_TEXT_BYTES, NodeTrack,
+    Place, RawCommit,
 };
 // Structural editing and capability types re-exported for the desktop crate
 // (RFC-053: capability vocabulary and DraftState now live in omriss-core).

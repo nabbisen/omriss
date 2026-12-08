@@ -285,6 +285,28 @@ impl Document {
         }
     }
 
+    /// Where byte `offset` of the text as it was at revision `from` is in the text now (RFC-090 §14.1),
+    /// or `None` when it cannot be said: an edit since replaced the byte (the offset is inside what it
+    /// replaced), or the edits since are not all known (an undo took one back, the history dropped
+    /// one, or `from` is not a revision of this document).
+    ///
+    /// An offset at or after the end of what an edit replaced moves with it, including an edit that only
+    /// inserted text at the offset: what is *at* that byte is now after the inserted text.
+    pub fn map_offset_since(&self, from: DocumentRevision, offset: usize) -> Option<usize> {
+        let mut at = offset;
+        for record in self.history.since(from, self.revision)? {
+            let replaced = record.replaced_range;
+            if at >= replaced.end {
+                at = at - replaced.len() + record.new_range.len();
+            } else if at < replaced.start {
+                // Before the edit: where it was.
+            } else {
+                return None;
+            }
+        }
+        Some(at)
+    }
+
     /// Whether an undo is available.
     pub fn can_undo(&self) -> bool {
         self.history.can_undo()

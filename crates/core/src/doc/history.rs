@@ -44,6 +44,33 @@ impl EditHistory {
         }
     }
 
+    /// The edits that took the text from revision `from` to revision `to`, oldest first, when every
+    /// one of them is still kept as an undoable edit; `None` when one is not (an undo took it back,
+    /// the capacity dropped it, or the document was replaced). `from == to` is no edits.
+    pub(crate) fn since(
+        &self,
+        from: DocumentRevision,
+        to: DocumentRevision,
+    ) -> Option<Vec<&EditRecord>> {
+        let mut chain = Vec::new();
+        let mut at = to;
+        while at != from {
+            let record = self
+                .undo_stack
+                .iter()
+                .rev()
+                .find(|r| r.revision_after == at)?;
+            // Revisions only grow along a chain; a record that does not go back is not one.
+            if record.revision_before >= at {
+                return None;
+            }
+            chain.push(record);
+            at = record.revision_before;
+        }
+        chain.reverse();
+        Some(chain)
+    }
+
     /// Pops the most recent edit for undoing.
     pub(crate) fn pop_undo(&mut self) -> Option<EditRecord> {
         self.undo_stack.pop()

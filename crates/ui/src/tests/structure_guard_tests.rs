@@ -66,6 +66,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the open row menu's level changes, run as the whole operation on the Markdown text (RFC-078 §8.3)",
     ),
     (
+        "ui/src/session/node_track.rs",
+        ".outline()",
+        "finding a Markdown section by where its heading is, after a commit (RFC-090 §14.1)",
+    ),
+    (
         "ui/src/session/pane_structure.rs",
         ".outline()",
         "a card's \"H2\": the heading level, which the structure does not carry",

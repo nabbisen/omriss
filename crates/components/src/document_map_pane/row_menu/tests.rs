@@ -364,10 +364,11 @@ mod after_an_operation {
         });
     }
 
-    /// §13.3: the commit of what was pending adds a heading, so the menu's ids may name another
-    /// section: the operation stops, and the status says so.
+    /// §14.1: the commit of what was pending adds a heading before the section, so the menu's id names
+    /// another section by then. The section is found by where its heading is: the operation runs on it.
+    /// (The states the app reaches, with the map and the field on screen, are in `after_typing_tests`.)
     #[test]
-    fn a_commit_that_adds_a_heading_stops_the_operation() {
+    fn a_commit_that_adds_a_heading_before_the_section_does_not_change_which_section_it_is() {
         in_runtime(|| {
             let target = {
                 let s = EditorSession::open(DOC.to_string(), None).unwrap();
@@ -379,12 +380,15 @@ mod after_an_operation {
                 Some("body one\n\n# Added by typing\nmore\n"),
                 "",
             );
-            assert!(!ran, "the operation ran after the commit renamed the ids");
+            assert!(ran, "the operation did not run on a section that is there");
+            let source = session.read().source().to_string();
             assert!(
-                session.read().source().contains("# Added by typing"),
-                "what was typed was committed, as it always is"
+                source.find("# Two") < source.find("# Added by typing"),
+                "Two moved up, not the section the id names now: {source:?}"
             );
-            assert_eq!(*status.read(), "error.struct.stale_node");
+            assert_eq!(*status.read(), "");
+            // A move leaves the session on the same place in the list (as it always has), and the field
+            // shows what is there.
             let (_, body) = shown(&session);
             assert_eq!(
                 *draft.read(),

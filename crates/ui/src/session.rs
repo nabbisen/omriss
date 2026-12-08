@@ -139,6 +139,8 @@ pub struct EditorSession {
 
 mod disk_sync;
 mod document_map_bridge;
+mod node_track;
+pub use node_track::NodeTrack;
 mod focus_bridge;
 mod pane_structure;
 pub use pane_structure::EmptyMap;
