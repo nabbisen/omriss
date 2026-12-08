@@ -285,7 +285,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "error.struct.reads_differently",
-        "この変更をするとドキュメントの一部が別の意味に読まれてしまうため、変更しませんでした。ドキュメントはそのままです。",
+        "この変更をすると、omriss がドキュメントの一部を違う形で読み取ることになるため、変更しませんでした。ドキュメントはそのままです。",
     ),
     (
         "error.struct.stale_node",
@@ -433,7 +433,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.name.recent_files", "最近使ったファイルの一覧"),
     (
         "settings.name.some_recent_files",
-        "最近使ったファイルの一覧の一部の項目",
+        "最近使ったファイルの一覧（一部の項目）",
     ),
     (
         "settings.notice.cannot_save",
