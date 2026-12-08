@@ -8,16 +8,22 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **A level change is kept only if the document still reads as intended** (RFC-078). omriss reads the
-  result before it writes it, and keeps the change only if the document still has the same headings,
-  with the same titles, each at the level it had (the section and what is under it moved by exactly
-  one) and **each in the list item or quote it was in**. Before, demoting an underlined heading could
-  write a `---` that closed a YAML metadata block opened by an earlier `---`, and the heading, with the
-  text between, left the outline: `# A`, a `---` line, a word, then `Title` over `===`. Now that change
-  is refused: "That change would make omriss read part of your document differently, so it was not
-  made. Your document is as it was." (English and Japanese). The same check runs for `#` headings. It
-  checks the outline, the titles, the levels and the containers; nothing else about the text is
-  compared.
+- **A level change or a move is made only if the headings and the link destinations come out as
+  intended** (RFC-078). omriss reads the result before it writes it. After a level change the document
+  must have the same headings, with the same titles, each at the level it had (the section and what is
+  under it moved by exactly one) and **each in the list item or quote it was in**. After a level change
+  or a move, every link reference label must lead where it led. Nothing else about the text is
+  compared, and a link's hover title is not either. Otherwise the change is refused: "That change would
+  make omriss read part of your document differently, so it was not made. Your document is as it was."
+  (English and Japanese).
+  - Before, demoting an underlined heading could write a `---` that closed a YAML metadata block opened
+    by an earlier `---`, and the heading, with the text between, left the outline: `# A`, a `---` line,
+    a word, then `Title` over `===`.
+  - Before, **moving a section could send every `[x]` in the file somewhere else**: where `[x]: …` is
+    written twice the first one wins, and moving a section up or down, or out to the end of its parent,
+    could put the second one first.
+  - The open row menu of the Map runs the change it offers (move up, move down, in, out), so a button
+    that is enabled is a change that is made. A menu whose section is gone closes.
 - **Moving a section out no longer takes the next heading out of its quote or list.** A section's text
   runs up to the next heading's `#`, after that heading's `> ` or `- `, so moving a section to the end
   of its parent carried that prefix along: with `# P`, `## C`, a line of text and then `> ## D`,

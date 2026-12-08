@@ -41,14 +41,19 @@ impl super::EditorSession {
     }
 
     /// The capabilities an **open row menu** shows for the node `id`, from the document **as it is
-    /// now** (RFC-078 §8.3, RFC-090 §14.4): for Markdown, the node's capabilities with its two level
-    /// changes run as the whole operation on the text, so a change the menu offers is a change that is
-    /// made. `None` for any other format, and for a node that is not in the document (the caller keeps
-    /// what it has). The operation is run once per revision and node: the answer is kept until either
-    /// changes.
-    pub fn exact_capabilities(&self, id: u64) -> Option<NodeCapabilities> {
+    /// now** (RFC-078 §8.3, RFC-090 §14.4), or `None` when the node is not in the document: the menu
+    /// then closes, and does not show what was so when it opened (RFC-078 §9.3).
+    ///
+    /// For Markdown the two level changes and the two moves are run as the whole operation on the
+    /// text, so a change the menu offers is a change that is made; once per revision and node. Another
+    /// format's are its structure's own.
+    pub fn menu_capabilities(&self, id: u64) -> Option<NodeCapabilities> {
         if self.format != DocumentFormat::Markdown {
-            return None;
+            let (structure, index) = self.pane_view();
+            let node = index
+                .get(&NodeId(id))
+                .and_then(|&at| structure.nodes.get(at))?;
+            return Some(node.capabilities.clone());
         }
         let outline = self.document.outline();
         let node = outline.node(NodeId(id)).filter(|n| !n.is_root())?;

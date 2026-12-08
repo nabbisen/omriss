@@ -1,5 +1,5 @@
-//! RFC-078 §8.3, RFC-090 §14.4: the open row menu's level changes are the whole operation, run on the
-//! document as it is, once per revision.
+//! RFC-078 §8.3, §9.3, RFC-090 §14.4: the open row menu's level changes and moves are the whole
+//! operation, run on the document as it is, once per revision; a node that is gone has none.
 
 use omriss_core::{Capability, CapabilityReason, DocumentFormat};
 
@@ -36,7 +36,7 @@ fn the_rows_say_yes_and_the_open_menu_says_what_the_operation_says() {
         Capability::Allowed,
         "the cheap half cannot tell"
     );
-    let exact = session.exact_capabilities(id).unwrap();
+    let exact = session.menu_capabilities(id).unwrap();
     assert_eq!(
         exact.can_move_inside_previous,
         Capability::Disabled {
@@ -58,38 +58,38 @@ fn the_operation_is_run_once_per_revision_and_node_not_on_every_render() {
     let b = id_of(&session, "B");
     let c = id_of(&session, "C");
     for _ in 0..5 {
-        session.exact_capabilities(b).unwrap();
+        session.menu_capabilities(b).unwrap();
     }
     assert_eq!(session.exact_runs(), 1, "five renders of one open menu");
-    session.exact_capabilities(c).unwrap();
+    session.menu_capabilities(c).unwrap();
     assert_eq!(session.exact_runs(), 2, "another node is another menu");
     // The document moves on: the answer is made again, from the document as it is.
     session.focus(node_id_from_raw(b)).unwrap();
     session.rename_focused("B2").unwrap();
     let c = id_of(&session, "C");
-    session.exact_capabilities(c).unwrap();
-    session.exact_capabilities(c).unwrap();
+    session.menu_capabilities(c).unwrap();
+    session.menu_capabilities(c).unwrap();
     assert_eq!(session.exact_runs(), 3);
 }
 
 #[test]
-fn only_markdown_has_exact_capabilities_and_only_for_a_node_that_is_there() {
+fn only_a_node_that_is_there_has_a_menu() {
     let session = EditorSession::open("# A\n\n## B\n".to_string(), None).unwrap();
     assert!(
-        session.exact_capabilities(9999).is_none(),
+        session.menu_capabilities(9999).is_none(),
         "a node that is gone"
     );
     let root = session.document_map_nodes().id;
     assert!(
-        session.exact_capabilities(root).is_none(),
+        session.menu_capabilities(root).is_none(),
         "the root has none"
     );
-    // Another format has the Markdown parse of its text too, but not its headings as a structure: the
-    // same text, as plain file text, has a "node" `exact_capabilities` must not answer for.
+    // Another format's menu is its structure's own: a Markdown parse of the same text has a node `B`,
+    // which a plain file's structure does not.
     let text = "# A\n\n## B\n";
     let markdown = EditorSession::open(text.to_string(), None).unwrap();
     let b = id_of(&markdown, "B");
-    assert!(markdown.exact_capabilities(b).is_some());
+    assert!(markdown.menu_capabilities(b).is_some());
     let plain = EditorSession::open_detected(
         text.to_string(),
         None,
@@ -97,8 +97,19 @@ fn only_markdown_has_exact_capabilities_and_only_for_a_node_that_is_there() {
         DocumentFormat::PlainText,
     )
     .unwrap();
-    assert!(
-        plain.exact_capabilities(b).is_none(),
-        "the menu of another format is as it was"
-    );
+    assert!(plain.menu_capabilities(b).is_none());
+}
+
+#[test]
+fn another_formats_menu_is_the_rows_own() {
+    let json = EditorSession::open_detected(
+        "{\"a\": 1, \"b\": 2}\n".to_string(),
+        None,
+        crate::FileTextProfile::default(),
+        DocumentFormat::Json,
+    )
+    .unwrap();
+    let row = json.document_map_nodes().children[1].clone();
+    assert_eq!(json.menu_capabilities(row.id), Some(row.capabilities));
+    assert_eq!(json.exact_runs(), 0);
 }

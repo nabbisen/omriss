@@ -9,7 +9,9 @@
 //! own copy until RFC-053 S3 reconciles it onto these types. The duplication
 //! is temporary and intentional (RFC-053 task-breakdown-pr-plan, S2).
 
-use crate::doc::structural::{StructuralEditError, level_change_dry_run, level_change_refusal};
+use crate::doc::structural::{
+    MoveTarget, StructuralEditError, level_change_dry_run, level_change_refusal, move_dry_run,
+};
 use crate::index::outline::HeadingLevel;
 use crate::{NodeId, Outline};
 
@@ -117,14 +119,14 @@ pub fn markdown_node_capabilities(outline: &Outline, source: &str, id: NodeId) -
     }
 }
 
-/// The capabilities of `id` with its two level changes **exact** (RFC-078 §8.3): each one the cheap
-/// preflight allows is run as the whole operation, postcondition included, on the text, and is
-/// offered only if it would be made.
+/// The capabilities of `id` with its two level changes and its two moves **exact** (RFC-078 §8.3,
+/// §9.1): each one the cheap preflight allows is run as the whole operation, postcondition included,
+/// on the text, and is offered only if it would be made.
 ///
 /// [`markdown_node_capabilities`] is asked for every row on every revision and runs the preflight only
 /// (a change is then refused in the same words as the operation refuses it, but one that only the edited
 /// text can tell is still offered). This one costs the operation's own cost, indexing the edited text
-/// once for each of the two changes, so the Document Map asks it for the one row whose menu is open,
+/// once for each change, so the Document Map asks it for the one row whose menu is open,
 /// once per revision. `cheap` is that row's capabilities as the first function gave them.
 pub fn markdown_exact_capabilities(
     outline: &Outline,
@@ -133,6 +135,15 @@ pub fn markdown_exact_capabilities(
     cheap: &NodeCapabilities,
 ) -> NodeCapabilities {
     let mut caps = cheap.clone();
+    let (prev_sibling, next_sibling) = sibling_neighbors(outline, id);
+    let moved = |target: Option<MoveTarget>, row: &Capability| match target {
+        Some(target) if row.is_allowed() => {
+            capability_of(move_dry_run(outline, source, id, target))
+        }
+        _ => row.clone(),
+    };
+    caps.can_move_up = moved(prev_sibling.map(MoveTarget::Before), &cheap.can_move_up);
+    caps.can_move_down = moved(next_sibling.map(MoveTarget::After), &cheap.can_move_down);
     if caps.can_move_inside_previous.is_allowed() {
         caps.can_move_inside_previous = capability_of(level_change_dry_run(outline, source, id, 1));
     }
@@ -181,15 +192,10 @@ pub(crate) fn sibling_neighbors(outline: &Outline, id: NodeId) -> (Option<NodeId
         .map(|p| p.children.as_slice())
         .unwrap_or(&[]);
 
-    let pos = siblings.iter().position(|&c| c == id);
-    let prev = pos.and_then(|i| i.checked_sub(1)).map(|i| siblings[i]);
-    let next = pos.and_then(|i| {
-        let j = i + 1;
-        if j < siblings.len() {
-            Some(siblings[j])
-        } else {
-            None
-        }
-    });
+    // A node's `ordinal` is its place among its parent's children, so nothing is searched: the Map asks
+    // this for every row (RFC-078 §9.2), and a heading may have thousands of children.
+    let at = node.ordinal;
+    let prev = at.checked_sub(1).and_then(|i| siblings.get(i).copied());
+    let next = siblings.get(at + 1).copied();
     (prev, next)
 }

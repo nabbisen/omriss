@@ -12,6 +12,7 @@ use crate::newline::line_start;
 use crate::range::ByteRange;
 use crate::{Document, Outline};
 
+use super::definitions::keeps_link_destinations;
 use super::error::StructuralEditError;
 use super::preflight::{
     check_revision, document_newline, joining_separator, setext_underline_run,
@@ -281,7 +282,9 @@ fn level_change_text(
 
     // The postcondition is asked of the text this would produce, before anything is changed, so that a
     // refusal leaves the text, the revision and the history as they are (RFC-078 §7.1).
-    if !keeps_the_outline(outline, &new_source, &plan, id, delta)? {
+    if !keeps_the_outline(outline, &new_source, &plan, id, delta)?
+        || !keeps_link_destinations(source, &new_source)
+    {
         return Err(StructuralEditError::ReadsDifferently);
     }
     Ok(new_source)
@@ -337,10 +340,11 @@ fn has_following_sibling(outline: &Outline, id: NodeId) -> Result<bool, Structur
     let parent = outline
         .node(parent_id)
         .ok_or(StructuralEditError::StaleNode(parent_id))?;
-    let Some(position) = parent.children.iter().position(|child| *child == id) else {
+    // Its place among them is its `ordinal` (RFC-078 §9.2): not searched for.
+    if parent.children.get(node.ordinal) != Some(&id) {
         return Err(StructuralEditError::StaleNode(id));
-    };
-    Ok(position + 1 < parent.children.len())
+    }
+    Ok(node.ordinal + 1 < parent.children.len())
 }
 
 pub(crate) fn promote_section(

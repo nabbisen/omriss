@@ -657,3 +657,46 @@ text
         );
     }
 }
+
+/// One heading with `per` children, as many times as it takes to make 10 000 of them.
+fn ten_thousand_children(per: usize) -> Document {
+    let mut src = String::new();
+    for i in 0..10_000 {
+        if i % per == 0 {
+            src.push_str("# T\n\n");
+        }
+        src.push_str("## S\n\ntext\n\n");
+    }
+    Document::parse(src).unwrap()
+}
+
+/// The time to ask every row, the best of three.
+fn time_of_every_row(doc: &Document) -> std::time::Duration {
+    (0..3)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            for node in doc.outline().iter().filter(|n| !n.is_root()) {
+                std::hint::black_box(markdown_node_capabilities(
+                    doc.outline(),
+                    doc.source(),
+                    node.id,
+                ));
+            }
+            started.elapsed()
+        })
+        .min()
+        .unwrap()
+}
+
+/// RFC-078 §9.2: a row's place among its siblings is known, not searched for. The same 10 000 rows
+/// under one heading cost what they cost under a thousand headings; a search of the parent's children
+/// for every row made the first about seven times the second.
+#[test]
+fn a_heading_with_ten_thousand_children_costs_what_its_rows_cost() {
+    let wide = time_of_every_row(&ten_thousand_children(10_000));
+    let grouped = time_of_every_row(&ten_thousand_children(10));
+    assert!(
+        wide < grouped * 3,
+        "one heading with 10 000 children: {wide:?}; the same rows in tens: {grouped:?}"
+    );
+}

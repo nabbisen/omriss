@@ -4,9 +4,10 @@ use crate::Document;
 use crate::doc::edit::EditResult;
 use crate::doc::history::EditRecord;
 use crate::doc::revision::DocumentRevision;
-use crate::index::outline::NodeId;
+use crate::index::outline::{NodeId, Outline};
 use crate::range::ByteRange;
 
+use super::definitions::keeps_link_destinations;
 use super::error::StructuralEditError;
 use super::preflight::{check_revision, document_newline, is_descendant, joining_separator};
 
@@ -27,20 +28,16 @@ pub enum MoveTarget {
     After(NodeId),
 }
 
-/// Moves the full section subtree of `id` to `target`.
-/// The exact source bytes are preserved; no blank-line normalization occurs.
-pub(crate) fn move_section(
-    doc: &mut Document,
+/// The text a move of `id` to `target` produces, once every refusal is asked of it: the operation
+/// writes this text, and the Document Map's open row menu runs this very function to know whether the
+/// move it offers will be made.
+fn moved_text(
+    outline: &Outline,
+    source: &str,
     id: NodeId,
     target: MoveTarget,
-    base_rev: DocumentRevision,
-) -> Result<EditResult, StructuralEditError> {
-    check_revision(doc, base_rev)?;
-
-    let src_node = doc
-        .outline()
-        .node(id)
-        .ok_or(StructuralEditError::StaleNode(id))?;
+) -> Result<String, StructuralEditError> {
+    let src_node = outline.node(id).ok_or(StructuralEditError::StaleNode(id))?;
     if src_node.is_root() {
         return Err(StructuralEditError::CannotDeleteRoot);
     }
@@ -53,13 +50,12 @@ pub(crate) fn move_section(
     if target_id == id {
         return Err(StructuralEditError::CannotMoveSelf);
     }
-    let target_node = doc
-        .outline()
+    let target_node = outline
         .node(target_id)
         .ok_or(StructuralEditError::StaleTarget(target_id))?;
 
     // Prevent moving into a descendant.
-    if is_descendant(doc.outline(), id, target_id) {
+    if is_descendant(outline, id, target_id) {
         return Err(StructuralEditError::CannotMoveIntoDescendant);
     }
 
@@ -69,7 +65,6 @@ pub(crate) fn move_section(
     };
 
     // Build the new source string without any offset arithmetic.
-    let source = doc.source();
     let newline = document_newline(source);
     let moved = source[src_range.as_range()].to_string();
     // Each branch concatenates four pieces and therefore has three seams
@@ -118,6 +113,35 @@ pub(crate) fn move_section(
         // here after descendant check, but guard it.
         return Err(StructuralEditError::CannotMoveIntoDescendant);
     };
+
+    // A move can put a second `[x]: …` definition before the first (RFC-078 §9.1).
+    if !keeps_link_destinations(source, &new_source) {
+        return Err(StructuralEditError::ReadsDifferently);
+    }
+    Ok(new_source)
+}
+
+/// Why a move would be refused, or `None`: it is then made if it is chosen.
+pub(crate) fn move_dry_run(
+    outline: &Outline,
+    source: &str,
+    id: NodeId,
+    target: MoveTarget,
+) -> Option<StructuralEditError> {
+    moved_text(outline, source, id, target).err()
+}
+
+/// Moves the full section subtree of `id` to `target`.
+/// The exact source bytes are preserved; no blank-line normalization occurs.
+pub(crate) fn move_section(
+    doc: &mut Document,
+    id: NodeId,
+    target: MoveTarget,
+    base_rev: DocumentRevision,
+) -> Result<EditResult, StructuralEditError> {
+    check_revision(doc, base_rev)?;
+    let source = doc.source();
+    let new_source = moved_text(doc.outline(), source, id, target)?;
 
     // Apply as a full-source replacement so the history captures the exact
     // before/after and undo is byte-exact (RFC-044).

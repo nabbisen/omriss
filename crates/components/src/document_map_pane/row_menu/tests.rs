@@ -50,6 +50,7 @@ fn the_row_menu_contains_focus_and_takes_arrows() {
 mod rename_and_delete {
     use std::cell::Cell;
 
+    use dioxus::dioxus_core::{ElementId, ScopeId};
     use dioxus::prelude::*;
     use omriss_core::NodeId;
     use omriss_ui::i18n::Locale;
@@ -57,14 +58,15 @@ mod rename_and_delete {
 
     use super::super::NodeRowMenu;
     use crate::structure_request::StructureRequest;
-    use crate::test_keys::{click, settle};
+    use crate::test_keys::{click, click_without_rendering, settle};
     use crate::test_texts::elements_in;
 
-    /// The session, the status and the request the menu was mounted with.
+    /// The session, the status, the request and the open menu the menu was mounted with.
     type Mounted = (
         Signal<EditorSession>,
         Signal<String>,
         Signal<Option<StructureRequest>>,
+        Signal<Option<u64>>,
     );
 
     thread_local! {
@@ -74,8 +76,8 @@ mod rename_and_delete {
 
     const DOC: &str = "# One\nbody one\n\n# Two\nbody two\n";
 
-    /// The menu of the section "Two", or of one that is not in the document (`GONE`), while the user
-    /// reads "One".
+    /// The menu of the section "Two", open, or of one that is not in the document (`GONE`), while the
+    /// user reads "One".
     fn host() -> Element {
         let session = use_signal(|| {
             let mut s = EditorSession::open(DOC.to_string(), None).unwrap();
@@ -85,11 +87,16 @@ mod rename_and_delete {
         });
         let status = use_signal(String::new);
         let request: Signal<Option<StructureRequest>> = use_signal(|| None);
-        SIGNALS.with(|c| c.set(Some((session, status, request))));
-        let mut node: DocumentMapNode = session.read().document_map_nodes().children[1].clone();
-        if GONE.with(Cell::get) {
-            node.id = NodeId(0xdead_beef).0;
-        }
+        // The row as it was when the menu opened: the Map's tree, not the document of this instant.
+        let node = use_hook(|| {
+            let mut node: DocumentMapNode = session.peek().document_map_nodes().children[1].clone();
+            if GONE.with(Cell::get) {
+                node.id = NodeId(0xdead_beef).0;
+            }
+            node
+        });
+        let menu_open_for = use_signal(|| Some(node.id));
+        SIGNALS.with(|c| c.set(Some((session, status, request, menu_open_for))));
         rsx! {
             NodeRowMenu {
                 node,
@@ -98,29 +105,49 @@ mod rename_and_delete {
                 draft: use_signal(String::new),
                 status,
                 request,
-                menu_open_for: use_signal(|| None),
+                menu_open_for,
             }
         }
     }
 
-    fn press(label: &str, gone: bool) -> (Option<StructureRequest>, String, String) {
+    fn mounted(gone: bool) -> VirtualDom {
         GONE.with(|g| g.set(gone));
         let mut dom = VirtualDom::new(host);
         dom.rebuild_in_place();
         settle(&mut dom);
-        let button = elements_in(&dom)
+        dom
+    }
+
+    fn button(dom: &VirtualDom, label: &str) -> Option<ElementId> {
+        elements_in(dom)
             .into_iter()
             .find(|e| e.tag == "button" && e.text == label)
             .and_then(|e| e.id)
-            .unwrap_or_else(|| panic!("no {label} button"));
-        click(&mut dom, button);
-        let (session, status, request) = SIGNALS.with(Cell::get).unwrap();
-        let title = session
-            .peek()
-            .current_snapshot()
-            .map(|s| s.title)
-            .unwrap_or_default();
-        (*request.peek(), status.peek().clone(), title)
+    }
+
+    /// "Two" is deleted, and the user is back on "One"; nothing is rendered yet.
+    fn two_goes(dom: &mut VirtualDom) {
+        let (mut session, ..) = SIGNALS.with(Cell::get).unwrap();
+        dom.in_scope(ScopeId::ROOT, || {
+            let mut s = session.write();
+            let nodes = s.document_map_nodes();
+            let (one, two) = (nodes.children[0].id, nodes.children[1].id);
+            s.focus(node_id_from_raw(two)).unwrap();
+            s.delete_focused().unwrap();
+            s.focus(node_id_from_raw(one)).unwrap();
+        });
+    }
+
+    fn outcome(dom: &mut VirtualDom) -> (Option<StructureRequest>, String, String, Option<u64>) {
+        let (session, status, request, open) = SIGNALS.with(Cell::get).unwrap();
+        dom.in_scope(ScopeId::ROOT, || {
+            let title = session
+                .peek()
+                .current_snapshot()
+                .map(|s| s.title)
+                .unwrap_or_default();
+            (*request.peek(), status.peek().clone(), title, *open.peek())
+        })
     }
 
     #[test]
@@ -129,22 +156,66 @@ mod rename_and_delete {
             ("Rename", StructureRequest::Rename),
             ("Delete", StructureRequest::Delete),
         ] {
-            let (request, status, title) = press(label, false);
+            let mut dom = mounted(false);
+            let at = button(&dom, label).unwrap();
+            click(&mut dom, at);
+            let (request, status, title, _) = outcome(&mut dom);
             assert_eq!(request, Some(expected), "{label}");
             assert_eq!(status, "", "{label}");
             assert_eq!(title, "Two", "the session moved to the section pointed at");
         }
     }
 
-    /// The section the menu points at is gone: no dialog about the section the user is reading.
+    /// The section went between the last render and the click: no dialog about the section the user
+    /// is reading.
     #[test]
     fn rename_and_delete_of_a_section_that_is_gone_ask_for_nothing_and_say_so() {
         for label in ["Rename", "Delete"] {
-            let (request, status, title) = press(label, true);
+            let mut dom = mounted(false);
+            let at = button(&dom, label).unwrap();
+            two_goes(&mut dom);
+            click_without_rendering(&mut dom, at);
+            let (request, status, title, _) = outcome(&mut dom);
             assert_eq!(request, None, "{label}: a dialog about the wrong section");
             assert_eq!(status, "error.struct.stale_node", "{label}");
             assert_eq!(title, "One", "{label}: the session did not move");
         }
+    }
+
+    // ── RFC-078 §9.3: a menu whose node is gone closes ───────────────────────────────────────────
+
+    #[test]
+    fn a_menu_whose_node_goes_while_it_is_open_closes_and_shows_nothing() {
+        let mut dom = mounted(false);
+        assert!(button(&dom, "Rename").is_some());
+        assert!(outcome(&mut dom).3.is_some(), "open");
+        two_goes(&mut dom);
+        settle(&mut dom);
+        assert_eq!(outcome(&mut dom).3, None, "closed");
+        assert!(
+            !elements_in(&dom).iter().any(|e| e.tag == "button"),
+            "nothing of what was so when it opened"
+        );
+    }
+
+    #[test]
+    fn a_menu_for_a_node_that_is_not_there_shows_nothing_and_closes() {
+        let mut dom = mounted(true);
+        assert!(!elements_in(&dom).iter().any(|e| e.tag == "button"));
+        assert_eq!(outcome(&mut dom).3, None);
+    }
+
+    /// A change that leaves the node where it is leaves its menu open.
+    #[test]
+    fn a_menu_whose_node_is_still_there_stays_open() {
+        let mut dom = mounted(false);
+        let (mut session, ..) = SIGNALS.with(Cell::get).unwrap();
+        dom.in_scope(ScopeId::ROOT, || {
+            session.write().rename_focused("Uno").unwrap();
+        });
+        settle(&mut dom);
+        assert!(outcome(&mut dom).3.is_some());
+        assert!(button(&dom, "Rename").is_some());
     }
 }
 

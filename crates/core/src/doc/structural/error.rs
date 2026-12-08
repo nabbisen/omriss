@@ -39,10 +39,11 @@ pub enum StructuralEditError {
     /// Operation would risk moving content under the wrong section, or, for an
     /// insertion, would not produce exactly the section asked for.
     UnsafePreservation,
-    /// A level change would make the text read as a different outline (RFC-078 §7.1, §8.1): a heading
-    /// would be lost or found, change container, or end up at another level. It is found by indexing
-    /// the text the change would make, before anything is written. Said only of that postcondition:
-    /// the refusals of a merge or an insertion are [`StructuralEditError::UnsafePreservation`].
+    /// A level change or a move would make the text read differently, found in the text it would make,
+    /// before anything is written (RFC-078 §7.1, §8.1, §9.1): a level change, a heading lost or found,
+    /// in another container or at another level; either, a link reference label leading somewhere else.
+    /// Said only of that postcondition: the refusals of a merge or an insertion are
+    /// [`StructuralEditError::UnsafePreservation`].
     ReadsDifferently,
     /// The split offset is not a legal insertion point: it is outside the section
     /// (past the end of its last subsection), strictly inside a heading line, inside

@@ -39,6 +39,12 @@ These swap the focused section with the adjacent sibling in source order,
 keeping the full subtree (all children and descendants) intact. The buttons
 are disabled when the section is already at the top or bottom of its siblings.
 
+A move, in or out, up or down, is not made if it would change where a link
+leads. This happens when the same link reference name is defined twice
+(`[x]: ...`): the first definition wins, and moving text can put the second one
+first. The button says that omriss would read part of your document
+differently. Give the two definitions different names, then move the section.
+
 ---
 
 ## Merge Into Previous Section Content

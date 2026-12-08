@@ -92,12 +92,19 @@ pub(super) fn NodeRowMenu(
 ) -> Element {
     let lang = *locale.read();
     // Drawn from the document as it is when this renders, not as it was when the menu opened, with the
-    // two level changes run as the whole operation, so a button that is enabled is a change that is
-    // made (RFC-078 §8.3, RFC-090 §14.4). The session keeps the answer for the revision.
-    let caps = session
-        .read()
-        .exact_capabilities(node.id)
-        .unwrap_or_else(|| node.capabilities.clone());
+    // level changes and moves run as the whole operation, so a button that is enabled is a change that
+    // is made (RFC-078 §8.3, RFC-090 §14.4). The session keeps the answer for the revision. A node that
+    // is not in the document any more has no menu: it closes (RFC-078 §9.3).
+    let id = node.id;
+    let caps = session.read().menu_capabilities(id);
+    use_effect(use_reactive((&id,), move |(id,)| {
+        if session.read().menu_capabilities(id).is_none() && *menu_open_for.peek() == Some(id) {
+            menu_open_for.set(None);
+        }
+    }));
+    let Some(caps) = caps else {
+        return rsx! {};
+    };
     let node_id = node_id_from_raw(node.id);
 
     rsx! {

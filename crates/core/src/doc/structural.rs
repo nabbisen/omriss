@@ -9,6 +9,7 @@
 //! character, within H1 and H2; going beyond two levels is refused, never converted to `#` style
 //! (RFC-078).
 
+mod definitions;
 mod delete_split_merge;
 mod error;
 mod level;
@@ -23,6 +24,6 @@ pub(crate) use delete_split_merge::{delete_section, merge_with_prev_sibling, spl
 pub(crate) use level::{
     demote_section, level_change_dry_run, level_change_refusal, promote_section,
 };
-pub(crate) use move_ops::move_section;
+pub(crate) use move_ops::{move_dry_run, move_section};
 pub(crate) use preflight::{document_newline, heading_line_terminator, joining_separator};
 pub(crate) use rename::rename_section;
