@@ -480,3 +480,38 @@ Handoff: `rfcs/handoffs/090-text-fields-the-page-owns-while-typing/task-breakdow
    too. The root keeps its id. If a format's nodes have no start, say which.
 5. `data-focus-return` uses the node that was opened. `map_offset_since`'s doc comment does not claim to
    know another document's revisions, and its test says what it shows.
+
+## 16. Round 4 accepted; round 5 before the tag (2026-12-09)
+
+**Accepted:** `5305f46`, `c5019db`, `becdbf1`.
+- Path A places only the late keys, byte-exact, as one undoable edit, CRLF included.
+- The Map is rebuilt after ⋯.
+- Back and Forward are mapped.
+- JSON is tracked.
+- The journal follows undo and redo, and can only say "cannot say", never a wrong place.
+
+The dev team's questions:
+- **confirmed:** the journal (1), narrower structural spans (2), sliding only runs that hold a line
+  break (3), when A applies (4), "the section on screen after any move" (5), the changed test (7);
+- **kept:** the defensive check whose mutant survived;
+- (6) and (8) are below.
+
+**Round 5, before the 0.19.0 tag:**
+
+1. **C never writes what was already committed.** C applies only when the difference is **one inserted
+   run** (no deletion, one place); then it appends exactly that run.
+   - Anything else is not written: keys at both ends, a replacement, or a deletion that cannot be placed.
+     Today, keys at both ends append the whole text, so the committed part appears twice.
+   - The status says: "Your last keys could not be placed, because the place where you typed them had
+     changed, so they were not made. Type them again." (en and ja). It replaces "not done" (answers (6)).
+   - Tests: keys at both ends, a replacement, a Backspace across the split, keys on the `# Split` line.
+     They start from a reachable state: a refused write after a commit, not a raw commit inside `page.run`.
+2. **Back and Forward are not dropped after an action is taken back.** `place_late_keys` and the normal
+   route return to the view's re-dated place, not to `checkpoint.place()` with its old revision.
+3. **A JSON value is tracked by its own start**, with the insertion rule: an insertion at the byte moves the
+   byte after it. Not by the byte before it: inserting `0, ` into `[1, 2]` today tracks the new element.
+4. **A run slides to the nearest line start at or before where it was recorded**, not the earliest in its
+   window. Today `new\n## B\n` added after `## A\n\n## B\n` slides onto the old `## B`, and B's place moves
+   to the copy. Both §15.2 examples still slide to the line start they need. All three are tests.
+5. **After a Move from the row menu, focus returns to the moved section's own ⋯**, by the node the
+   operation leaves, not the pre-move id, which now names another row (answers (8)).

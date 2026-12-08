@@ -208,3 +208,17 @@ Handoff: `rfcs/handoffs/078-setext-heading-level-changes/task-breakdown-pr-plan.
 4. The CHANGELOG's heading claims only what is compared.
 5. **Recorded, not built:** `in_container` is a bool, so a move from one quote into another would not be
    seen by the postcondition alone. The seam rule makes that unreachable.
+
+## 10. Round 4 accepted: RFC-078 done for 0.19.0 (2026-12-09)
+
+`e6a042c` is accepted:
+- every move and level change keeps where each link reference label leads;
+- a row's place comes from its ordinal (one heading with 10 000 children: 256 ms → 31 ms);
+- a menu whose node is gone closes;
+- the open menu also dry-runs move up and move down, so an enabled "Move up" is a move that is made
+  (declared, and right by §8.3).
+
+**Recorded, not built:**
+- the refusal's words stay general (the user guide says what to do);
+- hover titles and doubled footnote definitions are not compared;
+- Delete, Join and Rename are not moves, and are the user's own change of text.

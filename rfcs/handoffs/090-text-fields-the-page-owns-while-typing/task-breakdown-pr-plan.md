@@ -224,3 +224,8 @@ Report: `.git-exclude/review-request/090-findings-3/README.md`.
 
 Do RFC-090 §15: §14.3 as decided (A, with C as fallback), then items 1–5.
 Report: `.git-exclude/review-request/090-findings-4/README.md`.
+
+## PR 7, round 5 (2026-12-09; before the 0.19.0 tag)
+
+Do RFC-090 §16 items 1–5.
+Report: `.git-exclude/review-request/090-findings-5/README.md`.

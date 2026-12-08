@@ -330,3 +330,16 @@ Handoff: `rfcs/handoffs/083-user-settings/task-breakdown-pr-plan.md` ("Round 3")
 6. **The CHANGELOG says what is true of two windows:** they keep each other's settings, except changes made
    at the same instant. A lock is not built; this is recorded as the residual (§11.9).
 7. `a_failure_is_told_once_until_a_write_succeeds` dismisses a notice, as its doc comment says.
+
+## 14. Round 4 accepted: storage done (2026-12-09)
+
+`ccb82e9` is accepted, and §13 is complete:
+- a whole write reports every setting;
+- "can read your settings file again" is said once, when the change is saved into the file that was read;
+- "could not be read" goes when a read succeeds;
+- a second set-aside takes the next free name;
+- the scripts check the open made during the lock, with red proofs on Windows (runs `48083712763`,
+  `48082806125`).
+
+**Residual, recorded:** another omriss window's first set-aside can replace a `.bak` this window made (the
+rule is per session). RFC-083's storage slice (0.19.0 item 5) is done.
