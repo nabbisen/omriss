@@ -24,26 +24,35 @@ pub(crate) fn settings_notice_text(locale: Locale, notice: &SettingsNotice) -> S
                 .join(separator);
             t_args(locale, "settings.notice.repaired", &[("names", &names)])
         }
+        // Set aside: the old file is where the notice says (at start the session is also running on the
+        // starting settings; at a write, what it changed is written to a new file).
         SettingsNotice::Unreadable {
-            file,
             kept_as: Some(backup),
+            at_start,
             ..
-        } => {
-            let _ = file;
-            t_args(
-                locale,
-                "settings.notice.unreadable_kept",
-                &[("backup", &backup.to_string_lossy())],
-            )
-        }
-        // Left where it was because it could not be read: nothing was tried on it (§11.4).
+        } => t_args(
+            locale,
+            if *at_start {
+                "settings.notice.unreadable_kept"
+            } else {
+                "settings.notice.unreadable_set_aside"
+            },
+            &[("backup", &backup.to_string_lossy())],
+        ),
+        // Left where it was because it could not be read: nothing was tried on it, and what the user
+        // changes waits for the file to be readable (§12.2).
         SettingsNotice::Unreadable {
             why: UnreadableWhy::CannotRead(_),
             file,
             kept_as: None,
+            at_start,
         } => t_args(
             locale,
-            "settings.notice.unreadable_left",
+            if *at_start {
+                "settings.notice.unreadable_left"
+            } else {
+                "settings.notice.unreadable_left_later"
+            },
             &[("file", &file.to_string_lossy())],
         ),
         // Left where it was because it could not be set aside: the one case that says so.
@@ -51,9 +60,14 @@ pub(crate) fn settings_notice_text(locale: Locale, notice: &SettingsNotice) -> S
             why: UnreadableWhy::NotToml,
             file,
             kept_as: None,
+            at_start,
         } => t_args(
             locale,
-            "settings.notice.unreadable_not_moved",
+            if *at_start {
+                "settings.notice.unreadable_not_moved"
+            } else {
+                "settings.notice.unreadable_not_moved_later"
+            },
             &[("file", &file.to_string_lossy())],
         ),
         SettingsNotice::CannotSave { why } => t_args(

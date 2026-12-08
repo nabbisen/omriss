@@ -48,7 +48,8 @@ leave it truncated and reset your preferences and recent files.
 omriss reads its settings file when it starts, and again just before it changes it,
 and it changes it only through one place. Only the value you changed is rewritten:
 the file is edited in place, so your comments, the order of its lines and its line
-endings stay, and so does whatever another omriss window changed meanwhile (two omriss
+endings stay (a file that mixes Windows and Unix line endings is written with the first
+one it has, throughout), and so does whatever another omriss window changed meanwhile (two omriss
 windows do not lose each other's recent files or language). If something in the file
 is wrong, omriss says so, in words, in a notice under the toolbar that stays until you
 dismiss it:
@@ -64,12 +65,18 @@ dismiss it:
   written, and the notice gives its full path. Your old file is still there, byte for
   byte.
 - **The file cannot be read or moved** (for example, its permissions, or another
-  program holding it open): omriss runs on its starting settings, writes no settings
-  in this session, and says so. It never writes over a file it could not read.
+  program holding it open): omriss leaves it as it is, says so, and uses what you
+  change. Each change tries the file again, and the changes it could not write are
+  written, as changes, by the first write that finds the file readable. A brief lock
+  by another program therefore does not stop settings from being saved until you
+  restart omriss. It never writes over a file it could not read.
 - **Settings cannot be saved** (a read-only folder, a full disk): the notice says why,
   once, and that omriss will try again the next time a setting changes. What you change
-  is used until you close omriss, and is written when a later write can be. The notice
-  goes when one succeeds.
+  is used until you close omriss, and is written when a later write can be, on top of
+  whatever another omriss window saved meanwhile. The notice goes when one succeeds, as
+  does the notice for a file that could not be read, once it is read and written. A
+  notice about values it could not read loses each name as omriss writes that setting
+  itself.
 
 Opening a document or hiding the Document Map reads the file again before it writes, so
 neither can write the starting settings over a damaged one. The settings file and its

@@ -449,11 +449,23 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "settings.notice.unreadable_left",
-        "Your settings file {file} could not be read, so omriss left it as it is and is using its starting settings. Settings are not saved in this session.",
+        "Your settings file {file} could not be read, so omriss left it as it is and is using its starting settings. What you change is used now and saved when omriss can read the file again.",
+    ),
+    (
+        "settings.notice.unreadable_left_later",
+        "Your settings file {file} could not be read, so omriss left it as it is. What you change is used now and saved when omriss can read the file again.",
     ),
     (
         "settings.notice.unreadable_not_moved",
-        "Your settings file {file} could not be read, and omriss could not set it aside. omriss is using its starting settings and will not save settings in this session, so the file stays as it is.",
+        "Your settings file {file} could not be read, and omriss could not set it aside, so omriss left it as it is and is using its starting settings. What you change is used now and saved when omriss can set the file aside.",
+    ),
+    (
+        "settings.notice.unreadable_not_moved_later",
+        "Your settings file {file} could not be read, and omriss could not set it aside, so omriss left it as it is. What you change is used now and saved when omriss can set the file aside.",
+    ),
+    (
+        "settings.notice.unreadable_set_aside",
+        "Your settings file could not be read, so omriss set it aside. The old file is kept as {backup}.",
     ),
     (
         "settings.why.no_folder",

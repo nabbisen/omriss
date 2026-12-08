@@ -690,8 +690,11 @@ function Run-Settings {
         }
         Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one stays in the file as written'
 
-        # 3. A file another program holds open (FileShare.None): not read, not moved, bytes unchanged (RFC-083 11.5). That no write is
-        # even tried is not visible here: the lock refuses it. The unit tests hold that.
+        # 3. A file another program holds open (FileShare.None) while omriss starts (RFC-083 12.2, 12.6). What this step claims is what
+        # it can see: the notice's words; that a change is used while the file cannot be read; and that, once the lock is gone, the NEXT change
+        # is written with the earlier one (no state lasts until restart), the values the file held are kept, and the notice goes. It does not
+        # claim that nothing was written or moved while locked: the lock makes the system refuse that, whatever omriss tries (the unit tests
+        # hold it).
         Stop-Omriss
         $mine = $script:Utf8.GetBytes("font_size = 21`nrecent_files = [ `"/mine.md`" ]`n")
         Reset-Profile $mine $false
@@ -702,17 +705,25 @@ function Run-Settings {
             Save-Shot $Out 'settings-locked-notice'
             $page = Page-Text
             if ($page -notmatch 'could not be read, so omriss left it as it is and is using its starting settings') { throw ('the notice for a file that could not be read is not the true one: ' + ($page -replace '\s+', ' ')) }
+            if ($page -notmatch 'What you change is used now and saved when omriss can read the file again') { throw ('the notice does not say that what is changed waits: ' + ($page -replace '\s+', ' ')) }
             if ($page -match 'could not set it aside') { throw 'a file that could not be read is said to be "not set aside"' }
+            if ($page -match 'this session') { throw 'the notice says that nothing is saved in this session' }
             Click-Js (Js-ByExactText 'button' '\u00ab Hide') 20 'the Hide button'
-            if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
-            Start-Sleep -Seconds 2
-            $page = Page-Text
-            if ($page -match 'could not be saved') { throw 'a write was tried on a file that could not be read' }
-            if (Test-Path $bak) { throw 'a file that could not be read was moved aside' }
+            if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide while the file could not be read' }
         }
         finally { $lock.Dispose() }
-        if (-not (Same-Bytes ([IO.File]::ReadAllBytes($file)) $mine)) { throw 'the file that was held open changed' }
-        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) omriss starts, says it could not be read and left it, and moves nothing; the bytes are as they were (the lock makes the system refuse any write, so that omriss does not try is held by its unit tests, not by this step)'
+        # The lock is gone: the next change is written, with the hide before it.
+        Click-Js 'document.querySelector(".map-strip")' 20 'the map strip (show the map)'
+        if (-not (Wait-Js '!document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not show' }
+        $written = $false
+        for ($i = 0; $i -lt 30 -and -not $written; $i++) { Start-Sleep -Milliseconds 500; $written = ((Read-Text $file) -match 'document_map_visible = true') }
+        if (-not $written) { throw ('the change after the lock was not written: ' + (Read-Text $file)) }
+        $now = Read-Text $file
+        foreach ($kept in 'font_size = 21', '/mine.md') {
+            if ($now.IndexOf($kept) -lt 0) { throw ('after the write the file lacks "' + $kept + '": ' + $now) }
+        }
+        if (Invoke-Cdp '!!document.querySelector(".settings-notice")') { throw 'the notice stayed after the file was written' }
+        Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) the notice says the file was left, that what is changed is used now and saved when the file can be read again, and the map hides; once the lock is gone the next change is written (the values the file held are kept) and the notice goes'
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'settings-failed' } catch { } }
     finally { try { Stop-Omriss } catch { } }
@@ -825,7 +836,7 @@ function Measure-KeyDefault([string]$Letter, [string]$Where) {
         $after = Get-WindowSet
         $new = @($after | Where-Object { $before -notcontains $_ })
         Save-Shot $Out ('keydefault-' + $Letter + '-' + ($Where -replace ' ', '-'))
-        # RFC-081 §10: nothing is prevented because nothing appears; a window that does appear (a print
+        # RFC-081 section 10: nothing is prevented because nothing appears; a window that does appear (a print
         # dialog, a find window) is a FAIL, so a later WebView2 that shows one cannot go unnoticed.
         Add-Result $label $(if ($new.Count) { 'FAIL' } else { 'pass' }) ('the page saw ' + $seen + '; ' + $focus + '; windows before ' + $before.Count + ', after ' + $after.Count + '; new: ' + $(if ($new.Count) { $new -join ' ; ' } else { '(none)' }))
         Send-Chord @('Escape'); Start-Sleep -Milliseconds 700

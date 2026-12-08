@@ -18,7 +18,7 @@ use crate::shell::app_ctx::{AppCtx, Modal, change_settings, dismiss_notice};
 use crate::shell::dispatch::{command_for_key, dispatch};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
-use crate::storage::settings::{SettingValue, SettingsStore};
+use crate::storage::settings::{SettingChange, SettingsStore};
 use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentSurfaces,
@@ -262,9 +262,7 @@ pub fn App() -> Element {
                     on_search: move |()| run.call(Command::Search),
                     // The language is remembered when it is chosen (RFC-083 §10.7).
                     on_language: move |chosen: Locale| {
-                        change_settings(ctx, SettingValue::Language, |s| {
-                            s.language = Some(chosen.tag().to_string())
-                        });
+                        change_settings(ctx, SettingChange::Language(chosen.tag().to_string()));
                     },
                 }
                 // RFC-083 §10.6: told once, in words, until dismissed.

@@ -11,7 +11,7 @@ fn cannot_save() -> SettingsNotice {
 
 fn repaired() -> SettingsNotice {
     SettingsNotice::Repaired {
-        reset: vec![SettingValue::Language],
+        reset: vec![crate::storage::settings::SettingValue::Language],
     }
 }
 
@@ -20,6 +20,7 @@ fn unreadable() -> SettingsNotice {
         why: UnreadableWhy::NotToml,
         file: PathBuf::from("/c/settings.toml"),
         kept_as: Some(PathBuf::from("/c/settings.toml.bak")),
+        at_start: true,
     }
 }
 
@@ -32,6 +33,7 @@ fn a_cannot_save_notice_goes_when_a_write_succeeds_and_the_others_stay() {
         SettingsUpdate {
             notices: vec![],
             saved: true,
+            written: vec![],
         },
     );
     assert_eq!(notices, vec![repaired(), unreadable()]);
@@ -53,6 +55,7 @@ fn a_new_notice_is_added_once() {
             SettingsUpdate {
                 notices: vec![cannot_save()],
                 saved: false,
+                written: vec![],
             },
         );
     }

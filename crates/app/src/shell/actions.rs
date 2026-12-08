@@ -15,7 +15,7 @@ use crate::shell::app_ctx::{
 };
 use crate::shell::failure_text::dialog_did_not_open_key;
 use crate::shell::save_outcome::apply_save_outcome;
-use crate::storage::settings::SettingValue;
+use crate::storage::settings::SettingChange;
 use omriss_components::draft_sync::Before;
 use omriss_components::{
     ConfirmDeleteChoice, ExtModifiedChoice, SectionTitleAction, SectionTitleChoice, UnsavedChoice,
@@ -76,9 +76,9 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
                     // RFC-036: persist the path to the recent-files list. A settings
                     // file is TOML, so only a path that is text can be kept in it
                     // (RFC-068 §7.5): any other still opens and saves, and is not listed.
-                    change_settings(ctx, SettingValue::RecentFiles, |s| {
-                        s.push_recent_path(&path);
-                    });
+                    if let Some(change) = SettingChange::opened(&path) {
+                        change_settings(ctx, change);
+                    }
                     ctx.recent_files
                         .set(ctx.settings.read().settings().valid_recent_files());
                 }

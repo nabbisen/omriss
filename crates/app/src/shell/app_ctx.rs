@@ -8,9 +8,7 @@ use omriss_ui::i18n::{Locale, t};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog::DialogLabels;
-use crate::storage::settings::{
-    AppSettings, SettingValue, SettingsNotice, SettingsStore, SettingsUpdate,
-};
+use crate::storage::settings::{SettingChange, SettingsNotice, SettingsStore, SettingsUpdate};
 
 use omriss_components::SectionTitleAction;
 use omriss_components::draft_sync::{self, Before};
@@ -84,24 +82,27 @@ impl AppCtx {
     }
 }
 
-/// Changes the setting `touched`. **The one writer** (RFC-083 §10.5, §11.1): the store reads the file
-/// again, applies the change to what it read and edits the file in that one value; if that fails it
-/// says so, once. A "could not be saved" notice goes when a later write succeeds, because it is no
-/// longer true (§11.4).
-pub(crate) fn change_settings(
-    mut ctx: AppCtx,
-    touched: SettingValue,
-    change: impl FnOnce(&mut AppSettings),
-) {
-    let update = ctx.settings.write().update(touched, change);
+/// Makes `change` to the settings. **The one writer** (RFC-083 §10.5, §11.1, §12): the store uses the
+/// change at once, reads the file again, and writes the change (and any earlier one that could not be)
+/// into what it read; if it cannot, it says so, once, and tries again at the next change.
+pub(crate) fn change_settings(mut ctx: AppCtx, change: SettingChange) {
+    let update = ctx.settings.write().update(change);
     apply_update(&mut ctx.notices.write(), update);
 }
 
-/// What a change did, in what the user has been told: a notice that is no longer true goes, one that is new
-/// is added once (§11.4).
+/// What a change did, in what the user has been told (§12.2, §12.4):
+/// * a notice that stops being true when a write succeeds goes (a failed save, a file that was left);
+/// * a "repaired" notice loses each setting this write has written itself, and goes when none is left;
+/// * a notice that is new is added, unless one of its kind and cause is there already.
 pub(crate) fn apply_update(notices: &mut Vec<SettingsNotice>, update: SettingsUpdate) {
     if update.saved {
-        notices.retain(|n| !matches!(n, SettingsNotice::CannotSave { .. }));
+        notices.retain(|n| !n.ends_with_a_write());
+        for notice in notices.iter_mut() {
+            if let SettingsNotice::Repaired { reset } = notice {
+                reset.retain(|v| !update.written.iter().any(|w| w.key() == v.key()));
+            }
+        }
+        notices.retain(|n| !matches!(n, SettingsNotice::Repaired { reset } if reset.is_empty()));
     }
     for notice in update.notices {
         if !notices.iter().any(|n| n.key() == notice.key()) {

@@ -329,7 +329,7 @@ fn saving_through_a_symlink_updates_the_target_and_keeps_the_link() {
 #[test]
 fn a_path_that_is_not_utf8_opens_saves_at_the_same_path_and_is_not_listed() {
     use crate::cli::{StartupArg, interpret};
-    use crate::storage::settings::AppSettings;
+    use crate::storage::settings::SettingChange;
     use std::ffi::OsString;
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
@@ -367,11 +367,18 @@ fn a_path_that_is_not_utf8_opens_saves_at_the_same_path_and_is_not_listed() {
     assert_ne!(PathBuf::from(path.display().to_string()), path);
 
     // A path that is not text cannot be kept in the (TOML) recent list.
-    let mut settings = AppSettings::default();
-    assert!(!settings.push_recent_path(&path));
-    assert!(settings.recent_files.is_empty());
-    assert!(settings.push_recent_path(&scratch.path().join("plain.md")));
-    assert_eq!(settings.recent_files.len(), 1);
+    assert_eq!(SettingChange::opened(&path), None);
+    assert_eq!(
+        SettingChange::opened(&scratch.path().join("plain.md")),
+        Some(SettingChange::Opened(
+            scratch
+                .path()
+                .join("plain.md")
+                .to_str()
+                .unwrap()
+                .to_string()
+        ))
+    );
 }
 
 #[cfg(not(target_os = "linux"))]

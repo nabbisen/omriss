@@ -7,7 +7,8 @@
 //!
 //! **An unreadable file is never overwritten.** One that is not TOML is moved aside, to
 //! `settings.toml.bak` (replacing an older backup), before anything is written. One that cannot be
-//! read, or cannot be moved, is left where it is, and **nothing is written in this session**.
+//! read, or cannot be moved, is left where it is and **is not written this time**: what the user
+//! changes is used, and is written by the first write that finds the file readable again (§12.2).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -40,9 +41,6 @@ pub(crate) enum Outcome {
 pub(crate) struct Loaded {
     pub settings: AppSettings,
     pub outcome: Outcome,
-    /// Whether this session may write the file. `false` when the file could not be read, or could
-    /// not be moved aside: what it holds is not ours to overwrite.
-    pub writable: bool,
     /// The file's text, when it was read and is TOML: what an edit starts from (RFC-083 §11.3). `None`
     /// when there is no file, or none that this session may use.
     pub text: Option<String>,
@@ -66,7 +64,6 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
             return Loaded {
                 settings: AppSettings::default(),
                 outcome: Outcome::Read,
-                writable: true,
                 text: None,
             };
         }
@@ -78,7 +75,6 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
                     why: UnreadableWhy::CannotRead(e.kind()),
                     kept_as: None,
                 },
-                writable: false,
                 text: None,
             };
         }
@@ -101,7 +97,6 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
             Loaded {
                 settings,
                 outcome,
-                writable: true,
                 text: Some(text),
             }
         }
@@ -115,7 +110,6 @@ pub(crate) fn load_settings_file(path: &Path) -> Loaded {
                     why: UnreadableWhy::NotToml,
                     kept_as: moved.then_some(backup),
                 },
-                writable: moved,
                 text: None,
             }
         }

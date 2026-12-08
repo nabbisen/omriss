@@ -12,7 +12,7 @@
 //! Failure policy (RFC-083 §10): the user is never blocked from opening the editor by a
 //! bad config file, and never loses a setting silently. A wrong value is not used, and
 //! stays in the file until that setting is changed (§11.2); a file that is not TOML is set
-//! aside, one that cannot be read is left, neither is overwritten; and in each case the
+//! aside, one that cannot be read is left and tried again at the next change, neither is overwritten; and in each case the
 //! user is told, in words. Settings are read at start, and changed through **one** writer,
 //! [`store::SettingsStore`] (`store`), which reads the file again before each write and
 //! edits it in place (§11.1, §11.3), so that two omriss processes do not lose each other's
@@ -27,7 +27,7 @@ mod values;
 pub(crate) use read::{Loaded, Outcome, UnreadableWhy, load_settings_file};
 #[cfg(test)]
 pub(crate) use store::SaveWhy;
-pub(crate) use store::{SettingsNotice, SettingsStore, SettingsUpdate};
+pub(crate) use store::{SettingChange, SettingsNotice, SettingsStore, SettingsUpdate};
 pub(crate) use values::SettingValue;
 
 /// Maximum number of paths kept in the recent-files list.
@@ -78,21 +78,6 @@ impl AppSettings {
     /// when the config directory cannot be determined.
     pub fn settings_path() -> Option<PathBuf> {
         dirs::config_dir().map(|d| d.join("omriss").join("settings.toml"))
-    }
-
-    /// Adds the file at `path` to the recent-files list, if it can be listed: the list
-    /// is TOML, whose strings are text, so a path that is not valid UTF-8 cannot be
-    /// kept in it without being changed into a different path (RFC-068 §7.5). Such a
-    /// file opens and saves at its own path all the same; it just is not remembered.
-    /// Returns whether it was added.
-    pub fn push_recent_path(&mut self, path: &std::path::Path) -> bool {
-        match path.to_str() {
-            Some(text) => {
-                self.push_recent(text);
-                true
-            }
-            None => false,
-        }
     }
 
     /// Adds `path` to the front of the recent-files list, deduplicating and

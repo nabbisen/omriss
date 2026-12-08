@@ -11,8 +11,10 @@
 #               language that wins over the computer's, a key from a newer omriss) are kept through the same two
 #               actions; **the wrong value stays in the file as written** (RFC-083 §11.2), so the notice is there
 #               at the restart too: true each time.
-#   unreadable  mode 000. The notice says nothing is saved in this session; the file's bytes are unchanged after
-#               the same two actions, and nothing was moved. (Skipped when the user can read anything.)
+#   unreadable  mode 000. The notice says what is changed is used now and saved when the file can be read again; the
+#               file's bytes are unchanged after the same two actions, and nothing was moved. Then the file can be
+#               read again (mode 644) and the next change is written, with the earlier one, and the notice goes
+#               (RFC-083 §12.2: no state lasts until restart). (Skipped when the user can read anything.)
 #
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
@@ -117,14 +119,24 @@ for c in "${cases[@]}"; do
       export OMRISS_GUI_LANG=$LANG_WAS
       ;;
     unreadable)
-      page_has "Settings are not saved in this session" || fail "$c" "the notice says nothing is saved" "$(page | head -c 300)"
+      page_has "saved when omriss can read the file again" || fail "$c" "the notice says what is changed waits to be saved" "$(page | head -c 300)"
+      page_lacks "this session" || fail "$c" "it does not say that nothing is saved in this session" "the old words are on the page (or the page cannot be read)"
       page_lacks "could not set it aside" || fail "$c" "a file that could not be read is not said to be 'not set aside'" "the could-not-move words are on the page (or the page cannot be read)"
-      result "$c" "notice: no settings saved this session" "pass"
+      result "$c" "notice: what is changed waits for the file" "pass"
       hide_the_map
       chmod_back
       cmp -s "$SETTINGS" "$W/unreadable.bytes" || fail "$c" "the file is as it was" "it changed"
       [ ! -e "$CONF/settings.toml.bak" ] || fail "$c" "nothing was moved" ".bak exists"
       result "$c" "the file is untouched after open + hide" "pass"
+      # The file can be read again: the next change is written (with the hide before it), and the notice goes.
+      chmod_back
+      gui_press button 'Show Document Map'
+      gui_wait_until "the map is shown" gui_tree_has "Hide Document Map"
+      gui_wait_until "the file was written" grep -q 'document_map_visible' "$SETTINGS"
+      [ "$(toml_get "$SETTINGS" font_size)" = 30 ] || fail "$c" "what the file held is kept" "$(cat "$SETTINGS")"
+      grep -q '/mine.md' "$SETTINGS" || fail "$c" "the recent file the file held is kept" "$(cat "$SETTINGS")"
+      page_lacks "saved when omriss can read the file again" || fail "$c" "the notice goes when the file is written" "it is still on the page (or the page cannot be read)"
+      result "$c" "readable again: the next change is written, the notice goes" "pass"
       ;;
   esac
   gui_quit
