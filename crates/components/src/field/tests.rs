@@ -28,6 +28,14 @@ pub(super) struct Opening {
     source: &'static str,
 }
 
+/// A Markdown document with this text.
+pub(super) const fn opening(source: &'static str) -> Opening {
+    Opening {
+        format: DocumentFormat::Markdown,
+        source,
+    }
+}
+
 pub(super) const JSON: Opening = Opening {
     format: DocumentFormat::Json,
     source: "{\"name\": \"alpha\", \"other\": \"alpha\", \"count\": 12, \"more\": 34, \"on\": false, \"box\": {\"a\": 1}, \"bag\": {\"b\": 2}}\n",

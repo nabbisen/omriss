@@ -452,7 +452,7 @@ fn write(
         keep: caret == Caret::Kept,
         seal,
     };
-    late::issue(draft, change, write);
+    late::issue(draft, change, before, write);
 }
 
 /// After a commit of `draft`: `committed` is what the document now holds. A commit that

@@ -2,7 +2,6 @@
 
 use crate::Document;
 use crate::doc::edit::EditResult;
-use crate::doc::history::EditRecord;
 use crate::doc::revision::DocumentRevision;
 use crate::index::outline::{NodeId, Outline};
 use crate::range::ByteRange;
@@ -10,6 +9,7 @@ use crate::range::ByteRange;
 use super::definitions::keeps_link_destinations;
 use super::error::StructuralEditError;
 use super::preflight::{check_revision, document_newline, is_descendant, joining_separator};
+use super::{Rewritten, apply_rewritten};
 
 /// Where to place a moved section relative to another node (RFC-024).
 ///
@@ -28,7 +28,7 @@ pub enum MoveTarget {
     After(NodeId),
 }
 
-/// The text a move of `id` to `target` produces, once every refusal is asked of it: the operation
+/// What a move of `id` to `target` writes, once every refusal is asked of it: the operation
 /// writes this text, and the Document Map's open row menu runs this very function to know whether the
 /// move it offers will be made.
 fn moved_text(
@@ -36,7 +36,7 @@ fn moved_text(
     source: &str,
     id: NodeId,
     target: MoveTarget,
-) -> Result<String, StructuralEditError> {
+) -> Result<Rewritten, StructuralEditError> {
     let src_node = outline.node(id).ok_or(StructuralEditError::StaleNode(id))?;
     if src_node.is_root() {
         return Err(StructuralEditError::CannotDeleteRoot);
@@ -118,7 +118,14 @@ fn moved_text(
     if !keeps_link_destinations(source, &new_source) {
         return Err(StructuralEditError::ReadsDifferently);
     }
-    Ok(new_source)
+    // What was rewritten: from the first of the two places to the last.
+    Ok(Rewritten {
+        new_source,
+        span: ByteRange {
+            start: src_range.start.min(insert_pos),
+            end: src_range.end.max(insert_pos),
+        },
+    })
 }
 
 /// Why a move would be refused, or `None`: it is then made if it is chosen.
@@ -140,24 +147,6 @@ pub(crate) fn move_section(
     base_rev: DocumentRevision,
 ) -> Result<EditResult, StructuralEditError> {
     check_revision(doc, base_rev)?;
-    let source = doc.source();
-    let new_source = moved_text(doc.outline(), source, id, target)?;
-
-    // Apply as a full-source replacement so the history captures the exact
-    // before/after and undo is byte-exact (RFC-044).
-    let full_range = ByteRange {
-        start: 0,
-        end: source.len(),
-    };
-    let old_source = source.to_string();
-    let result = doc.apply_replacement(full_range, &new_source)?;
-    doc.record_history(EditRecord {
-        replaced_range: result.replaced_range,
-        old_text: old_source,
-        new_range: result.new_range,
-        new_text: new_source,
-        revision_before: result.old_revision,
-        revision_after: result.new_revision,
-    });
-    Ok(result)
+    let rewritten = moved_text(doc.outline(), doc.source(), id, target)?;
+    apply_rewritten(doc, rewritten)
 }

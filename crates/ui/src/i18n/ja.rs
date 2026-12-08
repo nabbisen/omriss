@@ -513,6 +513,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "status.input_recovered",
         "直前の入力が omriss に届いていませんでしたが、復元しました。もう一度操作してください。",
     ),
+    (
+        "status.late_keys_at_end",
+        "最後に入力した文字は、入力した場所が変わっていたため、このセクションの末尾に追加しました。",
+    ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "混在"),
     (

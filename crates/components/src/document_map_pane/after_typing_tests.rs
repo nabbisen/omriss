@@ -272,6 +272,62 @@ fn a_menu_opened_after_typing_a_heading_is_the_menu_of_the_section_it_was_opened
     assert_eq!(count(&source, "# Added by typing"), 1);
 }
 
+/// The labels of the Map's rows, as they are drawn.
+fn rows(dom: &VirtualDom) -> Vec<String> {
+    elements_in(dom)
+        .into_iter()
+        .filter(|e| e.attr("class") == Some("dx-swdir-label"))
+        .map(|e| e.text)
+        .collect()
+}
+
+/// RFC-090 §15.1: ⋯ commits what was typed, and the Map shows the outline that made.
+#[test]
+fn the_rows_are_the_new_outline_after_a_menu_commits_a_typed_heading() {
+    let mut dom = mounted(DOC);
+    assert_eq!(rows(&dom), ["One", "Two", "Three"]);
+    let two = menu_button(&dom, "Two");
+    type_into_the_field(&mut dom, TYPED_HEADING);
+    click_without_rendering(&mut dom, two);
+    settle(&mut dom);
+    // Every row of the document as it is now (Inner, under the typed heading, is closed).
+    assert_eq!(rows(&dom), ["One", "Added by typing", "Two", "Three"]);
+}
+
+/// §15.5: every ⋯ names the button focus returns to while the menu is open: the opened section's.
+#[test]
+fn focus_returns_to_the_button_of_the_section_that_was_opened() {
+    let mut dom = mounted(DOC);
+    let returns = |dom: &VirtualDom| -> Vec<Option<String>> {
+        elements_in(dom)
+            .into_iter()
+            .filter(|e| e.attr("class") == Some("row-menu-btn"))
+            .map(|e| e.attr("data-focus-return").map(str::to_string))
+            .collect()
+    };
+    assert!(returns(&dom).iter().all(Option::is_none), "no menu is open");
+    let pressed = menu_button(&dom, "Two");
+    type_into_the_field(&mut dom, TYPED_HEADING);
+    click_without_rendering(&mut dom, pressed);
+    settle(&mut dom);
+    let now = text_of(|s| {
+        s.session
+            .peek()
+            .current_snapshot()
+            .unwrap()
+            .node_id
+            .0
+            .to_string()
+    });
+    let wanted = Some(format!("row-actions-{now}"));
+    let all = returns(&dom);
+    assert!(
+        !all.is_empty() && all.iter().all(|r| *r == wanted),
+        "{all:?}"
+    );
+    assert_eq!(shown_title(), "Two");
+}
+
 /// A menu on the focused node, typed into, then an action: the typing is in the menu's own section, after
 /// its heading, so its id cannot change, and the action is done.
 #[test]

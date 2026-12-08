@@ -103,7 +103,13 @@ impl EditorSession {
         }
         self.raw_base = checkpoint.raw_base;
         self.structure_change = checkpoint.structure_change;
-        self.return_to(&checkpoint.place);
+        // The text is byte for byte what it was at the checkpoint, so its places are still true.
+        let mut place = checkpoint.place.clone();
+        let now = self.document.revision();
+        place
+            .view
+            .change_places(|at| at.rebased(checkpoint.revision, now));
+        self.return_to(&place);
         true
     }
 }
@@ -112,6 +118,11 @@ impl Checkpoint {
     /// Whether the document has changed since the checkpoint was taken.
     pub fn document_changed(&self, session: &EditorSession) -> bool {
         session.document.revision() != self.revision
+    }
+
+    /// The revision of the document when the checkpoint was taken.
+    pub fn revision(&self) -> DocumentRevision {
+        self.revision
     }
 
     /// Where the user was.

@@ -127,11 +127,11 @@ fn breadcrumb_path_walks_root_to_focused_child() {
 }
 
 #[test]
-fn undoing_a_heading_adding_edit_prunes_dead_focus_targets() {
-    // Node ids are ordinal-path based (RFC-006), so an id only dies when the
-    // outline shrinks at its position. Add a subsection, focus the section
-    // that shifted to a new ordinal, then undo: the shifted id vanishes and
-    // the navigation history must drop it (RFC-044 interaction).
+fn undoing_a_heading_adding_edit_finds_what_is_still_there_and_prunes_what_is_not() {
+    // Node ids are ordinal-path based (RFC-006), so an undo that removes a
+    // heading renames the sections after it. History entries are found again
+    // by where their headings are (RFC-090 §15.3); the removed one is dropped
+    // (RFC-044 interaction).
     let mut session = session();
     let one = id_of(&session, "One");
     let snapshot = session.focus(one).unwrap();
@@ -147,16 +147,27 @@ fn undoing_a_heading_adding_edit_prunes_dead_focus_targets() {
         .map(|item| item.title.as_str())
         .collect();
     assert_eq!(titles, ["Added", "Child"]);
+    let added = refreshed.children[0].id;
     let shifted_child = refreshed.children[1].id;
 
     session.focus(shifted_child).unwrap();
     session.back().unwrap(); // forward history now holds the shifted id
+    session.focus(added).unwrap();
+    session.focus(one).unwrap(); // back history now holds "Added" and "One"
+    session.focus(shifted_child).unwrap();
+    session.back().unwrap();
 
-    session.undo().unwrap(); // retracts "Added"; ordinal 1 under One dies
-    assert!(
-        session.forward().is_none(),
-        "forward entry to the vanished ordinal must be pruned"
-    );
+    session.undo().unwrap(); // retracts "Added"
+    // Forward holds "Child", which is still there under another id.
+    assert_eq!(session.forward().unwrap().title, "Child");
+    // Back: "One", then "One" again — never "Added", and never what its id names now.
+    let mut seen = Vec::new();
+    while let Some(snapshot) = session.back() {
+        seen.push(snapshot.title);
+    }
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|t| t == "One"), "{seen:?}");
+    session.focus(one).unwrap();
     assert_eq!(
         session.current_snapshot().unwrap().title,
         "One",

@@ -16,13 +16,15 @@
 use std::cell::{Cell, RefCell};
 
 use dioxus::prelude::*;
-use omriss_ui::{Checkpoint, EditorSession, HistoryStep, Place};
+use omriss_ui::{Checkpoint, CommittedText, EditorSession, HistoryStep, LateKeys, Place};
 
 use super::{Answer, Write};
 use crate::draft_sync;
 
 /// The status after an action that was taken back (`omriss-ui`'s catalogs).
 const NOT_RUN: &str = "status.action_not_run";
+/// The status after late keys whose place had changed (§15).
+const AT_END: &str = "status.late_keys_at_end";
 
 /// What an action was, kept from before it was taken: [`sync`](crate::draft_sync::sync)
 /// needs it to show the result, in case typing arrived meanwhile.
@@ -115,10 +117,21 @@ impl Change {
     }
 }
 
+/// A commit that left the field's text apart from the document (§14.3): what the field was committed
+/// from, and the session it went to.
+#[derive(Clone)]
+struct Apart {
+    field: u32,
+    session: Signal<EditorSession>,
+    status: Signal<String>,
+    committed: CommittedText,
+}
+
 struct Entry {
     seq: u64,
     draft: Signal<String>,
     change: Change,
+    apart: Option<Apart>,
     write: Write,
     answer: Option<Answer>,
     resent: u8,
@@ -128,18 +141,38 @@ thread_local! {
     static SEQ: Cell<u64> = const { Cell::new(0) };
     /// The writes the page has not answered, and those after a refused one.
     static CHAIN: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+    /// The last commit, if it left the field apart: for the next write, which is of that field.
+    static APART: RefCell<Option<Apart>> = const { RefCell::new(None) };
+}
+
+/// After every commit of a field's text: `text` is what was committed.
+pub(crate) fn committed(session: Signal<EditorSession>, status: Signal<String>, text: &str) {
+    let apart = super::on_screen().and_then(|field| {
+        let committed = session.peek().committed_apart(text)?;
+        Some(Apart {
+            field: field.id,
+            session,
+            status,
+            committed,
+        })
+    });
+    APART.set(apart);
 }
 
 /// Sends a write and remembers what it was for.
-pub(super) fn issue(draft: Signal<String>, change: Change, write: Write) {
+pub(super) fn issue(draft: Signal<String>, change: Change, before: &str, write: Write) {
     let seq = SEQ.get() + 1;
     SEQ.set(seq);
     let sent = write.clone();
+    let apart = APART
+        .take()
+        .filter(|a| a.field == write.field && a.committed.is_of(before));
     CHAIN.with_borrow_mut(|chain| {
         chain.push(Entry {
             seq,
             draft,
             change,
+            apart,
             write,
             answer: None,
             resent: 0,
@@ -222,7 +255,21 @@ fn resolve(refused: Vec<Entry>) {
     let generation = refused[0].write.from;
     // A field that was about to leave takes no more typing, and is leaving.
     let leaving = refused.iter().any(|e| e.write.seal);
-    let mut changes: Vec<Moved> = refused.into_iter().filter_map(|e| e.change.0).collect();
+    let mut refused = refused;
+    let apart = refused[0].apart.take();
+    let changes: Vec<Moved> = refused.into_iter().filter_map(|e| e.change.0).collect();
+    let late = Late {
+        draft,
+        field,
+        generation,
+        leaving,
+        held,
+    };
+    if let Some(apart) = apart {
+        place_late_keys(apart, changes, late);
+        return;
+    }
+    let Late { held, .. } = late;
 
     let Some((mut session, mut status)) = changes.first().map(|m| (m.session, m.status)) else {
         // Commits only: the typing stays in the field, and is the draft's.
@@ -232,31 +279,8 @@ fn resolve(refused: Vec<Entry>) {
     };
 
     // Where the typing was made.
-    let origin = match &changes[0].kind {
-        Kind::Move(place) => place.clone(),
-        Kind::Action(checkpoint, _) => checkpoint.place().clone(),
-        Kind::Replaced(old) => old.place(),
-    };
-
-    // Take back what was done to the history and the structure, the latest first. Where the
-    // last move went is where the view is once what followed that move is taken back: not
-    // where an action that now has not happened would have gone.
-    let mut destination = None;
-    let mut taken_back = false;
-    while let Some(change) = changes.pop() {
-        match change.kind {
-            Kind::Move(_) => {
-                destination.get_or_insert_with(|| session.peek().place());
-            }
-            Kind::Action(checkpoint, step) => {
-                taken_back |= session.write().revert(&checkpoint, step);
-            }
-            Kind::Replaced(old) => {
-                session.set(*old);
-                taken_back = true;
-            }
-        }
-    }
+    let origin = origin_of(&changes[0]);
+    let (destination, taken_back) = take_back(&mut session, changes, |_, _| {});
     if taken_back {
         status.set(NOT_RUN.into());
     }
@@ -270,7 +294,7 @@ fn resolve(refused: Vec<Entry>) {
 
     // The move stands: commit the typing where it was made, then show where it went.
     session.write().return_to(&origin);
-    if let Err(key) = draft_sync::commit_text(&mut session, &held) {
+    if let Err(key) = draft_sync::commit_text(&mut session, &held, status) {
         // It cannot be committed (an invalid number): stay where it was typed, as a
         // move with such a draft is refused.
         status.set(key.into());
@@ -279,17 +303,129 @@ fn resolve(refused: Vec<Entry>) {
         return;
     }
     session.write().return_to(&destination);
-    if !leaving {
-        // The same field, still showing what the typing was made in: compare with that.
-        session.write().return_to(&origin);
-        let before = Before::moving(&session);
-        session.write().return_to(&destination);
-        super::set_generation(field, generation);
-        draft.set(held);
+    let late = Late {
+        draft,
+        field,
+        generation,
+        leaving,
+        held,
+    };
+    late.show(session, status, &origin, &destination);
+}
+
+/// A refused write's field, and what it holds.
+struct Late {
+    draft: Signal<String>,
+    field: u32,
+    generation: u32,
+    leaving: bool,
+    held: String,
+}
+
+impl Late {
+    /// With the session at `destination`: shows it in the field, which still holds what was typed at
+    /// `origin`, or has left the page.
+    fn show(
+        self,
+        mut session: Signal<EditorSession>,
+        status: Signal<String>,
+        origin: &Place,
+        destination: &Place,
+    ) {
+        let Self {
+            mut draft,
+            field,
+            generation,
+            leaving,
+            held,
+        } = self;
+        let before = if leaving {
+            Before::moving(&session)
+        } else {
+            // The same field, still showing what the typing was made in: compare with that.
+            session.write().return_to(origin);
+            let before = Before::moving(&session);
+            session.write().return_to(destination);
+            super::set_generation(field, generation);
+            draft.set(held);
+            before
+        };
         draft_sync::sync(&session, &mut draft, status, before);
-    } else {
-        let before = Before::moving(&session);
-        draft_sync::sync(&session, &mut draft, status, before);
+    }
+}
+
+/// Where the typing was made.
+fn origin_of(first: &Moved) -> Place {
+    match &first.kind {
+        Kind::Move(place) => place.clone(),
+        Kind::Action(checkpoint, _) => checkpoint.place().clone(),
+        Kind::Replaced(old) => old.place(),
+    }
+}
+
+/// Takes back what was done to the history and the structure, the latest first; `reverted` hears of
+/// each action taken back, with the revision it had before and the one the document has now. Returns
+/// where the last move went (once what followed that move is taken back: not where an action that now
+/// has not happened would have gone), and whether anything was taken back.
+fn take_back(
+    session: &mut Signal<EditorSession>,
+    mut changes: Vec<Moved>,
+    mut reverted: impl FnMut(&Checkpoint, &EditorSession),
+) -> (Option<Place>, bool) {
+    let mut destination = None;
+    let mut taken_back = false;
+    while let Some(change) = changes.pop() {
+        match change.kind {
+            Kind::Move(_) => {
+                destination.get_or_insert_with(|| session.peek().place());
+            }
+            Kind::Action(checkpoint, step) => {
+                if session.write().revert(&checkpoint, step) {
+                    taken_back = true;
+                    reverted(&checkpoint, &session.peek());
+                }
+            }
+            Kind::Replaced(old) => {
+                session.set(*old);
+                taken_back = true;
+            }
+        }
+    }
+    (destination, taken_back)
+}
+
+/// §15: the commit before this write left the field apart from the document, so only the late keys
+/// are written, and the field then shows the document as it is.
+fn place_late_keys(apart: Apart, changes: Vec<Moved>, late: Late) {
+    let Apart {
+        field,
+        mut session,
+        mut status,
+        mut committed,
+    } = apart;
+    let origin = changes
+        .first()
+        .map_or_else(|| session.peek().place(), origin_of);
+    let (destination, taken_back) = take_back(&mut session, changes, |checkpoint, now| {
+        committed = committed
+            .clone()
+            .rebased(checkpoint.revision(), now.revision());
+    });
+    let destination = destination.unwrap_or_else(|| origin.clone());
+    session.write().return_to(&destination);
+    let (placed, next) = session.write().apply_late_keys(&committed, &late.held);
+    // Keys later still are the difference from what the field holds now.
+    APART.set((!late.leaving).then_some(Apart {
+        field,
+        session,
+        status,
+        committed: next,
+    }));
+    late.show(session, status, &origin, &destination);
+    if placed == LateKeys::AtEnd {
+        status.set(AT_END.into());
+    } else if taken_back {
+        status.set(NOT_RUN.into());
     }
 }
 

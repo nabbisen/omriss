@@ -17,6 +17,11 @@ mod move_ops;
 mod preflight;
 mod rename;
 
+use crate::Document;
+use crate::doc::edit::EditResult;
+use crate::doc::history::EditRecord;
+use crate::range::ByteRange;
+
 pub use error::StructuralEditError;
 pub use move_ops::MoveTarget;
 
@@ -27,3 +32,37 @@ pub(crate) use level::{
 pub(crate) use move_ops::{move_dry_run, move_section};
 pub(crate) use preflight::{document_newline, heading_line_terminator, joining_separator};
 pub(crate) use rename::rename_section;
+
+/// A change of the sections within `span` of the text, as `new_source` is the whole text after it:
+/// only that span is replaced and recorded. What is before and after it is byte for byte as it was, so
+/// an offset there can still be carried across the change, and across its undo (RFC-090 §15.3).
+struct Rewritten {
+    new_source: String,
+    span: ByteRange,
+}
+
+fn apply_rewritten(
+    doc: &mut Document,
+    rewritten: Rewritten,
+) -> Result<EditResult, StructuralEditError> {
+    let Rewritten { new_source, span } = rewritten;
+    let source = doc.source();
+    let after = source.len() - span.end;
+    debug_assert_eq!(source.get(..span.start), new_source.get(..span.start));
+    debug_assert_eq!(
+        source.get(span.end..),
+        new_source.get(new_source.len() - after..)
+    );
+    let old_text = source[span.as_range()].to_string();
+    let new_text = new_source[span.start..new_source.len() - after].to_string();
+    let result = doc.apply_replacement(span, &new_text)?;
+    doc.record_history(EditRecord {
+        replaced_range: result.replaced_range,
+        old_text,
+        new_range: result.new_range,
+        new_text,
+        revision_before: result.old_revision,
+        revision_after: result.new_revision,
+    });
+    Ok(result)
+}

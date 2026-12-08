@@ -10,7 +10,7 @@
 
 use omriss_core::{ByteRange, DocumentRevision, EditError, EditResult, normalize_to_lf};
 
-use crate::editor::raw_text::raw_edit;
+use crate::editor::raw_text::{aligned_to_line_start, raw_edit};
 use crate::editor::structure_change::Operation;
 
 /// The largest plain file text that can be edited in the view, in bytes: 1 MB (RFC-068 §12, §14).
@@ -125,6 +125,7 @@ impl super::EditorSession {
             }
             return Ok(RawCommit::Unchanged);
         };
+        let edit = aligned_to_line_start(self.document.source(), edit);
         let range = ByteRange::new(edit.range.start, edit.range.end)?;
         let pending = self.begin_change(Operation::RawCommit);
         let result = self

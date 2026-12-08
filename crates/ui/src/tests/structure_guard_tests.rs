@@ -66,9 +66,14 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the open row menu's level changes, run as the whole operation on the Markdown text (RFC-078 §8.3)",
     ),
     (
-        "ui/src/session/node_track.rs",
+        "ui/src/session/late_keys.rs",
         ".outline()",
-        "finding a Markdown section by where its heading is, after a commit (RFC-090 §14.1)",
+        "late keys in a Markdown section: where its body is (RFC-090 §15)",
+    ),
+    (
+        "ui/src/session/late_keys.rs",
+        "focus_snapshot(",
+        "late keys in a Markdown section: adding them at the end of its body (RFC-090 §15)",
     ),
     (
         "ui/src/session/pane_structure.rs",

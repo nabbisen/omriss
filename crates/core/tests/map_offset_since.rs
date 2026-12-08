@@ -81,15 +81,81 @@ fn edits_are_carried_one_after_another() {
     assert_eq!(doc.map_offset_since(rev, two), Some(two + 6));
 }
 
-/// An undo takes an edit away: the chain is broken, and the answer is "cannot say", never a wrong place.
+/// An undo and a redo are changes like any other: what is outside them is still carried.
 #[test]
-fn what_cannot_be_followed_is_not_guessed() {
+fn undo_and_redo_are_followed() {
     let mut doc = Document::parse(DOC.to_string()).unwrap();
     let (rev, two) = (doc.revision(), heading_of(&doc, "Two"));
     replace(&mut doc, 7, 7, "aaaa");
     doc.undo().unwrap();
-    assert_eq!(doc.map_offset_since(rev, two), None);
-    // A revision that is not this document's.
-    let other = Document::parse("# x\n".to_string()).unwrap();
-    assert_eq!(doc.map_offset_since(other.revision(), 0), None);
+    assert_eq!(doc.map_offset_since(rev, two), Some(two));
+    doc.redo().unwrap();
+    assert_eq!(doc.map_offset_since(rev, two), Some(two + 4));
+    // What an undo takes away cannot be placed.
+    let mut doc = Document::parse(DOC.to_string()).unwrap();
+    replace(&mut doc, 7, 7, "aaaa");
+    let rev = doc.revision();
+    doc.undo().unwrap();
+    assert_eq!(doc.map_offset_since(rev, 8), None);
+}
+
+/// Only the latest changes are kept, and a revision the document never had is in none of them.
+#[test]
+fn what_is_no_longer_kept_cannot_say() {
+    let mut doc = Document::parse(DOC.to_string()).unwrap();
+    let rev = doc.revision();
+    for _ in 0..100 {
+        replace(&mut doc, 0, 0, "x");
+    }
+    assert_eq!(doc.map_offset_since(rev, 7), Some(107));
+    replace(&mut doc, 0, 0, "x");
+    assert_eq!(doc.map_offset_since(rev, 7), None);
+    let never = omriss_core::DocumentRevision(doc.revision().0 + 5);
+    assert_eq!(doc.map_offset_since(never, 0), None);
+}
+
+const FOUR: &str = "# A\n\n1\n\n# B\n\n2\n\n# C\n\n3\n\n# D\n\n4\n";
+
+/// A move rewrites the two places and nothing else, and so does its undo (RFC-090 §15.3).
+#[test]
+fn what_a_move_did_not_rewrite_is_carried_across_it_and_its_undo() {
+    let mut doc = Document::parse(FOUR.to_string()).unwrap();
+    let rev = doc.revision();
+    let [a, b, c, d] = ["A", "B", "C", "D"].map(|t| heading_of(&doc, t));
+    let id = |doc: &Document, t: &str| doc.outline().iter().find(|n| n.title == t).unwrap().id;
+    let (moving, over) = (id(&doc, "C"), id(&doc, "B"));
+    doc.move_section(moving, omriss_core::MoveTarget::Before(over), rev)
+        .unwrap();
+    assert_eq!(doc.map_offset_since(rev, a), Some(a));
+    assert_eq!(doc.map_offset_since(rev, d), Some(d));
+    assert_eq!(doc.map_offset_since(rev, b), None);
+    assert_eq!(doc.map_offset_since(rev, c), None);
+    let moved = doc.revision();
+    doc.undo().unwrap();
+    assert_eq!(doc.source(), FOUR);
+    assert_eq!(doc.map_offset_since(moved, heading_of(&doc, "D")), Some(d));
+}
+
+/// A level change in place rewrites its section; one that sends the section on, up to the parent's end.
+#[test]
+fn what_a_level_change_did_not_rewrite_is_carried_across_it() {
+    let src = "# P\n\n## C\n\n1\n\n## D\n\n2\n\n# Q\n\n3\n";
+    let id = |doc: &Document, t: &str| doc.outline().iter().find(|n| n.title == t).unwrap().id;
+    // `D` is the last child: it changes where it stands.
+    let mut doc = Document::parse(src.to_string()).unwrap();
+    let rev = doc.revision();
+    let [c, d, q] = ["C", "D", "Q"].map(|t| heading_of(&doc, t));
+    let at = id(&doc, "D");
+    doc.promote_section(at, rev).unwrap();
+    assert_eq!(doc.map_offset_since(rev, c), Some(c));
+    assert_eq!(doc.map_offset_since(rev, d), None);
+    assert_eq!(doc.map_offset_since(rev, q), Some(heading_of(&doc, "Q")));
+    // `C` is sent past `D`, to the end of `P`.
+    let mut doc = Document::parse(src.to_string()).unwrap();
+    let rev = doc.revision();
+    let at = id(&doc, "C");
+    doc.promote_section(at, rev).unwrap();
+    assert_eq!(doc.map_offset_since(rev, 0), Some(0));
+    assert_eq!(doc.map_offset_since(rev, d), None);
+    assert_eq!(doc.map_offset_since(rev, q), Some(heading_of(&doc, "Q")));
 }

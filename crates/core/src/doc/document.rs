@@ -5,8 +5,10 @@
 //! saved file is always the canonical text written back verbatim — never an
 //! AST serialization.
 
+use std::collections::VecDeque;
+
 use crate::doc::edit::{EditResult, ReplaceSectionBody};
-use crate::doc::history::{EditHistory, EditRecord};
+use crate::doc::history::{DEFAULT_HISTORY_CAPACITY, EditHistory, EditRecord};
 use crate::doc::revision::DocumentRevision;
 use crate::error::{DocumentError, EditError};
 use crate::index::builder::build_outline;
@@ -84,6 +86,17 @@ pub struct Document {
     outline: Outline,
     revision: DocumentRevision,
     history: EditHistory,
+    /// What each of the latest changes replaced, undo and redo included, oldest first: how an offset of
+    /// an earlier revision is carried to this one ([`Document::map_offset_since`]). No text is kept.
+    journal: VecDeque<Replaced>,
+}
+
+/// One change of the text: the revision it was made to, the range it replaced and the length it put there.
+#[derive(Debug, Clone, Copy)]
+struct Replaced {
+    from: DocumentRevision,
+    range: ByteRange,
+    new_len: usize,
 }
 
 impl Document {
@@ -96,6 +109,7 @@ impl Document {
             outline,
             revision: DocumentRevision::INITIAL,
             history: EditHistory::default(),
+            journal: VecDeque::new(),
         })
     }
 
@@ -286,21 +300,25 @@ impl Document {
     }
 
     /// Where byte `offset` of the text as it was at revision `from` is in the text now (RFC-090 §14.1),
-    /// or `None` when it cannot be said: an edit since replaced the byte (the offset is inside what it
-    /// replaced), or the edits since are not all known (an undo took one back, the history dropped
-    /// one, or `from` is not a revision of this document).
+    /// or `None` when it cannot be said: a change since replaced the byte (the offset is inside what it
+    /// replaced), or the changes since `from` are no longer all kept (the latest
+    /// [`DEFAULT_HISTORY_CAPACITY`] are). Undo and redo are changes like any other, and are followed.
     ///
-    /// An offset at or after the end of what an edit replaced moves with it, including an edit that only
-    /// inserted text at the offset: what is *at* that byte is now after the inserted text.
+    /// `from` must be a revision **of this document**: revisions are counted per document, and one taken
+    /// from another document cannot be told apart from this one's own.
+    ///
+    /// An offset at or after the end of what a change replaced moves with it, including a change that
+    /// only inserted text at the offset: what is *at* that byte is now after the inserted text.
     pub fn map_offset_since(&self, from: DocumentRevision, offset: usize) -> Option<usize> {
+        if from == self.revision {
+            return Some(offset);
+        }
+        let first = self.journal.iter().position(|change| change.from == from)?;
         let mut at = offset;
-        for record in self.history.since(from, self.revision)? {
-            let replaced = record.replaced_range;
-            if at >= replaced.end {
-                at = at - replaced.len() + record.new_range.len();
-            } else if at < replaced.start {
-                // Before the edit: where it was.
-            } else {
+        for change in self.journal.range(first..) {
+            if at >= change.range.end {
+                at = at - change.range.len() + change.new_len;
+            } else if at >= change.range.start {
                 return None;
             }
         }
@@ -333,6 +351,14 @@ impl Document {
                 let old_revision = self.revision;
                 self.outline = outline;
                 self.revision = self.revision.next();
+                self.journal.push_back(Replaced {
+                    from: old_revision,
+                    range,
+                    new_len: replacement.len(),
+                });
+                if self.journal.len() > DEFAULT_HISTORY_CAPACITY {
+                    self.journal.pop_front();
+                }
                 Ok(EditResult {
                     old_revision,
                     new_revision: self.revision,

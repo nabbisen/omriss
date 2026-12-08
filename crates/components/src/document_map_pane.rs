@@ -462,11 +462,13 @@ pub fn DocumentMapPane(
                         if let Some(menu_node) =
                             find_node(&fresh_root, raw_id).cloned()
                         {
-                            map_root_sig.set(Some(fresh_root));
+                            // The tree and its rows are rebuilt by the effect above, which
+                            // must still see them as they were (RFC-090 §15.1).
                             menu_node_sig.set(Some(menu_node));
                             menu_open_for.set(Some(raw_id));
                         }
                         };
+                        let menu_returns_to = (*menu_open_for.read()).map(|open| format!("row-actions-{open}"));
                         Some(rsx! {
                             div {
                                 key: "{raw_id}",
@@ -521,6 +523,10 @@ pub fn DocumentMapPane(
                                     "aria-label": t(lang, "document_map.actions"),
                                     "aria-haspopup": "menu",
                                     "aria-expanded": if *menu_open_for.read() == Some(raw_id) { "true" } else { "false" },
+                                    // While a menu is open, focus returns from it to the button of the
+                                    // section **that was opened** (RFC-090 §15.5): after a commit the button
+                                    // that was pressed may be another section's by now.
+                                    "data-focus-return": menu_returns_to.clone(),
                                     onmousedown: move |ev| ev.prevent_default(),
                                     onclick: move |ev| {
                                         ev.stop_propagation();

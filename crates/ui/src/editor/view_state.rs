@@ -8,6 +8,8 @@
 
 use omriss_core::NodeId;
 
+use crate::session::NodeTrack;
+
 /// What the main pane is currently showing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ViewMode {
@@ -27,10 +29,20 @@ pub enum ViewMode {
 #[derive(Debug, Clone, Default)]
 pub struct ViewState {
     mode: ViewMode,
-    back: Vec<ViewMode>,
-    forward: Vec<ViewMode>,
+    back: Vec<Visit>,
+    forward: Vec<Visit>,
+    /// Where the node of the current view is, as its owner last said: it goes into the history with
+    /// the view when the view is left.
+    here: Option<NodeTrack>,
     /// Saved mode to restore when leaving raw-source view.
     pre_raw: Option<ViewMode>,
+}
+
+/// A view in the history, and where its node was.
+#[derive(Debug, Clone, Default)]
+struct Visit {
+    mode: ViewMode,
+    place: Option<NodeTrack>,
 }
 
 impl ViewState {
@@ -102,6 +114,7 @@ impl ViewState {
     pub fn reset_to_outline(&mut self) {
         self.back.clear();
         self.forward.clear();
+        self.here = None;
         if self.mode == ViewMode::RawSource {
             self.pre_raw = Some(ViewMode::Outline);
         } else {
@@ -119,8 +132,8 @@ impl ViewState {
     pub fn back(&mut self) -> Option<ViewMode> {
         self.leave_raw();
         let previous = self.back.pop()?;
-        self.forward.push(self.mode);
-        self.mode = previous;
+        let left = self.arrive(previous);
+        self.forward.push(left);
         Some(self.mode)
     }
 
@@ -128,28 +141,95 @@ impl ViewState {
     pub fn forward(&mut self) -> Option<ViewMode> {
         self.leave_raw();
         let next = self.forward.pop()?;
-        self.back.push(self.mode);
-        self.mode = next;
+        let left = self.arrive(next);
+        self.back.push(left);
         Some(self.mode)
+    }
+
+    /// Says where the node of the current view is, so that the view can be found again in the history
+    /// after the document has changed.
+    pub(crate) fn set_place(&mut self, place: Option<NodeTrack>) {
+        self.here = place;
+    }
+
+    /// Every place kept, the current view's and the history's, as `change` makes it.
+    pub(crate) fn change_places(&mut self, change: impl Fn(NodeTrack) -> NodeTrack) {
+        self.here = self.here.map(&change);
+        for visit in self.back.iter_mut().chain(&mut self.forward) {
+            visit.place = visit.place.map(&change);
+        }
+    }
+
+    /// After the document changed (RFC-090 §15.3): each history entry is **found again** by where its
+    /// node was (`find` gives the node it is now and where that one is, or `None` when it cannot be
+    /// said), and one that cannot be found is dropped. An entry with no place, and the current view,
+    /// are kept while their node exists (`is_alive`), as before.
+    ///
+    /// Returns whether the entry Back, and the one Forward, would have gone to next was dropped.
+    pub(crate) fn carry(
+        &mut self,
+        mut find: impl FnMut(NodeId, NodeTrack) -> Option<(NodeId, NodeTrack)>,
+        mut is_alive: impl FnMut(NodeId) -> bool,
+    ) -> [bool; 2] {
+        let dropped_next = [&mut self.back, &mut self.forward].map(|history| {
+            let next = history.len().wrapping_sub(1);
+            let (mut at, mut dropped) = (0, false);
+            history.retain_mut(|visit| {
+                let keep = match (visit.mode, visit.place) {
+                    (ViewMode::Focus(id), Some(place)) => match find(id, place) {
+                        Some((now, place)) => {
+                            visit.mode = ViewMode::Focus(now);
+                            visit.place = Some(place);
+                            true
+                        }
+                        None => false,
+                    },
+                    (ViewMode::Focus(id), None) => is_alive(id),
+                    (ViewMode::Outline | ViewMode::RawSource, _) => true,
+                };
+                dropped |= !keep && at == next;
+                at += 1;
+                keep
+            });
+            dropped
+        });
+        self.retain_current(is_alive);
+        dropped_next
     }
 
     /// Drops history entries (and the focus itself) that reference nodes no
     /// longer present, e.g. after a structural edit removed a section.
     /// `is_alive` reports whether a node still exists in the outline.
     pub fn retain_alive(&mut self, mut is_alive: impl FnMut(NodeId) -> bool) {
-        let alive = |mode: &ViewMode, is_alive: &mut dyn FnMut(NodeId) -> bool| match mode {
+        for history in [&mut self.back, &mut self.forward] {
+            history.retain(|visit| match visit.mode {
+                ViewMode::Outline | ViewMode::RawSource => true,
+                ViewMode::Focus(id) => is_alive(id),
+            });
+        }
+        self.retain_current(is_alive);
+    }
+
+    fn retain_current(&mut self, mut is_alive: impl FnMut(NodeId) -> bool) {
+        let mut alive = |mode: ViewMode| match mode {
             ViewMode::Outline | ViewMode::RawSource => true,
-            ViewMode::Focus(id) => is_alive(*id),
+            ViewMode::Focus(id) => is_alive(id),
         };
-        self.back.retain(|mode| alive(mode, &mut is_alive));
-        self.forward.retain(|mode| alive(mode, &mut is_alive));
-        if let Some(pre) = &self.pre_raw
-            && !alive(pre, &mut is_alive)
+        if let Some(pre) = self.pre_raw
+            && !alive(pre)
         {
             self.pre_raw = Some(ViewMode::Outline);
         }
-        if !alive(&self.mode, &mut is_alive) {
+        if !alive(self.mode) {
             self.mode = ViewMode::Outline;
+        }
+    }
+
+    /// Makes `visit` the current view; returns the view that was left.
+    fn arrive(&mut self, visit: Visit) -> Visit {
+        Visit {
+            mode: std::mem::replace(&mut self.mode, visit.mode),
+            place: std::mem::replace(&mut self.here, visit.place),
         }
     }
 
@@ -157,8 +237,11 @@ impl ViewState {
         if target == self.mode {
             return;
         }
-        self.back.push(self.mode);
+        let left = self.arrive(Visit {
+            mode: target,
+            place: None,
+        });
+        self.back.push(left);
         self.forward.clear();
-        self.mode = target;
     }
 }

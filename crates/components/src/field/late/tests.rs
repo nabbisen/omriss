@@ -6,7 +6,7 @@
 use dioxus::prelude::*;
 use omriss_ui::{FileTextProfile, ViewMode};
 
-use super::{Before, NOT_RUN};
+use super::{AT_END, Before, NOT_RUN};
 use crate::HistoryKey;
 use crate::draft_sync::{open_node, open_overview, open_preview, sync, zoom_out};
 use crate::field::page_stand_in::{Sent, take};
@@ -146,7 +146,6 @@ fn a_commit_write_that_is_refused_is_skipped_and_the_typing_is_the_drafts() {
 /// refused because a key came in. What is put back in the field is never what was already committed
 /// as the new section: the next commit would write it again.
 #[test]
-#[ignore = "RFC-090 §14.3 reproduces; the architect decides how (report 090-findings-3)"]
 fn late_typing_after_a_commit_that_split_the_section_is_not_committed_twice() {
     let mut page = Page::on(SECTIONS, "Two");
     page.type_text("\nhead\n# Split\ntail");
@@ -160,7 +159,8 @@ fn late_typing_after_a_commit_that_split_the_section_is_not_committed_twice() {
 
     // A key arrived before the write: the page keeps what it holds and answers with it.
     page.answer(&write, changed("\nhead\n# Split\ntail!"));
-    page.answer(&one_settle(), changed("\nhead\n# Split\ntail!"));
+    // The key is written where it was typed, and the field is written with the section as it is.
+    page.answer(&one_write(), Answer::Applied);
     // The next commit (a click, a save) takes what the field holds.
     page.commit();
     let source = page.source();
@@ -178,7 +178,6 @@ fn late_typing_after_a_commit_that_split_the_section_is_not_committed_twice() {
 /// The same for a move: the click that commits the split also moves to another section, the page
 /// refuses that write, and the late typing is committed into the section it was made in (§8.1.2).
 #[test]
-#[ignore = "RFC-090 §14.3 reproduces; the architect decides how (report 090-findings-3)"]
 fn late_typing_after_a_move_that_committed_a_split_is_not_committed_twice() {
     let mut page = Page::on(SECTIONS, "Two");
     page.type_text("\nhead\n# Split\ntail");
@@ -802,3 +801,5 @@ fn each_kind_of_field_is_compared_with_what_it_would_hold() {
     assert_eq!(write.write().area, digest_of("a\nb\nc").wire());
     assert_eq!(write.write().line, digest_of("abc").wire());
 }
+
+mod apart;

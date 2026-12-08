@@ -37,6 +37,63 @@ pub fn raw_edit(source: &str, draft: &str) -> Option<RawEdit> {
     text_area_edit(source, draft, document_newline(source))
 }
 
+/// The same edit, **written where a person would say it was made** (RFC-090 §15.2): an inserted or a
+/// deleted run of lines that can slide left while the bytes match is moved to the earliest line start in
+/// that window. The text it makes is the same.
+///
+/// A comparison takes the unchanged head first, so a section typed before `## Next` is found as inserted
+/// after `## N`, and what is carried across the edit (where `## Next` starts) then names the typed
+/// section. A run with no line break in it stays where the comparison put it: a `#` typed into a
+/// heading, slid to the start of its line, would move the heading it was typed into.
+pub fn aligned_to_line_start(source: &str, edit: RawEdit) -> RawEdit {
+    let inserted = edit.range.is_empty();
+    if !inserted && !edit.replacement.is_empty() {
+        return edit;
+    }
+    let bytes = source.as_bytes();
+    let mut run: Vec<u8> = if inserted {
+        edit.replacement.clone().into_bytes()
+    } else {
+        bytes[edit.range.clone()].to_vec()
+    };
+    if !run.iter().any(|&b| b == b'\n' || b == b'\r') {
+        return edit;
+    }
+    let line_starts_at = |at: usize| {
+        at == 0
+            || bytes[at - 1] == b'\n'
+            || (bytes[at - 1] == b'\r' && bytes.get(at) != Some(&b'\n'))
+    };
+    let (mut at, length) = (edit.range.start, run.len());
+    let mut best = line_starts_at(at).then(|| (at, run.clone()));
+    // One byte to the left is the same text when the byte passed over is the run's last.
+    while at > 0 && bytes[at - 1] == run[length - 1] {
+        run.rotate_right(1);
+        at -= 1;
+        if line_starts_at(at) {
+            best = Some((at, run.clone()));
+        }
+    }
+    let Some((at, run)) = best else {
+        return edit;
+    };
+    if inserted {
+        // A line start is a character boundary, so the rotated run is whole text.
+        match String::from_utf8(run) {
+            Ok(replacement) => RawEdit {
+                range: at..at,
+                replacement,
+            },
+            Err(_) => edit,
+        }
+    } else {
+        RawEdit {
+            range: at..at + length,
+            replacement: String::new(),
+        }
+    }
+}
+
 /// The edit that turns `original` — a stretch of the document that a text area
 /// showed — into what `draft` says, or `None` when the draft shows exactly what
 /// `original` shows.
@@ -177,7 +234,7 @@ fn common_suffix_len(a: &str, b: &str) -> usize {
 
 /// The byte offset in `source` of text-area offset `shown_offset`. Each
 /// `\r\n` is one text-area byte but two source bytes.
-fn source_offset_from_start(source: &str, shown_offset: usize) -> usize {
+pub(crate) fn source_offset_from_start(source: &str, shown_offset: usize) -> usize {
     let bytes = source.as_bytes();
     let (mut at, mut shown) = (0, 0);
     while shown < shown_offset {

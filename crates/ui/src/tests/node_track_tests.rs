@@ -45,23 +45,101 @@ fn a_section_whose_heading_was_replaced_is_not_found() {
     assert_eq!(session.tracked_node(track, two), None);
 }
 
-#[test]
-fn an_id_that_was_not_a_section_is_not_found_and_the_root_and_other_formats_keep_theirs() {
-    let session = EditorSession::open(DOC.to_string(), None).unwrap();
-    let gone = node_id_from_raw(0xdead_beef);
-    assert_eq!(session.tracked_node(session.track_node(gone), gone), None);
-    let root = node_id_from_raw(session.document_map_nodes().id);
-    assert_eq!(
-        session.tracked_node(session.track_node(root), root),
-        Some(root)
-    );
-    let plain = EditorSession::open_detected(
-        DOC.to_string(),
+fn open_as(source: &str, format: DocumentFormat) -> EditorSession {
+    EditorSession::open_detected(
+        source.to_string(),
         None,
         crate::FileTextProfile::default(),
-        DocumentFormat::PlainText,
+        format,
     )
-    .unwrap();
-    let id = node_id_from_raw(7);
-    assert_eq!(plain.tracked_node(plain.track_node(id), id), Some(id));
+    .unwrap()
+}
+
+#[test]
+fn an_id_that_was_not_a_node_is_not_found_and_the_whole_document_keeps_its_own() {
+    for format in [
+        DocumentFormat::Markdown,
+        DocumentFormat::PlainText,
+        DocumentFormat::Json,
+    ] {
+        let source = if format == DocumentFormat::Json {
+            "{\"a\": 1}\n"
+        } else {
+            DOC
+        };
+        let session = open_as(source, format);
+        let gone = node_id_from_raw(0xdead_beef);
+        assert_eq!(
+            session.tracked_node(session.track_node(gone), gone),
+            None,
+            "{format:?}"
+        );
+        let root = node_id_from_raw(session.document_map_nodes().id);
+        assert_eq!(
+            session.tracked_node(session.track_node(root), root),
+            Some(root),
+            "{format:?}"
+        );
+    }
+}
+
+// ── §15.4: JSON values are tracked too ──────────────────────────────────────
+
+/// The title of the Map's node for a path of titles, from the root.
+fn node_at(session: &EditorSession, path: &[&str]) -> omriss_core::NodeId {
+    let mut node = session.document_map_nodes();
+    for title in path {
+        node = node
+            .children
+            .iter()
+            .find(|c| c.title == *title)
+            .unwrap_or_else(|| panic!("no {title}"))
+            .clone();
+    }
+    node_id_from_raw(node.id)
+}
+
+fn commit_value(session: &mut EditorSession, path: &[&str], text: &str) {
+    let id = node_at(session, path);
+    session.focus(id).unwrap();
+    session.commit_structured_draft(text).unwrap();
+}
+
+#[test]
+fn a_json_value_is_found_after_its_own_edit_and_after_an_edit_before_it() {
+    for source in [
+        "{\"a\": 1, \"b\": [10, 20], \"c\": {\"d\": true}}\n",
+        "{\"a\":1,\"b\":[10,20],\"c\":{\"d\":true}}",
+    ] {
+        let mut session = open_as(source, DocumentFormat::Json);
+        for path in [&["a"][..], &["b"], &["b", "2"], &["c"], &["c", "d"]] {
+            let id = node_at(&session, path);
+            let track = session.track_node(id);
+            // An edit before every node but `a`, which is the edited one itself.
+            commit_value(&mut session, &["a"], "123456");
+            assert_eq!(
+                session.tracked_node(track, id),
+                Some(id),
+                "{path:?} in {source:?}"
+            );
+            commit_value(&mut session, &["a"], "1");
+        }
+    }
+}
+
+/// A group's text, edited, can put another member before: the id of a later value then names another,
+/// and the track does not follow it to the wrong one.
+#[test]
+fn a_json_value_that_cannot_be_followed_is_not_found() {
+    let mut session = open_as("{\"a\": [1], \"b\": 2}\n", DocumentFormat::Json);
+    let inner = node_at(&session, &["a", "1"]);
+    let after = node_at(&session, &["b"]);
+    let (inner_track, after_track) = (session.track_node(inner), session.track_node(after));
+    commit_value(&mut session, &["a"], "[7, 8, 9]");
+    assert_eq!(
+        session.tracked_node(inner_track, inner),
+        None,
+        "its text was replaced"
+    );
+    assert_eq!(session.tracked_node(after_track, after), Some(after));
 }

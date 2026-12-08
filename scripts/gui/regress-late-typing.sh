@@ -91,6 +91,29 @@ commit() {
   holds "${MD/alpha$'\n\n'/alpha$'\n\nzQ\n'}"
 }
 
+# RFC-090 §15: the commit split the section (a heading was typed), and a key crossed its write.
+# Only that key is written, where it was typed; the second save finds nothing written twice.
+SPLIT=${MD/alpha$'\n\n'/alpha$'\n\n# Split\ntail\n'}
+SPLIT_Q=${MD/alpha$'\n\n'/alpha$'\n\n# Split\ntailQ\n'}
+type_split() { type_ numbersign space shift+s p l i t Return t a i l; }
+
+split-commit() {
+  start m.md "$MD"; body; type_split
+  arm q; gui_key ctrl+s; late q
+  not_refused
+  holds "$SPLIT"
+  save
+  holds "$SPLIT_Q"
+}
+
+split-move() {
+  start m.md "$MD"; body; type_split
+  search beta 'Document › Two'
+  arm q; gui_press button 'Document › Two'; late q
+  shows Two; not_refused
+  save; holds "$SPLIT_Q"
+}
+
 # ── Markdown: moves ──────────────────────────────────────────────────────────
 
 # ONE_Q: the first section holds the saved "z" and the late "Q".
@@ -310,7 +333,7 @@ stress() {
   gui_log "ok: $n of $n kept, every undo ran"
 }
 
-inject_only=(commit move-pending leave-overview leave-preview leave-raw leave-raw-editor json-text-leave json-group-move)
+inject_only=(commit split-commit split-move move-pending leave-overview leave-preview leave-raw leave-raw-editor json-text-leave json-group-move)
 both=(move-section move-back undo redo raw-undo structure add-section reload json-text-move json-number-move json-number-undo)
 neutral=(crlf cr stress)
 if [ "$#" -gt 0 ]; then cases=("$@")

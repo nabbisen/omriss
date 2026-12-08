@@ -515,6 +515,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "status.input_recovered",
         "Your latest typing had not reached omriss; it has now been recovered. Please repeat your last action.",
     ),
+    (
+        "status.late_keys_at_end",
+        "Your last keys were added at the end of this section, because the place where you typed them had changed.",
+    ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "Mixed"),
     (

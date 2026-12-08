@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use crate::doc::edit::EditResult;
-use crate::doc::history::EditRecord;
 use crate::doc::revision::DocumentRevision;
 use crate::index::builder::build_outline;
 use crate::index::outline::SectionNode;
@@ -18,6 +17,7 @@ use super::preflight::{
     check_revision, document_newline, joining_separator, setext_underline_run,
     starts_with_atx_heading,
 };
+use super::{Rewritten, apply_rewritten};
 
 /// Builds a new ATX marker string for `current_level ± delta`.
 /// Returns `None` if the result would be outside H1..H6.
@@ -228,7 +228,7 @@ fn level_change_text(
     source: &str,
     id: NodeId,
     delta: i8,
-) -> Result<String, StructuralEditError> {
+) -> Result<Rewritten, StructuralEditError> {
     let plan = plan_level_change(outline, source, id, delta)?;
     let node = outline.node(id).ok_or(StructuralEditError::StaleNode(id))?;
     let relocate = plan.relocate;
@@ -287,7 +287,18 @@ fn level_change_text(
     {
         return Err(StructuralEditError::ReadsDifferently);
     }
-    Ok(new_source)
+    // What was rewritten: the section, and when it was sent on, everything up to its parent's end.
+    let end = match node.parent_id.and_then(|p| outline.node(p)) {
+        Some(parent) if relocate => parent.full_range.end,
+        _ => node.full_range.end,
+    };
+    Ok(Rewritten {
+        new_source,
+        span: ByteRange {
+            start: node.full_range.start,
+            end,
+        },
+    })
 }
 
 /// Why a promote or a demote of this section would be refused **by the whole operation**, the
@@ -312,24 +323,8 @@ fn change_heading_level(
     delta: i8, // -1 = promote, +1 = demote
 ) -> Result<EditResult, StructuralEditError> {
     check_revision(doc, base_rev)?;
-    let source = doc.source();
-    let new_source = level_change_text(doc.outline(), source, id, delta)?;
-
-    let full_range = ByteRange {
-        start: 0,
-        end: source.len(),
-    };
-    let old_source = source.to_string();
-    let result = doc.apply_replacement(full_range, &new_source)?;
-    doc.record_history(EditRecord {
-        replaced_range: result.replaced_range,
-        old_text: old_source,
-        new_range: result.new_range,
-        new_text: new_source,
-        revision_before: result.old_revision,
-        revision_after: result.new_revision,
-    });
-    Ok(result)
+    let rewritten = level_change_text(doc.outline(), doc.source(), id, delta)?;
+    apply_rewritten(doc, rewritten)
 }
 
 fn has_following_sibling(outline: &Outline, id: NodeId) -> Result<bool, StructuralEditError> {

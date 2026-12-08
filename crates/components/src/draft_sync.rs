@@ -90,7 +90,7 @@ pub fn commit_or_block(
         return false;
     }
     let d = draft.read().clone();
-    match commit_text(session, &d) {
+    match commit_text(session, &d, *status) {
         Ok(()) => true,
         Err(key) => {
             status.set(key.into());
@@ -105,7 +105,17 @@ pub fn commit_or_block(
 pub(crate) fn commit_text(
     session: &mut Signal<EditorSession>,
     d: &str,
+    status: Signal<String>,
 ) -> Result<(), &'static str> {
+    let result = commit_into_document(session, d);
+    if result.is_ok() {
+        // A write that follows may find keys the field got meanwhile (RFC-090 §14.3).
+        crate::field::late::committed(*session, status, d);
+    }
+    result
+}
+
+fn commit_into_document(session: &mut Signal<EditorSession>, d: &str) -> Result<(), &'static str> {
     if session.read().raw_editing() {
         if !session.read().raw_draft_differs(d) {
             return Ok(());

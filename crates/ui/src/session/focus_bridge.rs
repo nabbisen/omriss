@@ -53,6 +53,7 @@ impl super::EditorSession {
             }
         };
         self.view.focus(id);
+        self.view.set_place(Some(self.track_node(id)));
         Ok(snapshot)
     }
 
@@ -80,8 +81,9 @@ impl super::EditorSession {
             .ok()
     }
 
-    /// Drops any focus/history entries that no longer resolve, returning
-    /// `true` if the current mode changed as a result. `pub(super)`:
+    /// Carries the history across what changed (RFC-090 §15.3): each entry is found again by where
+    /// its node was, and one that cannot be found is dropped, as is a focus that no longer resolves.
+    /// Returns `true` if the current mode changed as a result. `pub(super)`:
     /// called from several `session.rs` methods (`undo`, `redo`,
     /// `zoom_out`, ...), which is why this can't be fully private despite
     /// living in a sibling module.
@@ -96,11 +98,28 @@ impl super::EditorSession {
     /// visibly lost focus, something no unit test asserting only on
     /// `document.source()` after undo would ever catch.
     pub(super) fn prune_dead_history(&mut self) -> bool {
+        self.carry_history().0
+    }
+
+    /// [`prune_dead_history`](Self::prune_dead_history), saying also whether the place Back, and the
+    /// place Forward, would have gone to next is gone.
+    pub(super) fn carry_history(&mut self) -> (bool, [bool; 2]) {
         let mode_before = self.view.mode();
         // Every format: a target is alive while the structure has the node.
         let (_, index) = self.pane_view();
-        self.view.retain_alive(|id| index.contains_key(&id));
+        let mut view = std::mem::take(&mut self.view);
+        let dropped_next = view.carry(
+            |id, place| {
+                let now = self.tracked_node(place, id)?;
+                index
+                    .contains_key(&now)
+                    .then(|| (now, self.track_node(now)))
+            },
+            |id| index.contains_key(&id),
+        );
+        view.set_place(view.focused().map(|id| self.track_node(id)));
+        self.view = view;
         // If the current mode changed, a stale node was pruned.
-        self.view.mode() != mode_before
+        (self.view.mode() != mode_before, dropped_next)
     }
 }

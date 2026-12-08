@@ -136,6 +136,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
   refused, the words say "This heading, or one under it" where a heading under it is the cause (the
   level limit, a list or a quote); and when a later change is done, the earlier refusal's words leave
   the status bar.
+- **Back and Forward, the rows of the Map and a JSON value are found by where they are, not by their
+  number in the list.** After a change that added or removed something before them, Back or Forward
+  could open a neighbour, and after ⋯ saved a typed heading the Map kept showing the old list. A history
+  entry whose section cannot be found again is dropped: this includes the sections that a move or a
+  level change rewrote. In the plain file text, a section typed before another, or one deleted before
+  it, no longer confuses which row is which.
+- **Keys typed at the very moment a typed heading was saved are written once, where you typed them.**
+  The section had just been split in two, and the text box still held both: the next save of it wrote
+  the second part again. An unclosed code block typed at that moment could instead have removed the
+  sections after it. Only the new keys are written now. If their place has changed by then, they are
+  added at the end of the section, and the status bar says so (English and Japanese).
 - **A check that omriss's reading of the text box had not finished could leave a script waiting in
   the window.** When the writing area was closed while omriss was reading the text box back, the
   page script that had answered kept waiting for omriss to say it had the answer, and never ended.

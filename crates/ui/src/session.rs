@@ -135,11 +135,15 @@ pub struct EditorSession {
     /// right [`disk_stamp`](Self::disk_stamp) and profile back. Emptied by a save,
     /// which makes the disk what the document says.
     disk_states: Vec<disk_sync::DiskState>,
+    /// The last Back or Forward passed over a place that is gone (RFC-019), not yet reported.
+    skipped_a_gone_place: bool,
 }
 
 mod disk_sync;
 mod document_map_bridge;
+mod late_keys;
 mod node_track;
+pub use late_keys::{CommittedText, LateKeys};
 pub use node_track::NodeTrack;
 mod focus_bridge;
 mod pane_structure;
@@ -210,6 +214,7 @@ impl EditorSession {
             raw_base: None,
             disk_stamp: None,
             disk_states: Vec::new(),
+            skipped_a_gone_place: false,
         })
     }
 
@@ -333,12 +338,17 @@ impl EditorSession {
 
     /// Browser-style back; returns the snapshot if a section is now focused.
     pub fn back(&mut self) -> Option<FocusSnapshot> {
+        // The document may have changed since an entry was made: each is found again first.
+        let (_, [gone, _]) = self.carry_history();
+        self.skipped_a_gone_place = gone;
         self.view.back()?;
         self.current_snapshot()
     }
 
     /// Browser-style forward; returns the snapshot if a section is now focused.
     pub fn forward(&mut self) -> Option<FocusSnapshot> {
+        let (_, [_, gone]) = self.carry_history();
+        self.skipped_a_gone_place = gone;
         self.view.forward()?;
         self.current_snapshot()
     }
@@ -459,7 +469,8 @@ impl EditorSession {
     /// encountered (the UI can then show a non-blocking status message per
     /// RFC-019).
     pub fn prune_and_report(&mut self) -> bool {
-        self.prune_dead_history()
+        let skipped = std::mem::take(&mut self.skipped_a_gone_place);
+        self.prune_dead_history() || skipped
     }
 
     /// Navigation availability from the currently focused node (RFC-020).
