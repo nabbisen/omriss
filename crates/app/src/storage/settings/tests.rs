@@ -879,7 +879,8 @@ mod one_reader_one_writer {
         // settings path in one function of the store, and the only other files that name the durable
         // write are the document's own (RFC-083 §12.6: this reads the real write path, not a test
         // fixture's name).
-        let durable = files_with("write_durably");
+        let mut durable = files_with("write_durably");
+        durable.sort(); // the directory's own order differs between systems
         assert_eq!(
             durable,
             vec![
