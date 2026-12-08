@@ -49,3 +49,8 @@ Report: `.git-exclude/review-request/078-setext-2/README.md`.
 
 Do RFC-078 §8 items 1–4. Item 1 comes first; its test is the measured quote input.
 Report: `.git-exclude/review-request/078-setext-3/README.md`.
+
+## Round 4 (2026-12-08; before the 0.19.0 tag)
+
+Do RFC-078 §9 items 1–4.
+Report: `.git-exclude/review-request/078-setext-4/README.md`.

@@ -444,3 +444,39 @@ are right. But the §13.3 check guards the wrong moment.
 5. No GUI or Windows step: with RFC-078 §8.3 no refusal stays reachable from the Map.
 
 Handoff: `rfcs/handoffs/090-text-fields-the-page-owns-while-typing/task-breakdown-pr-plan.md` ("PR 7, round 3"). After RFC-078 round 3.
+
+## 15. PR 7 accepted; round 4 before the tag (2026-12-08)
+
+**Accepted:** `93570de`, `17b2dde` and `055ec35`.
+- A node is found after a commit by its heading's position.
+- Every caller of `open_node` uses the node that was opened.
+- `since` can only say "cannot say", never give a wrong place, across undo, redo and capacity.
+- The tests start from reachable states.
+
+**§14.3, decided: A, with C as its fallback.**
+- **A:** the late keys are found as the difference between the committed text and the page's text (common
+  prefix and suffix). Their offset is carried to the document with `map_offset_since`, and they are applied
+  there as one ordinary undoable edit. A CRLF document maps through the newline mapping, with a test.
+  Nothing already committed is written again.
+- **C:** if the keys cannot be placed exactly (the mapping says "cannot say"), they are added at the end of
+  the section the field shows. The status says: "Your last keys were added at the end of this section,
+  because the place where you typed them had changed."
+- The two ignored tests are un-ignored and pass.
+
+**Round 4, before the 0.19.0 tag:**
+
+1. **The ⋯ handler rebuilds the Map's tree** when it moves to the tracked node. Today it sets
+   `map_root_sig` itself, so the effect sees no change and the rows keep the old outline. The test asserts
+   the full list of rows.
+2. **A plain-text commit records its edit aligned to line starts.** An inserted or deleted run that can
+   slide left while the bytes match is moved to the earliest line start in that window.
+   - Today typing `## Notes\n\ntext\n\n` before `## Next` records the insertion after `## N`, so Next's row
+     opens Notes.
+   - Deleting the section before Two gives a range that contains Two's heading, so it says "stale".
+   - Both are tests.
+3. **Back and Forward find their place the same way:** each history entry carries its heading's start and
+   revision, and is mapped across the edits since. One that cannot be mapped is stale, as now.
+4. **Every format whose nodes have a source start is tracked**, JSON included: its ids are ordinal paths
+   too. The root keeps its id. If a format's nodes have no start, say which.
+5. `data-focus-return` uses the node that was opened. `map_offset_since`'s doc comment does not claim to
+   know another document's revisions, and its test says what it shows.

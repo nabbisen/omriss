@@ -182,3 +182,29 @@ first half are right. One move still takes a heading out of its quote.
 5. The new Japanese was read by the architect, and one sentence was reworded (`d7fc2f6`).
 
 Handoff: `rfcs/handoffs/078-setext-heading-level-changes/task-breakdown-pr-plan.md` ("Round 3").
+
+## 9. Accepted; round 4 before the tag (2026-12-08)
+
+**Accepted:** `dc2dc00` and `306da20`.
+- No promote or demote changes the outline, or a heading's container, and still passes.
+- The seams are refused only where a container is.
+- The open menu is exact, and its cache cannot serve a stale answer: revisions only go up, and each document
+  has its own session.
+
+**Round 4, before the 0.19.0 tag:**
+
+1. **The postcondition also compares link reference definitions.** The map from label to destination
+   (the first definition wins) must be equal before and after.
+   - Measured by reading: promoting C in
+     `# P\n## C\n[x]: /c\n## D\n[x]: /d\nsee [x]\n# Q\n` puts D's definition first, so every `[x]` goes to
+     `/d`. This is a test.
+   - The same check runs for **every structural operation that moves text**: move up, move down and the
+     relocating level changes. Moves had the same flaw before RFC-078.
+2. **Linear, really:** a row's place among its siblings comes from `ordinal`, not a scan of the parent's
+   children (`sibling_neighbors`, `has_following_sibling`). The linear test gains one heading with 10 000
+   children.
+3. **A row menu whose node no longer resolves closes.** It does not show the capabilities from when it
+   opened.
+4. The CHANGELOG's heading claims only what is compared.
+5. **Recorded, not built:** `in_container` is a bool, so a move from one quote into another would not be
+   seen by the postcondition alone. The seam rule makes that unreachable.

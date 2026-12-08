@@ -304,3 +304,29 @@ The rule becomes simpler: **a file is written only by a write that has just read
 7. The Japanese of round 2 was read by the architect and kept.
 
 Handoff: `rfcs/handoffs/083-user-settings/task-breakdown-pr-plan.md` ("Round 3").
+
+## 13. Storage accepted; round 4 before the tag (2026-12-08)
+
+**Accepted:** `1dc49d1`, `46f7094`, `ebf1d20` and `3d7ed5f`.
+- Changes are replayed as changes. Compaction gives the same result as a full replay.
+- A file is written only by a write that has just read it.
+- Nothing is lost in the edit path, and no stale value goes over a newer one.
+- The Windows red proofs fail at their rows.
+
+**Round 4, before the 0.19.0 tag** (each finding is in a rare path, and each is a notice or a backup):
+
+1. **A whole-file write reports every setting it wrote.** Today `written` lists the pending kinds only, so
+   after a file found missing or set aside mid-session, "repaired" still says the bad value is kept in the
+   file.
+2. **A session that started on defaults and later reads the file** keeps its screen as it is (no
+   unasked switch of language or map). Its notice becomes: "omriss can read your settings file again and
+   saved your change to it. The other settings in it are kept and are used the next time omriss starts."
+3. **A "could not be read" notice goes when a read succeeds**, not only when a write does. The test that
+   asserted two notices with the file readable is corrected.
+4. **A second set-aside in one session never replaces this session's backup.** It takes the next free
+   name (`settings.toml.bak.2`, …), and its notice names it. The notice key includes the backup's name.
+5. **Scripts check an earlier change that is not superseded**: the open made during the lock is in the
+   recent list. Their comments say only what they check.
+6. **The CHANGELOG says what is true of two windows:** they keep each other's settings, except changes made
+   at the same instant. A lock is not built; this is recorded as the residual (§11.9).
+7. `a_failure_is_told_once_until_a_write_succeeds` dismisses a notice, as its doc comment says.

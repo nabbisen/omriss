@@ -219,3 +219,8 @@ Report: `.git-exclude/review-request/090-findings-2/README.md`.
 After RFC-078 round 3. Do RFC-090 §14 items 1–4.
 The next Windows run also proves the `keydefaults` step still runs: the architect made a new window there a FAIL (RFC-081 §10).
 Report: `.git-exclude/review-request/090-findings-3/README.md`.
+
+## PR 7, round 4 (2026-12-08; before the 0.19.0 tag)
+
+Do RFC-090 §15: §14.3 as decided (A, with C as fallback), then items 1–5.
+Report: `.git-exclude/review-request/090-findings-4/README.md`.

@@ -63,3 +63,8 @@ Report: `.git-exclude/review-request/083-settings-storage-2/README.md`.
 
 Do RFC-083 §12 items 1–6. Item 1 comes first.
 Report: `.git-exclude/review-request/083-settings-storage-3/README.md`.
+
+## Round 4 (2026-12-08; before the 0.19.0 tag)
+
+Do RFC-083 §13 items 1–7.
+Report: `.git-exclude/review-request/083-settings-storage-4/README.md`.
