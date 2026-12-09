@@ -440,8 +440,8 @@ pub fn DocumentMapPane(
                             return None;
                         }
                         // Subtract the root's depth so H1 (tree depth 1) starts
-                        // at indent 0, H2 at 16px, and so on.
-                        let indent_px = row.depth.saturating_sub(1) * 16;
+                        // at indent 0, H2 at 1rem (16 px at the default size), and so on.
+                        let indent_rem = row.depth.saturating_sub(1);
                         let has_children = row.has_children;
                         let caret = if row.is_expanded { "▾" } else { "▸" };
                         let mut row_class = "dx-swdir-row".to_string();
@@ -495,7 +495,7 @@ pub fn DocumentMapPane(
                             div {
                                 key: "{raw_id}",
                                 class: "{row_class}",
-                                style: "padding-left: {indent_px}px;",
+                                style: "padding-inline-start: {indent_rem}rem;",
                                 // Clicking anywhere on the row selects it.
                                 onclick: move |ev| {
                                     ev.stop_propagation();

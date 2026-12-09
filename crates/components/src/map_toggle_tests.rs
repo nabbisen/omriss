@@ -354,7 +354,7 @@ fn every_row_has_the_carets_slot() {
 fn the_carets_slot_has_one_fixed_width() {
     let css = include_str!("../../app/assets/style.css").replace("\r\n", "\n");
     assert!(css.contains(
-        "\n.dx-swdir-caret {\n  display: inline-block;\n  width: 16px;\n  flex-shrink: 0;\n  text-align: center;\n}\n"
+        "\n.dx-swdir-caret {\n  display: inline-block;\n  width: 1rem;\n  flex-shrink: 0;\n  text-align: center;\n}\n"
     ));
     assert_eq!(
         css.matches(".dx-swdir-caret").count(),
@@ -566,7 +566,7 @@ fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
 fn the_column_has_a_maximum_in_em_only_while_the_map_is_hidden() {
     let css = include_str!("../../app/assets/style.css").replace("\r\n", "\n");
     assert!(css.contains(
-        ".body.map-hidden > main { padding-inline: max(22px, calc((100% - 56em) / 2)); }"
+        ".body.map-hidden > main { padding-inline: max(1.375rem, calc((100% - 56em) / 2)); }"
     ));
     // In a narrow window the toolbar wraps instead of breaking words (§7.5).
     assert!(css.contains(".toolbar { flex-wrap: wrap; }"));
