@@ -360,6 +360,26 @@ function Run-Fit {
         Start-Omriss $Exe $md $Out -SettingsBytes $english
         Focus-Field $Section 90
         Test-Fits 'writing'
+        Click-Js '(document.querySelector(".btn-preview"))' 20 'the Preview button'
+        if (-not (Wait-Js 'document.querySelector(".preview-body")' 15)) { throw 'no preview' }
+        Test-Fits 'preview'
+        Click-Js '(document.querySelector(".preview-back"))' 20 'the button back from the preview'
+        if (-not (Wait-Js 'document.querySelector(".body-editor")' 15)) { throw 'the preview stayed' }
+        $item = '([...document.querySelectorAll("[role=menuitem]")].find(function(e){{return e.textContent.trim().indexOf("{0}")===0;}}))'
+        Click-Js '(document.querySelector(".row-menu-btn"))' 20 'the row menu button'
+        if (-not (Wait-Js 'document.querySelector("[role=menu]")' 15)) { throw 'no row menu' }
+        Test-Fits 'row-menu'
+        Click-Js ($item -f 'Rename') 20 'Rename'
+        if (-not (Wait-Js 'document.querySelector(".split-dialog-input")' 15)) { throw 'no title dialog' }
+        Test-Fits 'dialog-title'
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".modal-overlay")' 15)) { throw 'the title dialog stayed' }
+        Click-Js '(document.querySelector(".row-menu-btn"))' 20 'the row menu button again'
+        Click-Js ($item -f 'Delete') 20 'Delete'
+        if (-not (Wait-Js 'document.querySelector(".modal-overlay")' 15)) { throw 'no delete dialog' }
+        Test-Fits 'dialog-delete'
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".modal-overlay")' 15)) { throw 'the delete dialog stayed' }
         Send-Chord @('Ctrl', 'F')
         if (-not (Wait-Js 'document.querySelector(".search-input")' 15)) { throw 'no search' }
         Test-Fits 'search'
@@ -379,6 +399,12 @@ function Run-Fit {
         Click-Js '(document.querySelector(".document-map-hide"))' 20 'the Hide button'
         if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
         Test-Fits 'map-hidden'
+        Stop-Omriss
+
+        # A settings file that cannot be read: the notice, with the long path of the kept file.
+        Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("[[[ not toml`n"))
+        if (-not (Wait-Js 'document.querySelector(".settings-notice-dismiss")' 60)) { throw 'no notice' }
+        Test-Fits 'notice'
         Stop-Omriss
 
         Start-Omriss $Exe $json $Out -SettingsBytes $english
