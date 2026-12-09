@@ -44,6 +44,8 @@ enum File {
 
 #[derive(Clone)]
 pub(super) enum Step {
+    /// A change of the section on screen, so that the document has unsaved changes.
+    Edit,
     Run(Command),
     Dialog(Modal),
 }
@@ -65,6 +67,15 @@ pub(crate) fn use_steps(ctx: AppCtx) {
             return;
         }
         match step {
+            Step::Edit => {
+                let mut session = ctx.session;
+                let base = session.peek().current_snapshot().expect("a section");
+                let changed = format!("{}more\n", base.body);
+                let _ = session.write().commit_focused_body(&base, changed.clone());
+                // The field shows what was committed, as after any commit.
+                let mut draft = ctx.draft;
+                draft.set(changed);
+            }
             Step::Run(command) => dispatch(command, ctx),
             Step::Dialog(dialog) => {
                 let mut modal = ctx.modal;
@@ -114,6 +125,11 @@ pub(super) fn views() -> Vec<View> {
         steps: vec![Step::Dialog(state)],
         ..view(name, "modal", Markdown)
     };
+    // These two are only ever shown over a document with unsaved changes.
+    let unsaved = |name, state| View {
+        steps: vec![Step::Edit, Step::Dialog(state)],
+        ..view(name, "dirty-indicator", Markdown)
+    };
     let title = "Release notes for the quarter".to_string();
     vec![
         view("welcome", "welcome", File::None),
@@ -155,8 +171,8 @@ pub(super) fn views() -> Vec<View> {
             notice: true,
             ..view("notice", "settings-notice", Markdown)
         },
-        dialog("dialog-unsaved", Modal::UnsavedBeforeNew),
-        dialog("dialog-changed-outside", Modal::ExternalModified),
+        unsaved("dialog-unsaved", Modal::UnsavedBeforeNew),
+        unsaved("dialog-changed-outside", Modal::ExternalModified),
         dialog(
             "dialog-delete",
             Modal::ConfirmDelete {
