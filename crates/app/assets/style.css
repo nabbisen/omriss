@@ -1069,7 +1069,8 @@ header.toolbar { display: flex; align-items: center; gap: 6px;
 /* A string value is a text area that starts one line high and grows with its
    text (RFC-084 §10.2): a hidden copy of the text in the same grid cell sets the
    cell's height, so wrapping and line breaks count and no script is needed. */
-.structured-value-grow { display: grid; }
+/* The one column is never wider than the pane: a long unbroken value wraps inside it. */
+.structured-value-grow { display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.4; }
 .structured-value-grow::after,
 .structured-value-grow > .structured-value-input {
   grid-area: 1 / 1;
@@ -1080,7 +1081,9 @@ header.toolbar { display: flex; align-items: center; gap: 6px;
   border: 1px solid transparent;
   font-family: monospace;
   font-size: 14px;
-  line-height: 1.4;
+  /* From the box around them, so that the copy and the text area keep one line height whatever a
+     reader's own style sets (WCAG 1.4.12): the copy is a pseudo-element, which `*` does not reach. */
+  line-height: inherit;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }

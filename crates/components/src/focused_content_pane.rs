@@ -138,6 +138,8 @@ pub fn FocusedContentPane(
                         button {
                             class: "child-card",
                             key: "{child.id.0}",
+                            // The card cuts a long name off; all of it is here (RFC-079 §7.2).
+                            title: card_label(&child.title, child.child_count),
                             onclick: move |_| {
                                 // Commit before zooming in, then open the child.
                                 crate::draft_sync::open_node(
@@ -156,6 +158,14 @@ pub fn FocusedContentPane(
                 }
             }
         }
+    }
+}
+
+/// What a child's card says, in one string.
+fn card_label(title: &str, child_count: usize) -> String {
+    match child_count {
+        0 => title.to_string(),
+        n => format!("{title} ({n})"),
     }
 }
 

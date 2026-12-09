@@ -116,6 +116,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A long value in a JSON file no longer makes the writing area wider than the window.** A value
+  with no spaces in it, such as a web address, pushed the editing area sideways and cut off the
+  heading above it. It wraps now.
+- **A name or a folder that is cut off can be read in full** by pointing at it: a subsection's card in
+  the writing area, and the folder of the open file in the status bar.
 - **The window says which language its interface is in, and which way it is written** (RFC-079).
   Screen readers and fonts take their cue from it. Until now omriss said nothing, so a screen reader
   could read the Japanese interface with an English voice.

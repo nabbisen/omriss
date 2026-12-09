@@ -106,8 +106,9 @@ pub fn StatusBar(
             }
             if !file.is_empty() {
                 // Two spans (RFC-088 §11): the directory gives way when the bar is short, the file
-                // name never does. Together they read as the whole path.
-                span { class: "file",
+                // name never does. Together they read as the whole path, which the title also holds
+                // for when the directory is cut off (RFC-079 §7.2).
+                span { class: "file", title: "{file}",
                     span { class: "file-dir", "{dir}" }
                     span { class: "file-name", "{name}" }
                 }

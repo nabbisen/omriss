@@ -283,6 +283,12 @@ fn the_status_bar_shows_the_path_as_a_directory_and_a_whole_file_name() {
         format!("{}{}", class("file-dir"), class("file-name")),
         "/very/long/directory/that/goes/on/and/on/essay-on-durable-writes.md"
     );
+    // And the whole of it can be had by pointing at it, when the directory is cut off.
+    let file = elements.iter().find(|e| e.attr("class") == Some("file"));
+    assert_eq!(
+        file.and_then(|e| e.attr("title")),
+        Some("/very/long/directory/that/goes/on/and/on/essay-on-durable-writes.md")
+    );
 }
 
 #[test]
