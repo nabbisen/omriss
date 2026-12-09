@@ -348,7 +348,8 @@ function Run-Fit {
     $md = Join-Path $dir 'release-notes.md'
     Write-Bytes $md ("# Release notes for the quarter`n`nThe first paragraph, long enough to wrap in any column of an ordinary window, and then some more words so that it does.`n`n## A section inside with a rather long heading that does not fit the map`n`ntext`n`n# Second`n`n- one`n")
     $json = Join-Path $dir 'value.json'
-    Write-Bytes $json ("{`n  `"url`": `"https://example.invalid/" + ('a-long-part-of-an-address/' * 8) + "end`"`n}`n")
+    # Letters only: a '-' or a '/' is a place to wrap, and a value with one cannot overflow.
+    Write-Bytes $json ("{`n  `"url`": `"" + ('averylongvaluewithnoplacetowrap' * 8) + "`"`n}`n")
     $english = $script:Utf8.GetBytes("language = `"en`"`n")
     try {
         Start-Omriss $Exe '' $Out -SettingsBytes $english

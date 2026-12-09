@@ -125,6 +125,7 @@ fn chromium() -> &'static str {
 fn dump(work: &Path, html: &str, size: (u32, u32)) -> String {
     let file = work.join("page.html");
     let out = work.join("page.dom");
+    let said = work.join("page.log");
     fs::write(&file, html).expect("the page");
     let mut child = Command::new(chromium())
         .args([
@@ -144,18 +145,36 @@ fn dump(work: &Path, html: &str, size: (u32, u32)) -> String {
         .arg("--dump-dom")
         .arg(format!("file://{}", file.display()))
         .stdout(Stdio::from(fs::File::create(&out).expect("the dump")))
-        .stderr(Stdio::null())
+        .stderr(Stdio::from(fs::File::create(&said).expect("the log")))
         .spawn()
         .expect("Chromium starts");
     let deadline = Instant::now() + Duration::from_secs(60);
-    while child.try_wait().expect("Chromium's state").is_none() {
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("Chromium's state") {
+            break status;
+        }
         if Instant::now() > deadline {
             let _ = child.kill();
-            panic!("Chromium did not finish in 60 s");
+            panic!("Chromium did not finish in 60 s{}", last_words(&said));
         }
         std::thread::sleep(Duration::from_millis(20));
-    }
-    fs::read_to_string(&out).expect("what Chromium wrote")
+    };
+    let dom = fs::read_to_string(&out).expect("what Chromium wrote");
+    assert!(
+        dom.contains(RESULT),
+        "{} measured nothing ({status}){}",
+        chromium(),
+        last_words(&said)
+    );
+    dom
+}
+
+/// The end of what Chromium said, for a run that failed.
+fn last_words(said: &Path) -> String {
+    let all = fs::read(said).unwrap_or_default();
+    let all = String::from_utf8_lossy(&all);
+    let lines: Vec<&str> = all.lines().collect();
+    format!(":\n{}", lines[lines.len().saturating_sub(15)..].join("\n"))
 }
 
 fn report(dom: &str) -> Report {
