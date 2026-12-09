@@ -113,6 +113,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/large -Items large
 
+      # `<html lang dir>` in the real WebView2, in each language and after a switch (RFC-079 §3.1). A build
+      # without it (0.18.0) says neither and FAILS.
+      - name: The page says its language and direction
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/pagelang -Items pagelang
+
       - name: Install the Japanese input method
         if: ${{ !cancelled() }}
         timeout-minutes: 30

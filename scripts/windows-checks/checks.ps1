@@ -12,6 +12,7 @@
 #   japanese  The Microsoft Japanese input method (install-japanese.ps1 first): a word started at the
 #             start of a section, converted with Space, Ctrl+S, and more typing. (Step 2.)
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
+#   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch.
 #
 # Every item runs on every call; one failing does not stop the next. The exit code is 1 if any item
 # failed, or if an item whose result is needed (not `language`) could not run. The results go to
@@ -19,7 +20,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,reduced,dialog,remote,settings,layouts,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,reduced,dialog,remote,settings,layouts,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -273,6 +274,54 @@ function Run-Language {
         Add-Result $label 'FAIL' ('the system reports "' + $after + '" (a fresh process "' + $seen + '") and omriss still starts in English')
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+}
+
+
+# -- RFC-079 section 3.1: the page says its language and direction ----------------
+# Read from the real WebView2 page. A screen reader takes its voice from these; what it then says is
+# not heard here.
+function Get-PageLanguage { return [string](Invoke-Cdp '"lang=" + document.documentElement.getAttribute("lang") + " dir=" + document.documentElement.getAttribute("dir")') }
+
+# Waits for the page to say $Tag, and records what it says either way.
+function Test-PageLanguage([string]$Tag, [string]$When) {
+    $label = ('lang and dir on the page, ' + $When)
+    $want = ('lang=' + $Tag + ' dir=ltr')
+    [void](Wait-Js ('document.documentElement.getAttribute("lang") === "' + $Tag + '"') 15)
+    $seen = Get-PageLanguage
+    if ($seen -ceq $want) { Add-Result $label 'pass' $seen } else { Add-Result $label 'FAIL' ('the page says "' + $seen + '", not "' + $want + '"') }
+}
+
+# The language chosen in the running app: the settings button, then the list, changed with the arrow keys.
+function Switch-Language([string]$Key) {
+    Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+    if (-not (Wait-Js 'document.querySelector("select.toolbar-locale")' 15)) { throw 'no language list' }
+    [void](Invoke-Cdp 'document.querySelector("select.toolbar-locale").focus()')
+    Start-Sleep -Milliseconds 300
+    Send-Chord @($Key)
+    Start-Sleep -Milliseconds 500
+    Send-Chord @('Escape')
+    Start-Sleep -Milliseconds 500
+}
+
+function Run-PageLang {
+    try {
+        foreach ($tag in 'en', 'ja') {
+            Start-Omriss $Exe '' $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$tag`"`n"))
+            if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+            Test-PageLanguage $tag ('started in ' + $tag)
+            Save-Shot $Out ('pagelang-' + $tag)
+            Stop-Omriss
+        }
+        Start-Omriss $Exe '' $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`n"))
+        if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+        Switch-Language 'Down'
+        Test-PageLanguage 'ja' 'switched from en to ja'
+        Switch-Language 'Up'
+        Test-PageLanguage 'en' 'switched back to en'
+        Stop-Omriss
+    }
+    catch { Add-Result 'lang and dir on the page' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
 }
 
 
@@ -984,6 +1033,7 @@ try {
             'large' { Run-Large }
             'japanese' { Run-Japanese }
             'language' { Run-Language }
+            'pagelang' { Run-PageLang }
             'reduced' { Run-Reduced }
             'dialog' { Run-Dialog }
             'remote' { Run-Remote }

@@ -116,6 +116,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The window says which language its interface is in, and which way it is written** (RFC-079).
+  Screen readers and fonts take their cue from it. Until now omriss said nothing, so a screen reader
+  could read the Japanese interface with an English voice.
 - **A section action from the Document Map that omriss refused could leave the writing area
   showing another section's text.** The Document Map's row menu first moves to its section, then
   does the action. When the action was refused (a level that cannot go further, a join with

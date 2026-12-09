@@ -21,12 +21,12 @@ use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
 use crate::storage::settings::{SettingChange, SettingsStore};
 use omriss_components::draft_sync;
 use omriss_components::{
-    CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentMapPane, DocumentSurfaces,
-    DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane, NoticeBanner,
-    NoticeLine, OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel, SectionTitleAction,
-    SectionTitleChoice, SectionTitleDialog, StatusBar, StructureDialog, StructureRequest, Toolbar,
-    UnreadablePane, UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
-    use_focus_script, use_structure_requests,
+    CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentLanguage, DocumentMapPane,
+    DocumentSurfaces, DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane,
+    NoticeBanner, NoticeLine, OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel,
+    SectionTitleAction, SectionTitleChoice, SectionTitleDialog, StatusBar, StructureDialog,
+    StructureRequest, Toolbar, UnreadablePane, UnsavedChoice, UnsavedDialog, WelcomeScreen,
+    is_history_key, use_field_script, use_focus_script, use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -242,6 +242,7 @@ pub fn App() -> Element {
 
     rsx! {
         DocumentTitle { session }
+        DocumentLanguage { locale }
         omriss_components::input_ledger::InputReportSink { draft, status }
         style { {STYLE} }
         div {
@@ -401,3 +402,6 @@ pub fn App() -> Element {
         }
     }
 }
+
+#[cfg(test)]
+mod language_tests;

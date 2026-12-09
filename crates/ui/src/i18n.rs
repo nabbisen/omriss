@@ -29,6 +29,14 @@ impl Locale {
         }
     }
 
+    /// Writing direction, as HTML's `dir` takes it (RFC-079 §3.1). Each locale names its own, so
+    /// that a new one cannot be added without saying it.
+    pub fn direction(self) -> &'static str {
+        match self {
+            Locale::En | Locale::Ja => "ltr",
+        }
+    }
+
     /// Native display name, used by the language switcher.
     pub fn native_name(self) -> &'static str {
         match self {
