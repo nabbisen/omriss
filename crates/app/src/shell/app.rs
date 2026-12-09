@@ -228,6 +228,9 @@ pub fn App() -> Element {
         }
     });
     use_structure_requests(session, structure_request, status, on_structure_dialog);
+    // The layout check brings the app to a view by real commands (RFC-079 §3.3).
+    #[cfg(test)]
+    crate::tests::layout_check::use_steps(ctx);
 
     let is_welcome = !session.read().document_open();
     let is_raw = session.read().is_raw();

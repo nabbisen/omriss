@@ -135,6 +135,36 @@ jobs:
       - name: cargo clippy --workspace --all-targets
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  # RFC-079 §3.3, §7.2: no view overflows or cuts text off, in each language, at two window sizes, and
+  # with WCAG 1.4.12's text spacing. The real App, rendered and measured in the runner's own headless
+  # Chrome; some of the tests break the layout on purpose and need the check to notice. The Japanese
+  # font is installed so that Japanese text is measured at its own width.
+  layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: layout
+
+      - name: Install the WebView build dependencies and a Japanese font
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libgtk-3-dev \
+            libxdo-dev \
+            libssl-dev \
+            fonts-noto-cjk
+
+      - name: Layout check
+        run: bash scripts/check-layout.sh
+
   # RFC-089 §9.2.2: the published crates declare the workspace's minimum Rust (1.88). Today
   # nothing else builds with it, so the number on crates.io would be a claim. The app crate
   # declares a higher one (rfd 0.18 needs 1.92) and is not published, so it is not built here.

@@ -124,6 +124,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/pagelang -Items pagelang
 
+      # The layout check's measurement script in the real WebView2 (RFC-079 §7.5): the one place to see
+      # whether it agrees with the headless Chromium of the CI job.
+      - name: The page fits its window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/fit -Items fit
+
       - name: Install the Japanese input method
         if: ${{ !cancelled() }}
         timeout-minutes: 30

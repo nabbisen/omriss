@@ -13,6 +13,7 @@
 #             start of a section, converted with Space, Ctrl+S, and more typing. (Step 2.)
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
 #   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch.
+#   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #
 # Every item runs on every call; one failing does not stop the next. The exit code is 1 if any item
 # failed, or if an item whose result is needed (not `language`) could not run. The results go to
@@ -20,7 +21,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,reduced,dialog,remote,settings,layouts,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,layouts,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -321,6 +322,70 @@ function Run-PageLang {
         Stop-Omriss
     }
     catch { Add-Result 'lang and dir on the page' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
+
+# -- RFC-079 section 7.5: does the page fit in the real WebView2? -----------------
+# The script the layout check runs in headless Chromium, run here on views this window can show, with
+# the same allow list inside it. The window is the size the application opens at.
+$Measure = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\src\tests\layout_check\measure.js'))
+
+function Test-Fits([string]$View) {
+    Start-Sleep -Seconds 1
+    $found = ([string](Invoke-Cdp $Measure)) | ConvertFrom-Json
+    $label = ('fit: ' + $View)
+    Save-Shot $Out ('fit-' + $View)
+    $size = ('{0}x{1}, {2} boxes' -f $found.width, $found.height, @($found.boxes).Count)
+    if (@($found.boxes).Count -eq 0) { Add-Result $label 'FAIL' 'nothing was measured'; return }
+    if (@($found.findings).Count -eq 0) { Add-Result $label 'pass' ('nothing overflows or is cut off (' + $size + ')') }
+    else { Add-Result $label 'FAIL' ($size + ': ' + (@($found.findings) -join '; ')) }
+}
+
+function Run-Fit {
+    $dir = Join-Path $work 'fit'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'release-notes.md'
+    Write-Bytes $md ("# Release notes for the quarter`n`nThe first paragraph, long enough to wrap in any column of an ordinary window, and then some more words so that it does.`n`n## A section inside with a rather long heading that does not fit the map`n`ntext`n`n# Second`n`n- one`n")
+    $json = Join-Path $dir 'value.json'
+    Write-Bytes $json ("{`n  `"url`": `"https://example.invalid/" + ('a-long-part-of-an-address/' * 8) + "end`"`n}`n")
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    try {
+        Start-Omriss $Exe '' $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector(".welcome")' 60)) { throw 'no welcome screen' }
+        Test-Fits 'welcome'
+        Stop-Omriss
+
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        Focus-Field $Section 90
+        Test-Fits 'writing'
+        Send-Chord @('Ctrl', 'F')
+        if (-not (Wait-Js 'document.querySelector(".search-input")' 15)) { throw 'no search' }
+        Test-Fits 'search'
+        Send-Chord @('Escape')
+        Send-Chord @('Ctrl', 'P')
+        if (-not (Wait-Js 'document.querySelector(".palette-list")' 15)) { throw 'no quick actions' }
+        Test-Fits 'quick-actions'
+        Send-Chord @('Escape')
+        Send-Chord @('Ctrl', 'Backtick')
+        if (-not (Wait-Js 'document.querySelector(".raw-pre")' 15)) { throw 'no plain file text' }
+        Test-Fits 'file-text'
+        Send-Chord @('Ctrl', 'Backtick')
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js 'document.querySelector(".toolbar-settings-menu")' 15)) { throw 'no settings menu' }
+        Test-Fits 'settings-menu'
+        Send-Chord @('Escape')
+        Click-Js '(document.querySelector(".document-map-hide"))' 20 'the Hide button'
+        if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
+        Test-Fits 'map-hidden'
+        Stop-Omriss
+
+        Start-Omriss $Exe $json $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector(".structured-value-input")' 60)) { throw 'no value on screen' }
+        Test-Fits 'json-value'
+        Stop-Omriss
+    }
+    catch { Add-Result 'fit' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
 }
 
@@ -1034,6 +1099,7 @@ try {
             'japanese' { Run-Japanese }
             'language' { Run-Language }
             'pagelang' { Run-PageLang }
+            'fit' { Run-Fit }
             'reduced' { Run-Reduced }
             'dialog' { Run-Dialog }
             'remote' { Run-Remote }

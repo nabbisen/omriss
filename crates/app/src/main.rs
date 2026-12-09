@@ -10,6 +10,8 @@ mod input;
 mod locale;
 mod shell;
 mod storage;
+#[cfg(test)]
+mod tests;
 
 use dioxus::desktop::{Config, WindowBuilder};
 use omriss_ui::PRODUCT_NAME;
