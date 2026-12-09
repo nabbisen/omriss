@@ -203,3 +203,19 @@ pub(super) fn measure(work: &Path, html: &str, size: (u32, u32)) -> Report {
     );
     found
 }
+
+/// Without Chromium: a field measured empty would let its text overflow unseen.
+#[test]
+fn a_page_owned_fields_text_is_in_the_page() {
+    let html = page(
+        "<style></style><textarea class=\"a\" initial_value=\"two words\"></textarea>\
+         <input class=\"b\" initial_value=\"one\">",
+        Locale::En,
+        "",
+    );
+    assert!(
+        html.contains("<textarea class=\"a\">\ntwo words</textarea>"),
+        "{html}"
+    );
+    assert!(html.contains("<input class=\"b\" value=\"one\">"), "{html}");
+}
