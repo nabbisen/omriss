@@ -133,7 +133,7 @@ job. A press that succeeded and changed nothing is the failure worth catching.
 | `gui_shot NAME` | a capture of this run's window, only where a picture is the evidence |
 | `gui_window_title` | the window's title |
 | `gui_choose_file PATH TITLE_PART` | after the native file chooser was asked for: types PATH into it and waits for the title |
-| `gui__cleanup` | stops the run's instance and its private session. `gui_init` traps `EXIT` with it; a script with a trap of its own calls it there |
+| `gui__cleanup` | stops the run's instance and its private session, then **fails the run if any of its processes dumped core** (`WebKitWebProcess` included), as `systemd-coredump` records it. `gui_init` traps `EXIT` with it; a script with a trap of its own calls it there, last |
 
 Every function is prefixed `gui_`. An earlier copy of these helpers defined
 `tree`, which silently shadowed `/usr/bin/tree` in any script that sourced it.

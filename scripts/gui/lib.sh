@@ -129,12 +129,60 @@ gui_init() {
            "$OMRISS_GUI_WORK"/xdg/cache "$OMRISS_GUI_WORK"/xdg/data "$OMRISS_GUI_EVIDENCE"
   trap 'gui__cleanup' EXIT
   if gui__private; then gui__private_start; fi
+  # What marks a process as this run's in a core dump's record: it was started with this.
+  GUI__STARTED=$(date +%s)
+  if gui__private; then GUI__MARK="XDG_RUNTIME_DIR=$GUI_PRIVATE/rt"
+  else GUI__MARK="XDG_CONFIG_HOME=$OMRISS_GUI_WORK/xdg/config"; fi
+  gui__dumps_are_recorded || gui_log "core dumps are NOT checked: they do not go to systemd-coredump here"
 }
 
-# What a run leaves behind it: nothing. A scenario with a trap of its own calls this in it.
+# What a run leaves behind it: nothing. A scenario with a trap of its own calls this in it, last: a run
+# in which a process dumped core fails here.
 gui__cleanup() {
   gui__stop_ours
   gui__private_stop
+  gui__no_core_dumps
+}
+
+# ── core dumps (RFC-087 §10) ─────────────────────────────────────────────────
+# A WebKitWebProcess that aborts takes the page with it, and a scenario can go on, reading files and
+# an empty window, and pass. So the system's own record is asked, for this run's processes only.
+
+GUI__STARTED=""
+GUI__MARK=""
+
+gui__dumps_are_recorded() {
+  command -v journalctl >/dev/null 2>&1 && grep -q systemd-coredump /proc/sys/kernel/core_pattern
+}
+
+# "name (signal)" of each of this run's processes that dumped core, one to a line.
+gui__core_dumps() {
+  [ -n "$GUI__STARTED" ] && gui__dumps_are_recorded || return 0
+  local i
+  # The record is written by a systemd-coredump that may still be at work.
+  sleep 0.5
+  for i in $(seq 100); do pgrep -x systemd-coredum >/dev/null 2>&1 || break; sleep 0.1; done
+  journalctl -q --no-pager --all -o json --since "@$GUI__STARTED" \
+      MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1 2>/dev/null | python3 -I -c '
+import json, sys
+for line in sys.stdin:
+    record = json.loads(line)
+    environ = record.get("COREDUMP_ENVIRON") or ""
+    if isinstance(environ, list):
+        environ = bytes(environ).decode("utf-8", "replace")
+    if sys.argv[1] in environ.split("\n"):
+        print(record.get("COREDUMP_COMM", "?"), "(%s)" % record.get("COREDUMP_SIGNAL_NAME", "?"))
+' "$GUI__MARK"
+}
+
+gui__no_core_dumps() {
+  local dumps
+  dumps=$(gui__core_dumps)
+  GUI__STARTED=""
+  [ -z "$dumps" ] || {
+    printf '  ABORT: a process of this run dumped core: %s\n' "$(printf '%s' "$dumps" | paste -sd, -)" >&2
+    exit 1
+  }
 }
 
 # The omriss processes a run has to reckon with: in a private session, only its own (an
