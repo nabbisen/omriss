@@ -174,7 +174,10 @@ fn last_words(said: &Path) -> String {
     let all = fs::read(said).unwrap_or_default();
     let all = String::from_utf8_lossy(&all);
     let lines: Vec<&str> = all.lines().collect();
-    format!(":\n{}", lines[lines.len().saturating_sub(15)..].join("\n"))
+    // A crash's reason is above its stack trace.
+    let reason = lines.iter().find(|l| l.contains("FATAL")).copied();
+    let end = &lines[lines.len().saturating_sub(15)..];
+    format!(":\n{}\n{}", reason.unwrap_or_default(), end.join("\n"))
 }
 
 fn report(dom: &str) -> Report {

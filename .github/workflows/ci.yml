@@ -162,7 +162,11 @@ jobs:
             libssl-dev \
             fonts-noto-cjk
 
+      # The runner's `chromium` is a bare build that cannot set up its sandbox on this Ubuntu; the
+      # packaged Chrome has the AppArmor profile that allows it, so the sandbox stays on.
       - name: Layout check
+        env:
+          OMRISS_CHROMIUM: google-chrome
         run: bash scripts/check-layout.sh
 
   # RFC-089 §9.2.2: the published crates declare the workspace's minimum Rust (1.88). Today
