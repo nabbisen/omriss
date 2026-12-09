@@ -25,6 +25,19 @@ pub struct CommittedText {
     text: String,
     /// `None` once its place cannot be said.
     at: Option<Lies>,
+    /// The text's first line end is the heading's, not the section's: the heading was the file's
+    /// last line and had none (§17.2). `at` is where the rest of the text is.
+    gave_a_line_end: bool,
+    /// Keys of this burst were not made: nothing more of it is written (§17.3).
+    not_made: bool,
+}
+
+/// What of a field's text is in the section: all of it, or all but the line end it gave the heading.
+fn in_the_section(text: &str, gave_a_line_end: bool) -> &str {
+    match text.strip_prefix('\n') {
+        Some(rest) if gave_a_line_end => rest,
+        _ => text,
+    }
 }
 
 /// What became of late keys.
@@ -79,15 +92,26 @@ impl EditorSession {
             return None;
         }
         let rest = &source[range.start..];
-        let at = normalize_to_lf(rest).starts_with(text.as_str()).then(|| {
-            let end = source_offset_from_start(rest, text.len());
+        let after = normalize_to_lf(rest);
+        let gave_a_line_end = !after.starts_with(text.as_str());
+        let there = in_the_section(&text, gave_a_line_end);
+        // Neither all of it nor all but the heading's line end: its place cannot be said.
+        let found = !gave_a_line_end || (text.starts_with('\n') && after.starts_with(there));
+        let at = found.then(|| {
+            let end = source_offset_from_start(rest, there.len());
             (
                 self.document.revision(),
                 range.start,
                 rest[..end].to_string(),
             )
         });
-        Some(CommittedText { node, text, at })
+        Some(CommittedText {
+            node,
+            text,
+            at,
+            gave_a_line_end,
+            not_made: false,
+        })
     }
 
     /// Writes what `held` (the field's text) adds to `committed`, as one ordinary undoable edit.
@@ -102,18 +126,27 @@ impl EditorSession {
             node: committed.node,
             text: text.clone(),
             at: None,
+            gave_a_line_end: committed.gave_a_line_end && text.starts_with('\n'),
+            not_made: committed.not_made,
         };
+        if committed.not_made {
+            return (LateKeys::NotMade, next);
+        }
         if text == committed.text {
             next.at = committed.at.clone();
             return (LateKeys::Nothing, next);
         }
-        if let Some(at) = self.place_late_keys(committed, held) {
+        let there = in_the_section(&text, committed.gave_a_line_end);
+        if let Some(at) = self.place_late_keys(committed, there) {
             next.at = at;
             return (LateKeys::Placed, next);
         }
         match inserted(&committed.text, &text) {
             Some(run) if self.add_at_end(committed.node, run) => (LateKeys::AtEnd, next),
-            _ => (LateKeys::NotMade, next),
+            _ => {
+                next.not_made = true;
+                (LateKeys::NotMade, next)
+            }
         }
     }
 
@@ -123,14 +156,17 @@ impl EditorSession {
         let (revision, start, bytes) = committed.at.as_ref()?;
         let source = self.document.source();
         let before = source.get(..*start).unwrap_or("");
-        let edit = text_area_edit_after(before, bytes, held, document_newline(source))?;
+        let first = self.document.map_offset_since(*revision, *start);
+        let Some(edit) = text_area_edit_after(before, bytes, held, document_newline(source)) else {
+            // Only the line end the heading has was taken out of the field: nothing to change.
+            return Some(first.map(|first| (self.document.revision(), first, bytes.clone())));
+        };
         let from = self
             .document
             .map_offset_since(*revision, start + edit.range.start)?;
         let to = self
             .document
             .map_offset_since(*revision, start + edit.range.end)?;
-        let first = self.document.map_offset_since(*revision, *start);
         // The keys took the place of what is still there, and nothing else.
         if source.get(from..to) != bytes.get(edit.range.clone()) {
             return None;
@@ -168,6 +204,9 @@ impl EditorSession {
         self.commit_focused_body(&snapshot, draft).is_ok()
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The one run of text that `now` has and `then` does not, when that is the whole difference.
 /// Anything else would write again what is already written, or take out what cannot be found.

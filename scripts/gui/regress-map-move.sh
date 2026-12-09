@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# RFC-090 §16.5: after a Move from a row's menu, the keyboard is on the **moved section's** own ⋯.
+# RFC-090 §16.5, §17.1: after a Move from a row's menu, the keyboard is on the **moved section's** own
+# ⋯ and the Writing Area is still on that section.
 #
 #     bash scripts/gui/regress-map-move.sh
 #
@@ -33,6 +34,7 @@ gui_focus_node 'menu item' 'Move down'; sleep 0.3
 gui_key Return; sleep 1.5
 gui_key ctrl+s; sleep 1.5
 gui_check "One moved after Two" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n# Three\n\nthird\n'
+gui_check "the Writing Area is still on One" shows One
 gui_key Return; gui_wait_until "a menu again" menu_is_open
 sleep 0.8
 gui_check "the keyboard was on One's own ⋯" shows One
@@ -49,6 +51,7 @@ gui_focus_node 'menu item' 'Move inside previous'; sleep 0.3
 gui_key Return; sleep 1.5
 gui_key ctrl+s; sleep 1.5
 gui_check "Three is inside One" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n## Three\n\nthird\n'
+gui_check "the Writing Area is still on Three" shows Three
 gui_key Return; gui_wait_until "a menu again" menu_is_open
 sleep 0.8
 gui_check "the keyboard was on Three's own ⋯" shows Three

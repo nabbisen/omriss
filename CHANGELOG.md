@@ -148,9 +148,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
   sections after it. Only the new keys are written now. If their place has changed by then, new text
   typed in one spot is added at the end of the section; anything else (a deletion, a replacement,
   typing in two spots) is not made. The status bar says which (English and Japanese).
-- **After Move up, Move down, Move inside previous section or Move out in the Map's row menu, the
-  keyboard is on the moved section's own ⋯.** It went back to the button at the old place, which by
-  then belonged to another section.
+- **After Move up, Move down, Move inside previous section or Move out, omriss stays on the section
+  you moved.** The writing area showed whichever section had taken its old place, or none, and in the
+  Map's row menu the keyboard went back to that section's ⋯. Both now stay with the moved section.
 - **A check that omriss's reading of the text box had not finished could leave a script waiting in
   the window.** When the writing area was closed while omriss was reading the text box back, the
   page script that had answered kept waiting for omriss to say it had the answer, and never ended.

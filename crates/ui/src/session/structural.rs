@@ -57,6 +57,14 @@ impl super::EditorSession {
             .unwrap_or(false)
     }
 
+    /// After a move (RFC-090 §17.1): the view stays on the section that was moved. Its id is an
+    /// ordinal path, which now names whatever took its place, or nothing.
+    fn stay_on_the_section(&mut self, done: &EditResult) {
+        if let Some(now) = done.section_start.and_then(|at| self.node_starting_at(at)) {
+            self.view.renamed_to(now);
+        }
+    }
+
     /// Promotes the focused section heading one level (RFC-023).
     pub fn promote_focused(&mut self) -> Result<EditResult, omriss_core::StructuralEditError> {
         let id = self.focused_section_id()?;
@@ -64,6 +72,7 @@ impl super::EditorSession {
         let pending = self.begin_change(Operation::Reshape);
         let result = self.document.promote_section(id, rev)?;
         self.finish_change(pending);
+        self.stay_on_the_section(&result);
         let stale = self.prune_dead_history();
         if stale {
             self.view.show_outline();
@@ -78,6 +87,7 @@ impl super::EditorSession {
         let pending = self.begin_change(Operation::Reshape);
         let result = self.document.demote_section(id, rev)?;
         self.finish_change(pending);
+        self.stay_on_the_section(&result);
         self.prune_dead_history();
         Ok(result)
     }
@@ -92,6 +102,7 @@ impl super::EditorSession {
         let pending = self.begin_change(Operation::Reshape);
         let result = self.document.move_section(id, target, rev)?;
         self.finish_change(pending);
+        self.stay_on_the_section(&result);
         self.prune_dead_history();
         Ok(result)
     }

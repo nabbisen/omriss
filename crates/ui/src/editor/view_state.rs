@@ -152,6 +152,12 @@ impl ViewState {
         self.here = place;
     }
 
+    /// The node of the current view is now called `id`: the same section, so the history is not
+    /// touched (a node's id is an ordinal path, and the section moved).
+    pub(crate) fn renamed_to(&mut self, id: NodeId) {
+        *self.pre_raw.as_mut().unwrap_or(&mut self.mode) = ViewMode::Focus(id);
+    }
+
     /// Every place kept, the current view's and the history's, as `change` makes it.
     pub(crate) fn change_places(&mut self, change: impl Fn(NodeTrack) -> NodeTrack) {
         self.here = self.here.map(&change);

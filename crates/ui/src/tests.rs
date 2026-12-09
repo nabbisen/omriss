@@ -18,6 +18,7 @@ mod revert_tests;
 mod search_title_tests;
 mod session_format_tests;
 mod size_limits_tests;
+mod stay_on_move_tests;
 mod structure_change_coverage_tests;
 mod structure_change_tests;
 mod structure_guard_tests;

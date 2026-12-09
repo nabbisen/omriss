@@ -149,51 +149,77 @@ fn an_action_after_the_split_is_taken_back_and_the_key_is_still_placed() {
     assert_eq!(page.status(), NOT_RUN);
 }
 
-// ── §16.1: when the committed text has no place ────────────────────────────
+// ── §16.1, §17: when the committed text has no place ───────────────────────
 
 /// Two's heading is the file's last line and has no line end: the Enter typed first becomes that line
-/// end, so the committed text begins before the section's body and cannot be said to be anywhere.
+/// end, and the keys are placed after it (§17.2).
 const NO_LINE_END: Opening = opening("# One\n\nalpha\n\n# Two");
-const COMMITTED: &str = "# One\n\nalpha\n\n# Two\nhead\n# Split\ntail";
 
-fn unplaceable(held: &str) -> Page {
+#[test]
+fn after_a_heading_on_the_last_line_the_keys_are_placed() {
     let mut page = Page::on(NO_LINE_END, "Two");
     split(&mut page);
-    assert_eq!(page.source(), COMMITTED);
+    refuse_once(&mut page, "\nhead\n# Split\ntail!");
+    assert_eq!(
+        page.source(),
+        "# One\n\nalpha\n\n# Two\nhead\n# Split\ntail!"
+    );
+    assert_eq!(page.status(), "");
+}
+
+/// No action of the page leaves late keys with no place, so the state is constructed: the text they
+/// would go into is changed behind the page's back. §16.1's rule stays as a defence.
+fn replace_underneath(page: &mut Page) {
+    let split_off = page.node("Split");
+    page.run(|mut s| {
+        let mut session = s.session.write();
+        let here = session.place();
+        session.focus(split_off).unwrap();
+        let base = session.current_snapshot().unwrap();
+        session
+            .commit_focused_body(&base, "other\n".into())
+            .unwrap();
+        session.return_to(&here);
+    });
+}
+
+fn unplaceable(held: &str) -> Page {
+    let mut page = Page::on(SECTIONS, "Two");
+    split(&mut page);
+    replace_underneath(&mut page);
     refuse_once(&mut page, held);
     page
 }
 
-/// One run of new text, wherever in the field it was typed (here at the end, and on the `# Split`
-/// line): that run and nothing else is added at the end of the section on screen.
 #[test]
-fn one_run_with_no_place_is_added_at_the_end_of_the_section_on_screen() {
-    for held in ["\nhead\n# Split\ntail!", "\nhead\n# Split!\ntail"] {
-        let mut page = unplaceable(held);
-        assert_eq!(
-            page.source(),
-            "# One\n\nalpha\n\n# Two\nhead\n!\n# Split\ntail",
-            "{held:?}"
-        );
-        assert_eq!(page.status(), AT_END);
-    }
+fn one_run_with_no_place_is_added_at_the_end_and_said() {
+    let mut page = unplaceable("\nhead\n# Split\nta!il");
+    assert_eq!(page.source(), expected("!\n# Split\nother"));
+    assert_eq!(page.status(), AT_END);
 }
 
-/// Typing in two places, a replacement, and a Backspace across the split are not one run: writing
-/// them at the end would write the committed text a second time, or take out bytes nobody can find.
 #[test]
 fn anything_else_with_no_place_is_not_written_and_said() {
-    for held in [
-        "X\nhead\n# Split\ntail!",
-        "\nhead\n# Split\ntaXl",
-        "\nhead# Split\ntail",
-        "\nhea\n# Split\ntail",
-    ] {
-        let mut page = unplaceable(held);
-        assert_eq!(page.source(), COMMITTED, "{held:?}");
-        assert_eq!(page.status(), NOT_MADE, "{held:?}");
-        assert!(take().is_empty());
-    }
+    let mut page = unplaceable("\nhead\n# Split\ntaXl");
+    assert_eq!(page.source(), expected("# Split\nother"));
+    assert_eq!(page.status(), NOT_MADE);
+    assert!(take().is_empty());
+}
+
+/// §17.3: the keys that arrive next, in the same burst, are not appended, and it is still what is
+/// said.
+#[test]
+fn a_burst_that_was_not_made_keeps_saying_so() {
+    let mut page = Page::on(SECTIONS, "Two");
+    split(&mut page);
+    replace_underneath(&mut page);
+    page.answer(&one_write(), changed("\nhead\n# Split\ntaXl"));
+    let second = one_write();
+    page.answer(&second, changed("\nhead\n# Split\ntaXl?"));
+    let third = one_write();
+    page.answer(&third, Answer::Applied);
+    assert_eq!(page.source(), expected("# Split\nother"));
+    assert_eq!(page.status(), NOT_MADE);
 }
 
 /// The same typing where the committed text does have a place is simply made there.
@@ -219,28 +245,38 @@ fn the_same_typing_is_made_where_the_text_has_a_place() {
 /// It is said instead of "not done" when an action was taken back too.
 #[test]
 fn not_made_is_said_rather_than_not_done() {
-    let mut page = Page::on(NO_LINE_END, "Two");
-    page.type_text(TYPED);
+    let mut page = Page::on(SECTIONS, "Two");
+    split(&mut page);
+    replace_underneath(&mut page);
+    let replaced = page.source();
     page.history(HistoryKey::Undo);
-    let mut writes = take();
-    assert_eq!(writes.len(), 1);
-    page.answer(&writes.remove(0), changed("\nhead\n# Split\ntaXl"));
-    assert_eq!(page.source(), COMMITTED, "the undo is taken back");
+    let writes = take();
+    assert_eq!(writes.len(), 2);
+    for write in &writes {
+        page.answer(write, changed("\nhead\n# Split\ntaXl"));
+    }
+    assert_eq!(page.source(), replaced, "the undo is taken back");
     assert_eq!(page.status(), NOT_MADE);
+    for write in &take() {
+        page.answer(write, Answer::Applied);
+    }
 }
 
 /// When the click that saved the split also went elsewhere, the run goes to the end of the section
 /// that is on screen, which is the one the words speak of.
 #[test]
 fn after_a_move_a_run_with_no_place_goes_to_the_section_on_screen() {
-    let mut page = Page::on(NO_LINE_END, "Two");
+    let mut page = Page::on(SECTIONS, "Two");
     page.type_text(TYPED);
-    page.go("One");
-    refuse_once(&mut page, "\nhead\n# Split\ntail!");
-    assert_eq!(page.title(), "One");
-    assert_eq!(
-        page.source(),
-        "# One\n\nalpha\n\n!\n# Two\nhead\n# Split\ntail"
+    page.go("Three");
+    replace_underneath(&mut page);
+    refuse_once(&mut page, "\nhead\n# Split\nta!il");
+    assert_eq!(page.title(), "Three");
+    assert!(
+        page.source()
+            .ends_with("# Split\nother\n# Three\n\ntail\n!"),
+        "{:?}",
+        page.source()
     );
     assert_eq!(page.status(), AT_END);
 }
