@@ -9,14 +9,15 @@
 
 use std::io::ErrorKind;
 
-use omriss_ui::i18n::{Arg, Locale, Piece, pieces_text, t, t_args, t_pieces};
+use omriss_ui::i18n::{Arg, Locale, Piece, t, t_args, t_pieces};
 
 use crate::file::failure::{IoReason, OpenFailure};
 use crate::file::file_dialog::DialogKind;
 
 /// The message under an open failure's title, as one string.
+#[cfg(test)]
 pub(crate) fn open_failure_message(locale: Locale, failure: &OpenFailure) -> String {
-    pieces_text(&open_failure_pieces(locale, failure))
+    omriss_ui::i18n::pieces_text(&open_failure_pieces(locale, failure))
 }
 
 /// The message under an open failure's title, **with the file's path as a piece of its own** (RFC-079 §9 item 2):

@@ -3,7 +3,7 @@
 //! The notice is held as data ([`SettingsNotice`]) and put into words here, in the language that is
 //! current when it is shown, so that choosing another language changes it.
 
-use omriss_ui::i18n::{Arg, Locale, Piece, pieces_text, t, t_pieces};
+use omriss_ui::i18n::{Arg, Locale, Piece, t, t_pieces};
 
 use crate::storage::settings::{SettingsNotice, UnreadableWhy};
 
@@ -13,8 +13,9 @@ pub(crate) struct StartupNotices(pub Vec<SettingsNotice>);
 
 /// The notice as a sentence for `locale`. Plain and never blaming: what happened, what omriss did, and
 /// where the old file is.
+#[cfg(test)]
 pub(crate) fn settings_notice_text(locale: Locale, notice: &SettingsNotice) -> String {
-    pieces_text(&settings_notice_pieces(locale, notice))
+    omriss_ui::i18n::pieces_text(&settings_notice_pieces(locale, notice))
 }
 
 /// What a notice says, with **the user's own text in a piece of its own** (RFC-079 §9 item 2): the file's path is

@@ -318,16 +318,22 @@ pub(super) fn first_paint_root_size(work: &Path, head: &str, css: &str) -> f64 {
 /// Runs `script` (a page script that starts with `await dioxus.recv()`) on a page that holds `body` under the sheet
 /// `css`, with `message` as what it receives, then returns what `read` (JS giving a JSON value) says. `before` runs
 /// first, on the page as drawn. The page's root names `root`'s attributes.
-pub(super) fn run_script(
-    work: &Path,
-    css: &str,
-    root: &str,
-    body: &str,
-    before: &str,
-    script: &str,
-    message: &str,
-    read: &str,
-) -> String {
+/// What a page script is run with: code to run before it, the script, what `dioxus.recv()` gives it, and the
+/// expression read after.
+pub(super) struct Run<'a> {
+    pub(super) before: &'a str,
+    pub(super) script: &'a str,
+    pub(super) message: &'a str,
+    pub(super) read: &'a str,
+}
+
+pub(super) fn run_script(work: &Path, css: &str, root: &str, body: &str, run: &Run) -> String {
+    let Run {
+        before,
+        script,
+        message,
+        read,
+    } = run;
     let html = format!(
         "<!DOCTYPE html><html{root}><head><meta charset=\"utf-8\"><style>{css}</style></head>\
          <body><div id=\"main\">{body}</div><script>\

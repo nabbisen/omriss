@@ -57,10 +57,8 @@ fn own_text_of_groups(source: &str) -> Vec<String> {
                 top.push(c);
             }
             if c == '\\' {
-                if let Some(next) = chars.next() {
-                    if let Some(top) = open.last_mut() {
-                        top.push(next);
-                    }
+                if let (Some(next), Some(top)) = (chars.next(), open.last_mut()) {
+                    top.push(next);
                 }
             } else if c == '"' {
                 in_string = false;

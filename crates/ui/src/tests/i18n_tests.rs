@@ -260,7 +260,7 @@ fn the_word_zoom_is_used_for_nothing_in_either_language_or_in_the_user_docs() {
 fn the_writing_area_has_one_name_in_japanese() {
     for old in ["ライティングエリア", "書くための領域", "書く場所"] {
         for (key, value) in catalogs()
-            .into_iter()
+            .iter()
             .filter(|(l, _)| *l == Locale::Ja)
             .flat_map(|(_, c)| c.iter())
         {

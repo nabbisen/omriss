@@ -18,7 +18,7 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, Work, first_paint_root_size, measure, page, page_with, run_script, swatch_colors,
+    Os, Run, Work, first_paint_root_size, measure, page, page_with, run_script, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, render, views};
@@ -306,12 +306,14 @@ fn assert_the_place_is_kept_when_the_line_spacing_changes() {
             CSS,
             &root,
             &body,
-            "const el = document.querySelector('textarea'); el.scrollTop = el.scrollHeight / 2; \
-             window.was = el.scrollTop / el.scrollHeight; window.height = el.scrollHeight",
-            omriss_components::WRITING_SCRIPT,
-            &format!("['mono', '{to}']"),
-            "{ was: window.was, now: document.querySelector('textarea').scrollTop / document.querySelector('textarea').scrollHeight, \
-               before: window.height, after: document.querySelector('textarea').scrollHeight }",
+            &Run {
+                before: "const el = document.querySelector('textarea'); el.scrollTop = el.scrollHeight / 2; \
+                 window.was = el.scrollTop / el.scrollHeight; window.height = el.scrollHeight",
+                script: omriss_components::WRITING_SCRIPT,
+                message: &format!("['mono', '{to}']"),
+                read: "{ was: window.was, now: document.querySelector('textarea').scrollTop / document.querySelector('textarea').scrollHeight, \
+                   before: window.height, after: document.querySelector('textarea').scrollHeight }",
+            },
         );
         let value: serde_json::Value = serde_json::from_str(&found).expect("JSON");
         let (was, now) = (
@@ -403,10 +405,12 @@ fn assert_the_caret_returns_where_it_was() {
             CSS,
             "",
             "",
-            "",
-            &steps(first, again, class, draft),
-            "null",
-            "window.__found.slice(0, 2)",
+            &Run {
+                before: "",
+                script: &steps(first, again, class, draft),
+                message: "null",
+                read: "window.__found.slice(0, 2)",
+            },
         );
         let got: Vec<u64> = serde_json::from_str(&found).expect("two numbers");
         if got != want.map(|n: u64| n).to_vec() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # RFC-081 section 3.3, 3.3a, 11.1.5-7 (0.19.0 item 11, PR 2): Quick Actions as the help utility, in the real application.
 #
-#     bash scripts/gui/regress-quick-actions.sh [door|welcome|read|find|keys]...        (all five by default)
+#     bash scripts/gui/regress-quick-actions.sh [door|welcome|read|find|keys|here]...        (all six by default)
 #
 #   door     the toolbar has a Quick Actions button with its word; pressing it opens the list, Esc closes it.
 #   welcome  the welcome page says which key finds any action ("or press Ctrl+P to find any action").
@@ -9,12 +9,14 @@
 #            reason ("There is nothing to undo yet."); with nothing typed the list has "Keys here" and a footer.
 #   find     typing a key (ctrl+s) finds its action, and so does a word of what it does (take back finds Undo).
 #   keys     "All keyboard shortcuts" shows every key, grouped by where it works.
+#   here     "Keys here" lists the keys of the part the keyboard was in when Quick Actions opened (RFC-081 section 13
+#            item 4): with the map shown, the Writing Area's keys from the text and the map's from the map.
 #
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(door welcome read find keys)
+cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(door welcome read find keys here)
 gui_init
 W="$OMRISS_GUI_WORK/quick-actions"
 CONF="$OMRISS_GUI_WORK/xdg/config/omriss"
@@ -89,6 +91,25 @@ for c in "${cases[@]}"; do
       has "The plain file text" "the plain file text's keys"
       has "Alt+" "the keys of Back and Forward"
       result "$c" "All keyboard shortcuts lists every key, grouped by where it works" "pass"
+      gui_quit
+      ;;
+    here)
+      gui_launch "$W/doc.md"
+      gui_wait_until "the page is there" gui_tree_has "[button] 'Save"
+      in_writing() { gui_focused_is entry 'Edit section text'; }
+      in_map() { gui_focused_within landmark 'Document Map'; }
+      gui_wait_until "the keyboard is in the Writing Area" in_writing
+      gui_key F1; gui_wait_until "Quick Actions is open" palette_open
+      has "The Writing Area" "Keys here lists the Writing Area's keys from the text"
+      gui_tree_has "The Document Map" && fail "$c" "from the text" "the map's keys are listed, and the map is only shown"
+      result "$c" "from the Writing Area, Keys here lists its keys and not the map's" "pass"
+      gui_key Escape; gui_wait_until "Quick Actions is closed" palette_closed
+      for _ in 1 2 3; do in_map && break; gui_key shift+F6; sleep 1.2; done
+      gui_wait_until "the keyboard is in the Document Map" in_map
+      gui_key F1; gui_wait_until "Quick Actions is open" palette_open
+      has "The Document Map" "Keys here lists the map's keys from the map"
+      gui_tree_has "The Writing Area" && fail "$c" "from the map" "the Writing Area's keys are listed"
+      result "$c" "from the Document Map, Keys here lists its keys and not the Writing Area's" "pass"
       gui_quit
       ;;
     *) echo "unknown case: $c" >&2; exit 2 ;;

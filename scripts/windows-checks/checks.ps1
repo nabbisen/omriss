@@ -1991,11 +1991,18 @@ function Run-Clarity {
             if ($bad -ne '') { throw ($view + ': decorated or small text: ' + $bad) }
             $few = [string](Invoke-Cdp ('(() => { const out = []; for (const c of document.querySelectorAll("#main button, #main input:not([type=hidden]), #main select, .modal-overlay button, .modal-overlay input:not([type=hidden]), .modal-overlay select")) { const el = c.closest("label") || c; const r = el.getBoundingClientRect(); if (r.width && (r.width < ' + $least + ' - 0.5 || r.height < ' + $least + ' - 0.5)) out.push((el.className || el.tagName) + " " + Math.round(r.width) + "x" + Math.round(r.height)); } return out.slice(0, 12).join("; "); })()'))
             if ($few -ne '') { throw ($view + ': a target under ' + $least + ' px: ' + $few) }
+            # Rule 9 (RFC-079 section 9 item 1): the interface's own words never stand in a place that says lang="" (the
+            # user's text, of no known language). Such a place has no placeholder, aria-label, aria-description or alt; and
+            # a field of it (input, textarea) is named by aria-labelledby, pointing at an element that has words and is not
+            # itself under lang="".
+            $words = [string](Invoke-Cdp '(() => { const out = []; for (const el of document.querySelectorAll("#main *, .modal-overlay *")) { if (!el.closest("[lang=\"\"]")) continue; const name = el.className || el.tagName; for (const a of ["placeholder", "aria-label", "aria-description", "alt"]) { if (el.getAttribute(a)) out.push(name + " has " + a); } if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.getAttribute("lang") === "") { const ids = (el.getAttribute("aria-labelledby") || "").split(" ").filter(Boolean); if (!ids.length) out.push(name + " has no aria-labelledby"); for (const id of ids) { const n = document.getElementById(id); if (!n || !n.textContent.trim() || n.closest("[lang=\"\"]")) out.push(name + ": the name " + id + " is missing, empty or under lang=empty"); } } } return out.slice(0, 12).join("; "); })()')
+            if ($words -ne '') { throw ($view + ': the interface''s words under a language unknown: ' + $words) }
+            $fields = [int](Invoke-Cdp 'document.querySelectorAll("#main [lang=\"\"], .modal-overlay [lang=\"\"]").length')
             $seen = [int](Invoke-Cdp 'document.querySelectorAll("#main button, .modal-overlay button").length')
             if ($seen -lt 1) { throw ($view + ': no control was looked at') }
-            $script:Viewed += ($view + ' (' + $seen + ' buttons)')
+            $script:Viewed += ($view + ' (' + $seen + ' buttons, ' + $fields + ' places of the user''s text)')
         }
-        Add-Result ($label + ': words, text and targets') 'pass' ('Search says "' + ($search -replace '\s+', ' ') + '", Settings says "' + ($settings -replace '\s+', ' ') + '", Up says "' + ($up -replace '\s+', ' ') + '"; no italic, capitals or small text; every control at least ' + $least + ' px, in every view: ' + ($script:Viewed -join ', '))
+        Add-Result ($label + ': words, text and targets') 'pass' ('Search says "' + ($search -replace '\s+', ' ') + '", Settings says "' + ($settings -replace '\s+', ' ') + '", Up says "' + ($up -replace '\s+', ' ') + '"; no italic, capitals or small text; every control at least ' + $least + ' px; the interface''s words never under a language unknown, in every view: ' + ($script:Viewed -join ', '))
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }

@@ -2,7 +2,7 @@
 # RFC-081 section 3.6, 11.1.4, 12.1 (0.19.0 item 11, PR 3): the keys the study decided, and moving between the
 # parts of the window, in the real application.
 #
-#     bash scripts/gui/regress-keys.sh [help|areas|map|settings|size|goto|cards]...        (all seven by default)
+#     bash scripts/gui/regress-keys.sh [help|areas|map|settings|size|goto|cards|menu]...        (all eight by default)
 #
 #   help      F1 opens Quick Actions at "Keys here"; F1 inside it keeps it open at the keys; Esc closes it.
 #   areas     F6 goes toolbar -> Document Map -> Writing Area -> toolbar, round; Shift+F6 the other way.
@@ -13,13 +13,16 @@
 #             the size in the status bar; past the largest it says so.
 #   goto      "Go to the Document Map" from Quick Actions shows a hidden map and puts the keyboard in it; "Go to the
 #             Writing Area" and "Go to the toolbar" work from anywhere.
-#   cards     in the overview Down moves the keyboard with the highlight, and Space on a card opens it.
+#   cards     in the overview Down moves the keyboard with the highlight, and Space on a card opens it; and the first
+#             Down after coming back to the overview moves it again (RFC-081 section 13 item 3).
+#   menu      with a section's row menu open, F9, F1 and Ctrl+, do nothing (the map stays shown, nothing opens over
+#             the menu), and Esc closes the menu (RFC-081 section 13 item 2).
 #
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(help areas map settings size goto cards)
+cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(help areas map settings size goto cards menu)
 gui_init
 W="$OMRISS_GUI_WORK/keys"
 CONF="$OMRISS_GUI_WORK/xdg/config/omriss"
@@ -157,6 +160,34 @@ for c in "${cases[@]}"; do
       gui_key space; sleep 0.8
       gui_wait_until "Two is open" gui_tree_has "[entry] 'Edit section text'"
       result "$c" "Space on the selected card opens it, as Enter does" "pass"
+      # Back to the overview, a new pane: its first Down moves the keyboard as the first one did.
+      gui_press button 'Up one level'; sleep 0.6
+      gui_wait_until "the overview is shown again" gui_tree_has "[button] 'H1"
+      # The highlight is still on Two (the button does not reset it); Down moves it, and the keyboard, to Three.
+      gui_focus_node button 'H1 Two' 2>/dev/null || true
+      gui_key Down; sleep 0.6
+      gui_wait_until "the keyboard is on the third card" gui__node_focused button 'H1 Three'
+      result "$c" "the first Down after returning to the overview moves the keyboard too" "pass"
+      gui_quit
+      ;;
+    menu)
+      page "$W/doc.md"
+      # The row menu of the first section: opened by its button, in the Document Map.
+      gui_focus_node 'combo box' 'Section actions'; sleep 0.5
+      gui_key Return
+      gui_wait_until "the row menu is open" gui_tree_has "[menu item] 'Move"
+      for k in F9 F1 ctrl+comma; do
+        gui_key "$k"; sleep 0.8
+        map_shown || fail "$c" "$k with the row menu open" "the map is hidden"
+        palette_open && fail "$c" "$k with the row menu open" "Quick Actions opened over the menu"
+        settings_open && fail "$c" "$k with the row menu open" "Settings opened over the menu"
+        gui_tree_has "[menu item] 'Move" || fail "$c" "$k with the row menu open" "the menu closed"
+      done
+      result "$c" "F9, F1 and Ctrl+, do nothing while the row menu is open" "pass"
+      gui_key Escape; sleep 0.6
+      gui_tree_has "[menu item] 'Move" && fail "$c" "Esc" "the menu is still open"
+      gui_key F9; gui_wait_until "F9 hides the map once the menu is closed" map_hidden
+      result "$c" "Esc closes the menu, and then F9 acts again" "pass"
       gui_quit
       ;;
   esac

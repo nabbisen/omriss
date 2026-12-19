@@ -46,7 +46,7 @@ done
 # accessibility tree, a click at a position moves with every change of the map's layout, and Search is no way
 # here: at 1 MB typing into it lists every hit.
 gui_press button 'H1 Big'; gui_wait_until "Big" gui_tree_has "[heading] 'Big"; settle
-in_the_map() { python3 -W ignore -I "$GUI_DIR/atspi_focused.py" omriss --ancestors 2>/dev/null | grep -q "< \[landmark\] 'Document Map'"; }
+in_the_map() { gui_focused_within landmark 'Document Map'; }
 for _ in 1 2 3 4; do in_the_map && break; gui_key shift+F6; sleep 1.5; done
 gui_check "the keyboard is in the Document Map" in_the_map
 gui_key Down; sleep 0.5; gui_key Return
