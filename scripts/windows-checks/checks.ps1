@@ -867,7 +867,7 @@ function Run-SettingsDialog {
         Click-Js '(document.querySelector("#settings-remember"))' 20 'the remember switch'
         if (-not (Wait-Js 'document.querySelector(".settings-question")' 15)) { throw 'turning remembering off did not ask' }
         $ask = [string](Invoke-Cdp 'document.querySelector(".settings-question").innerText')
-        if ($ask -notmatch '3 files' -or $ask -notmatch 'clears the list') { throw ('the question does not say 3 files and that the list is cleared: ' + $ask) }
+        if ($ask -notmatch '4 files' -or $ask -notmatch 'clears the list') { throw ('the question does not say 4 files (the 3 kept and the one opened) and that the list is cleared: ' + $ask) }
         if ((Read-Text $file) -match 'remember_recent') { throw 'something was written before the answer' }
         Save-Shot $Out 'settingsdialog-ask'
         Click-Js (Js-ByExactText 'button' 'Turn off and clear the list') 20 'the yes answer'
@@ -878,7 +878,7 @@ function Run-SettingsDialog {
         if (-not $kept) { throw ('remember_recent = false is not in the file: ' + $text) }
         if ($text -match 'recent1') { throw ('the list is still in the file: ' + $text) }
         if (-not (Invoke-Cdp 'document.querySelector("[role=status] button") !== null')) { throw 'nothing says it can be undone' }
-        Add-Result ($label + ': recent files') 'pass' 'the question says 3 files and that the list is cleared, and nothing is written before the answer; yes empties the list in the file and the dialog, and offers Undo'
+        Add-Result ($label + ': recent files') 'pass' 'the question says 4 files (3 kept, 1 opened) and that the list is cleared, and nothing is written before the answer; yes empties the list in the file and the dialog, and offers Undo'
 
         # 5. The language: used at once, kept; and a restart keeps all of it (the disclosures left open, too).
         Click-Js '(document.querySelector("input[name=settings-language][value=ja]"))' 20 'the choice of Japanese'
