@@ -162,6 +162,8 @@ fn quick_actions_contains_focus_but_keeps_its_arrows_for_the_active_result() {
             CommandPalette {
                 locale: use_signal(Locale::default),
                 map_visible: true,
+                situation: omriss_ui::Situation::of(&omriss_ui::EditorSession::open("# One\n".to_string(), None).unwrap(), false),
+                search_open: false,
                 on_close: |_| {},
                 on_execute: |_| {},
             }

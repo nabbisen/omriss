@@ -5,7 +5,7 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{Command, EditorSession, EmptyMap, ViewMode};
+use omriss_ui::{Command, EditorSession, EmptyMap, Situation, ViewMode};
 
 use crate::file::failure::OpenFailure;
 use crate::file::file_dialog;
@@ -87,6 +87,8 @@ pub fn App() -> Element {
     // Kept while the panel is closed (RFC-080 §5.4 rule 9).
     let search_query = use_signal(String::new);
     let palette_open = use_signal(|| false);
+    // What Quick Actions opens at: its list, "Keys here", or every key (RFC-081 §3.3, §12.1).
+    let palette_start = use_signal(omriss_components::PaletteStart::default);
     let preview_open = use_signal(|| false);
     let structure_request: Signal<Option<StructureRequest>> = use_signal(|| None);
 
@@ -102,6 +104,7 @@ pub fn App() -> Element {
         search_open,
         search_epoch,
         palette_open,
+        palette_start,
         preview_open,
         settings,
         notices,
@@ -304,6 +307,7 @@ pub fn App() -> Element {
                     on_search: move |()| run.call(Command::Search),
                     on_settings: move |()| run.call(Command::Settings),
                     on_open_recent: move |()| run.call(Command::OpenRecent),
+                    on_quick_actions: move |()| run.call(Command::QuickActions),
                 }
                 // RFC-083 §10.6: told once, in words, until dismissed.
                 NoticeBanner {
@@ -392,8 +396,16 @@ pub fn App() -> Element {
 
                 if *palette_open.read() {
                     CommandPalette {
+                        // A new start is a new list: opened at the keys, closed, and opened at the actions.
+                        key: "{*palette_start.read():?}",
                         locale,
                         map_visible: *map_visible.read(),
+                        situation: Situation::of(
+                            &session.read(),
+                            draft_sync::is_pending(&session, &draft),
+                        ),
+                        search_open: *search_open.read(),
+                        start: *palette_start.read(),
                         on_close: move |()| { let mut po = palette_open; po.set(false); },
                         on_execute: move |command| run.call(command),
                     }

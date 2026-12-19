@@ -9,21 +9,50 @@ use std::cell::RefCell;
 use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{Command, Platform, document_map_title_key, listed_commands, shortcut_label};
+use omriss_ui::{
+    Command, Platform, Situation, document_map_title_key, listed_commands, shortcut_label,
+};
 
-use crate::command_palette::CommandPalette;
+use crate::command_palette::{CommandPalette, PaletteStart};
 use crate::test_keys::{click, settle};
 use crate::test_texts::elements_in;
 
 thread_local! {
     static CHOSEN: RefCell<Vec<Command>> = const { RefCell::new(Vec::new()) };
+    static SITUATION: std::cell::Cell<Situation> = const { std::cell::Cell::new(EVERYTHING_CAN_RUN) };
+    static START: std::cell::Cell<PaletteStart> = const { std::cell::Cell::new(PaletteStart::Actions) };
 }
+
+/// A situation in which every command can run: a section is open, and every step has somewhere to go.
+const EVERYTHING_CAN_RUN: Situation = Situation {
+    document_open: true,
+    focused: true,
+    raw: false,
+    can_undo: true,
+    can_redo: true,
+    can_go_back: true,
+    can_go_forward: true,
+};
+
+/// The welcome page: no document is open and nothing has been done.
+const WELCOME: Situation = Situation {
+    document_open: false,
+    focused: false,
+    raw: false,
+    can_undo: false,
+    can_redo: false,
+    can_go_back: false,
+    can_go_forward: false,
+};
 
 fn palette() -> Element {
     rsx! {
         CommandPalette {
             locale: use_signal(|| Locale::En),
             map_visible: true,
+            situation: SITUATION.with(std::cell::Cell::get),
+            search_open: false,
+            start: START.with(std::cell::Cell::get),
             on_close: move |()| {},
             on_execute: move |command| CHOSEN.with(|c| c.borrow_mut().push(command)),
         }
@@ -40,6 +69,12 @@ fn rows(dom: &VirtualDom) -> Vec<crate::test_texts::Rendered> {
 }
 
 fn mounted() -> VirtualDom {
+    mounted_in(EVERYTHING_CAN_RUN, PaletteStart::Actions)
+}
+
+fn mounted_in(situation: Situation, start: PaletteStart) -> VirtualDom {
+    SITUATION.with(|s| s.set(situation));
+    START.with(|s| s.set(start));
     let mut dom = VirtualDom::new(palette);
     dom.rebuild_in_place();
     dom.render_immediate(&mut NoOpMutations);
@@ -61,6 +96,10 @@ fn each_row_hands_the_dispatcher_the_command_its_words_name() {
             t(Locale::En, spec.title_key)
         };
         assert!(row.text.contains(words), "{} is not {words}", row.text);
+        // "All keyboard shortcuts" is a view of Quick Actions itself: it hands the dispatcher nothing.
+        if spec.command == Command::KeyboardShortcuts {
+            continue;
+        }
         let before = CHOSEN.with(|c| c.borrow().len());
         click(&mut dom, row.id.expect("a row has a listener"));
         let chosen = CHOSEN.with(|c| c.borrow().clone());
@@ -112,4 +151,235 @@ fn while_an_input_method_composes_quick_actions_runs_and_closes_nothing() {
     // The same Enter, not composing, runs the first row.
     crate::test_keys::press(&mut dom, overlay, keyboard_types::Code::Enter);
     assert_eq!(CHOSEN.with(|c| c.borrow().clone()), [Command::Open]);
+}
+
+// ── RFC-081 §3.3, §3.3a, §11.1.6, §11.1.7 ────────────────────────────────────────────────
+
+/// Each entry says what it does, in a line of its own, and its keys.
+#[test]
+fn each_row_has_its_title_a_line_saying_what_it_does_and_its_keys() {
+    let dom = mounted();
+    let shown = rows(&dom);
+    for (row, spec) in shown.iter().zip(listed_commands()) {
+        let description = t(Locale::En, spec.description_key);
+        assert!(
+            row.text.contains(description),
+            "{}: {description}",
+            row.text
+        );
+    }
+    let save = shown
+        .iter()
+        .find(|r| r.text.contains("Ctrl+S"))
+        .expect("Save");
+    assert!(
+        save.text.contains("Save the document to its file."),
+        "{}",
+        save.text
+    );
+}
+
+/// An action that cannot run now is shown, disabled, with the reason: never absent, and never silent.
+#[test]
+fn what_cannot_run_now_is_listed_disabled_with_its_reason_and_chooses_nothing() {
+    CHOSEN.with(|c| c.borrow_mut().clear());
+    let mut dom = mounted_in(WELCOME, PaletteStart::Actions);
+    let shown = rows(&dom);
+    assert_eq!(shown.len(), listed_commands().len(), "none is left out");
+    let search = shown
+        .iter()
+        .find(|r| r.text.contains("Look for words"))
+        .expect("Search is listed with no document open");
+    assert_eq!(search.attr("aria-disabled"), Some("true"));
+    assert!(
+        search.text.contains("Open a file first."),
+        "{}",
+        search.text
+    );
+    click(&mut dom, search.id.expect("a listener"));
+    assert!(
+        CHOSEN.with(|c| c.borrow().is_empty()),
+        "a disabled row chose a command"
+    );
+    // And what can run is not marked.
+    let open = shown
+        .iter()
+        .find(|r| r.text.contains("Choose a Markdown"))
+        .expect("Open");
+    assert_eq!(open.attr("aria-disabled"), None);
+    click(&mut dom, open.id.expect("a listener"));
+    assert_eq!(CHOSEN.with(|c| c.borrow().clone()), [Command::Open]);
+}
+
+/// Every disabled row says why, in words, in both languages (the reason is the dispatcher's own check).
+#[test]
+fn every_disabled_row_has_a_reason() {
+    let dom = mounted_in(WELCOME, PaletteStart::Actions);
+    let disabled: Vec<_> = rows(&dom)
+        .into_iter()
+        .filter(|r| r.attr("aria-disabled") == Some("true"))
+        .collect();
+    assert!(disabled.len() >= 6, "{}", disabled.len());
+    for row in &disabled {
+        assert!(
+            row.text.contains("first.")
+                || row.text.contains("nothing to")
+                || row.text.contains("no earlier")
+                || row.text.contains("no later")
+                || row.text.contains("Open a section"),
+            "{}",
+            row.text
+        );
+    }
+}
+
+fn texts(dom: &VirtualDom) -> String {
+    elements_in(dom)
+        .iter()
+        .map(|e| e.text.clone())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// With nothing typed the entries sit under their area's name.
+#[test]
+fn with_nothing_typed_the_entries_are_grouped_by_area() {
+    let dom = mounted();
+    let headings: Vec<_> = elements_in(&dom)
+        .into_iter()
+        .filter(|e| e.tag == "h3" && e.attr("class") == Some("palette-group"))
+        .map(|e| e.text)
+        .collect();
+    for want in [
+        "File",
+        "Edit",
+        "Moving around",
+        "View",
+        "Search",
+        "The application",
+        "Keys here",
+    ] {
+        assert!(headings.iter().any(|h| h == want), "{want} in {headings:?}");
+    }
+}
+
+/// "Keys here" is information: a heading and a list with no option or button role, whose rows are the keys of
+/// where the user was, and the contract of Undo.
+#[test]
+fn keys_here_is_a_list_of_information_and_not_of_actions() {
+    let dom = mounted();
+    let all = elements_in(&dom);
+    let section = all
+        .iter()
+        .position(|e| e.tag == "section" && e.attr("class") == Some("palette-keys-here"))
+        .expect("a Keys here section");
+    let list = all[section..]
+        .iter()
+        .find(|e| e.tag == "ul")
+        .expect("a list under the heading");
+    assert_eq!(list.attr("role"), Some("list"));
+    assert!(
+        all[section..]
+            .iter()
+            .all(|e| e.attr("role") != Some("option"))
+    );
+    assert!(
+        all[section..].iter().all(|e| e.tag != "button"),
+        "a key listed as information is not a control"
+    );
+    let words = texts(&dom);
+    assert!(
+        words.contains("The Writing Area") && words.contains("The Document Map"),
+        "{words}"
+    );
+    assert!(
+        words.contains("Everywhere") && words.contains("not yet applied"),
+        "{words}"
+    );
+}
+
+/// What the keys are "here" depends on where the user was.
+#[test]
+fn keys_here_follow_the_place() {
+    let dom = mounted_in(
+        Situation {
+            focused: false,
+            ..EVERYTHING_CAN_RUN
+        },
+        PaletteStart::Actions,
+    );
+    let words = texts(&dom);
+    assert!(
+        words.contains("The overview") && words.contains("Choose a card"),
+        "{words}"
+    );
+    assert!(!words.contains("The Writing Area"), "{words}");
+    let dom = mounted_in(
+        Situation {
+            raw: true,
+            ..EVERYTHING_CAN_RUN
+        },
+        PaletteStart::Actions,
+    );
+    assert!(texts(&dom).contains("Leave the plain file text"));
+}
+
+/// Its own keys are written in a footer, from the table.
+#[test]
+fn the_footer_says_its_own_keys() {
+    let dom = mounted();
+    let footer = elements_in(&dom)
+        .into_iter()
+        .find(|e| e.attr("class") == Some("palette-footer"))
+        .expect("a footer");
+    assert!(
+        footer.text.contains("Enter run") && footer.text.contains("Esc close"),
+        "{}",
+        footer.text
+    );
+    assert!(footer.text.contains("Ctrl+P"), "{}", footer.text);
+}
+
+/// "All keyboard shortcuts" is every key, grouped by where it works.
+#[test]
+fn all_keyboard_shortcuts_lists_every_key_by_area() {
+    let dom = mounted_in(EVERYTHING_CAN_RUN, PaletteStart::AllKeys);
+    let words = texts(&dom);
+    for want in [
+        "All keyboard shortcuts",
+        "Ctrl+S",
+        "Ctrl+Shift+S",
+        "Alt+\u{2190}",
+        "Ctrl+P",
+        "The overview",
+        "The Document Map",
+        "The Writing Area",
+        "The plain file text",
+        "The search panel",
+        "Everywhere",
+    ] {
+        assert!(words.contains(want), "{want} in {words}");
+    }
+    assert!(
+        rows(&dom).is_empty(),
+        "the action rows are not shown with the keys"
+    );
+}
+
+/// Choosing "All keyboard shortcuts" in the list shows the keys, without leaving Quick Actions.
+#[test]
+fn choosing_all_keyboard_shortcuts_shows_the_keys_in_place() {
+    CHOSEN.with(|c| c.borrow_mut().clear());
+    let mut dom = mounted();
+    let row = rows(&dom)
+        .into_iter()
+        .find(|r| r.text.contains("See every keyboard shortcut"))
+        .expect("the row");
+    click(&mut dom, row.id.expect("a listener"));
+    assert!(
+        CHOSEN.with(|c| c.borrow().is_empty()),
+        "the page was asked to do something"
+    );
+    assert!(texts(&dom).contains("Everywhere"));
+    assert!(rows(&dom).is_empty());
 }

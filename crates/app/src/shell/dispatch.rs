@@ -9,7 +9,7 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::t_args;
-use omriss_ui::{Command, StatsUnit, ViewMode};
+use omriss_ui::{Command, Situation, StatsUnit, ViewMode, refusal};
 
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
 use crate::shell::app_ctx::{
@@ -18,6 +18,7 @@ use crate::shell::app_ctx::{
 use crate::shell::open_recent::open_recent;
 use crate::shell::settings_dialog::open_settings;
 use crate::storage::settings::SettingChange;
+use omriss_components::PaletteStart;
 use omriss_components::draft_sync::{self, Before};
 use omriss_components::{Direction, HistoryKey, OverviewKey, act_on_history, act_on_overview, go};
 
@@ -61,7 +62,18 @@ pub(crate) fn command_for_key(command: Command, search_open: bool, raw: bool) ->
 
 /// Does what `command` asks. The one dispatcher: a key, a Quick Actions row and a toolbar
 /// button all end here.
-pub(crate) fn dispatch(command: Command, ctx: AppCtx) {
+pub(crate) fn dispatch(command: Command, mut ctx: AppCtx) {
+    // The one check (RFC-081 §11.1.6): Quick Actions shows a command disabled with the sentence this gives, so the
+    // list and the dispatcher cannot disagree. A refused command says why on the status line, as it always did for
+    // "Up one level" in the overview, and does nothing else.
+    let situation = Situation::of(
+        &ctx.session.read(),
+        draft_sync::is_pending(&ctx.session, &ctx.draft),
+    );
+    if let Some(why) = refusal(command, &situation) {
+        ctx.status.set(why.into());
+        return;
+    }
     match command {
         Command::Open => handle_open_guarded(ctx),
         Command::New => handle_new_guarded(ctx),
@@ -85,7 +97,16 @@ pub(crate) fn dispatch(command: Command, ctx: AppCtx) {
         Command::QuickActions => {
             let mut palette_open = ctx.palette_open;
             let open = !*palette_open.read();
+            if open {
+                ctx.palette_start.set(PaletteStart::Actions);
+            }
             palette_open.set(open);
+        }
+        // Every key, grouped by where it works: Quick Actions, opened at that list (RFC-081 §3.3a).
+        Command::KeyboardShortcuts => {
+            ctx.palette_start.set(PaletteStart::AllKeys);
+            let mut palette_open = ctx.palette_open;
+            palette_open.set(true);
         }
         Command::CloseSearch => {
             let mut search_open = ctx.search_open;

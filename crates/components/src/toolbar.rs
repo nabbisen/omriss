@@ -1,8 +1,8 @@
 //! Application toolbar: file actions, navigation controls, dirty marker (RFC-010 shell, RFC-014 keyboard contract).
 
 use dioxus::prelude::*;
-use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
+use omriss_ui::{Command, EditorSession, Platform, aria_keyshortcuts};
 
 use crate::draft_sync;
 use crate::history_keys::{HistoryKey, act_on_history, surface_keydown};
@@ -23,8 +23,13 @@ pub fn Toolbar(
     on_search: EventHandler<()>,
     // Opens the Settings dialog (RFC-083 §15 item 1). The button says its word beside its icon.
     on_settings: EventHandler<()>,
+    // Opens Quick Actions (RFC-081 §3.3a): always visible, with its word, beside Settings.
+    on_quick_actions: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
+    // Every control with a key carries it, from the table, so a screen reader says it and nothing is added to the
+    // look (RFC-081 §3.3a).
+    let keys = |command: Command| aria_keyshortcuts(command, Platform::current());
     let dirty = draft_sync::is_unsaved(&session, &draft);
     // Typing not yet applied is a step Undo can take back, and ends the redo history
     // (0.18.0 E.1): the buttons say so.
@@ -48,16 +53,16 @@ pub fn Toolbar(
         header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"),
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),
-            button { onclick: move |_| on_open.call(()), {t(lang, "menu.file.open")} }
+            button { "aria-keyshortcuts": keys(Command::Open), onclick: move |_| on_open.call(()), {t(lang, "menu.file.open")} }
             button { id: "toolbar-open-recent-btn", "data-focus-return": "toolbar-open-recent-btn", onclick: move |_| on_open_recent.call(()), {t(lang, "menu.file.open_recent")} }
-            button { onclick: move |_| on_save.call(()), {t(lang, "menu.file.save")} }
-            button { onclick: move |_| on_save_as.call(()), {t(lang, "menu.file.save_as")} }
+            button { "aria-keyshortcuts": keys(Command::Save), onclick: move |_| on_save.call(()), {t(lang, "menu.file.save")} }
+            button { "aria-keyshortcuts": keys(Command::SaveAs), onclick: move |_| on_save_as.call(()), {t(lang, "menu.file.save_as")} }
             div { class: "toolbar-sep" }
-            button { disabled: !can_undo, onclick: undo, {t(lang, "toolbar.undo")} }
-            button { disabled: !can_redo, onclick: redo, {t(lang, "toolbar.redo")} }
+            button { "aria-keyshortcuts": keys(Command::Undo), disabled: !can_undo, onclick: undo, {t(lang, "toolbar.undo")} }
+            button { "aria-keyshortcuts": keys(Command::Redo), disabled: !can_redo, onclick: redo, {t(lang, "toolbar.redo")} }
             div { class: "toolbar-sep" }
-            button { disabled: !can_back, onclick: back, {t(lang, "nav.back")} }
-            button { disabled: !can_forward, onclick: forward, {t(lang, "nav.forward")} }
+            button { "aria-keyshortcuts": keys(Command::Back), disabled: !can_back, onclick: back, {t(lang, "nav.back")} }
+            button { "aria-keyshortcuts": keys(Command::Forward), disabled: !can_forward, onclick: forward, {t(lang, "nav.forward")} }
             div { class: "spacer" }
             if dirty {
                 // The marker carries a word (RFC-080 §5.4.1): the dot is for the eye, the word is the marker.
@@ -72,6 +77,7 @@ pub fn Toolbar(
                 button {
                     class: "toolbar-icon-btn",
                     disabled: !search_available,
+                    "aria-keyshortcuts": keys(Command::Search),
                     title: "{search_title}",
                     "aria-label": "{search_title}",
                     onclick: move |_| {
@@ -93,6 +99,17 @@ pub fn Toolbar(
                     onclick: move |_| on_settings.call(()),
                     span { "aria-hidden": "true", "\u{2699} " }
                     {t(lang, "menu.settings")}
+                }
+                // The door to every action and every key (RFC-081 §3.3a): a door must be visible. Last in the row,
+                // so it is the last to wrap away.
+                button {
+                    class: "toolbar-quick-actions-btn",
+                    id: "toolbar-quick-actions-btn",
+                    "aria-keyshortcuts": keys(Command::QuickActions),
+                    "data-focus-return": "toolbar-quick-actions-btn",
+                    onclick: move |_| on_quick_actions.call(()),
+                    span { "aria-hidden": "true", "\u{2630} " }
+                    {t(lang, "palette.title")}
                 }
             }
         }

@@ -82,6 +82,7 @@ fn page() -> Element {
                     on_search: move |()| {},
                     on_settings: move |()| {},
                     on_open_recent: move |()| {},
+                    on_quick_actions: move |()| {},
                 }
                 DocumentSurfaces {
                     class: "body", session, draft, status,

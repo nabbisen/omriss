@@ -34,6 +34,7 @@ fn host() -> Element {
         search_open: use_signal(|| false),
         search_epoch: use_signal(|| 0),
         palette_open: use_signal(|| false),
+        palette_start: use_signal(omriss_components::PaletteStart::default),
         preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
         notices: use_signal(Vec::new),
@@ -141,6 +142,25 @@ fn every_command_changes_something_you_can_see() {
         assert!(*ctx.palette_open.peek(), "Quick Actions opens");
         ran_it(Command::QuickActions);
         assert!(!*ctx.palette_open.peek(), "and closes");
+        // "All keyboard shortcuts" is Quick Actions, opened at the list of keys (RFC-081 §3.3a).
+        ran_it(Command::KeyboardShortcuts);
+        assert!(
+            *ctx.palette_open.peek(),
+            "the list of keys opens in Quick Actions"
+        );
+        assert_eq!(
+            *ctx.palette_start.peek(),
+            omriss_components::PaletteStart::AllKeys
+        );
+        ran_it(Command::QuickActions);
+        assert!(!*ctx.palette_open.peek(), "and closes");
+        ran_it(Command::QuickActions);
+        assert_eq!(
+            *ctx.palette_start.peek(),
+            omriss_components::PaletteStart::Actions,
+            "the next opening is at the actions again"
+        );
+        ran_it(Command::QuickActions);
 
         // Open recent (RFC-083 §15 item 6): the list opens, and closing it is Esc's.
         ran_it(Command::OpenRecent);
@@ -217,7 +237,7 @@ fn the_commands_that_need_a_dialog_run_the_handlers_the_buttons_run() {
 
 fn dispatcher_body(code: &str) -> &str {
     let start = code
-        .find("pub(crate) fn dispatch(command: Command, ctx: AppCtx) {")
+        .find("pub(crate) fn dispatch(command: Command, mut ctx: AppCtx) {")
         .expect("the dispatcher");
     let end = start + code[start..].find("\n}\n").expect("its end");
     &code[start..end]
@@ -392,4 +412,75 @@ fn there_is_one_way_to_go_back_and_forward() {
     .to_string();
     assert!(body.contains("Command::Back => go(Direction::Back,"));
     assert!(body.contains("Command::Forward => go(Direction::Forward,"));
+}
+
+// ── RFC-081 §11.1.6: the one check, run against the real dispatcher ──────────────────────
+
+/// A context with the welcome page: no document is open.
+fn with_welcome(body: impl FnOnce(AppCtx)) {
+    with_ctx(|ctx| {
+        let mut session = ctx.session;
+        session.set(EditorSession::new_empty());
+        body(ctx);
+    });
+}
+
+/// **Enabled if and only if it acts.** For every command, in the states the application is in: the dispatcher
+/// refuses exactly the commands `refusal` names, says why on the status line (the sentence Quick Actions shows
+/// under the command), and leaves everything else as it was. A command `refusal` lets through is run in
+/// `every_command_changes_something_you_can_see`.
+#[test]
+fn a_refused_command_says_why_and_changes_nothing_else() {
+    use omriss_ui::{Situation, refusal};
+    with_welcome(|ctx| {
+        let situation = Situation::of(&ctx.session.peek(), false);
+        assert!(!situation.document_open);
+        let mut refused = 0;
+        for command in Command::ALL {
+            let Some(why) = refusal(*command, &situation) else {
+                continue;
+            };
+            let mut status = ctx.status;
+            status.set(String::new());
+            let source = ctx.session.peek().source().to_string();
+            dispatch(*command, ctx);
+            assert_eq!(*ctx.status.peek(), why, "{command:?} says why");
+            assert_eq!(
+                ctx.session.peek().source(),
+                source,
+                "{command:?} changes nothing"
+            );
+            assert!(!*ctx.search_open.peek(), "{command:?}");
+            assert!(!*ctx.preview_open.peek(), "{command:?}");
+            assert!(!ctx.session.peek().is_raw(), "{command:?}");
+            refused += 1;
+        }
+        assert!(
+            refused >= 6,
+            "only {refused} commands are refused with no document"
+        );
+    });
+}
+
+/// The reason is in the status line in the user's words, never a catalog key.
+#[test]
+fn the_reason_on_the_status_line_is_in_words() {
+    with_welcome(|ctx| {
+        dispatch(Command::Search, ctx);
+        let said = ctx.status.peek().clone();
+        assert_eq!(said, "palette.why.no_document");
+        assert_eq!(omriss_ui::i18n::t(Locale::En, &said), "Open a file first.");
+    });
+}
+
+/// Nothing runs before the check: it is the first thing the dispatcher does.
+#[test]
+fn the_dispatcher_asks_the_one_check_before_anything_else() {
+    let code = omriss_source_text::without_test_modules(include_str!("../dispatch.rs"));
+    let body = dispatcher_body(&code);
+    let check = body
+        .find("refusal(command, &situation)")
+        .expect("the check");
+    let first_arm = body.find("match command {").expect("the match");
+    assert!(check < first_arm, "the check is after the first arm");
 }

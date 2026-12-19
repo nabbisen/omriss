@@ -30,7 +30,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,quickactions,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -1776,6 +1776,54 @@ function Run-Clarity {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-081 section 3.3, 3.3a (item 11, PR 2): Quick Actions as the help utility, as the page is drawn.
+function Run-QuickActions {
+    $label = 'quick actions'
+    $dir = Join-Path $work 'quickactions'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'quick.md'
+    Write-Bytes $md ("# Quick`n`nSome text.`n`n## Inside`n`nMore text.`n")
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    try {
+        Start-Omriss $Exe '' $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector(".welcome")' 60)) { throw 'no welcome screen' }
+        $hint = [string](Invoke-Cdp '(document.querySelector(".welcome-quick-actions")||{}).innerText||"none"')
+        if ($hint -notmatch 'press Ctrl\+P to find any action') { throw ('the welcome page says "' + $hint + '"') }
+        Add-Result ($label + ': welcome line') 'pass' ('the welcome page says: ' + $hint)
+        Stop-Omriss
+
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        Focus-Field $Section 90
+        $door = [string](Invoke-Cdp '(document.querySelector("#toolbar-quick-actions-btn")||{}).innerText||"none"')
+        if ($door -notmatch 'Quick Actions') { throw ('the toolbar button says "' + $door + '"') }
+        $keys = [string](Invoke-Cdp '[].map.call(document.querySelectorAll("header.toolbar button[aria-keyshortcuts]"), function(b){ return b.innerText.trim().split(/\s+/).slice(-1)[0] + "=" + b.getAttribute("aria-keyshortcuts"); }).join(" ")')
+        foreach ($want in 'Save=Control+S', 'Undo=Control+Z', 'Search=Control+F', 'Actions=Control+P') { if ($keys -notmatch [regex]::Escape($want)) { throw ('aria-keyshortcuts: no ' + $want + ' in: ' + $keys) } }
+        Click-Js '(document.querySelector("#toolbar-quick-actions-btn"))' 20 'the Quick Actions button'
+        if (-not (Wait-Js 'document.querySelector(".palette-overlay")' 15)) { throw 'the button did not open Quick Actions' }
+        $facts = [string](Invoke-Cdp '(function(){ var items = document.querySelectorAll(".palette-item"); var noDesc = [].filter.call(items, function(i){ var d = i.querySelector(".palette-desc"); return !d || !d.innerText.trim(); }).length; var undo = [].find.call(items, function(i){ return /Take back the last change/.test(i.innerText); }); return JSON.stringify({ rows: items.length, noDesc: noDesc, undoOff: undo ? undo.getAttribute("aria-disabled") : "missing", undoWhy: undo ? ((undo.querySelector(".palette-why")||{}).innerText||"") : "", keysHere: !!document.querySelector(".palette-keys-here"), role: document.querySelectorAll(".palette-keys-here [role=option], .palette-keys-here button").length, footer: (document.querySelector(".palette-footer")||{}).innerText||"" }); })()') | ConvertFrom-Json
+        if ($facts.rows -lt 17) { throw ('only ' + $facts.rows + ' actions are listed') }
+        if ($facts.noDesc -ne 0) { throw ($facts.noDesc + ' actions have no line saying what they do') }
+        if ($facts.undoOff -ne 'true' -or $facts.undoWhy -notmatch 'nothing to undo') { throw ('Undo is not dimmed with its reason: ' + $facts.undoOff + ' / ' + $facts.undoWhy) }
+        if (-not $facts.keysHere -or $facts.role -ne 0) { throw 'Keys here is missing, or it is made of controls' }
+        if ($facts.footer -notmatch 'Enter run' -or $facts.footer -notmatch 'Ctrl\+P') { throw ('the footer says: ' + $facts.footer) }
+        Add-Result ($label + ': the list') 'pass' ($facts.rows + ' actions, each with its line; Undo dimmed with: ' + $facts.undoWhy + '; Keys here is information; footer: ' + $facts.footer)
+        foreach ($win in @(1080, 720), @(720, 480)) {
+            $r = New-Object Win+RECT
+            [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+            [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $win[0], $win[1], $true)
+            Start-Sleep -Seconds 2
+            Test-Fits ('quick-actions-' + $win[0] + 'x' + $win[1])
+        }
+        Click-Js '([].find.call(document.querySelectorAll(".palette-item"), function(i){ return /every keyboard shortcut/.test(i.innerText); }))' 20 'the All keyboard shortcuts row'
+        if (-not (Wait-Js 'document.querySelectorAll(".palette-keycap").length > 10 && /The Document Map/.test(document.querySelector(".palette-list").innerText)' 15)) { throw 'the keys were not listed' }
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".palette-overlay")' 15)) { throw 'Esc did not close Quick Actions' }
+        Add-Result ($label + ': all keyboard shortcuts') 'pass' 'the row lists every key by area, and Esc closes Quick Actions'
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 function Look-At-Page {
     [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)
     $text = ((Page-Text) -replace '\s+', ' ')
@@ -1890,6 +1938,7 @@ try {
             'colors' { Run-Colors }
             'writing' { Run-Writing }
             'clarity' { Run-Clarity }
+            'quickactions' { Run-QuickActions }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

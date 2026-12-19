@@ -150,6 +150,7 @@ fn page() -> Element {
                     on_search: move |()| {},
                     on_settings: move |()| {},
                     on_open_recent: move |()| {},
+                    on_quick_actions: move |()| {},
                 }
                 DocumentSurfaces {
                     class: "body", session, draft, status,
@@ -176,6 +177,8 @@ fn page() -> Element {
                 }
                 CommandPalette {
                     locale, map_visible: true,
+                    situation: omriss_ui::Situation::of(&omriss_ui::EditorSession::open("# One\n".to_string(), None).unwrap(), false),
+                    search_open: false,
                     on_close: move |()| {},
                     on_execute: move |_| {},
                 }

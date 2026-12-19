@@ -268,6 +268,18 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/clarity -Items clarity
 
+      # Quick Actions as the help utility (RFC-081 §3.3, §3.3a): the toolbar's button, a line for every action, what
+      # cannot run dimmed with its reason, Keys here, the footer, aria-keyshortcuts, All keyboard shortcuts. A build
+      # before it FAILS at the first step.
+      - name: Quick Actions - the help utility
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/quickactions -Items quickactions
+
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
       # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control.
       - name: Z undoes and Y redoes on every layout

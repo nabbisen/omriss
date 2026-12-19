@@ -727,9 +727,29 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .palette-item:hover,
 .palette-item:focus-visible,
 .palette-item--active { background: var(--accent-soft); }
-.palette-title { flex: 1; font-size: 0.875rem; }
-.palette-shortcut { font-size: 0.8125rem; font-family: ui-monospace, monospace; }
+/* RFC-081 §3.3: title, one line saying what it does, and (when it cannot run now) why. */
+.palette-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
+.palette-title { font-size: 0.875rem; }
+.palette-desc { font-size: 0.8125rem; color: var(--text); }
+.palette-why { font-size: 0.8125rem; color: var(--text); font-weight: 600; }
+.palette-item--disabled .palette-title,
+.palette-item--disabled .palette-desc { opacity: 0.8; }
+.palette-item--disabled { cursor: default; }
+.palette-shortcut { font-size: 0.8125rem; font-family: ui-monospace, monospace; flex-shrink: 0; }
 .palette-empty { padding: 0.75rem;}
+.palette-group {
+  margin: 0.625rem 0.75rem 0.25rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em;
+}
+.palette-area-name { margin: 0.5rem 0.75rem 0.125rem; font-size: 0.8125rem; font-weight: 600; }
+.palette-keys { list-style: none; margin: 0; padding: 0 0.75rem; }
+.palette-keys li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.125rem 0; font-size: 0.8125rem; }
+.palette-keycap {
+  flex: 0 0 6rem; font-family: ui-monospace, monospace; font-size: 0.8125rem; font-weight: 600;
+}
+.palette-footer {
+  margin: 0; padding: 0.5rem 1rem; font-size: 0.8125rem;
+  border-top: 1px solid var(--panel-edge);
+}
 
 /* ── M5 additions (RFC-023..026) ────────────────────────────────────────── */
 

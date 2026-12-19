@@ -273,6 +273,51 @@ pub fn binding_label(binding: &Binding, platform: Platform) -> String {
     parts.join("+")
 }
 
+/// Every way of writing every key a command has, for the search of Quick Actions: `Ctrl+Y Ctrl+Shift+Z`.
+pub fn all_labels(command: Command, platform: Platform) -> Vec<String> {
+    BINDINGS
+        .iter()
+        .filter(|b| b.command == command)
+        .map(|b| binding_label(b, platform))
+        .collect()
+}
+
+/// The `aria-keyshortcuts` value of a command (WAI-ARIA 1.2): each key as the platform's modifier names it
+/// (`Control+Shift+S`, `Meta+S`), separated by spaces. Derived from the table, so a screen reader announces
+/// what works and nothing else (RFC-081 §3.3a).
+pub fn aria_keyshortcuts(command: Command, platform: Platform) -> Option<String> {
+    let keys: Vec<String> = BINDINGS
+        .iter()
+        .filter(|b| b.command == command)
+        .map(|b| {
+            let mut parts: Vec<String> = Vec::new();
+            if b.primary {
+                parts.push(
+                    match platform {
+                        Platform::Mac => "Meta",
+                        Platform::Other => "Control",
+                    }
+                    .into(),
+                );
+            }
+            if b.shift {
+                parts.push("Shift".into());
+            }
+            if b.alt {
+                parts.push("Alt".into());
+            }
+            parts.push(match b.key {
+                BoundKey::Letter(c) => c.to_ascii_uppercase().to_string(),
+                BoundKey::Named(Code::Escape) => "Escape".into(),
+                BoundKey::Named(Code::Backquote) => "`".into(),
+                BoundKey::Named(other) => format!("{other:?}"),
+            });
+            parts.join("+")
+        })
+        .collect();
+    (!keys.is_empty()).then(|| keys.join(" "))
+}
+
 /// The label of a command's first key, if it has one.
 pub fn shortcut_label(command: Command, platform: Platform) -> Option<String> {
     BINDINGS

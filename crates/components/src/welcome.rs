@@ -4,7 +4,8 @@
 //! list so returning users can quickly re-open their last document.
 
 use dioxus::prelude::*;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::{Locale, t, t_args};
+use omriss_ui::{Command, Platform, shortcut_label};
 
 #[component]
 pub fn WelcomeScreen(
@@ -19,6 +20,8 @@ pub fn WelcomeScreen(
 ) -> Element {
     let lang = *locale.read();
     let recents = recent_files.read().clone();
+    let quick_actions_key =
+        shortcut_label(Command::QuickActions, Platform::current()).unwrap_or_default();
 
     rsx! {
         main { class: "welcome", "aria-label": t(lang, "focused_content.title"),
@@ -70,6 +73,11 @@ pub fn WelcomeScreen(
                     }
                 } else {
                     p { class: "hint-text welcome-hint", {t(lang, "welcome.hint")} }
+                }
+                // The one key worth learning, where a new user looks first (RFC-081 §3.3a). The key is read from
+                // the binding table, so it is the one that works.
+                p { class: "hint-text welcome-hint welcome-quick-actions",
+                    {t_args(lang, "welcome.quick_actions", &[("key", &quick_actions_key)])}
                 }
             }
         }

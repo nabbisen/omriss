@@ -436,6 +436,7 @@ fn each_documented_key_is_on_a_row_about_its_command() {
             | Command::DocumentStatistics
             | Command::Settings
             | Command::OpenRecent
+            | Command::KeyboardShortcuts
             | Command::CloseSearch => &[],
         }
     };

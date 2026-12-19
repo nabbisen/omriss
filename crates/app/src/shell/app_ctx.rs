@@ -75,6 +75,8 @@ pub(crate) struct AppCtx {
     pub search_epoch: Signal<u32>,
     /// Whether Quick Actions is open.
     pub palette_open: Signal<bool>,
+    /// What Quick Actions opens at (RFC-081 §3.3).
+    pub palette_start: Signal<omriss_components::PaletteStart>,
     /// Whether the Markdown preview is shown.
     pub preview_open: Signal<bool>,
     /// The one in-memory copy of the settings, loaded at start (RFC-083 §10.5).

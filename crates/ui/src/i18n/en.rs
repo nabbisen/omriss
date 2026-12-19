@@ -394,9 +394,137 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("overview.card.items_one", "1 item"),
     ("overview.card.subsections", "{count} subsections"),
     ("overview.card.subsections_one", "1 subsection"),
+    ("palette.area.everywhere", "Everywhere"),
+    ("palette.area.file_text", "The plain file text"),
+    ("palette.area.map", "The Document Map"),
+    ("palette.area.overview", "The overview"),
+    ("palette.area.search", "The search panel"),
+    ("palette.area.writing", "The Writing Area"),
+    (
+        "palette.desc.app.settings",
+        "Change the language, text size, colors and more.",
+    ),
+    ("palette.desc.edit.redo", "Bring back what Undo took back."),
+    (
+        "palette.desc.edit.undo",
+        "Take back the last change, or the typing not yet applied.",
+    ),
+    ("palette.desc.file.new", "Start a new, empty document."),
+    (
+        "palette.desc.file.open",
+        "Choose a Markdown or JSON file to work on.",
+    ),
+    (
+        "palette.desc.file.open_recent",
+        "Pick one of the files you opened lately.",
+    ),
+    ("palette.desc.file.save", "Save the document to its file."),
+    (
+        "palette.desc.file.save_as",
+        "Save the document to a file you choose.",
+    ),
+    (
+        "palette.desc.help.keys",
+        "See every keyboard shortcut, grouped by where it works.",
+    ),
+    (
+        "palette.desc.nav.back",
+        "Return to the section you were in before.",
+    ),
+    (
+        "palette.desc.nav.forward",
+        "Go on to the section you came back from.",
+    ),
+    (
+        "palette.desc.nav.parent",
+        "Leave this section for the one that holds it.",
+    ),
+    (
+        "palette.desc.search.open",
+        "Look for words in the headings, keys and text.",
+    ),
+    (
+        "palette.desc.view.document_map",
+        "Show or hide the list of sections beside the text.",
+    ),
+    (
+        "palette.desc.view.preview",
+        "Show this section as it will look when rendered.",
+    ),
+    (
+        "palette.desc.view.raw",
+        "Show the file as it is written, or return to the sections.",
+    ),
+    (
+        "palette.desc.view.stats",
+        "Say in the status bar how many words and sections there are.",
+    ),
+    ("palette.disabled", "Not available now"),
+    (
+        "palette.footer",
+        "↑ ↓ choose  ·  Enter run  ·  Esc close  ·  {key} open or close this list",
+    ),
+    ("palette.group.app", "The application"),
+    ("palette.group.edit", "Edit"),
+    ("palette.group.file", "File"),
+    ("palette.group.navigation", "Moving around"),
+    ("palette.group.search", "Search"),
+    ("palette.group.view", "View"),
+    ("palette.key.file_text.leave", "Leave the plain file text"),
+    (
+        "palette.key.map.ends",
+        "Go to the first or the last section",
+    ),
+    (
+        "palette.key.map.fold",
+        "Close or open a section's subsections",
+    ),
+    ("palette.key.map.move", "Move between sections"),
+    ("palette.key.map.open", "Open the section"),
+    (
+        "palette.key.overview.open",
+        "Open the chosen card's section",
+    ),
+    ("palette.key.overview.select", "Choose a card"),
+    (
+        "palette.key.search.again",
+        "Put the cursor back in the search field",
+    ),
+    ("palette.key.search.close", "Close the search panel"),
+    (
+        "palette.key.undo_contract",
+        "Undo takes back all the typing not yet applied; Redo waits until it is",
+    ),
+    ("palette.key.writing.tab", "Move on to the next control"),
+    (
+        "palette.key.writing.up",
+        "Go up one level (your typing is applied first)",
+    ),
+    ("palette.keys.back", "Back to the list of actions"),
+    ("palette.keys.intro", "Each key and where it works."),
+    ("palette.keys.title", "All keyboard shortcuts"),
+    ("palette.keys_here", "Keys here"),
     ("palette.no_results", "No matching commands."),
     ("palette.placeholder", "Search actions\u{2026}"),
     ("palette.title", "Quick Actions"),
+    ("palette.why.no_document", "Open a file first."),
+    ("palette.why.nothing_to_redo", "There is nothing to redo."),
+    (
+        "palette.why.nothing_to_undo",
+        "There is nothing to undo yet.",
+    ),
+    (
+        "palette.why.nowhere_back",
+        "There is no earlier section to go back to.",
+    ),
+    (
+        "palette.why.nowhere_forward",
+        "There is no later section to go forward to.",
+    ),
+    (
+        "palette.why.preview_needs_section",
+        "Open a section first: the preview shows one section.",
+    ),
     ("preview.remote.label", "Remote image not loaded"),
     ("preview.remote.load", "Load remote images"),
     (
@@ -745,6 +873,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "welcome.hint",
         "Open or create a Markdown file to get started.",
+    ),
+    (
+        "welcome.quick_actions",
+        "…or press {key} to find any action.",
     ),
     ("welcome.tagline", "Think in layers. Write in Markdown."),
 ];

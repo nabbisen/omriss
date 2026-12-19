@@ -101,8 +101,12 @@ whole document or only the focused section and what is under it. Click a result 
 file, its value). The panel closes when you open, create or reload a document;
 opening it again shows your last search, run against the document now open.
 
-**Quick Actions** — floating overlay; type to filter all actions by name.
-Click or press Enter on a result to run the command.
+**Quick Actions** — a list of every action, opened by the **Quick Actions** button in the toolbar (beside
+Settings) or by **Ctrl+P**. Each action has a name, a line saying what it does, and its keys. Type to find an
+action by its name, by what it does, or by its key (typing `ctrl+s` finds Save). An action that cannot run now is
+still listed, dimmed, with the reason under it ("Open a file first."). With nothing typed, the list opens with
+**Keys here**: the keys that work where you were. Click or press Enter on an action to run it.
+**All keyboard shortcuts** lists every key, grouped by where it works.
 
 **Hide Document Map** / **Show Document Map** — the **« Hide** button in the
 map's header and, while the map is hidden, the **» Map** strip at the left edge
@@ -111,6 +115,53 @@ Showing the map with the strip puts the keyboard in the map. It has no shortcut 
 its own yet.
 
 **Settings** — header menu for switching the GUI language.
+
+## Keys here
+
+Quick Actions opens with the keys of the place you were in, and the ones that work everywhere. They are
+information, not actions: they are listed in Quick Actions as a list, and here.
+
+### Everywhere
+
+| Key | Action |
+|------|--------|
+| Ctrl+Z | Undo takes back all the typing not yet applied; Redo waits until it is |
+
+### The overview
+
+| Key | Action |
+|------|--------|
+| ↑ ↓ | Choose a card |
+| Enter | Open the chosen card's section |
+
+### The Document Map
+
+| Key | Action |
+|------|--------|
+| ↑ ↓ | Move between sections |
+| ← → | Close or open a section's subsections |
+| Home End | Go to the first or the last section |
+| Enter | Open the section |
+
+### The Writing Area
+
+| Key | Action |
+|------|--------|
+| Esc | Go up one level (your typing is applied first) |
+| Tab | Move on to the next control |
+
+### The plain file text
+
+| Key | Action |
+|------|--------|
+| Esc | Leave the plain file text |
+
+### The search panel
+
+| Key | Action |
+|------|--------|
+| Esc | Close the search panel |
+| Ctrl+F | Put the cursor back in the search field |
 
 ## Tab and Focus Order
 

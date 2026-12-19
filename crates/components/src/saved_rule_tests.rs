@@ -107,6 +107,7 @@ fn toolbar_app() -> Element {
             on_search: move |()| {},
             on_settings: move |()| {},
             on_open_recent: move |()| {},
+            on_quick_actions: move |()| {},
         }
     }
 }

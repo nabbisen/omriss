@@ -19,13 +19,16 @@ pub struct CommandSpec {
     /// i18n key whose value is the human-readable command title. Empty for a command
     /// that is never shown by name (the ones that are only a key).
     pub title_key: &'static str,
+    /// i18n key whose value is the one-line description Quick Actions shows under the title (RFC-081 §3.3). Empty
+    /// for a command that is not listed.
+    pub description_key: &'static str,
     /// Whether Quick Actions lists it. A command with a key and no row there (Enter on a
     /// card) is still a command.
     pub listed: bool,
 }
 
 macro_rules! commands {
-    ($($(#[$doc:meta])* $variant:ident => ($id:literal, $title:literal, $listed:literal);)*) => {
+    ($($(#[$doc:meta])* $variant:ident => ($id:literal, $title:literal, $desc:literal, $listed:literal);)*) => {
         /// One thing the application can be asked to do.
         ///
         /// The list is in display order: Quick Actions shows the listed ones in it.
@@ -46,6 +49,7 @@ macro_rules! commands {
                         command: Command::$variant,
                         id: $id,
                         title_key: $title,
+                        description_key: $desc,
                         listed: $listed,
                     },)*
                 }
@@ -56,51 +60,53 @@ macro_rules! commands {
 
 commands! {
     /// Open a Markdown or JSON file.
-    Open => ("file.open", "menu.file.open", true);
+    Open => ("file.open", "menu.file.open", "palette.desc.file.open", true);
     /// Choose a file from the recent list (RFC-083 §15 item 6). It has no key.
-    OpenRecent => ("file.open_recent", "menu.file.open_recent", true);
+    OpenRecent => ("file.open_recent", "menu.file.open_recent", "palette.desc.file.open_recent", true);
     /// Start a new, empty document.
-    New => ("file.new", "menu.file.new", true);
+    New => ("file.new", "menu.file.new", "palette.desc.file.new", true);
     /// Commit what is being typed and save.
-    Save => ("file.save", "menu.file.save", true);
+    Save => ("file.save", "menu.file.save", "palette.desc.file.save", true);
     /// Save to a path the user chooses.
-    SaveAs => ("file.save_as", "menu.file.save_as", true);
+    SaveAs => ("file.save_as", "menu.file.save_as", "palette.desc.file.save_as", true);
     /// Undo the most recent edit.
-    Undo => ("edit.undo", "toolbar.undo", true);
+    Undo => ("edit.undo", "toolbar.undo", "palette.desc.edit.undo", true);
     /// Redo the most recently undone edit.
-    Redo => ("edit.redo", "toolbar.redo", true);
+    Redo => ("edit.redo", "toolbar.redo", "palette.desc.edit.redo", true);
     /// Back through the places the user has focused.
-    Back => ("nav.back", "nav.back", true);
+    Back => ("nav.back", "nav.back", "palette.desc.nav.back", true);
     /// Forward through the places the user has focused.
-    Forward => ("nav.forward", "nav.forward", true);
+    Forward => ("nav.forward", "nav.forward", "palette.desc.nav.forward", true);
     /// Zoom out one level, from a section to its parent or to the overview. Its key is
     /// Esc, where Esc does that: a search that is open, or the plain file text, is
     /// closed first (RFC-081 §8.3).
-    UpOneLevel => ("nav.parent", "nav.parent", true);
+    UpOneLevel => ("nav.parent", "nav.parent", "palette.desc.nav.parent", true);
     /// Show or leave the plain file text.
-    ToggleRaw => ("view.raw", "raw.title", true);
+    ToggleRaw => ("view.raw", "raw.title", "palette.desc.view.raw", true);
     /// Show or hide the Markdown preview.
-    TogglePreview => ("view.preview", "editor.preview", true);
+    TogglePreview => ("view.preview", "editor.preview", "palette.desc.view.preview", true);
     /// Hide or show the Document Map. Its title depends on the state:
     /// [`document_map_title_key`]; the one here is the shown state's.
-    ToggleDocumentMap => ("view.document_map", "view.hide_document_map", true);
+    ToggleDocumentMap => ("view.document_map", "view.hide_document_map", "palette.desc.view.document_map", true);
     /// Open the search panel and focus its field. It never closes it: Esc does (RFC-081 §9.2).
-    Search => ("search.open", "search.title", true);
+    Search => ("search.open", "search.title", "palette.desc.search.open", true);
     /// Show the document's word and section counts in the status bar.
-    DocumentStatistics => ("view.stats", "view.stats", true);
+    DocumentStatistics => ("view.stats", "view.stats", "palette.desc.view.stats", true);
     /// Open the Settings dialog (RFC-083 §15). It has no key until RFC-081 §12's set is built.
-    Settings => ("app.settings", "menu.settings", true);
+    Settings => ("app.settings", "menu.settings", "palette.desc.app.settings", true);
+    /// Show every keyboard shortcut, grouped by area (RFC-081 §3.3a, §11.1): a reference inside Quick Actions.
+    KeyboardShortcuts => ("help.keys", "palette.keys.title", "palette.desc.help.keys", true);
     /// Open or close Quick Actions. Not listed in Quick Actions: choosing it there can
     /// do nothing useful (RFC-081 §8.4). Its key stays.
-    QuickActions => ("palette.open", "palette.title", false);
+    QuickActions => ("palette.open", "palette.title", "", false);
     /// Close the search panel (Esc, while it is open). Not listed: Search only opens it.
-    CloseSearch => ("search.close", "", false);
+    CloseSearch => ("search.close", "", "", false);
     /// Open the selected card of the overview (Enter, on a card or on no control).
-    OpenCard => ("overview.open", "", false);
+    OpenCard => ("overview.open", "", "", false);
     /// Select the card before (Up).
-    PreviousCard => ("overview.previous", "", false);
+    PreviousCard => ("overview.previous", "", "", false);
     /// Select the card after (Down).
-    NextCard => ("overview.next", "", false);
+    NextCard => ("overview.next", "", "", false);
 }
 
 /// The id of the Document Map toggle in the registry (RFC-087).
@@ -117,6 +123,20 @@ pub fn document_map_title_key(visible: bool) -> &'static str {
     }
 }
 
+/// The catalog key of the group a listed command is under when Quick Actions opens with nothing typed
+/// (RFC-081 §3.3: "grouped by area"). Taken from the id's first part, so a new command is grouped by the name
+/// it already has, and one without a group fails the test below rather than landing nowhere.
+pub fn group_key(spec: &CommandSpec) -> &'static str {
+    match spec.id.split('.').next().unwrap_or("") {
+        "file" => "palette.group.file",
+        "edit" => "palette.group.edit",
+        "nav" => "palette.group.navigation",
+        "view" => "palette.group.view",
+        "search" => "palette.group.search",
+        _ => "palette.group.app",
+    }
+}
+
 /// The commands Quick Actions lists, in display order.
 pub fn listed_commands() -> Vec<CommandSpec> {
     Command::ALL
@@ -126,23 +146,36 @@ pub fn listed_commands() -> Vec<CommandSpec> {
         .collect()
 }
 
-/// The specs in `commands` whose title (looked up through `t_fn`) or id contains
-/// `query` (case-insensitive). Used by the Quick Actions filter.
+/// The specs in `commands` whose **title**, **description** (looked up through `t_fn`), **id** or **keys**
+/// (`keys_of`: every key the command has, written as shown) contain `query`, ignoring case (RFC-081 §3.3: typing
+/// "ctrl+s" finds Save). A space in the query matches a `+` in a key. Used by the Quick Actions filter.
 pub fn filter_commands(
     commands: &[CommandSpec],
     query: &str,
     t_fn: &impl Fn(&'static str) -> String,
+    keys_of: &impl Fn(Command) -> String,
 ) -> Vec<CommandSpec> {
-    if query.trim().is_empty() {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
         return commands.to_vec();
     }
-    let q = query.to_lowercase();
+    let as_key = q.split_whitespace().collect::<Vec<_>>().join("+");
     commands
         .iter()
         .filter(|spec| {
             let title = t_fn(spec.title_key).to_lowercase();
+            let description = if spec.description_key.is_empty() {
+                String::new()
+            } else {
+                t_fn(spec.description_key).to_lowercase()
+            };
             let id = spec.id.to_lowercase();
-            title.contains(&q) || id.contains(&q)
+            let keys = keys_of(spec.command).to_lowercase();
+            title.contains(&q)
+                || description.contains(&q)
+                || id.contains(&q)
+                || keys.contains(&q)
+                || keys.contains(&as_key)
         })
         .copied()
         .collect()
@@ -156,15 +189,22 @@ mod tests {
         key.to_string()
     }
 
+    fn no_keys(_: Command) -> String {
+        String::new()
+    }
+
     #[test]
     fn filter_returns_all_on_empty() {
         let all = listed_commands();
-        assert_eq!(filter_commands(&all, "", &mock_t).len(), all.len());
+        assert_eq!(
+            filter_commands(&all, "", &mock_t, &no_keys).len(),
+            all.len()
+        );
     }
 
     #[test]
     fn filter_by_id_prefix() {
-        let file_cmds = filter_commands(&listed_commands(), "file", &mock_t);
+        let file_cmds = filter_commands(&listed_commands(), "file", &mock_t, &no_keys);
         assert!(!file_cmds.is_empty());
         assert!(file_cmds.iter().all(|c| c.id.starts_with("file.")));
     }
@@ -180,7 +220,18 @@ mod tests {
             if spec.listed {
                 for locale in [Locale::En, Locale::Ja] {
                     assert_ne!(t(locale, spec.title_key), spec.title_key, "{}", spec.id);
+                    // A one-line description (RFC-081 §3.3), in both languages.
+                    assert!(!spec.description_key.is_empty(), "{}", spec.id);
+                    let d = t(locale, spec.description_key);
+                    assert_ne!(d, spec.description_key, "{} {locale:?}", spec.id);
+                    assert!(
+                        !d.contains('\n') && d.chars().count() <= 90,
+                        "{}: {d}",
+                        spec.id
+                    );
                 }
+            } else {
+                assert!(spec.description_key.is_empty(), "{}", spec.id);
             }
         }
         for key in ["view.hide_document_map", "view.show_document_map"] {
@@ -195,6 +246,48 @@ mod tests {
         let before = ids.len();
         ids.dedup();
         assert_eq!(before, ids.len());
+    }
+
+    /// Every listed command is under a group that has words.
+    #[test]
+    fn every_listed_command_is_in_a_group_with_words() {
+        use crate::i18n::{Locale, t};
+        for spec in listed_commands() {
+            let group = group_key(&spec);
+            for locale in [Locale::En, Locale::Ja] {
+                assert_ne!(t(locale, group), group, "{}", spec.id);
+            }
+        }
+        assert_eq!(group_key(&Command::Save.spec()), "palette.group.file");
+        assert_eq!(group_key(&Command::Undo.spec()), "palette.group.edit");
+        assert_eq!(group_key(&Command::Search.spec()), "palette.group.search");
+    }
+
+    /// RFC-081 §3.3: typing a key finds its command, and so does a word of its description.
+    #[test]
+    fn the_filter_finds_a_command_by_its_key_and_by_its_description() {
+        use crate::i18n::{Locale, t};
+        use crate::interface::bindings::{Platform, all_labels};
+        let t_fn = |key: &'static str| t(Locale::En, key).to_string();
+        let keys = |c: Command| all_labels(c, Platform::Other).join(" ");
+        let found = |q: &str| -> Vec<Command> {
+            filter_commands(&listed_commands(), q, &t_fn, &keys)
+                .iter()
+                .map(|s| s.command)
+                .collect()
+        };
+        assert!(found("ctrl+s").contains(&Command::Save));
+        assert!(found("Ctrl+Shift+S").contains(&Command::SaveAs));
+        assert!(
+            found("ctrl s").contains(&Command::Save),
+            "a space is a plus"
+        );
+        assert!(
+            found("take back").contains(&Command::Undo),
+            "by its description"
+        );
+        assert!(found("recent").contains(&Command::OpenRecent));
+        assert!(found("zzzzz").is_empty());
     }
 
     /// RFC-081 §8.4: Quick Actions does not list itself.

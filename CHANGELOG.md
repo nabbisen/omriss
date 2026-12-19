@@ -8,6 +8,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Quick Actions is the help utility** (RFC-081 §3.3, §3.3a, 0.19.0 item 11, PR 2). The toolbar has a **Quick
+  Actions** button with its word, beside Settings, and the welcome page says which key finds any action ("…or press
+  Ctrl+P to find any action"). Every action in the list has **a line saying what it does** and its keys. An action
+  that cannot run now is **listed, dimmed, with the reason** ("Open a file first.", "There is nothing to undo
+  yet."); the reason comes from the same check that refuses the action, so the list and the key cannot disagree. The
+  search finds an action by its name, by what it does, or by its key (typing `ctrl+s` finds Save). With nothing
+  typed, the actions are grouped by area, with **Keys here** (the keys that work where you were, and what Undo does
+  with typing not yet applied), and a footer that says its own keys. **All keyboard shortcuts** is a new action that
+  lists every key by where it works. The toolbar's buttons carry their keys for screen readers
+  (`aria-keyshortcuts`, from the same table). **Changed:** the Preview now says it needs a section open (it used to
+  turn on out of sight in the overview); a refused action says why on the status line.
 - **Clearer text and controls** (RFC-080 §5.4, 0.19.0 item 10, PR 5). **The unsaved marker is a word**, not only a
   dot: the toolbar says "Unsaved", and a draft the section does not hold yet says "Edits not applied yet" (the two
   are named differently). **Search and "Up one level" say their names** beside their icons (a tooltip is never the

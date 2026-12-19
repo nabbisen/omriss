@@ -466,6 +466,8 @@ fn palette() -> Element {
         CommandPalette {
             locale: use_signal(move || locale),
             map_visible: shown,
+            situation: omriss_ui::Situation::of(&omriss_ui::EditorSession::open("# One\n".to_string(), None).unwrap(), false),
+            search_open: false,
             on_close: move |()| {},
             on_execute: move |_| {},
         }

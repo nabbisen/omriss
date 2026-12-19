@@ -94,7 +94,7 @@ mod welcome;
 
 pub use breadcrumb::Breadcrumb;
 pub use chord::{chord, chord_of, input_method_has_the_key};
-pub use command_palette::CommandPalette;
+pub use command_palette::{CommandPalette, PaletteStart};
 pub use confirm_delete_dialog::{ConfirmDeleteChoice, ConfirmDeleteDialog};
 pub use document_colors::{DocumentColors, colors_head};
 pub use document_language::DocumentLanguage;

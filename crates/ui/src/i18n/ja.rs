@@ -401,9 +401,128 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("overview.card.items_one", "1件"),
     ("overview.card.subsections", "小見出し{count}件"),
     ("overview.card.subsections_one", "小見出し1件"),
+    ("palette.area.everywhere", "どこでも"),
+    ("palette.area.file_text", "ファイルのテキスト"),
+    ("palette.area.map", "ドキュメントマップ"),
+    ("palette.area.overview", "全体表示"),
+    ("palette.area.search", "検索パネル"),
+    ("palette.area.writing", "書くための領域"),
+    (
+        "palette.desc.app.settings",
+        "言語、文字の大きさ、色などを変えます。",
+    ),
+    ("palette.desc.edit.redo", "取り消したことをもとに戻します。"),
+    (
+        "palette.desc.edit.undo",
+        "直前の変更、またはまだ反映されていない入力を取り消します。",
+    ),
+    ("palette.desc.file.new", "新しい空の文書を始めます。"),
+    (
+        "palette.desc.file.open",
+        "Markdown か JSON のファイルを選んで開きます。",
+    ),
+    (
+        "palette.desc.file.open_recent",
+        "最近開いたファイルから選びます。",
+    ),
+    ("palette.desc.file.save", "文書をそのファイルに保存します。"),
+    (
+        "palette.desc.file.save_as",
+        "文書を、選んだファイルに保存します。",
+    ),
+    (
+        "palette.desc.help.keys",
+        "すべてのキーボードショートカットを、使う場所ごとに表示します。",
+    ),
+    ("palette.desc.nav.back", "前にいたセクションに戻ります。"),
+    (
+        "palette.desc.nav.forward",
+        "戻ってきたセクションへ進みます。",
+    ),
+    (
+        "palette.desc.nav.parent",
+        "このセクションを出て、それを含むセクションへ移ります。",
+    ),
+    (
+        "palette.desc.search.open",
+        "見出し、キー、本文から言葉を探します。",
+    ),
+    (
+        "palette.desc.view.document_map",
+        "テキストの横のセクション一覧を表示、または隠します。",
+    ),
+    (
+        "palette.desc.view.preview",
+        "このセクションを、仕上がりのかたちで表示します。",
+    ),
+    (
+        "palette.desc.view.raw",
+        "ファイルを書かれたとおりに表示します。もう一度でセクション表示に戻ります。",
+    ),
+    (
+        "palette.desc.view.stats",
+        "語数とセクション数をステータスバーに表示します。",
+    ),
+    ("palette.disabled", "いまは使えません"),
+    (
+        "palette.footer",
+        "↑ ↓ 選ぶ  ·  Enter 実行  ·  Esc 閉じる  ·  {key} でこの一覧を開閉",
+    ),
+    ("palette.group.app", "アプリケーション"),
+    ("palette.group.edit", "編集"),
+    ("palette.group.file", "ファイル"),
+    ("palette.group.navigation", "移動"),
+    ("palette.group.search", "検索"),
+    ("palette.group.view", "表示"),
+    ("palette.key.file_text.leave", "ファイルのテキストを閉じる"),
+    ("palette.key.map.ends", "最初または最後のセクションへ移る"),
+    ("palette.key.map.fold", "サブセクションを閉じる、または開く"),
+    ("palette.key.map.move", "セクションの間を移る"),
+    ("palette.key.map.open", "セクションを開く"),
+    (
+        "palette.key.overview.open",
+        "選んだカードのセクションを開く",
+    ),
+    ("palette.key.overview.select", "カードを選ぶ"),
+    ("palette.key.search.again", "カーソルを検索欄に戻す"),
+    ("palette.key.search.close", "検索パネルを閉じる"),
+    (
+        "palette.key.undo_contract",
+        "元に戻すは、まだ反映されていない入力をすべて取り消します。やり直しは、それが反映されるまで使えません",
+    ),
+    ("palette.key.writing.tab", "次のコントロールへ移る"),
+    (
+        "palette.key.writing.up",
+        "1 つ上の階層へ(入力は先に反映されます)",
+    ),
+    ("palette.keys.back", "操作の一覧に戻る"),
+    ("palette.keys.intro", "各キーと、それが使える場所です。"),
+    ("palette.keys.title", "すべてのキーボードショートカット"),
+    ("palette.keys_here", "ここで使えるキー"),
     ("palette.no_results", "該当するコマンドがありません。"),
     ("palette.placeholder", "アクションを検索…"),
     ("palette.title", "クイックアクション"),
+    ("palette.why.no_document", "先にファイルを開いてください。"),
+    (
+        "palette.why.nothing_to_redo",
+        "やり直せることはありません。",
+    ),
+    (
+        "palette.why.nothing_to_undo",
+        "取り消せることはまだありません。",
+    ),
+    (
+        "palette.why.nowhere_back",
+        "戻れる前のセクションはありません。",
+    ),
+    (
+        "palette.why.nowhere_forward",
+        "進める次のセクションはありません。",
+    ),
+    (
+        "palette.why.preview_needs_section",
+        "先にセクションを開いてください。プレビューは 1 つのセクションを表示します。",
+    ),
     ("preview.remote.label", "リモート画像は読み込まれていません"),
     ("preview.remote.load", "リモート画像を読み込む"),
     (
@@ -752,6 +871,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "welcome.hint",
         "Markdown ファイルを開くか、新規作成してください。",
+    ),
+    (
+        "welcome.quick_actions",
+        "…または {key} で、あらゆる操作を探せます。",
     ),
     ("welcome.tagline", "レイヤーで考える。Markdownで書く。"),
 ];

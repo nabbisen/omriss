@@ -176,6 +176,10 @@ pub(super) fn views() -> Vec<View> {
         steps: vec![Step::Run(command)],
         ..view(name, marker, file)
     };
+    let steps_view = |name, marker, file, commands: &[Command]| View {
+        steps: commands.iter().map(|c| Step::Run(*c)).collect(),
+        ..view(name, marker, file)
+    };
     let dialog = |name, state| View {
         steps: vec![Step::Dialog(state)],
         ..view(name, "modal", Markdown)
@@ -198,6 +202,33 @@ pub(super) fn views() -> Vec<View> {
             "palette-list",
             Markdown,
             Command::QuickActions,
+        ),
+        // Quick Actions with "Keys here" in each area (RFC-081 §11.2): the overview (where Up, Back, Undo and the
+        // rest are shown disabled with their reasons), the plain file text, with the search panel open, and the
+        // list of every key.
+        steps_view(
+            "quick-actions-overview",
+            "palette-list",
+            Markdown,
+            &[Command::UpOneLevel, Command::QuickActions],
+        ),
+        steps_view(
+            "quick-actions-file-text",
+            "palette-list",
+            Markdown,
+            &[Command::ToggleRaw, Command::QuickActions],
+        ),
+        steps_view(
+            "quick-actions-search",
+            "palette-list",
+            Markdown,
+            &[Command::Search, Command::QuickActions],
+        ),
+        steps_view(
+            "quick-actions-keys",
+            "palette-list",
+            Markdown,
+            &[Command::KeyboardShortcuts],
         ),
         run(
             "map-hidden",
