@@ -27,9 +27,18 @@ pub fn OverviewPane(
     let sel = *selected_card.read();
     // How many times Up or Down moved the highlight from a card: each is one move of the keyboard with it.
     let mut moves = use_signal(|| 0u32);
+    // Which pane this is: a pane built again (back to the overview from a section) counts its moves from none, but the
+    // page's script remembers the last request it served, so a request is told apart by the pane as well as the move
+    // (RFC-081 §13 item 3). Otherwise the first Down after returning asks what the script has already given.
+    let pane = use_hook(|| {
+        static PANES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        PANES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    });
+
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Writing);
 
     rsx! {
-        main { class: "main-pane", "aria-label": t(lang, "focused_content.title"), "data-focus-area": "writing",
+        main { class: "main-pane", "aria-label": t(lang, "focused_content.title"), "data-focus-area": "writing", onfocusin: focus_in,
             if items.is_empty() {
                 p { class: "outline-empty", {t(lang, "outline.empty")} }
                 p { class: "outline-hint", {t(lang, "outline.no-headings.hint")} }
@@ -86,7 +95,7 @@ pub fn OverviewPane(
                                     // Once for each press of Up or Down, on the card that press selected
                                     // (`focus.rs`). Not before the first: a card is not given the keyboard
                                     // for being shown.
-                                    "data-focus-take": if is_selected && *moves.read() > 0 { "card-{moves}" },
+                                    "data-focus-take": if is_selected && *moves.read() > 0 { "card-{pane}-{moves}" },
                                     class: if is_selected {
                                         "overview-card overview-card--selected"
                                     } else {

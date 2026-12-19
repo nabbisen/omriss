@@ -20,6 +20,18 @@ fn is_error_key(key: &str) -> bool {
     key.starts_with("error.")
 }
 
+/// Whether the message **waits for the reader** (RFC-080 §5.4.8, RFC-081 §13 item 1): an error, or a save the
+/// disk did not confirm. It is never replaced by a routine message (a refused key, a text size, a count of
+/// words): those have a line of their own. It goes when it is dismissed, or when a save succeeds.
+pub(crate) fn waits_for_the_reader(key: &str) -> bool {
+    is_error_key(key) || needs_dismissing(key)
+}
+
+/// A save that was confirmed: what a waiting message about a save was waiting for.
+fn settles_a_waiting_message(key: &str) -> bool {
+    key == "status.saved"
+}
+
 /// A path as text, cut after its last separator: the directory (with the separator) and the file
 /// name. Either separator counts, on every platform: a path from another system is still a path.
 pub(crate) fn split_path(path: &str) -> (&str, &str) {
@@ -56,14 +68,37 @@ pub fn StatusBar(
     let raw = session.read().is_raw();
 
     let key = status.read().clone();
+    // The message that waits for the reader is kept here while routine messages come and go in the one status slot
+    // (RFC-081 §13 item 1): every write of the slot is seen by this effect, so no writer has to know of the rule.
+    let mut waiting: Signal<Option<String>> = use_signal(|| None);
+    use_effect(move || {
+        let said = status.read().clone();
+        if waits_for_the_reader(&said) {
+            waiting.set(Some(said));
+        } else if settles_a_waiting_message(&said) {
+            waiting.set(None);
+        }
+    });
+    // What is said as the page is drawn counts before the effect has run.
+    let waiting_key: Option<String> = if waits_for_the_reader(&key) {
+        Some(key.clone())
+    } else if settles_a_waiting_message(&key) {
+        None
+    } else {
+        waiting.read().clone()
+    };
     // "Saved" was true when it was said. Once anything is unsaved the line does not repeat it.
-    let status_msg = if dirty && says_saved(&key) {
+    let routine_msg = if waits_for_the_reader(&key) || (dirty && says_saved(&key)) {
         String::new()
     } else {
         t(lang, key.as_str()).to_string()
     };
-    let is_error = is_error_key(&key);
-    let is_save_error = key == "error.save_failed";
+    let waiting_msg = waiting_key
+        .as_deref()
+        .map(|k| t(lang, k).to_string())
+        .unwrap_or_default();
+    let is_error = waiting_key.as_deref().is_some_and(is_error_key);
+    let is_save_error = waiting_key.as_deref() == Some("error.save_failed");
 
     // RFC-071: an outline change the last edit did not intend. Non-modal — the
     // edit succeeded and may be what the user meant. The region is always
@@ -99,7 +134,7 @@ pub fn StatusBar(
                     "aria-live": "assertive",
                     "aria-atomic": "true",
                     class: "status-error",
-                    {status_msg}
+                    {waiting_msg.clone()}
                     if is_save_error {
                         " "
                         button {
@@ -111,22 +146,29 @@ pub fn StatusBar(
                     // A failed save, a refused edit: it stays until it is dismissed or acted on (RFC-080 §5.4.8).
                     button {
                         class: "status-action",
-                        onclick: move |_| status.set("status.ready".into()),
+                        onclick: move |_| {
+                            waiting.set(None);
+                            status.set("status.ready".into());
+                        },
                         {t(lang, "status.dismiss")}
                     }
                 }
-            } else if needs_dismissing(&key) {
+            } else if waiting_key.is_some() {
                 span { "aria-live": "assertive", "aria-atomic": "true", class: "status-attention",
-                    {status_msg}
+                    {waiting_msg.clone()}
                     button {
                         class: "status-action",
-                        onclick: move |_| status.set("status.ready".into()),
+                        onclick: move |_| {
+                            waiting.set(None);
+                            status.set("status.ready".into());
+                        },
                         {t(lang, "status.dismiss")}
                     }
                 }
-            } else {
-                span { "aria-live": "polite", "aria-atomic": "true", {status_msg} }
             }
+            // The routine messages have their own line (a region of its own), so that a refused key is announced
+            // and the message that waits is neither replaced nor announced again.
+            span { class: "status-routine", "aria-live": "polite", "aria-atomic": "true", {routine_msg} }
             if raw {
                 span { class: "raw-badge", {t(lang, "raw.title")} }
             }

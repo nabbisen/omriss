@@ -23,6 +23,21 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Alt+← and Alt+→ are Back and Forward everywhere, and no longer the Document Map's tree's** (RFC-081 §3.6, 0.19.0 item
+  11). If you used Alt+arrows in the tree (to fold or move through the rows), use the arrows alone: ← → fold and
+  unfold, ↑ ↓ move. With Alt held, the keys now go to the application, which goes Back to the section you were in
+  or Forward again, from the map as from anywhere.
+- **Quick Actions' "Keys here" lists where you were** (RFC-081 §13): the keys of the part of the window the keyboard
+  was in when you opened it (the Writing Area, the Document Map, the overview, the plain file text), not of
+  everything on the screen. In the toolbar and the preview it lists the keys that work everywhere. The sentence about
+  Undo now says what the program does: Undo takes back the typing not yet applied, as one step, and Redo brings it back.
+- **A message that waits for you is not replaced** (RFC-080 §5.4.8, RFC-081 §13): a save that failed or could not be
+  confirmed stays on the status line, with its Dismiss button, while the messages of the keys (nowhere to go back to,
+  nothing to undo, the text size) appear on a line beside it.
+- **No key acts while the Document Map's row menu is open** (RFC-081 §13): F9, F1, Ctrl+, and the others used to
+  work through it, hiding the map under the menu or opening a dialog over it. Esc closes the menu; the other keys wait.
+- **The Writing Area is 「編集エリア」 in Japanese, everywhere** (RFC-080 §13). It had three names (ライティングエリア,
+  書くための領域, 書く場所). The note in Settings now reads 「ここで選んだ内容は、すぐに反映され、保存されます。」
 - **Pictures beside the words of the buttons** (RFC-080 §5.4a, 0.19.0 item 10, PR 6). Open, Save, Undo, Redo,
   Search, Settings, Up one level, Preview, Plain File Text, the Document Map's hide and show, the three buttons that
   add a section, and the row menu's Move up, Move down, Move inside, Move out, Rename and Delete have **a small

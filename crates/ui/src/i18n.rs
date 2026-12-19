@@ -100,34 +100,85 @@ where
 /// defect, not a silently dropped number. An argument no placeholder names
 /// is ignored. A `{` with no closing `}` is literal text.
 pub fn t_args(locale: Locale, key: &str, args: &[(&str, &str)]) -> String {
+    let args: Vec<(&str, Arg)> = args.iter().map(|(n, v)| (*n, Arg::Words(v))).collect();
+    pieces_text(&t_pieces(locale, key, &args))
+}
+
+/// What a placeholder is filled with (RFC-079 §9 item 2): words of the interface's, or the user's own text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arg<'a> {
+    /// A word, number or name the interface made: it is part of the sentence.
+    Words(&'a str),
+    /// The user's text (a file's path, a title): it is **its own element** with `lang=""`, so a screen reader
+    /// does not speak it in the interface's language.
+    Theirs(&'a str),
+}
+
+/// A part of a sentence: the interface's words, or the user's own text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    Words(String),
+    Theirs(String),
+}
+
+impl Piece {
+    /// The text of the piece, whoever's it is.
+    pub fn text(&self) -> &str {
+        match self {
+            Piece::Words(text) | Piece::Theirs(text) => text,
+        }
+    }
+}
+
+/// The pieces as one string: the sentence as it reads.
+pub fn pieces_text(pieces: &[Piece]) -> String {
+    pieces.iter().map(Piece::text).collect()
+}
+
+/// [`t_args`], with the user's text kept apart: **one rule for a sentence that holds the user's text** (RFC-079 §9
+/// item 2). The sentence is the interface's, in the interface's language; the user's part is its own piece, which
+/// the page draws as an element with `lang=""`. The words around it are the pieces of the template, joined
+/// where nothing separates them, so a sentence with no user text is one piece. Substitution is as in
+/// [`t_args`]: a single pass, a placeholder with no argument left in place, a `{` with no `}` literal.
+pub fn t_pieces(locale: Locale, key: &str, args: &[(&str, Arg)]) -> Vec<Piece> {
     let template = lookup(locale.catalog(), key)
         .or_else(|| lookup(Locale::En.catalog(), key))
         .unwrap_or(key);
-    let mut out = String::with_capacity(template.len());
+    let mut out: Vec<Piece> = Vec::new();
+    let mut words = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
+        words.push_str(&rest[..open]);
         let after = &rest[open + 1..];
         match after.find('}') {
             Some(close) => {
                 let name = &after[..close];
                 match args.iter().find(|(arg, _)| *arg == name) {
-                    Some((_, value)) => out.push_str(value),
+                    Some((_, Arg::Words(value))) => words.push_str(value),
+                    Some((_, Arg::Theirs(value))) => {
+                        if !words.is_empty() {
+                            out.push(Piece::Words(std::mem::take(&mut words)));
+                        }
+                        out.push(Piece::Theirs((*value).to_string()));
+                    }
                     None => {
-                        out.push('{');
-                        out.push_str(name);
-                        out.push('}');
+                        words.push('{');
+                        words.push_str(name);
+                        words.push('}');
                     }
                 }
                 rest = &after[close + 1..];
             }
             None => {
-                out.push('{');
+                words.push('{');
                 rest = after;
             }
         }
     }
-    out.push_str(rest);
+    words.push_str(rest);
+    if !words.is_empty() {
+        out.push(Piece::Words(words));
+    }
     out
 }
 

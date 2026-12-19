@@ -18,7 +18,9 @@ use crate::shell::app_ctx::{AppCtx, Modal};
 use crate::shell::dispatch::dispatch;
 use crate::shell::settings_dialog::handle_settings_event;
 use crate::shell::settings_notice::StartupNotices;
-use crate::storage::settings::{AppSettings, SaveWhy, SettingsNotice, SettingsStore};
+use crate::storage::settings::{
+    AppSettings, SaveWhy, SettingsNotice, SettingsStore, UnreadableWhy,
+};
 
 const MARKDOWN: &str = "# Release notes for the quarter\n\nThe first paragraph, long enough to \
 wrap in any column of an ordinary window, and then some more words so that it does.\n\n## A \
@@ -107,6 +109,9 @@ pub(super) struct View {
     steps: Vec<Step>,
     menu: Menu,
     notice: bool,
+    /// Notices that name a file of the user's: a settings file set aside, and one that could not be read
+    /// (RFC-079 §9 item 2). Long paths, which must wrap.
+    notices_naming_files: bool,
     /// The settings the app starts with; the defaults when absent.
     settings: Option<AppSettings>,
     /// Recent files that exist, with long names in a long folder: the list the Open recent dialog can show.
@@ -121,6 +126,7 @@ fn view(name: &'static str, marker: &'static str, file: File) -> View {
         steps: Vec::new(),
         menu: Menu::None,
         notice: false,
+        notices_naming_files: false,
         settings: None,
         recent_on_disk: false,
     }
@@ -387,6 +393,10 @@ pub(super) fn views() -> Vec<View> {
             notice: true,
             ..view("notice", "settings-notice", Markdown)
         },
+        View {
+            notices_naming_files: true,
+            ..view("notice-naming-files", "settings-notice", Markdown)
+        },
         unsaved("dialog-unsaved", Modal::UnsavedBeforeNew),
         unsaved("dialog-changed-outside", Modal::ExternalModified),
         dialog(
@@ -436,7 +446,23 @@ fn settle(dom: &mut VirtualDom) {
 /// The view's markup as the server-side renderer writes it.
 pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
     let start = write(dir, view.file).map_or(StartupArg::None, StartupArg::Path);
-    let notices = if view.notice {
+    let notices = if view.notices_naming_files {
+        let folder = dir.join("a-folder-name-that-is-long-enough-to-need-wrapping-in-a-notice");
+        StartupNotices(vec![
+            SettingsNotice::Unreadable {
+                why: UnreadableWhy::NotToml,
+                file: folder.join("settings.toml"),
+                kept_as: Some(folder.join("settings.toml.bak")),
+                at_start: true,
+            },
+            SettingsNotice::Unreadable {
+                why: UnreadableWhy::CannotRead(std::io::ErrorKind::PermissionDenied),
+                file: folder.join("other-settings.toml"),
+                kept_as: None,
+                at_start: false,
+            },
+        ])
+    } else if view.notice {
         StartupNotices(vec![SettingsNotice::CannotSave {
             why: SaveWhy::NoFolder,
         }])

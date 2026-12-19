@@ -35,17 +35,20 @@ pub fn PreviewPane(
         }
     });
 
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Preview);
     rsx! {
         div {
             class: "preview-pane",
             "data-focus-scope": "panel",
             "data-focus-area": "preview",
+            onfocusin: focus_in,
             role: "region",
             "aria-label": t(lang, "editor.preview"),
             div { class: "preview-header",
                 h2 { class: "preview-title", lang: "", "{title}" }
                 button {
                     class: "preview-back",
+                    "aria-keyshortcuts": crate::shortcut_attr::keys_of(omriss_ui::Command::TogglePreview),
                     autofocus: true,
                     onclick: move |_| on_close.call(()),
                     "aria-label": t(lang, "editor.source"),

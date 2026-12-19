@@ -52,8 +52,10 @@ pub fn Toolbar(
     let back = move |_| go(Direction::Back, session, draft, status);
     let forward = move |_| go(Direction::Forward, session, draft, status);
 
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Toolbar);
     rsx! {
         header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"), "data-focus-area": "toolbar",
+            onfocusin: focus_in,
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),
             button { "aria-keyshortcuts": keys(Command::Open), onclick: move |_| on_open.call(()), IconMark { icon: icon(Command::Open) } {t(lang, "menu.file.open")} }
@@ -96,6 +98,7 @@ pub fn Toolbar(
                 button {
                     class: "toolbar-settings-btn",
                     id: "toolbar-settings-btn",
+                    "aria-keyshortcuts": keys(Command::Settings),
                     // Esc closes the dialog and focus returns here, even where a click does not focus a
                     // button (RFC-059 §12.2 step 2).
                     "data-focus-return": "toolbar-settings-btn",

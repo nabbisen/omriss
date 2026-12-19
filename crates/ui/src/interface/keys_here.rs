@@ -76,24 +76,44 @@ impl Area {
     }
 }
 
-/// The areas whose keys are "here": where focus was when Quick Actions opened, as far as the window's state says.
-/// `search_open` is whether the search panel is shown; `map_visible` whether the Document Map is.
-pub fn areas_here(situation: &Situation, search_open: bool, map_visible: bool) -> Vec<Area> {
+/// A part of the window the keyboard can be in (`data-focus-area`, RFC-081 §11.1.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The toolbar.
+    Toolbar,
+    /// The Document Map.
+    Map,
+    /// The Writing Area, the overview and the plain file text.
+    Writing,
+    /// The preview.
+    Preview,
+}
+
+/// The areas whose keys are "here": **the part of the window focus was in when Quick Actions opened**, recorded at that
+/// moment (RFC-081 §11.1.7, §13 item 4), not the window's mode: with the map shown and focus in the Writing Area, the
+/// map's keys are not "here". `part` is `None` when focus has not been in any part (the Writing Area is then assumed).
+/// `search_open` is whether the search panel is shown: Esc closes it from anywhere, so its keys are always "here".
+pub fn areas_here(situation: &Situation, search_open: bool, part: Option<Part>) -> Vec<Area> {
     let mut here = Vec::new();
     if search_open {
         here.push(Area::Search);
     }
-    if situation.raw {
-        here.push(Area::FileText);
-    } else if situation.focused {
-        here.push(Area::Writing);
-        if map_visible {
-            here.push(Area::Map);
+    match part {
+        Some(Part::Map) => {
+            if situation.document_open {
+                here.push(Area::Map);
+            }
         }
-    } else if situation.document_open {
-        here.push(Area::Overview);
-        if map_visible {
-            here.push(Area::Map);
+        // The toolbar and the preview have no keys of their own: the ones that work everywhere are what is left.
+        Some(Part::Toolbar | Part::Preview) => {}
+        Some(Part::Writing) | None => {
+            if situation.raw {
+                here.push(Area::FileText);
+            } else if situation.focused {
+                here.push(Area::Writing);
+            } else if situation.document_open {
+                here.push(Area::Overview);
+            }
         }
     }
     here.push(Area::Everywhere);

@@ -41,12 +41,15 @@ for _ in $(seq "$reps"); do
   gui_key Escape; gui_wait_until "the overview" gui_tree_has "[button] 'H1 Small'"; settle
 done
 
-# back and forward: Big, then Small in the same field. Small is clicked in the Document Map (its
-# rows are not buttons to the accessibility tree, and Search is no way here: at 1 MB typing into it
-# lists every hit). The private display's window is at the origin and has one size.
-[ "$OMRISS_GUI_MODE" = private ] || gui_abort "the click on the map needs the private mode"
+# back and forward: Big, then Small in the same field. Small is opened from the Document Map by its keys
+# (Shift+F6 goes to the map, at Big's row; Down and Enter open the next row): its rows are not buttons to the
+# accessibility tree, a click at a position moves with every change of the map's layout, and Search is no way
+# here: at 1 MB typing into it lists every hit.
 gui_press button 'H1 Big'; gui_wait_until "Big" gui_tree_has "[heading] 'Big"; settle
-DISPLAY=$OMRISS_GUI_DISPLAY xdotool mousemove 60 177 click 1
+in_the_map() { python3 -W ignore -I "$GUI_DIR/atspi_focused.py" omriss --ancestors 2>/dev/null | grep -q "< \[landmark\] 'Document Map'"; }
+for _ in 1 2 3 4; do in_the_map && break; gui_key shift+F6; sleep 1.5; done
+gui_check "the keyboard is in the Document Map" in_the_map
+gui_key Down; sleep 0.5; gui_key Return
 gui_wait_until "Small" gui_tree_has "[heading] 'Small"; settle
 sleep 1; gui_focus_node entry 'Edit section text'
 specs=()

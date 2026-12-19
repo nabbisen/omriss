@@ -185,6 +185,24 @@ html, body, #main {
    when the choice does): this rule is later than the head, so it must read it and not write a size of its own
    (RFC-080 §13 item 5). */
 html { font-size: var(--root-size, 100%); }
+
+/* The user's own text inside a sentence of the interface's (a file's path in a message): its own element with
+   `lang=""` (RFC-079 §9 item 2). A long path wraps where it must, whatever its characters. */
+.users-text { overflow-wrap: anywhere; }
+
+/* The words a field of the user's text is named and described by (RFC-079 §9 item 1): they are in the
+   interface's language, and the eye sees the field. Present for a screen reader, with no box of their own. */
+.visually-hidden {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  margin: -0.0625rem;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 body, #main { font-size: 0.875rem; }
 
 .app { display: flex; flex-direction: column; height: 100vh; }

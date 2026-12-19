@@ -288,8 +288,11 @@ fn assert_the_first_paint_is_at_the_text_size_kept() {
 fn assert_the_place_is_kept_when_the_line_spacing_changes() {
     let work = Work::new();
     let lines: String = (0..400).map(|n| format!("line {n}\n")).collect();
-    let body =
-        format!("<textarea class=\"body-editor\" style=\"height: 20rem\">{lines}</textarea>");
+    // A browser may keep the place on its own when the text changes height (Chromium's scroll anchoring); not every
+    // one does. Anchoring is off here, so what is checked is the page's script and nothing else.
+    let body = format!(
+        "<textarea class=\"body-editor\" style=\"height: 20rem; overflow-anchor: none\">{lines}</textarea>"
+    );
     let mut wrong = Vec::new();
     for (from, to) in [
         ("normal", "loose"),
@@ -304,17 +307,27 @@ fn assert_the_place_is_kept_when_the_line_spacing_changes() {
             &root,
             &body,
             "const el = document.querySelector('textarea'); el.scrollTop = el.scrollHeight / 2; \
-             window.was = el.scrollTop / el.scrollHeight",
+             window.was = el.scrollTop / el.scrollHeight; window.height = el.scrollHeight",
             omriss_components::WRITING_SCRIPT,
             &format!("['mono', '{to}']"),
             "{ was: window.was, now: document.querySelector('textarea').scrollTop / document.querySelector('textarea').scrollHeight, \
-               taller: document.querySelector('textarea').scrollHeight }",
+               before: window.height, after: document.querySelector('textarea').scrollHeight }",
         );
         let value: serde_json::Value = serde_json::from_str(&found).expect("JSON");
         let (was, now) = (
             value["was"].as_f64().unwrap(),
             value["now"].as_f64().unwrap(),
         );
+        // The spacing did change the height of the text: a page whose script never ran proves nothing.
+        let (before, after) = (
+            value["before"].as_f64().unwrap(),
+            value["after"].as_f64().unwrap(),
+        );
+        if (before - after).abs() < 1.0 {
+            wrong.push(format!(
+                "{from} -> {to}: the text is {before} px tall and still is"
+            ));
+        }
         // The same place in the text, to a line (1/400 of it), and not still at the same pixels.
         if (was - now).abs() > 0.005 {
             wrong.push(format!(
@@ -342,7 +355,7 @@ fn assert_the_caret_returns_where_it_was() {
                t.className = cls; t.value = text; t.setAttribute('data-created-with-text', 'true'); \
                if ({draft}) t.setAttribute('data-draft-field', '1'); document.getElementById('main').appendChild(t); return t; }}; \
              const a = make({first:?}, {class:?}); await settle(); \
-             a.focus(); a.setSelectionRange(6, 11, 'forward'); a.dispatchEvent(new Event('keyup', {{ bubbles: true }})); \
+             a.focus(); a.setSelectionRange(6, 11, 'forward'); \
              a.remove(); await settle(); \
              const b = make({again:?}, {class:?}); await settle(); \
              window.__found = [b.selectionStart, b.selectionEnd, {mark:?}];",

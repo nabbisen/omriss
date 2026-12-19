@@ -34,6 +34,7 @@ thread_local! {
     static SESSION: Cell<Option<Signal<EditorSession>>> = const { Cell::new(None) };
     static SELECTED: Cell<Option<Signal<usize>>> = const { Cell::new(None) };
     static MAP: Cell<Option<Signal<bool>>> = const { Cell::new(None) };
+    static PART: Cell<Option<Signal<Option<omriss_ui::Part>>>> = const { Cell::new(None) };
     static REACHED_ROOT: RefCell<Vec<Code>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -57,6 +58,9 @@ fn page() -> Element {
     let request = use_signal(|| None);
     let mut map_visible = use_signal(|| true);
     let focus_claim = use_signal(|| false);
+    let focus_part = use_signal(|| None::<omriss_ui::Part>);
+    use_context_provider(|| crate::PartFocusLog(focus_part));
+    PART.with(|p| p.set(Some(focus_part)));
     SESSION.with(|s| s.set(Some(session)));
     SELECTED.with(|s| s.set(Some(selected_card)));
     MAP.with(|s| s.set(Some(map_visible)));
@@ -412,6 +416,56 @@ fn after_up_or_down_the_keyboard_goes_to_the_card_now_selected() {
     }
     // The page's script gives the keyboard once for each new request, and only to what asks.
     assert!(include_str!("focus.rs").contains("const take = (el) =>"));
+}
+
+/// RFC-081 §13 item 4: each part of the window notes itself when focus enters it, and the page reads the last one as
+/// Quick Actions opens.
+#[test]
+fn each_part_notes_itself_when_focus_enters_it() {
+    use omriss_ui::Part;
+    let mut dom = mounted();
+    let log = PART.with(|p| p.get()).expect("mounted");
+    let at = |dom: &mut VirtualDom| dom.in_scope(ScopeId::ROOT, || *log.peek());
+    assert_eq!(at(&mut dom), None, "focus has not been anywhere");
+    for (class, part) in [
+        ("toolbar", Part::Toolbar),
+        ("document-map-pane", Part::Map),
+        ("main-pane", Part::Writing),
+    ] {
+        let element = one(&dom, class);
+        crate::test_keys::focus_in(&mut dom, element);
+        assert_eq!(at(&mut dom), Some(part), "{class}");
+    }
+    // Focus entering a control inside a part (the event bubbles) is focus in the part.
+    let card = cards(&dom)[0];
+    let toolbar = one(&dom, "toolbar");
+    crate::test_keys::focus_in(&mut dom, toolbar);
+    assert_eq!(at(&mut dom), Some(Part::Toolbar));
+    crate::test_keys::focus_in(&mut dom, card);
+    assert_eq!(
+        at(&mut dom),
+        Some(Part::Writing),
+        "a card is in the Writing Area"
+    );
+}
+
+/// RFC-081 §13 item 3: the overview's moves restart with each pane. The script remembers the last request it served,
+/// so a pane built again (back from a section) must never ask what an earlier pane asked: the first Down after
+/// returning moves the keyboard.
+#[test]
+fn a_pane_built_again_never_repeats_a_request_an_earlier_pane_made() {
+    let mut asked = Vec::new();
+    for round in 0..3 {
+        let mut dom = mounted();
+        let on = cards(&dom)[selected(&mut dom)];
+        press(&mut dom, on, Code::ArrowDown);
+        let (_, n) = card_taking_focus(&dom).expect("the selected card asks for the keyboard");
+        assert!(
+            !asked.contains(&n),
+            "round {round}: the pane built again asked {n} once more"
+        );
+        asked.push(n);
+    }
 }
 
 #[test]

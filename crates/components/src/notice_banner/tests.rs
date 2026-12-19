@@ -14,11 +14,11 @@ fn host() -> Element {
     let lines = vec![
         NoticeLine {
             key: "first".into(),
-            text: "One".into(),
+            text: vec![omriss_ui::i18n::Piece::Words("One".into())],
         },
         NoticeLine {
             key: "second".into(),
-            text: "Two".into(),
+            text: vec![omriss_ui::i18n::Piece::Words("Two".into())],
         },
     ];
     rsx! {

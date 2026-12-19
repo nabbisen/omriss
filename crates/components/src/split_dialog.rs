@@ -1,5 +1,6 @@
 //! Section-title dialog for Document Map structure actions (RFC-049).
 
+use crate::field_name::FieldWords;
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 
@@ -60,11 +61,15 @@ pub fn SectionTitleDialog(
             tabindex: "-1",
             div { class: "modal",
                 h2 { id: "section-title-label", {t(lang, action.title_key())} }
+                FieldWords {
+                    id: "name-section-title",
+                    text: t(lang, "dialog.section_title.placeholder").to_string(),
+                }
                 input {
                     class: "search-input split-dialog-input",
                     lang: "",
                     r#type: "text",
-                    placeholder: t(lang, "dialog.section_title.placeholder"),
+                    "aria-labelledby": "name-section-title",
                     "data-created-with-text": "true",
                     initial_value: "{first}",
                     oninput: move |evt| title.set(evt.value()),

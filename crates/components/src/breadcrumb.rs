@@ -89,6 +89,7 @@ pub fn Breadcrumb(
             // Up one level — icon button at the right edge of the breadcrumb bar.
             button {
                 class: "breadcrumb-up",
+                "aria-keyshortcuts": crate::shortcut_attr::keys_of(omriss_ui::Command::UpOneLevel),
                 title: t(lang, "nav.up"),
                 "aria-label": t(lang, "nav.up"),
                 onclick: move |_| {

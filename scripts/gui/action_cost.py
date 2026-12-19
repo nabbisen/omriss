@@ -20,6 +20,14 @@ towards `settled`. Not shipped code.
 """
 import os, subprocess, sys, time
 
+# The modifiers of a chord are set through XKB, as every other key of the harness (`gui__xkey`, RFC-081 §12.5): on
+# Xwayland 26 a Control press injected by XTEST changes nothing, so `ctrl+z` arrived as a "z" typed into the field,
+# and the numbers below were the cost of typing a letter, with no error. `-I` leaves the script's own folder off the
+# path, so it is put on it here.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import xmods
+
 app_pid, window, display = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 TICK = os.sysconf("SC_CLK_TCK")
 WINDOW, GAP, LONG = 12.0, 0.100, 0.100
@@ -80,7 +88,19 @@ for spec in sys.argv[4:]:
     time.sleep(1.0)
     before = cpu_ticks(pids)
     t0 = time.monotonic()
-    subprocess.run(["xdotool", "key", "--window", window, key], env={**os.environ, "DISPLAY": display}, check=True)
+    env = {**os.environ, "DISPLAY": display}
+    os.environ["DISPLAY"] = display
+    mask = xmods.mask_of(key)
+    if mask:
+        xmods.lock(mask, True)
+        time.sleep(0.1)
+    try:
+        subprocess.run(["xdotool", "key", "--window", window, key], env=env, check=True)
+    finally:
+        # A failed key never leaves a modifier locked.
+        if mask:
+            time.sleep(0.1)
+            xmods.lock(mask, False)
     stretches = busy_stretches(pids, t0)
     cpu = (cpu_ticks(pids) - before) / TICK
     first = stretches[0][1] if stretches else 0.0

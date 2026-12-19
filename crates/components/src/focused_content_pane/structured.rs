@@ -22,6 +22,7 @@ use omriss_ui::{EditorSession, StructureErrorKindCatalogKey};
 use crate::draft_sync::json_edit_error_key;
 use crate::field::late::Change;
 use crate::field::{Caret, Slot, show_committed, show_text, use_draft_field};
+use crate::field_name::FieldWords;
 
 #[component]
 pub fn StructuredFocusView(
@@ -91,22 +92,20 @@ pub fn StructuredFocusView(
                         // The text area and its hidden copy are the user's text and say so alike: the
                         // language chooses the font a generic family becomes, so the copy that gives
                         // the cell its height would wrap differently from the field (RFC-079 §8.1).
+                        // Its name is the interface's words, so it is outside the element that says `lang=""`.
+                        FieldWords { id: "name-json-value", text: kind_label(lang, value_kind).to_string() }
                         div {
                             class: "structured-value-grow",
                             lang: "",
                             "data-replicated-value": "{normalize_to_lf(&draft.read())}",
-                            StringField {
-                                draft,
-                                label: kind_label(lang, value_kind),
-                                onblur: do_blur,
-                            }
+                            StringField { draft, onblur: do_blur }
                         }
                     },
                     // A number keeps its one-line field.
                     _ => rsx! {
+                        FieldWords { id: "name-json-value", text: kind_label(lang, value_kind).to_string() }
                         NumberField {
                             draft,
-                            label: kind_label(lang, value_kind),
                             is_invalid,
                             onblur: do_blur,
                         }
@@ -139,9 +138,12 @@ pub fn StructuredFocusView(
                     "{t(lang, \"focused_content.json.item_count_label\")}: {child_count}"
                 }
                 if *raw_open.read() {
+                    FieldWords {
+                        id: "name-json-value",
+                        text: t(lang, "focused_content.json.raw_text_label").to_string(),
+                    }
                     GroupField {
                         draft,
-                        label: t(lang, "focused_content.json.raw_text_label"),
                         is_invalid,
                         onblur: do_blur,
                     }
@@ -176,11 +178,7 @@ pub fn StructuredFocusView(
 
 /// A JSON string's text area.
 #[component]
-fn StringField(
-    draft: Signal<String>,
-    label: &'static str,
-    onblur: EventHandler<Event<FocusData>>,
-) -> Element {
+fn StringField(draft: Signal<String>, onblur: EventHandler<Event<FocusData>>) -> Element {
     let first = use_hook(|| draft.peek().clone());
     let field = use_draft_field(Slot::JsonText);
     rsx! {
@@ -189,7 +187,7 @@ fn StringField(
             class: "structured-value-input",
             lang: "",
             rows: "1",
-            "aria-label": "{label}",
+            "aria-labelledby": "name-json-value",
             "data-draft-field": "{field}",
             "data-draft-area": "true",
             "data-created-with-text": "true",
@@ -204,7 +202,6 @@ fn StringField(
 #[component]
 fn NumberField(
     draft: Signal<String>,
-    label: &'static str,
     is_invalid: bool,
     onblur: EventHandler<Event<FocusData>>,
 ) -> Element {
@@ -216,7 +213,7 @@ fn NumberField(
             "data-focus-primary": "true",
             class: if is_invalid { "structured-value-input invalid" } else { "structured-value-input" },
             lang: "",
-            "aria-label": "{label}",
+            "aria-labelledby": "name-json-value",
             "aria-invalid": if is_invalid { "true" } else { "false" },
             "data-draft-field": "{field}",
             "data-draft-area": "true",
@@ -232,7 +229,6 @@ fn NumberField(
 #[component]
 fn GroupField(
     draft: Signal<String>,
-    label: &'static str,
     is_invalid: bool,
     onblur: EventHandler<Event<FocusData>>,
 ) -> Element {
@@ -243,7 +239,7 @@ fn GroupField(
             "data-focus-primary": "true",
             class: if is_invalid { "structured-raw-editor invalid" } else { "structured-raw-editor" },
             lang: "",
-            "aria-label": "{label}",
+            "aria-labelledby": "name-json-value",
             "aria-invalid": if is_invalid { "true" } else { "false" },
             "data-draft-field": "{field}",
             "data-draft-area": "true",

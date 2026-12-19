@@ -9,24 +9,36 @@
 
 use std::io::ErrorKind;
 
-use omriss_ui::i18n::{Locale, t, t_args};
+use omriss_ui::i18n::{Arg, Locale, Piece, pieces_text, t, t_args, t_pieces};
 
 use crate::file::failure::{IoReason, OpenFailure};
 use crate::file::file_dialog::DialogKind;
 
-/// The message under an open failure's title.
+/// The message under an open failure's title, as one string.
 pub(crate) fn open_failure_message(locale: Locale, failure: &OpenFailure) -> String {
+    pieces_text(&open_failure_pieces(locale, failure))
+}
+
+/// The message under an open failure's title, **with the file's path as a piece of its own** (RFC-079 §9 item 2):
+/// the sentence is the interface's, and the path is the user's text, so it is its own element with `lang=""`
+/// inside the sentence, and the sentence stays the one description the dialog points at.
+pub(crate) fn open_failure_pieces(locale: Locale, failure: &OpenFailure) -> Vec<Piece> {
+    let words = |key: &str| vec![Piece::Words(t(locale, key).to_string())];
     match failure {
-        OpenFailure::NotFound { path } => t_args(locale, "error.open.not_found", &[("path", path)]),
-        OpenFailure::NotUtf8 => t(locale, "error.open.not_utf8").to_string(),
-        OpenFailure::Io { kind } => t(locale, open_io_key(*kind)).to_string(),
-        OpenFailure::Internal => t(locale, "error.open.internal").to_string(),
-        OpenFailure::CommandLineOption => t(locale, "error.open.command_line_option").to_string(),
-        OpenFailure::TooLarge { limit } => t_args(
+        OpenFailure::NotFound { path } => t_pieces(
+            locale,
+            "error.open.not_found",
+            &[("path", Arg::Theirs(path))],
+        ),
+        OpenFailure::NotUtf8 => words("error.open.not_utf8"),
+        OpenFailure::Io { kind } => words(open_io_key(*kind)),
+        OpenFailure::Internal => words("error.open.internal"),
+        OpenFailure::CommandLineOption => words("error.open.command_line_option"),
+        OpenFailure::TooLarge { limit } => vec![Piece::Words(t_args(
             locale,
             "error.open.too_large",
             &[("limit", &format!("{} MB", limit / 1_000_000))],
-        ),
+        ))],
     }
 }
 

@@ -86,7 +86,18 @@ fn every_variant_shows_its_catalog_text_in_both_locales_and_nothing_from_the_os(
         for failure in failures.clone() {
             let texts = dialog_texts(failure.clone(), locale);
             let cause = open_failure_message(locale, &failure);
-            assert!(texts.contains(&cause), "{locale:?} {failure:?}: {texts:?}");
+            // The sentence is the interface's with the user's text in a piece of its own (RFC-079 §9 item 2): it
+            // reads as the whole message, and the path is a text of its own.
+            assert!(
+                texts.concat().contains(&cause),
+                "{locale:?} {failure:?}: {texts:?}"
+            );
+            if let OpenFailure::NotFound { path } = &failure {
+                assert!(
+                    texts.contains(path),
+                    "{locale:?}: the path is its own text: {texts:?}"
+                );
+            }
             assert!(texts.contains(&t(locale, "error.open_failed").to_string()));
             let all = texts.join("\n");
             assert!(

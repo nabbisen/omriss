@@ -19,6 +19,7 @@ use omriss_ui::i18n::{Locale, t, t_args};
 use crate::draft_sync::{Before, commit_and_resync, commit_or_block, sync};
 use crate::field::late::Change;
 use crate::field::{Caret, Slot, show_text, use_draft_field};
+use crate::field_name::FieldWords;
 use crate::unreadable::WhyNoStructureWhileMapHidden;
 
 /// The editing limit in the words the notice uses: "1 MB".
@@ -74,8 +75,9 @@ pub fn RawSourceView(
         );
     };
 
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Writing);
     rsx! {
-        main { class: "main-pane raw-source", "aria-label": t(lang, "focused_content.title"),
+        main { class: "main-pane raw-source", "aria-label": t(lang, "focused_content.title"), onfocusin: focus_in,
             div { class: "raw-toolbar",
                 h2 { {t(lang, "raw.title")} }
                 if editable {
@@ -136,12 +138,13 @@ fn RawField(
     let first = use_hook(|| draft.peek().clone());
     let field = use_draft_field(Slot::Raw);
     rsx! {
+        FieldWords { id: "name-raw-editor", text: t(lang, "raw.editor_label").to_string() }
         textarea {
             class: "raw-editor",
             lang: "",
             "data-draft-field": "{field}",
             "data-focus-primary": "true",
-            "aria-label": t(lang, "raw.editor_label"),
+            "aria-labelledby": "name-raw-editor",
             spellcheck: "false",
             autofocus: true,
             "data-draft-area": "true",

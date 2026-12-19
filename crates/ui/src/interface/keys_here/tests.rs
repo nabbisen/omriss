@@ -32,33 +32,56 @@ fn every_area_and_every_key_has_words_in_both_languages() {
     }
 }
 
-/// "Keys here" are the keys of the area focus was in: the section's text, the overview, the plain file text, and the
-/// panel that is open; and always the ones that work everywhere.
+/// "Keys here" are the keys of the part focus was in when Quick Actions opened (RFC-081 §13 item 4): the section's
+/// text, the overview, the plain file text, the map; and always the ones that work everywhere. The map being shown is
+/// not the map being "here".
 #[test]
 fn the_keys_here_are_those_of_where_the_user_was() {
     use Area::*;
+    let writing = Some(Part::Writing);
+    // Focus in the Writing Area with the map shown: the map's keys are not here.
     assert_eq!(
-        areas_here(&situation(true, true, false), false, true),
-        [Writing, Map, Everywhere]
-    );
-    assert_eq!(
-        areas_here(&situation(true, true, false), false, false),
+        areas_here(&situation(true, true, false), false, writing),
         [Writing, Everywhere]
     );
     assert_eq!(
-        areas_here(&situation(true, false, false), false, true),
-        [Overview, Map, Everywhere]
+        areas_here(&situation(true, false, false), false, writing),
+        [Overview, Everywhere]
     );
     assert_eq!(
-        areas_here(&situation(true, true, true), false, true),
+        areas_here(&situation(true, true, true), false, writing),
         [FileText, Everywhere]
     );
+    // Focus never recorded: the Writing Area.
     assert_eq!(
-        areas_here(&situation(true, true, false), true, true),
-        [Search, Writing, Map, Everywhere]
+        areas_here(&situation(true, true, false), false, None),
+        [Writing, Everywhere]
+    );
+    // Focus in the map: its keys, whatever the view.
+    for focused in [true, false] {
+        assert_eq!(
+            areas_here(&situation(true, focused, false), false, Some(Part::Map)),
+            [Map, Everywhere]
+        );
+    }
+    // The toolbar and the preview have none of their own.
+    for part in [Part::Toolbar, Part::Preview] {
+        assert_eq!(
+            areas_here(&situation(true, true, false), false, Some(part)),
+            [Everywhere]
+        );
+    }
+    // An open search panel is always here: Esc closes it from anywhere.
+    assert_eq!(
+        areas_here(&situation(true, true, false), true, writing),
+        [Search, Writing, Everywhere]
     );
     assert_eq!(
-        areas_here(&situation(false, false, false), false, true),
+        areas_here(&situation(false, false, false), false, writing),
+        [Everywhere]
+    );
+    assert_eq!(
+        areas_here(&situation(false, false, false), false, Some(Part::Map)),
         [Everywhere]
     );
 }

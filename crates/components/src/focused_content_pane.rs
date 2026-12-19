@@ -34,6 +34,7 @@ use omriss_ui::{Command, EditorSession, Spot, icon_of};
 use super::draft_sync::{commit_and_resync, open_preview};
 use super::{Breadcrumb, PreviewPane};
 use crate::field::{Slot, use_draft_field};
+use crate::field_name::FieldWords;
 use crate::icon::IconMark;
 use structured::StructuredFocusView;
 
@@ -46,12 +47,14 @@ pub fn FocusedContentPane(
     preview_open: Signal<bool>,
 ) -> Element {
     let lang = *locale.read();
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Writing);
 
     if session.read().format() != DocumentFormat::Markdown {
         return rsx! {
             main {
                 class: "focused-content-pane",
                 "aria-label": t(lang, "focused_content.title"),
+                onfocusin: focus_in,
                 Breadcrumb { session, locale, draft, status }
                 StructuredFocusView { session, locale, draft, status }
             }
@@ -73,6 +76,7 @@ pub fn FocusedContentPane(
         main {
             class: "focused-content-pane",
             "aria-label": t(lang, "focused_content.title"),
+            onfocusin: focus_in,
 
             Breadcrumb { session, locale, draft, status }
 
@@ -117,6 +121,7 @@ pub fn FocusedContentPane(
                     button {
                         class: if *preview_open.read() { "btn-preview active" } else { "btn-preview" },
                         title: t(lang, "editor.preview"),
+                        "aria-keyshortcuts": crate::shortcut_attr::keys_of(Command::TogglePreview),
                         onclick: move |_| {
                             if *preview_open.read() {
                                 let mut po = preview_open;
@@ -190,14 +195,18 @@ fn BodyField(
     let first = use_hook(|| draft.peek().clone());
     let field = use_draft_field(Slot::Body);
     rsx! {
+        // The field's name and hint are the interface's words, in elements of the interface's language: the field
+        // is of no known language, and an attribute of it would be spoken as such (RFC-079 §9 item 1).
+        FieldWords { id: "name-body-editor", text: t(lang, "aria.editor").to_string() }
+        FieldWords { id: "hint-body-editor", text: t(lang, "editor.body.placeholder").to_string() }
         textarea {
             class: "body-editor",
             // The user's text: its language is not known (RFC-079 §8.1).
             lang: "",
             "data-draft-field": "{field}",
             "data-focus-primary": "true",
-            "aria-label": t(lang, "aria.editor"),
-            placeholder: t(lang, "editor.body.placeholder"),
+            "aria-labelledby": "name-body-editor",
+            "aria-describedby": "hint-body-editor",
             autofocus: true,
             "data-draft-area": "true",
             "data-created-with-text": "true",

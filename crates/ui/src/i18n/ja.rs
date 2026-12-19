@@ -108,7 +108,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("dialog.section_title.rename.title", "セクション名を変更"),
     (
         "dialog.settings.intro",
-        "ここで選んだ内容は、すぐに使われて保存されます。",
+        "ここで選んだ内容は、すぐに反映され、保存されます。",
     ),
     ("dialog.split.cancel", "キャンセル"),
     ("dialog.split.confirm", "追加"),
@@ -360,7 +360,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "focused_content.json.show_as_text",
         "この部分をテキストとして表示",
     ),
-    ("focused_content.title", "ライティングエリア"),
+    ("focused_content.title", "編集エリア"),
     (
         "keyboard.overview.hint",
         "↑/↓ で選択  ·  Enter でセクションを開く  ·  Esc で戻る",
@@ -381,7 +381,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("nav.forward", "進む"),
     ("nav.go_map", "ドキュメントマップへ移る"),
     ("nav.go_toolbar", "ツールバーへ移る"),
-    ("nav.go_writing", "書くための領域へ移る"),
+    ("nav.go_writing", "編集エリアへ移る"),
     ("nav.next_area", "次の領域へ"),
     ("nav.next_sibling", "次へ"),
     ("nav.parent", "親セクション"),
@@ -411,7 +411,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.area.map", "ドキュメントマップ"),
     ("palette.area.overview", "全体表示"),
     ("palette.area.search", "検索パネル"),
-    ("palette.area.writing", "書くための領域"),
+    ("palette.area.writing", "編集エリア"),
     (
         "palette.desc.app.settings",
         "言語、文字の大きさ、色などを変えます。",
@@ -462,7 +462,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     (
         "palette.desc.nav.next_area",
-        "ウィンドウの次の部分(ツールバー、ドキュメントマップ、書くための領域)へ移ります。",
+        "ウィンドウの次の部分(ツールバー、ドキュメントマップ、編集エリア)へ移ります。",
     ),
     (
         "palette.desc.nav.parent",
@@ -534,7 +534,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.key.search.close", "検索パネルを閉じる"),
     (
         "palette.key.undo_contract",
-        "元に戻すは、まだ反映されていない入力をすべて取り消します。やり直しは、それが反映されるまで使えません",
+        "「元に戻す」は、まだ反映されていない入力をまとめて取り消します。「やり直し」で、その入力が戻ります。",
     ),
     ("palette.key.writing.tab", "次のコントロールへ移る"),
     (
@@ -644,7 +644,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.display.title", "表示"),
     (
         "settings.font.help",
-        "書く場所とファイルのテキスト表示で使います。お使いのコンピューターにあるフォントです。",
+        "編集エリアとファイルのテキスト表示で使います。お使いのコンピューターにあるフォントです。",
     ),
     ("settings.font.mono", "等幅"),
     ("settings.font.sans", "ゴシック体"),
@@ -788,7 +788,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.sample.text", "あいうえお 日本語の文字"),
     (
         "settings.spacing.help",
-        "書く場所とファイルのテキスト表示の、行と行のあいだの広さです。",
+        "編集エリアとファイルのテキスト表示の、行と行のあいだの広さです。",
     ),
     ("settings.spacing.loose", "広い"),
     ("settings.spacing.normal", "標準"),

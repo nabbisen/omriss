@@ -10,7 +10,9 @@
 //! application says to a person, not as a code excerpt.
 
 use dioxus::prelude::*;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::{Locale, Piece, t};
+
+use crate::sentence::SentenceText;
 
 #[component]
 pub fn ErrorDialog(
@@ -18,8 +20,9 @@ pub fn ErrorDialog(
     /// Short description of what went wrong (i18n key or plain string).
     title: String,
     /// The message: what happened and what to do, already in the user's language,
-    /// shown as body text and read out as the dialog's description.
-    message: String,
+    /// shown as body text and read out as the dialog's description. The user's own text in it (a file's
+    /// path) is a piece of its own, drawn as an element with `lang=""` (RFC-079 §9 item 2).
+    message: Vec<Piece>,
     /// Label for the primary dismiss button.
     dismiss_label: String,
     /// Optional label + handler for a secondary recovery action.
@@ -48,7 +51,9 @@ pub fn ErrorDialog(
             div { class: "modal",
                 h2 { id: "err-title", class: "error-title", {title_text} }
                 if !message.is_empty() {
-                    p { id: "err-message", class: "error-message", {message.clone()} }
+                    p { id: "err-message", class: "error-message",
+                        SentenceText { pieces: message.clone() }
+                    }
                 }
                 div { class: "modal-actions",
                     button {

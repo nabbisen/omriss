@@ -74,6 +74,7 @@ mod document_title;
 mod document_writing;
 mod error_dialog;
 mod ext_modified_dialog;
+mod field_name;
 mod focused_content_pane;
 mod history_keys;
 mod icon;
@@ -86,7 +87,9 @@ mod preview_pane;
 mod raw_source;
 mod root_keys;
 mod search_panel;
+mod sentence;
 mod settings_dialog;
+mod shortcut_attr;
 mod split_dialog;
 mod status_bar;
 mod structure_request;
@@ -108,7 +111,7 @@ pub use document_writing::{DocumentWriting, WRITING_SCRIPT, writing_head};
 pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
 pub use field::{CREATED_SCRIPT, Caret, use_field_script};
-pub use focus::{AreaRequest, AreaWanted, use_focus_script};
+pub use focus::{AreaRequest, AreaWanted, PartFocusLog, use_focus_in, use_focus_script};
 pub use focused_content_pane::FocusedContentPane;
 pub use history_keys::{
     DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,
@@ -123,6 +126,7 @@ pub use preview_pane::PreviewPane;
 pub use raw_source::RawSourceView;
 pub use root_keys::RootKeysEndHere;
 pub use search_panel::SearchPanel;
+pub use sentence::SentenceText;
 pub use settings_dialog::{
     Disclosure, LanguageChoice, SettingsDialog, SettingsDone, SettingsEvent, SettingsView,
 };

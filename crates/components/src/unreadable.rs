@@ -127,14 +127,17 @@ pub fn UnreadablePane(
 ) -> Element {
     let lang = *locale.read();
     let message = why_no_structure(lang, &session.read());
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Writing);
     rsx! {
         main {
             class: "main-pane unreadable-pane",
             "aria-label": t(lang, "focused_content.title"),
             "data-focus-area": "writing",
+            onfocusin: focus_in,
             p { class: "unreadable-sentence", "{message}" }
             button {
                 class: "unreadable-show-raw",
+                "aria-keyshortcuts": crate::shortcut_attr::keys_of(omriss_ui::Command::ToggleRaw),
                 onclick: move |_| {
                     open_raw(&mut session.clone(), &mut draft.clone(), &mut status.clone());
                 },

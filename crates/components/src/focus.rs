@@ -24,6 +24,7 @@
 //! `div.app`; the script only decides focus, and so needs no keymap.
 
 use dioxus::prelude::*;
+use omriss_ui::Part;
 
 /// The installed script. A `MutationObserver` gives a newly added scope its
 /// initial focus and restores focus that was lost; a capture-phase `keydown` listener keeps Tab (and, where the
@@ -351,6 +352,25 @@ impl AreaRequest {
             AreaWanted::Previous => "previous",
         };
         Some(format!("{wanted}:{}", self.count))
+    }
+}
+
+/// Where focus last was, by part of the window (RFC-081 §13 item 4): the host provides it as a context, each part notes
+/// itself when focus enters it (`onfocusin`), and Quick Actions reads it **at the moment it opens** to say whose keys
+/// are "here". Nothing renders from it: it is read with `peek`, so noting a part costs no render.
+#[derive(Clone, Copy)]
+pub struct PartFocusLog(pub Signal<Option<Part>>);
+
+/// What a part puts on its root element: `onfocusin: use_focus_in(Part::Map)`. Without a host that keeps the log (a
+/// component shown alone) it does nothing.
+pub fn use_focus_in(part: Part) -> impl FnMut(Event<FocusData>) + 'static {
+    let log = try_use_context::<PartFocusLog>();
+    move |_| {
+        if let Some(PartFocusLog(mut at)) = log
+            && *at.peek() != Some(part)
+        {
+            at.set(Some(part));
+        }
     }
 }
 

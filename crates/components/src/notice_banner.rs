@@ -6,6 +6,9 @@
 //! it appears (a live region inserted already filled is not reliably announced).
 
 use dioxus::prelude::*;
+use omriss_ui::i18n::Piece;
+
+use crate::sentence::SentenceText;
 
 /// One notice: what makes it the same notice, and its words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,7 +17,8 @@ pub struct NoticeLine {
     /// row is keyed by it, so a notice that comes or goes meanwhile cannot make a click dismiss
     /// another (RFC-083 §11.4).
     pub key: String,
-    pub text: String,
+    /// Its words; the user's own text in it (a file's path) is a piece of its own (RFC-079 §9 item 2).
+    pub text: Vec<Piece>,
 }
 
 #[component]
@@ -26,7 +30,9 @@ pub fn NoticeBanner(
     rsx! {
         for line in lines {
             div { key: "{line.key}", class: "settings-notice", role: "alert",
-                span { class: "settings-notice-text", "{line.text}" }
+                span { class: "settings-notice-text",
+                    SentenceText { pieces: line.text.clone() }
+                }
                 button {
                     class: "settings-notice-dismiss",
                     onclick: {

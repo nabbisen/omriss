@@ -9,7 +9,7 @@ use dioxus::dioxus_core::{ElementId, NoOpMutations};
 use dioxus::html::geometry::{ClientPoint, ElementPoint, PagePoint, ScreenPoint};
 use dioxus::html::input_data::{MouseButton, MouseButtonSet};
 use dioxus::html::{
-    HasKeyboardData, HasMouseData, HtmlEventConverter, InteractionElementOffset,
+    HasFocusData, HasKeyboardData, HasMouseData, HtmlEventConverter, InteractionElementOffset,
     InteractionLocation, ModifiersInteraction, PlatformEventData, PointerInteraction,
     set_event_converter,
 };
@@ -146,7 +146,16 @@ impl HasMouseData for Clicked {
     }
 }
 
-/// The event converter a renderer supplies; these tests send key presses and clicks.
+/// A focus event: focus entered the element.
+struct Focused;
+
+impl HasFocusData for Focused {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// The event converter a renderer supplies; these tests send key presses, clicks and focus.
 struct KeysOnly;
 
 macro_rules! not_sent {
@@ -161,6 +170,9 @@ impl HtmlEventConverter for KeysOnly {
     fn convert_keyboard_data(&self, event: &PlatformEventData) -> KeyboardData {
         KeyboardData::new(event.downcast::<Pressed>().expect("a key press").clone())
     }
+    fn convert_focus_data(&self, _: &PlatformEventData) -> FocusData {
+        FocusData::new(Focused)
+    }
     fn convert_mouse_data(&self, event: &PlatformEventData) -> MouseData {
         MouseData::new(event.downcast::<Clicked>().expect("a click").clone())
     }
@@ -170,7 +182,6 @@ impl HtmlEventConverter for KeysOnly {
         convert_clipboard_data => ClipboardData,
         convert_composition_data => CompositionData,
         convert_drag_data => DragData,
-        convert_focus_data => FocusData,
         convert_form_data => FormData,
         convert_image_data => ImageData,
         convert_media_data => MediaData,
@@ -269,4 +280,13 @@ pub(crate) fn click_without_rendering(dom: &mut VirtualDom, element: ElementId) 
     let data = PlatformEventData::new(Box::new(Clicked));
     let event: Event<dyn Any> = Event::new(Rc::new(data), true);
     dom.runtime().handle_event("click", event, element);
+}
+
+/// Focus enters `element` (`focusin`, which bubbles).
+pub(crate) fn focus_in(dom: &mut VirtualDom, element: ElementId) {
+    set_event_converter(Box::new(KeysOnly));
+    let data = PlatformEventData::new(Box::new(Focused));
+    let event: Event<dyn Any> = Event::new(Rc::new(data), true);
+    dom.runtime().handle_event("focusin", event, element);
+    settle(dom);
 }

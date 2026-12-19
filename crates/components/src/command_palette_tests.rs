@@ -23,6 +23,7 @@ thread_local! {
     static SITUATION: std::cell::Cell<Situation> = const { std::cell::Cell::new(EVERYTHING_CAN_RUN) };
     static START: std::cell::Cell<PaletteStart> = const { std::cell::Cell::new(PaletteStart::Actions) };
     static MAP_VISIBLE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    static PART: std::cell::Cell<Option<omriss_ui::Part>> = const { std::cell::Cell::new(None) };
 }
 
 /// A situation in which every command can run: a section is open, and every step has somewhere to go.
@@ -60,6 +61,7 @@ fn palette() -> Element {
             map_visible: MAP_VISIBLE.with(std::cell::Cell::get),
             situation: SITUATION.with(std::cell::Cell::get),
             search_open: false,
+            part: PART.with(std::cell::Cell::get),
             start: START.with(std::cell::Cell::get),
             on_close: move |()| {},
             on_execute: move |command| CHOSEN.with(|c| c.borrow_mut().push(command)),
@@ -81,6 +83,16 @@ fn mounted() -> VirtualDom {
 }
 
 fn mounted_in(situation: Situation, start: PaletteStart) -> VirtualDom {
+    PART.with(|p| p.set(None));
+    mounted_with_part(situation, start, None)
+}
+
+fn mounted_with_part(
+    situation: Situation,
+    start: PaletteStart,
+    part: Option<omriss_ui::Part>,
+) -> VirtualDom {
+    PART.with(|p| p.set(part));
     SITUATION.with(|s| s.set(situation));
     START.with(|s| s.set(start));
     let mut dom = VirtualDom::new(palette);
@@ -362,14 +374,36 @@ fn keys_here_is_a_list_of_information_and_not_of_actions() {
         "a key listed as information is not a control"
     );
     let words = texts(&dom);
-    assert!(
-        words.contains("The Writing Area") && words.contains("The Document Map"),
-        "{words}"
-    );
+    assert!(words.contains("The Writing Area"), "{words}");
     assert!(
         words.contains("Everywhere") && words.contains("not yet applied"),
         "{words}"
     );
+}
+
+/// RFC-081 §13 item 4: "Keys here" lists the part of the window focus was in as Quick Actions opened, and not the
+/// window's mode. The map is shown in all of these; only focus in the map lists its keys.
+#[test]
+fn keys_here_are_the_keys_of_the_part_focus_was_in_and_not_of_the_view() {
+    use omriss_ui::Part;
+    MAP_VISIBLE.with(|m| m.set(true));
+    for (part, writing, map) in [
+        (Some(Part::Writing), true, false),
+        (None, true, false),
+        (Some(Part::Map), false, true),
+        (Some(Part::Toolbar), false, false),
+        (Some(Part::Preview), false, false),
+    ] {
+        let dom = mounted_with_part(EVERYTHING_CAN_RUN, PaletteStart::KeysHere, part);
+        let words = texts(&dom);
+        assert_eq!(
+            words.contains("The Writing Area"),
+            writing,
+            "{part:?}: {words}"
+        );
+        assert_eq!(words.contains("The Document Map"), map, "{part:?}: {words}");
+        assert!(words.contains("Everywhere"), "{part:?}: {words}");
+    }
 }
 
 /// What the keys are "here" depends on where the user was.

@@ -19,7 +19,7 @@ use crate::shell::dispatch::{command_for_key, dispatch};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::open_recent::{close_recent, handle_open_recent_event, recent_list};
 use crate::shell::settings_dialog::{close_settings, handle_settings_event, settings_view};
-use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
+use crate::shell::settings_notice::{StartupNotices, settings_notice_pieces};
 use crate::storage::settings::SettingsStore;
 use omriss_components::draft_sync;
 use omriss_components::{
@@ -97,6 +97,10 @@ pub fn App() -> Element {
     // Kept while the panel is closed (RFC-080 §5.4 rule 9).
     let search_query = use_signal(String::new);
     let palette_open = use_signal(|| false);
+    // The part of the window focus was last in; each part notes itself, Quick Actions reads it as it opens (RFC-081 §13
+    // item 4).
+    let focus_part = use_signal(|| None::<omriss_ui::Part>);
+    use_context_provider(|| omriss_components::PartFocusLog(focus_part));
     // What Quick Actions opens at: its list, "Keys here", or every key (RFC-081 §3.3, §12.1).
     let palette_start = use_signal(omriss_components::PaletteStart::default);
     let area_request = use_signal(omriss_components::AreaRequest::default);
@@ -338,7 +342,7 @@ pub fn App() -> Element {
                 NoticeBanner {
                     lines: notices.read().iter().map(|n| NoticeLine {
                         key: n.key(),
-                        text: settings_notice_text(*locale.read(), n),
+                        text: settings_notice_pieces(*locale.read(), n),
                     }).collect::<Vec<_>>(),
                     dismiss_label: t(*locale.read(), "settings.notice.dismiss").to_string(),
                     // By the notice itself, never by its row (RFC-083 §11.4): one added or removed
@@ -431,6 +435,7 @@ pub fn App() -> Element {
                         )
                         .with_text_size(*text_size.read()),
                         search_open: *search_open.read(),
+                        part: *focus_part.peek(),
                         start: *palette_start.read(),
                         on_close: move |()| { let mut po = palette_open; po.set(false); },
                         on_execute: move |command| run.call(command),

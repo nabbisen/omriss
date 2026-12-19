@@ -11,16 +11,19 @@ use std::path::Path;
 /// rules today.
 const ALLOWED: &[(&str, &str)] = &[];
 
-/// Absolute-length declarations that stay, each as written, with the reason (§8.2). Everything else
-/// that is a length is in `rem`, or in `em`, which is relative to the text it sits in and so follows
-/// the reader's size. Borders, outlines, radii and shadows are not here: they are named by their
-/// property in [`THE_LINE_AND_THE_CORNER`], since a line is a pixel of the screen, not of the text.
-const ABSOLUTE_ALLOWED: &[(&str, &str)] = &[
+/// Absolute-length declarations that stay, each **in its own rule** (the selector, as the sheet writes it) and as
+/// written, with the reason (§8.2, RFC-079 §9 item 3). The same declaration in any other rule is found. Everything
+/// else that is a length is in `rem`, or in `em`, which is relative to the text it sits in and so follows the
+/// reader's size. Borders, outlines, radii and shadows are not here: they are named by their property in
+/// [`THE_LINE_AND_THE_CORNER`], since a line is a pixel of the screen, not of the text.
+const ABSOLUTE_ALLOWED: &[(&str, &str, &str)] = &[
     (
+        ".toolbar-sep",
         "width: 1px",
         "the toolbar's separator: a hairline, one device pixel wide whatever the text size",
     ),
     (
+        ".row-menu-sep",
         "height: 1px",
         "the row menu's separator: a hairline, one device pixel high whatever the text size",
     ),
@@ -94,15 +97,18 @@ fn has_absolute_length(value: &str) -> bool {
 /// Declarations in `css` with a length in an absolute unit that neither a line nor a corner nor the
 /// allow-list covers, and media queries in an absolute unit (they would not follow the text size either).
 fn absolute(css: &str) -> Vec<String> {
-    let mut found: Vec<String> = declarations(css)
+    let mut found: Vec<String> = each_declaration(css)
         .into_iter()
-        .filter(|(p, v)| has_absolute_length(v) && !THE_LINE_AND_THE_CORNER.contains(&p.as_str()))
-        .map(|(p, v)| format!("{p}: {v}"))
-        .filter(|written| {
+        .filter(|(_, p, v)| {
+            has_absolute_length(v) && !THE_LINE_AND_THE_CORNER.contains(&p.as_str())
+        })
+        .filter(|(selector, p, v)| {
+            let written = format!("{p}: {v}");
             !ABSOLUTE_ALLOWED
                 .iter()
-                .any(|(allowed, _)| allowed == written)
+                .any(|(allowed_in, allowed, _)| allowed_in == selector && *allowed == written)
         })
+        .map(|(_, p, v)| format!("{p}: {v}"))
         .collect();
     let mut rest = css;
     while let Some((_, after)) = rest.split_once("@media") {
@@ -202,7 +208,8 @@ fn each_kind_of_absolute_length_is_noticed() {
     let css = "a { width: 12px; padding: 0 4px 0.5rem; margin: 1pt; gap: 0.25cm; height: 1px; top: 2in;\
                border: 1px solid red; border-radius: 6px; outline-offset: -3px; box-shadow: 0 1px 2px #000;\
                line-height: 1.4; max-width: 40rem; margin-top: 0.5em; color: var(--a-2px); width: calc(100% - 3px) }\
-               @media (min-width: 600px) { b { width: 1rem } } @media (prefers-reduced-motion: reduce) { c { top: 0 } }";
+               @media (min-width: 600px) { b { width: 1rem } } @media (prefers-reduced-motion: reduce) { c { top: 0 } }\
+               .toolbar-sep { width: 1px } .row-menu-sep { height: 1px } .other { width: 1px } .toolbar-sep { height: 1px }";
     assert_eq!(
         absolute(css),
         [
@@ -210,8 +217,12 @@ fn each_kind_of_absolute_length_is_noticed() {
             "padding: 0 4px 0.5rem",
             "margin: 1pt",
             "gap: 0.25cm",
+            "height: 1px",
             "top: 2in",
             "width: calc(100% - 3px)",
+            // A hairline is allowed in the rule that names it, and nowhere else.
+            "width: 1px",
+            "height: 1px",
             "@media (min-width: 600px) ",
         ]
     );
@@ -489,6 +500,72 @@ fn a_length_in_an_absolute_unit_is_read_as_one() {
     assert!(!has_absolute_length("var(--panel-2px)"));
 }
 
+/// Every `style:` attribute in `source`, as `(line, the value as written)`: the whole expression, over as many
+/// lines as it takes (a string with line breaks in it, or a `format!` whose arguments are on lines of their own),
+/// up to the `,` or the closing brace that ends the attribute.
+fn style_attributes(source: &str) -> Vec<(usize, String)> {
+    let bytes: Vec<char> = source.chars().collect();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at + 6 <= bytes.len() {
+        let here: String = bytes[at..at + 6].iter().collect();
+        let boundary = at == 0 || !(bytes[at - 1].is_alphanumeric() || bytes[at - 1] == '_');
+        if here != "style:" || !boundary {
+            at += 1;
+            continue;
+        }
+        let line = bytes[..at].iter().filter(|c| **c == '\n').count() + 1;
+        let (mut depth, mut in_string, mut end) = (0i32, false, at + 6);
+        while end < bytes.len() {
+            let c = bytes[end];
+            if in_string {
+                if c == '\\' {
+                    end += 1;
+                } else if c == '"' {
+                    in_string = false;
+                }
+            } else {
+                match c {
+                    '"' => in_string = true,
+                    '(' | '[' | '{' => depth += 1,
+                    ')' | ']' | '}' => {
+                        if depth == 0 {
+                            break;
+                        }
+                        depth -= 1;
+                    }
+                    ',' if depth == 0 => break,
+                    _ => {}
+                }
+            }
+            end += 1;
+        }
+        found.push((line, bytes[at + 6..end.min(bytes.len())].iter().collect()));
+        at = end;
+    }
+    found
+}
+
+/// A style written over several lines is read whole, and each one is found; one that is not a style is not.
+#[test]
+fn a_style_written_over_several_lines_is_read_whole() {
+    let source = "a { style: \"flex: 1\", b }\n\
+        c { style: \"padding: 0.5rem;\n   margin-top: 4px\", d }\n\
+        e { style: format!(\n   \"width: {}px; height: 2rem\",\n   n\n), f }\n\
+        g { lifestyle: \"width: 9px\" }\n\
+        h { style: if on { \"a: 1rem\" } else { \"b: 2px\" }, i }";
+    let found = style_attributes(source);
+    let lines: Vec<usize> = found.iter().map(|(l, _)| *l).collect();
+    assert_eq!(lines, [1, 2, 4, 9]);
+    let absolute: Vec<usize> = found
+        .iter()
+        .filter(|(_, s)| has_absolute_length(s))
+        .map(|(l, _)| *l)
+        .collect();
+    // `4px` on the second line of the second one, `{}px` is not a length yet (a number is put in), `2px` in the last.
+    assert_eq!(absolute, [2, 9]);
+}
+
 fn look(dir: &Path, found: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).expect("sources") {
         let path = entry.expect("an entry").path();
@@ -499,12 +576,11 @@ fn look(dir: &Path, found: &mut Vec<String>) {
             }
         } else if name.ends_with(".rs") && !name.ends_with("tests.rs") {
             let source = std::fs::read_to_string(&path).expect("a source");
-            // A style written in the code is a length like any other (§8.2).
-            for (at, line) in source.lines().enumerate() {
-                if let Some((_, style)) = line.split_once("style:")
-                    && has_absolute_length(style)
-                {
-                    found.push(format!("{}:{}: {}", path.display(), at + 1, line.trim()));
+            // A style written in the code is a length like any other (§8.2), whether it is written on one line
+            // or over several (RFC-079 §9 item 3).
+            for (at, style) in style_attributes(&source) {
+                if has_absolute_length(&style) {
+                    found.push(format!("{}:{at}: {}", path.display(), style.trim()));
                 }
             }
             for side in [
@@ -546,6 +622,8 @@ fn rules(css: &str) -> Vec<(String, String)> {
             at = open + 1;
             continue;
         }
+        // The end of an at-rule's block is not part of the next rule's selector.
+        let selector = selector.trim_start_matches(|c: char| c == '}' || c.is_whitespace());
         found.push((selector.replace('\n', " "), body.to_string()));
         at = open + close + 1;
     }

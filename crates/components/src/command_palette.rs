@@ -14,7 +14,7 @@
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t, t_args};
 use omriss_ui::{
-    Area, Command, CommandSpec, Platform, Situation, all_labels, areas_here, command_icon,
+    Area, Command, CommandSpec, Part, Platform, Situation, all_labels, areas_here, command_icon,
     document_map_title_key, filter_commands, group_key, listed_commands, refusal, shortcut_label,
 };
 
@@ -47,6 +47,10 @@ pub fn CommandPalette(
     situation: Situation,
     /// Whether the search panel is open (its keys are "here").
     search_open: bool,
+    /// The part of the window focus was in as Quick Actions opened (RFC-081 §13 item 4): the page keeps it as it was
+    /// at that moment, whatever happens after. `None` when focus had not been in any part.
+    #[props(default)]
+    part: Option<Part>,
     /// What it opens at.
     #[props(default)]
     start: PaletteStart,
@@ -59,6 +63,8 @@ pub fn CommandPalette(
     let mut active_index = use_signal(|| 0usize);
     let mut all_keys = use_signal(move || start == PaletteStart::AllKeys);
     let platform = Platform::current();
+    // Taken once, as it opens: the keys "here" are those of where the user was, not of where focus is now.
+    let part = use_hook(move || part);
 
     // A command's words. The Document Map toggle's depend on the state (RFC-087), and
     // the filter matches the words that are shown.
@@ -88,7 +94,7 @@ pub fn CommandPalette(
         }
         rows.push(Row::Entry(idx, *spec));
     }
-    let here = areas_here(&situation, search_open, map_visible);
+    let here = areas_here(&situation, search_open, part);
     let quick_actions_key = shortcut_label(Command::QuickActions, platform).unwrap_or_default();
     let keys_first = start == PaletteStart::KeysHere;
 

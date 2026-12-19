@@ -58,7 +58,7 @@ pub use interface::errors::{
     StructureErrorKindCatalogKey, is_structural_refusal_key, structural_refusal_key,
 };
 pub use interface::icons::{Icon, Picture, Spot, VIEW_BOX, command_icon, icon_of, picture, spots};
-pub use interface::keys_here::{Area, areas_here};
+pub use interface::keys_here::{Area, Part, areas_here};
 pub use interface::node_item::NodeItem;
 pub use interface::text_size::TextSize;
 pub use interface::title::{PRODUCT_NAME, display_title, display_title_lang, window_title};

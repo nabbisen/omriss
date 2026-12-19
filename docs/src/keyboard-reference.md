@@ -160,7 +160,7 @@ information, not actions: they are listed in Quick Actions as a list, and here.
 
 | Key | Action |
 |------|--------|
-| Ctrl+Z | Undo takes back all the typing not yet applied; Redo waits until it is |
+| Ctrl+Z | Undo takes back the typing not yet applied, as one step; Redo brings it back. |
 
 ### The overview
 

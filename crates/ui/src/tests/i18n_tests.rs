@@ -253,3 +253,43 @@ fn the_word_zoom_is_used_for_nothing_in_either_language_or_in_the_user_docs() {
         }
     }
 }
+
+/// RFC-080 §13: the Writing Area has one name in Japanese, 編集エリア, in every string. It had three (ライティングエリア,
+/// 書くための領域, 書く場所).
+#[test]
+fn the_writing_area_has_one_name_in_japanese() {
+    for old in ["ライティングエリア", "書くための領域", "書く場所"] {
+        for (key, value) in catalogs()
+            .into_iter()
+            .filter(|(l, _)| *l == Locale::Ja)
+            .flat_map(|(_, c)| c.iter())
+        {
+            assert!(
+                !value.contains(old),
+                "{key} names the Writing Area {old}: {value}"
+            );
+        }
+    }
+    assert_eq!(t(Locale::Ja, "focused_content.title"), "編集エリア");
+    for key in ["palette.area.writing", "nav.go_writing"] {
+        assert!(t(Locale::Ja, key).contains("編集エリア"), "{key}");
+    }
+}
+
+/// RFC-081 §13 items 7 and 9: the Undo contract is stated as the code does it, and the settings note says what
+/// happens in the words of the other notices; both in both languages.
+#[test]
+fn the_undo_sentence_and_the_settings_note_say_what_the_program_does() {
+    assert_eq!(
+        t(Locale::En, "palette.key.undo_contract"),
+        "Undo takes back the typing not yet applied, as one step; Redo brings it back."
+    );
+    assert_eq!(
+        t(Locale::Ja, "palette.key.undo_contract"),
+        "「元に戻す」は、まだ反映されていない入力をまとめて取り消します。「やり直し」で、その入力が戻ります。"
+    );
+    assert_eq!(
+        t(Locale::Ja, "dialog.settings.intro"),
+        "ここで選んだ内容は、すぐに反映され、保存されます。"
+    );
+}

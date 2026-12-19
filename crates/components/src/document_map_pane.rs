@@ -302,12 +302,14 @@ pub fn DocumentMapPane(
         unreadable_message(lang, session.read().format(), session.read().raw_editable());
     let too_large_text = too_large_message(lang, session.read().raw_editable());
     // (view_mode is read only via session signal in use_effect; in_focus not needed here)
+    let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Map);
 
     rsx! {
         aside {
             class: "document-map-pane",
             "aria-label": t(lang, "aria.document_map"),
             "data-focus-area": "map",
+            onfocusin: focus_in,
             // On the pane, not on the tree: the pane is added only when the map is shown,
             // while the tree is also added when an empty map gets its first section, which
             // must not move focus.
@@ -319,6 +321,7 @@ pub fn DocumentMapPane(
                 h2 { class: "document-map-title", {t(lang, "document_map.title")} }
                 button {
                     class: "document-map-hide",
+                    "aria-keyshortcuts": crate::shortcut_attr::keys_of(omriss_ui::Command::ToggleDocumentMap),
                     "aria-label": t(lang, document_map_title_key(true)),
                     onclick: move |ev| {
                         ev.stop_propagation();
@@ -605,6 +608,7 @@ pub fn DocumentMapPane(
             // Plain-text view toggle is anchored at the bottom of the panel.
             button {
                 class: "document-map-show-raw",
+                "aria-keyshortcuts": crate::shortcut_attr::keys_of(omriss_ui::Command::ToggleRaw),
                 onclick: move |ev| {
                     ev.stop_propagation();
                     // Either direction commits what is pending first: entering

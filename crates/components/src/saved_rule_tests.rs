@@ -514,6 +514,103 @@ fn pressing_dismiss_clears_what_was_said_and_nothing_else_does() {
     }
 }
 
+/// What the status bar shows now, each element's text joined, after the effects have run.
+fn shown_by(dom: &mut VirtualDom) -> Vec<(String, String)> {
+    use dioxus::dioxus_core::NoOpMutations;
+    for _ in 0..3 {
+        dom.render_immediate(&mut NoOpMutations);
+    }
+    crate::test_texts::elements_in(dom)
+        .into_iter()
+        .map(|e| (e.attr("class").unwrap_or("").to_string(), e.text))
+        .collect()
+}
+
+/// RFC-081 §13 item 1: **a message that waits for the reader is never replaced.** A failed save, then a key the
+/// program refuses (Alt+Left with nowhere to go, a text size step, a count): the failure is still shown, with its
+/// Dismiss button, and the routine message is on a line of its own beside it.
+#[test]
+fn a_failed_save_is_still_shown_when_a_routine_message_comes_after_it() {
+    use dioxus::dioxus_core::NoOpMutations;
+    let failed = t(Locale::En, "error.save_failed");
+    let dismiss = t(Locale::En, "status.dismiss");
+    for routine in [
+        "palette.why.nowhere_back",
+        "palette.why.nothing_to_undo",
+        "palette.why.largest_text",
+        "status.no_level_above",
+        "status.ready",
+    ] {
+        KEY.with(|k| *k.borrow_mut() = "error.save_failed".to_string());
+        let mut dom = VirtualDom::new(status_bar_remembering);
+        dom.rebuild_in_place();
+        dom.render_immediate(&mut NoOpMutations);
+        let mut status = STATUS.with(|s| s.get()).expect("mounted");
+        let before = shown_by(&mut dom);
+        assert!(
+            before.iter().any(|(_, text)| text.contains(failed)),
+            "{before:?}"
+        );
+        status.set(routine.to_string());
+        let after = shown_by(&mut dom);
+        assert!(
+            after
+                .iter()
+                .any(|(class, text)| class.contains("status-error") && text.contains(failed)),
+            "{routine}: the failed save is not shown any more: {after:?}"
+        );
+        assert!(
+            after
+                .iter()
+                .any(|(class, text)| class == "status-action" && text == dismiss),
+            "{routine}: no Dismiss: {after:?}"
+        );
+        let said = after
+            .iter()
+            .find(|(class, _)| class == "status-routine")
+            .map(|(_, text)| text.as_str())
+            .unwrap_or("");
+        if routine != "status.ready" {
+            assert_eq!(
+                said,
+                t(Locale::En, routine),
+                "{routine}: the routine message has its own line"
+            );
+        }
+    }
+}
+
+/// A message that waits is replaced by a newer one that waits, goes when it is dismissed, and goes when a save
+/// succeeds; no other message does it.
+#[test]
+fn a_waiting_message_goes_when_dismissed_when_a_save_succeeds_or_when_another_waits() {
+    use dioxus::dioxus_core::NoOpMutations;
+    KEY.with(|k| *k.borrow_mut() = "error.save_failed".to_string());
+    let mut dom = VirtualDom::new(status_bar_remembering);
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut NoOpMutations);
+    let mut status = STATUS.with(|s| s.get()).expect("mounted");
+    let failed = t(Locale::En, "error.save_failed");
+    let stale = t(Locale::En, "error.stale_edit");
+    let has = |shown: &[(String, String)], text: &str| shown.iter().any(|(_, t)| t.contains(text));
+    // Another message that waits replaces it.
+    shown_by(&mut dom);
+    status.set("error.stale_edit".into());
+    let shown = shown_by(&mut dom);
+    assert!(has(&shown, stale) && !has(&shown, failed), "{shown:?}");
+    // A routine one, then the save that succeeds: it is settled.
+    status.set("palette.why.nowhere_back".into());
+    let shown = shown_by(&mut dom);
+    assert!(has(&shown, stale), "{shown:?}");
+    status.set("status.saved".into());
+    let shown = shown_by(&mut dom);
+    assert!(
+        !has(&shown, stale),
+        "a save that succeeded settles it: {shown:?}"
+    );
+    assert!(!has(&shown, failed), "{shown:?}");
+}
+
 // ── RFC-081 §3.3a: the door to Quick Actions, and the keys for a screen reader ──
 
 #[test]

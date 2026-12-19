@@ -94,7 +94,7 @@ fn host() -> Element {
             ErrorDialog {
                 locale,
                 title: "error.open_failed".to_string(),
-                message: "A message.".to_string(),
+                message: vec![omriss_ui::i18n::Piece::Words("A message.".to_string())],
                 dismiss_label: "Close".to_string(),
                 secondary_label: Some("Save As".to_string()),
                 on_dismiss: |_| {},
@@ -126,7 +126,7 @@ fn host() -> Element {
             ErrorDialog {
                 locale,
                 title: "error.open_failed".to_string(),
-                message: "A message.".to_string(),
+                message: vec![omriss_ui::i18n::Piece::Words("A message.".to_string())],
                 dismiss_label: "Close".to_string(),
                 secondary_label: None,
                 on_dismiss: |_| {},

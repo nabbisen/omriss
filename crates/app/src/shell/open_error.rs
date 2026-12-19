@@ -10,7 +10,7 @@ use omriss_components::ErrorDialog;
 use omriss_ui::i18n::{Locale, t};
 
 use crate::file::failure::OpenFailure;
-use crate::shell::failure_text::open_failure_message;
+use crate::shell::failure_text::open_failure_pieces;
 
 /// The dialog for `failure`, in the current language (read at render, so a language
 /// change while it is open is honoured).
@@ -27,7 +27,7 @@ pub(crate) fn OpenErrorDialog(
             // "This file could not be opened." — what happened, and no advice: what to
             // do is the message's to say, once.
             title: "error.open_failed".to_string(),
-            message: open_failure_message(lang, &failure),
+            message: open_failure_pieces(lang, &failure),
             // There is nothing to cancel: the dialog is closed, so its button says Close.
             dismiss_label: t(lang, "dialog.close").to_string(),
             secondary_label: None,

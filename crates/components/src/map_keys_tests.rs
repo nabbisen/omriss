@@ -167,3 +167,70 @@ fn the_rule_is_written_once_in_the_trees_handler() {
         .expect("the tree's handler");
     assert!(handler.contains("evt.stop_propagation();"), "{handler}");
 }
+
+/// RFC-081 §13 item 2: **no application key acts while a row menu is open.** The menu is a container with a few keys
+/// of its own (Escape closes it; Enter and Space press an item); every other key stays inside it and the root does
+/// not hear it. Today F9 would hide the map under the menu, and F1 and Ctrl+, would open over it.
+#[test]
+fn no_application_key_reaches_the_root_while_a_row_menu_is_open() {
+    let (mut dom, _tree) = mounted();
+    let opener = elements_in(&dom)
+        .into_iter()
+        .find(|e| {
+            e.attr("id")
+                .is_some_and(|id| id.starts_with("row-actions-"))
+        })
+        .and_then(|e| e.id)
+        .expect("a row's ⋯ button");
+    crate::test_keys::click(&mut dom, opener);
+    let menu = elements_in(&dom)
+        .into_iter()
+        .find(|e| e.attr("class") == Some("row-menu"))
+        .and_then(|e| e.id)
+        .expect("the menu is open");
+    let keys: [(Code, Modifiers); 24] = [
+        (Code::F1, Modifiers::empty()),
+        (Code::F6, Modifiers::empty()),
+        (Code::F6, Modifiers::SHIFT),
+        (Code::F9, Modifiers::empty()),
+        (Code::KeyK, Modifiers::CONTROL),
+        (Code::KeyS, Modifiers::CONTROL),
+        (Code::KeyS, Modifiers::CONTROL | Modifiers::SHIFT),
+        (Code::KeyO, Modifiers::CONTROL),
+        (Code::KeyN, Modifiers::CONTROL),
+        (Code::KeyZ, Modifiers::CONTROL),
+        (Code::KeyY, Modifiers::CONTROL),
+        (Code::KeyF, Modifiers::CONTROL),
+        (Code::KeyR, Modifiers::CONTROL),
+        (Code::Backquote, Modifiers::CONTROL),
+        (Code::Comma, Modifiers::CONTROL),
+        (Code::Minus, Modifiers::CONTROL),
+        (Code::Equal, Modifiers::CONTROL),
+        (Code::Digit0, Modifiers::CONTROL),
+        (Code::ArrowLeft, Modifiers::ALT),
+        (Code::ArrowRight, Modifiers::ALT),
+        (Code::ArrowUp, Modifiers::ALT),
+        (Code::KeyP, Modifiers::CONTROL | Modifiers::SHIFT),
+        (Code::KeyD, Modifiers::CONTROL),
+        (Code::KeyL, Modifiers::CONTROL),
+    ];
+    for (code, modifiers) in keys {
+        let (_, reached) = pressed(&mut dom, menu, code, modifiers);
+        assert!(
+            !reached,
+            "{modifiers:?}+{code:?} reached the application while the row menu was open"
+        );
+    }
+    // Escape is the menu's: it closes it, and the application does not also hear it.
+    let (_, reached) = pressed(&mut dom, menu, Code::Escape, Modifiers::empty());
+    assert!(
+        !reached,
+        "Escape reached the application from the open menu"
+    );
+    assert!(
+        !elements_in(&dom)
+            .iter()
+            .any(|e| e.attr("class") == Some("row-menu")),
+        "Escape did not close the menu"
+    );
+}

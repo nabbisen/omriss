@@ -539,7 +539,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.key.search.close", "Close the search panel"),
     (
         "palette.key.undo_contract",
-        "Undo takes back all the typing not yet applied; Redo waits until it is",
+        "Undo takes back the typing not yet applied, as one step; Redo brings it back.",
     ),
     ("palette.key.writing.tab", "Move on to the next control"),
     (

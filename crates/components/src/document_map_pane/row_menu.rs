@@ -161,7 +161,12 @@ pub(super) fn NodeRowMenu(
                     ev.stop_propagation();
                     ev.prevent_default();
                     menu_open_for.set(None);
+                    return;
                 }
+                // **No application key acts while the menu is open** (RFC-081 §13 item 2): F9 would hide the map under
+                // it, F1 and Ctrl+, would open over it. A menu is a container with a few keys of its own, and every
+                // other key stays inside it, by this one rule, so the root never hears it.
+                ev.stop_propagation();
             },
 
             if !caps.can_move_up.is_hidden() {
