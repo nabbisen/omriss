@@ -272,6 +272,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/clarity -Items clarity
 
+      # The pictures beside the words of the buttons (RFC-080 §5.4a): first in their button, before the word, hidden from a
+      # screen reader, in the color of the word, 1.25 em; a button the table gives none has none. A build before them FAILS.
+      - name: Pictures beside the words
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/icons -Items icons
+
       # Quick Actions as the help utility (RFC-081 §3.3, §3.3a): the toolbar's button, a line for every action, what
       # cannot run dimmed with its reason, Keys here, the footer, aria-keyshortcuts, All keyboard shortcuts. A build
       # before it FAILS at the first step.

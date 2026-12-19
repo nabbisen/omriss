@@ -33,7 +33,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,quickactions,layouts,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,layouts,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -1650,7 +1650,7 @@ function Palette-Rgb([string]$Palette, [string]$Token) {
 
 # Every computed color of the page that is not a system color, as JSON: [count, first ten]. Under a contrast
 # theme the page draws no colors of its own (what is drawn is Canvas, CanvasText, ButtonFace, ...).
-$script:AuditColors = '(function(){var names=["Canvas","CanvasText","ButtonFace","ButtonText","Field","FieldText","Highlight","HighlightText","LinkText","VisitedText","ActiveText","GrayText","Mark","MarkText"];var probe=document.createElement("span");document.body.appendChild(probe);var ok={};names.forEach(function(n){probe.style.color=n;ok[getComputedStyle(probe).color]=n;});probe.remove();var bad=[];var seen=0;Array.from(document.querySelectorAll("body, body *")).forEach(function(e){var s=getComputedStyle(e);if(s.display==="none")return;seen++;var tag=e.tagName.toLowerCase()+(e.className&&typeof e.className==="string"?"."+e.className.split(" ")[0]:"");var chk=function(what,v){if(!v||v==="transparent")return;var m=/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(v);if(m&&m[4]!==undefined&&parseFloat(m[4])===0)return;var key=m?"rgb("+m[1]+", "+m[2]+", "+m[3]+")":v;if(!ok[key])bad.push(tag+" "+what+" "+v);};chk("color",s.color);chk("background-color",s.backgroundColor);["Top","Right","Bottom","Left"].forEach(function(side){if(parseFloat(s["border"+side+"Width"])>0&&s["border"+side+"Style"]!=="none")chk("border-"+side.toLowerCase(),s["border"+side+"Color"]);});});return JSON.stringify({seen:seen,count:bad.length,first:bad.slice(0,10)});})()'
+$script:AuditColors = '(function(){var names=["Canvas","CanvasText","ButtonFace","ButtonText","Field","FieldText","Highlight","HighlightText","LinkText","VisitedText","ActiveText","GrayText","Mark","MarkText"];var probe=document.createElement("span");document.body.appendChild(probe);var ok={};names.forEach(function(n){probe.style.color=n;ok[getComputedStyle(probe).color]=n;});probe.remove();var bad=[];var seen=0;Array.from(document.querySelectorAll("body, body *")).forEach(function(e){var s=getComputedStyle(e);if(s.display==="none")return;seen++;var tag=e.tagName.toLowerCase()+(e.className&&typeof e.className==="string"?"."+e.className.split(" ")[0]:"");var chk=function(what,v){if(!v||v==="transparent")return;var m=/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(v);if(m&&m[4]!==undefined&&parseFloat(m[4])===0)return;var key=m?"rgb("+m[1]+", "+m[2]+", "+m[3]+")":v;if(!ok[key])bad.push(tag+" "+what+" "+v);};chk("color",s.color);chk("background-color",s.backgroundColor);if(e instanceof SVGElement){chk("fill",s.fill);}["Top","Right","Bottom","Left"].forEach(function(side){if(parseFloat(s["border"+side+"Width"])>0&&s["border"+side+"Style"]!=="none")chk("border-"+side.toLowerCase(),s["border"+side+"Color"]);});});return JSON.stringify({seen:seen,count:bad.length,first:bad.slice(0,10)});})()'
 
 function Run-Colors {
     $label = 'colors'
@@ -1886,6 +1886,47 @@ function Run-Clarity {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-080 section 5.4a (item 10, PR 6): the pictures beside the words of the buttons, as the page is drawn. A picture is
+# the FIRST thing in its button, before the word; it is hidden from a screen reader and cannot take the focus; it is drawn
+# in the color of the word beside it (fill = color: so it follows every palette and every contrast theme); and it is sized
+# in em (1.25 times the button's font size). A button the table gives none has no picture at all.
+function Run-Icons {
+    $label = 'icons'
+    $dir = Join-Path $work 'icons'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'icons.md'
+    Write-Bytes $md ("# Icons`n`nSome text.`n`n## Inside`n`nMore text.`n")
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    try {
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        Focus-Field $Section 90
+        $js = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("button"),function(b){var word=(b.innerText||"").replace(/\s+/g," ").trim();var icons=b.querySelectorAll("svg.icon");var s=icons[0];var cs=s?getComputedStyle(s):null;var bs=getComputedStyle(b);out.push({word:word,n:icons.length,first:!!(s&&b.firstElementChild===s),hidden:s?s.getAttribute("aria-hidden"):"",focusable:s?s.getAttribute("focusable"):"",fill:cs?cs.fill:"",color:bs.color,w:s?parseFloat(cs.width):0,fs:parseFloat(bs.fontSize),all:document.querySelectorAll("svg").length});});return JSON.stringify(out);})()'
+        $buttons = @([string](Invoke-Cdp $js) | ConvertFrom-Json)
+        $with = @('Open', 'Save', 'Undo', 'Redo', 'Search', 'Settings', 'Up', 'Preview', 'Hide', 'Top', 'Inside', 'After', 'Show plain file text')
+        $without = @('Open recent', 'Save As', 'Back', 'Forward', 'Quick Actions')
+        $words = @($buttons | ForEach-Object { $_.word })
+        foreach ($want in $with) {
+            $b = $buttons | Where-Object { $_.word -eq $want -or ($want -in 'Open', 'Save As' -and $_.word -eq ($want + [string][char]0x2026)) } | Select-Object -First 1
+            if (-not $b) { throw ('no button says "' + $want + '"; the buttons say: ' + ($words -join ' | ')) }
+            if ($b.n -ne 1) { throw ('"' + $want + '" has ' + $b.n + ' pictures, not 1') }
+            if (-not $b.first) { throw ('the picture of "' + $want + '" is not the first thing in its button') }
+            if ($b.hidden -ne 'true' -or $b.focusable -ne 'false') { throw ('the picture of "' + $want + '" is not hidden from a screen reader and out of the focus order: aria-hidden=' + $b.hidden + ', focusable=' + $b.focusable) }
+            if ($b.fill -ne $b.color) { throw ('the picture of "' + $want + '" is drawn in ' + $b.fill + ', not in the color of its word, ' + $b.color) }
+            if ([Math]::Abs($b.w - 1.25 * $b.fs) -gt 0.6) { throw ('the picture of "' + $want + '" is ' + $b.w + ' px, not 1.25 em of ' + $b.fs + ' px') }
+        }
+        foreach ($want in $without) {
+            $b = $buttons | Where-Object { $_.word -eq $want -or $_.word -eq ($want + [string][char]0x2026) } | Select-Object -First 1
+            if (-not $b) { throw ('no button says "' + $want + '"; the buttons say: ' + ($words -join ' | ')) }
+            if ($b.n -ne 0) { throw ('"' + $want + '" has a picture, and the table gives it none') }
+        }
+        $all = [int]($buttons | Select-Object -First 1).all
+        if ($all -ne $with.Count) { throw ('the page has ' + $all + ' pictures, not ' + $with.Count + ': a picture is somewhere other than in these buttons') }
+        Add-Result ($label + ': beside the words') 'pass' ($with.Count.ToString() + ' buttons have a picture first, before the word, hidden from a screen reader, in the color of the word, 1.25 em; ' + $without.Count.ToString() + ' have none; no other picture is on the page')
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # RFC-081 section 3.3, 3.3a (item 11, PR 2): Quick Actions as the help utility, as the page is drawn.
 function Run-QuickActions {
     $label = 'quick actions'
@@ -2048,6 +2089,7 @@ try {
             'colors' { Run-Colors }
             'writing' { Run-Writing }
             'clarity' { Run-Clarity }
+            'icons' { Run-Icons }
             'quickactions' { Run-QuickActions }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
