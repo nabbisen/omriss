@@ -513,3 +513,80 @@ fn pressing_dismiss_clears_what_was_said_and_nothing_else_does() {
         assert_eq!(*status.peek(), "status.ready", "{key}");
     }
 }
+
+// ── RFC-081 §3.3a: the door to Quick Actions, and the keys for a screen reader ──
+
+#[test]
+fn the_toolbar_has_a_quick_actions_button_with_its_word_and_it_is_the_last() {
+    let shown = elements_of_settled(toolbar_app);
+    let at = shown
+        .iter()
+        .position(|e| e.attr("id") == Some("toolbar-quick-actions-btn"))
+        .expect("a Quick Actions button");
+    assert_eq!(shown[at].tag, "button");
+    assert!(
+        texts_of(toolbar_app)
+            .iter()
+            .any(|t| t.trim() == t_en("palette.title"))
+    );
+    // Beside Settings, and after it: the last of the toolbar's buttons.
+    let settings = shown
+        .iter()
+        .position(|e| e.attr("id") == Some("toolbar-settings-btn"))
+        .expect("Settings");
+    assert!(settings < at);
+    assert!(shown[at + 1..].iter().all(|e| e.tag != "button"));
+}
+
+#[test]
+fn the_buttons_with_a_key_carry_it_from_the_table_for_screen_readers() {
+    let shown = elements_of_settled(toolbar_app);
+    let keys: Vec<&str> = shown
+        .iter()
+        .filter(|e| e.tag == "button")
+        .filter_map(|e| e.attr("aria-keyshortcuts"))
+        .collect();
+    for want in [
+        "Control+O",
+        "Control+S",
+        "Control+Shift+S",
+        "Control+Z",
+        "Control+Y Control+Shift+Z",
+        "Alt+ArrowLeft",
+        "Alt+ArrowRight",
+        "Control+F",
+        "Control+P",
+    ] {
+        assert!(keys.contains(&want), "{want} in {keys:?}");
+    }
+    // Every key a button carries is one the table has (derived, not written by hand).
+    for key in keys {
+        let from_table = omriss_ui::Command::ALL
+            .iter()
+            .filter_map(|c| omriss_ui::aria_keyshortcuts(*c, omriss_ui::Platform::Other))
+            .any(|k| k == key);
+        assert!(from_table, "{key}");
+    }
+}
+
+#[test]
+fn aria_keyshortcuts_use_the_names_a_screen_reader_knows() {
+    use omriss_ui::{Command, Platform, aria_keyshortcuts};
+    assert_eq!(
+        aria_keyshortcuts(Command::Save, Platform::Other).as_deref(),
+        Some("Control+S")
+    );
+    assert_eq!(
+        aria_keyshortcuts(Command::Save, Platform::Mac).as_deref(),
+        Some("Meta+S")
+    );
+    assert_eq!(
+        aria_keyshortcuts(Command::ToggleRaw, Platform::Other).as_deref(),
+        Some("Control+`")
+    );
+    assert_eq!(
+        aria_keyshortcuts(Command::UpOneLevel, Platform::Other).as_deref(),
+        Some("Escape")
+    );
+    assert_eq!(aria_keyshortcuts(Command::Settings, Platform::Other), None);
+}

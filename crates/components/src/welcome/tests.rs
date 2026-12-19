@@ -40,3 +40,31 @@ fn the_list_of_recent_files_is_titled_in_the_language_of_the_interface() {
     assert_eq!(title_in(Locale::En), "Recent files");
     assert_eq!(title_in(Locale::Ja), "最近使ったファイル");
 }
+
+/// RFC-081 §3.3a: the one key worth learning is on the start screen, in the user's language, and it is the one the
+/// binding table has (not a key written by hand).
+#[test]
+fn the_start_screen_says_which_key_finds_any_action_in_each_language() {
+    for (locale, words) in [
+        (Locale::En, "press Ctrl+P to find any action"),
+        (Locale::Ja, "Ctrl+P"),
+    ] {
+        LOCALE.set(locale);
+        let mut dom = VirtualDom::new(host);
+        dom.rebuild_in_place();
+        let line = elements_in(&dom)
+            .into_iter()
+            .find(|e| {
+                e.attr("class")
+                    .is_some_and(|c| c.contains("welcome-quick-actions"))
+            })
+            .unwrap_or_else(|| panic!("{locale:?}: no line about Quick Actions"));
+        assert!(line.text.contains(words), "{locale:?}: {}", line.text);
+        assert!(!line.text.contains("{key}"), "{}", line.text);
+    }
+    let table = omriss_ui::shortcut_label(
+        omriss_ui::Command::QuickActions,
+        omriss_ui::Platform::current(),
+    );
+    assert_eq!(table.as_deref(), Some("Ctrl+P"));
+}
