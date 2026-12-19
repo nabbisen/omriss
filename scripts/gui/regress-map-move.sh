@@ -13,6 +13,8 @@
 #      Enter opens the moved section.
 #   3. Undo of that move, and Redo (RFC-090 §18): the Writing Area stays on the section that was moved.
 #      Before, it showed whichever section had taken the old id's place.
+#   4. The neighbour (RFC-090 §19): Two moves down past One; the Writing Area is on One, whose id changed with the
+#      move; Undo, and Redo: it stays on One. Before, it showed Two.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 gui_init
@@ -72,5 +74,30 @@ gui_key ctrl+s; sleep 1.5
 gui_check "Redo put Three inside One again" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n## Three\n\nthird\n'
 gui_check "the Writing Area is still on Three after Redo" shows Three
 printf 'RESULT %-34s %s\n' redo-of-a-move pass
+
+# 4. A section whose id changes: Two goes down past One, then the view is on One, and Undo and Redo leave it there.
+gui_focus_node 'combo box' 'Section actions'; sleep 0.3
+gui_key Return; gui_wait_until "Two's menu" menu_is_open
+sleep 0.5
+gui_check "it is Two's menu" shows Two
+gui_focus_node 'menu item' 'Move down'; sleep 0.3
+gui_key Return; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "Two moved after One" holds $'# One\n\nfirst\n\n## Three\n\nthird\n\n# Two\n\nsecond\n'
+gui_focus_node 'combo box' 'Section actions'; sleep 0.3
+gui_key Return; gui_wait_until "One's menu" menu_is_open
+sleep 0.5
+gui_check "it is One's menu" shows One
+gui_key Escape; sleep 1
+gui_key ctrl+z; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "Undo put Two back first" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n## Three\n\nthird\n'
+gui_check "the Writing Area is still on One after Undo" shows One
+printf 'RESULT %-34s %s\n' undo-with-a-neighbour pass
+gui_key ctrl+y; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "Redo put Two last again" holds $'# One\n\nfirst\n\n## Three\n\nthird\n\n# Two\n\nsecond\n'
+gui_check "the Writing Area is still on One after Redo" shows One
+printf 'RESULT %-34s %s\n' redo-with-a-neighbour pass
 
 echo "regress-map-move: done"

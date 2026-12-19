@@ -349,3 +349,31 @@ fn a_heading_a_delete_removed_is_not_found_and_the_ones_after_it_are() {
         Some(heading_of(&doc, "D"))
     );
 }
+
+/// Not only the headings: every byte of what a level change kept, the text after its last edit included.
+#[test]
+fn every_byte_a_level_change_kept_is_carried_to_where_it_is() {
+    let src =
+        "# P\n\n## C\n\nbody of C\n\n### G\n\nbody of G\n\n## D\n\nbody of D\n\n# Q\n\nbody of Q\n";
+    for (title, up) in [("C", true), ("D", true), ("C", false), ("G", true)] {
+        let mut doc = Document::parse(src.to_string()).unwrap();
+        let rev = doc.revision();
+        let at = doc.outline().iter().find(|n| n.title == title).unwrap().id;
+        if up {
+            doc.promote_section(at, rev).unwrap();
+        } else {
+            doc.demote_section(at, rev).unwrap();
+        }
+        for word in ["body of C", "body of G", "body of D", "body of Q"] {
+            let from = src.find(word).unwrap();
+            let to = doc.source().find(word).unwrap();
+            for k in 0..word.len() {
+                assert_eq!(
+                    doc.map_heading_since(rev, from + k, false),
+                    Some(to + k),
+                    "{title} {up}: byte {k} of {word:?}"
+                );
+            }
+        }
+    }
+}

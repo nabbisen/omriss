@@ -214,12 +214,9 @@ impl ViewState {
     ) {
         let effective = self.pre_raw.unwrap_or(self.mode);
         if let (ViewMode::Focus(id), Some(place)) = (effective, self.here) {
-            let found = find(id, place);
-            let now = match found {
-                Some((now, place)) => {
-                    self.here = Some(place);
-                    ViewMode::Focus(now)
-                }
+            // Where it is now is taken again by the caller, from the node found (`carry_history`).
+            let now = match find(id, place) {
+                Some((now, _)) => ViewMode::Focus(now),
                 None => ViewMode::Outline,
             };
             // Under the overlay of the raw source it is the view the overlay will give back that is carried.
