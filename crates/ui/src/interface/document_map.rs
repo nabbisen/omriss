@@ -78,6 +78,11 @@ impl DocumentMapNode {
         crate::interface::title::display_title(lang, &self.title, self.positional)
     }
 
+    /// The language of [`display_title`](Self::display_title): `""` for the user's own text.
+    pub fn title_lang(&self, lang: crate::i18n::Locale) -> &'static str {
+        crate::interface::title::display_title_lang(lang, &self.title, self.positional)
+    }
+
     /// Total number of descendants (not counting self).
     pub fn descendant_count(&self) -> usize {
         self.children.iter().map(|c| 1 + c.descendant_count()).sum()

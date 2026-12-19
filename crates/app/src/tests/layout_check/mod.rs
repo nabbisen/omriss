@@ -4,13 +4,15 @@
 //!
 //! * **Assert** (the CI gate): no horizontal overflow, no text cut off with no way to have it, and
 //!   WCAG 1.4.12's spacing breaks neither.
-//! * **Compare** (for a change of the CSS): every box with the old style sheet and with the new, in
-//!   one run, never against stored numbers.
+//! * **Compare** (for a change of the CSS or of the markup): every box as the base commit made it, with
+//!   its markup and its style sheet, and as this one makes it, in one run, never against stored
+//!   numbers (§8.3).
 //!
 //! Both need Chromium and are ignored by `cargo test`; `scripts/check-layout.sh` runs them.
 
 mod browser;
 mod clicks;
+mod user_text;
 mod views;
 
 use omriss_ui::i18n::Locale;
@@ -205,23 +207,86 @@ fn assert_fails_on_spacing_that_cuts_text_off() {
 
 // ── compare ────────────────────────────────────────────────────────────────
 
+/// Where a page is kept by `dump_the_pages`: `<view>.<language>.html`.
+fn dumped(dir: &std::path::Path, view: &View, locale: Locale) -> std::path::PathBuf {
+    dir.join(format!("{}.{}.html", view.name, locale.tag()))
+}
+
+/// What stands in a dumped page for the run's own temporary folder, which differs from run to run.
+const WORK: &str = "{WORK}";
+
+/// Writes the markup of every view in each language to `OMRISS_LAYOUT_DUMP`, for `--compare`: it is run
+/// at the base commit, so that the base is measured with the markup *its* code makes (§8.3). Rendering
+/// needs no Chromium.
+#[test]
+#[ignore = "writes files: scripts/check-layout.sh --compare"]
+fn dump_the_pages() {
+    let dir =
+        std::path::PathBuf::from(std::env::var("OMRISS_LAYOUT_DUMP").expect("OMRISS_LAYOUT_DUMP"));
+    std::fs::create_dir_all(&dir).expect("the dump folder");
+    let work = Work::new();
+    let mut written = 0;
+    each_view(&work, |view, locale, markup| {
+        let kept = markup.replace(work.path().to_string_lossy().as_ref(), WORK);
+        std::fs::write(dumped(&dir, view, locale), kept).expect("a page");
+        written += 1;
+    });
+    println!("dumped {written} pages to {}", dir.display());
+    assert!(written >= 40, "only {written} pages");
+}
+
 /// No tolerance (§7.1): a 16 px root makes every pixel value of the sheet an exact fraction of a rem.
+///
+/// The base is `OMRISS_LAYOUT_BASE_CSS` with the markup of `OMRISS_LAYOUT_BASE_PAGES` (the base commit's
+/// own, from `dump_the_pages`): a change that moves a class or an element is a change of the layout too.
+/// With no pages, the base sheet is put on the markup of this commit, which is the sheet alone, and the
+/// run says so. A view only one side has is listed, not measured; a different number of boxes is a
+/// difference, not a stop.
 #[test]
 #[ignore = "needs Chromium and a base style sheet: scripts/check-layout.sh --compare"]
 fn compare_the_css_with_its_base() {
     let base = std::env::var("OMRISS_LAYOUT_BASE_CSS").expect("OMRISS_LAYOUT_BASE_CSS");
     let base = std::fs::read_to_string(base).expect("the base style sheet");
+    let pages_dir = std::env::var("OMRISS_LAYOUT_BASE_PAGES")
+        .ok()
+        .map(std::path::PathBuf::from);
+    if pages_dir.is_none() {
+        println!(
+            "WARNING: no OMRISS_LAYOUT_BASE_PAGES: the base style sheet is put on THIS commit's markup, so a \
+             change of the markup is not seen"
+        );
+    }
     let work = Work::new();
     let (mut pages, mut boxes) = (0, 0);
     let mut moved = Vec::new();
+    let mut only_here = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     each_view(&work, |view, locale, markup| {
+        let before_markup = match &pages_dir {
+            None => markup.to_string(),
+            Some(dir) => match std::fs::read_to_string(dumped(dir, view, locale)) {
+                Ok(kept) => kept.replace(WORK, work.path().to_string_lossy().as_ref()),
+                Err(_) => {
+                    only_here.push(format!("{} {}", view.name, locale.tag()));
+                    return;
+                }
+            },
+        };
+        seen.insert(format!("{}.{}.html", view.name, locale.tag()));
         for size in WINDOWS {
-            let before = measure(work.path(), &page(markup, locale, &base), size).boxes;
+            let before = measure(work.path(), &page(&before_markup, locale, &base), size).boxes;
             let after = measure(work.path(), &page(markup, locale, CSS), size).boxes;
             let at = format!("{} {} {}x{}", view.name, locale.tag(), size.0, size.1);
-            assert_eq!(before.len(), after.len(), "{at}: another number of boxes");
             pages += 1;
-            boxes += before.len();
+            boxes += before.len().max(after.len());
+            if before.len() != after.len() {
+                moved.push(format!(
+                    "{at}: another number of boxes, {} -> {}",
+                    before.len(),
+                    after.len()
+                ));
+                continue;
+            }
             moved.extend(
                 before
                     .iter()
@@ -231,13 +296,23 @@ fn compare_the_css_with_its_base() {
             );
         }
     });
+    let only_there: Vec<String> = pages_dir
+        .iter()
+        .flat_map(|dir| std::fs::read_dir(dir).expect("the pages").flatten())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".html") && !seen.contains(name))
+        .filter(|name| {
+            let (view, _) = name.split_once('.').unwrap_or((name, ""));
+            !only_here.iter().any(|h| h.starts_with(&format!("{view} ")))
+        })
+        .collect();
     println!(
-        "compared {boxes} boxes on {pages} pages; {} differ",
+        "compared {boxes} boxes on {pages} pages; {} differ; in this commit only: {only_here:?}; in the base only: {only_there:?}",
         moved.len()
     );
     assert!(
-        moved.is_empty(),
-        "{} of {boxes} boxes differ, the first: {:#?}",
+        moved.is_empty() && only_here.is_empty() && only_there.is_empty(),
+        "{} of {boxes} boxes differ, the first: {:#?}; in this commit only: {only_here:?}; in the base only: {only_there:?}",
         moved.len(),
         &moved[..moved.len().min(40)]
     );

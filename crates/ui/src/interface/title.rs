@@ -25,6 +25,17 @@ pub fn display_title(lang: Locale, title: &str, positional: bool) -> String {
     }
 }
 
+/// The language to say of what [`display_title`] returns (RFC-079 §8.1): the interface's, when the
+/// words are its own (a list member's "Item 3", the document's "Document"), and `""`, language unknown,
+/// when it is the user's own text. omriss does not guess a document's language.
+pub fn display_title_lang(lang: Locale, title: &str, positional: bool) -> &'static str {
+    if positional || title.is_empty() {
+        lang.tag()
+    } else {
+        ""
+    }
+}
+
 /// The product's name: the one place it is written for anything that names the
 /// application — the window, the page's document, the welcome heading.
 pub const PRODUCT_NAME: &str = "Omriss";

@@ -38,7 +38,8 @@ pub fn ConfirmDeleteDialog(
                     if section_title.is_empty() {
                         {t(lang, "dialog.confirm_delete.body")}
                     } else {
-                        "\u{201c}{section_title}\u{201d} "
+                        span { lang: "", "\u{201c}{section_title}\u{201d}" }
+                        " "
                         {t(lang, "dialog.confirm_delete.body")}
                     }
                     if child_count > 0 {

@@ -43,6 +43,12 @@ pub fn StructuredFocusView(
         .last()
         .map(|item| item.display_title(lang))
         .unwrap_or_default();
+    // And in which language those words are (RFC-079 §8.1).
+    let heading_lang = session
+        .read()
+        .focused_path()
+        .last()
+        .map_or("", |item| item.title_lang(lang));
 
     match content {
         FocusedContent::StructuredValue { value_kind, .. } => {
@@ -54,7 +60,7 @@ pub fn StructuredFocusView(
             };
 
             rsx! {
-                h1 { class: "focus-title", "{heading}" }
+                h1 { class: "focus-title", lang: heading_lang, "{heading}" }
                 p { class: "structured-kind-label", "{kind_label(lang, value_kind)}" }
                 match value_kind {
                     ValueKind::NoValue => rsx! {
@@ -82,8 +88,12 @@ pub fn StructuredFocusView(
                     // line high and grows with its content: the wrapper holds a
                     // hidden copy of the text that gives the grid cell its height.
                     ValueKind::Text => rsx! {
+                        // The text area and its hidden copy are the user's text and say so alike: the
+                        // language chooses the font a generic family becomes, so the copy that gives
+                        // the cell its height would wrap differently from the field (RFC-079 §8.1).
                         div {
                             class: "structured-value-grow",
+                            lang: "",
                             "data-replicated-value": "{normalize_to_lf(&draft.read())}",
                             StringField {
                                 draft,
@@ -122,7 +132,7 @@ pub fn StructuredFocusView(
             };
 
             rsx! {
-                h1 { class: "focus-title", "{heading}" }
+                h1 { class: "focus-title", lang: heading_lang, "{heading}" }
                 p { class: "focused-content-empty-hint", {t(lang, "focused_content.json.group_hint")} }
                 p {
                     class: "structured-item-count",
@@ -142,7 +152,7 @@ pub fn StructuredFocusView(
                     }
                 } else {
                     if raw_text_available && !summary.is_empty() {
-                        pre { class: "structured-group-summary", "{summary}" }
+                        pre { class: "structured-group-summary", lang: "", "{summary}" }
                     }
                     if raw_text_available {
                         button {
@@ -177,6 +187,7 @@ fn StringField(
         textarea {
             "data-focus-primary": "true",
             class: "structured-value-input",
+            lang: "",
             rows: "1",
             "aria-label": "{label}",
             "data-draft-field": "{field}",
@@ -204,6 +215,7 @@ fn NumberField(
             r#type: "text",
             "data-focus-primary": "true",
             class: if is_invalid { "structured-value-input invalid" } else { "structured-value-input" },
+            lang: "",
             "aria-label": "{label}",
             "aria-invalid": if is_invalid { "true" } else { "false" },
             "data-draft-field": "{field}",
@@ -230,6 +242,7 @@ fn GroupField(
         textarea {
             "data-focus-primary": "true",
             class: if is_invalid { "structured-raw-editor invalid" } else { "structured-raw-editor" },
+            lang: "",
             "aria-label": "{label}",
             "aria-invalid": if is_invalid { "true" } else { "false" },
             "data-draft-field": "{field}",

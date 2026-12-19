@@ -99,6 +99,7 @@ fn SearchField(locale: Signal<Locale>, query: Signal<String>) -> Element {
     rsx! {
         input {
             class: "search-input",
+            lang: "",
             r#type: "search",
             placeholder: t(lang, "search.placeholder"),
             autofocus: true,
@@ -125,12 +126,11 @@ pub fn SearchResultList(
     rsx! {
         for (idx , result) in results.iter().enumerate() {
             {
-                let path_label: String = result
+                let path_labels: Vec<(String, &'static str)> = result
                     .path
                     .iter()
-                    .map(|p| p.display_title(lang))
-                    .collect::<Vec<_>>()
-                    .join(" › ");
+                    .map(|p| (p.display_title(lang), p.title_lang(lang)))
+                    .collect();
                 let preview = result.preview.clone();
                 let chosen = result.clone();
                 let kind_word = match result.kind {
@@ -156,9 +156,15 @@ pub fn SearchResultList(
                                 span { class: "result-kind", "{word}" }
                                 " "
                             }
-                            "{path_label}"
+                            // Each title in its own language (RFC-079 §8.1): the user's, or "Item 3".
+                            for (at , (label , label_lang)) in path_labels.iter().enumerate() {
+                                if at > 0 {
+                                    " › "
+                                }
+                                span { lang: *label_lang, "{label}" }
+                            }
                         }
-                        span { class: "result-preview", "{preview}" }
+                        span { class: "result-preview", lang: "", "{preview}" }
                     }
                 }
             }

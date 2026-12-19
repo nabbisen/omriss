@@ -453,6 +453,7 @@ pub fn DocumentMapPane(
                         let row_label = map_node
                             .map(|n| n.display_title(lang))
                             .unwrap_or_else(|| row.label.clone());
+                        let row_lang = map_node.map_or("", |n| n.title_lang(lang));
                         // Opens this row's menu, or closes it if it is open (§14.1: the menu is of the node
                         // that was opened, which a commit may have moved, never of the id the row had).
                         let mut toggle_menu = move || {
@@ -534,6 +535,7 @@ pub fn DocumentMapPane(
                                 // Label (no separate onclick — the row div handles click)
                                 span {
                                     class: "dx-swdir-label",
+                                    lang: row_lang,
                                     style: "flex: 1; overflow: hidden; text-overflow: ellipsis; pointer-events: none;",
                                     "{row_label}"
                                 }

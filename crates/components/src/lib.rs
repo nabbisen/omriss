@@ -57,6 +57,8 @@ mod test_texts;
 mod text_area_sites_tests;
 #[cfg(test)]
 mod title_path_tests;
+#[cfg(test)]
+mod user_text_source_tests;
 
 mod breadcrumb;
 mod chord;

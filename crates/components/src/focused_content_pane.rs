@@ -78,6 +78,7 @@ pub fn FocusedContentPane(
             // ── Section title ─────────────────────────────────────────────
             h1 {
                 class: "focus-title",
+                lang: omriss_ui::display_title_lang(lang, &snapshot.title, false),
                 "{omriss_ui::display_title(lang, &snapshot.title, false)}"
                 if local_dirty {
                     span { class: "local-dirty", " \u{25cf}" }
@@ -137,6 +138,7 @@ pub fn FocusedContentPane(
                     for child in snapshot.children.clone() {
                         button {
                             class: "child-card",
+                            lang: "",
                             key: "{child.id.0}",
                             // The card cuts a long name off; all of it is here (RFC-079 §7.2).
                             title: card_label(&child.title, child.child_count),
@@ -183,6 +185,8 @@ fn BodyField(
     rsx! {
         textarea {
             class: "body-editor",
+            // The user's text: its language is not known (RFC-079 §8.1).
+            lang: "",
             "data-draft-field": "{field}",
             "data-focus-primary": "true",
             "aria-label": t(lang, "aria.editor"),

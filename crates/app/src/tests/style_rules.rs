@@ -1,13 +1,119 @@
-//! RFC-079 §3.2, §7.1: the interface's own sizes and sides, read from the sources.
+//! RFC-079 §3.2, §7.1, §8.2: the interface's own sizes and sides, read from the sources.
 //!
 //! A font size in px does not follow the reader's text size, and a physical side does not follow the
 //! writing direction. Neither shows at the default size in a left-to-right language, so neither is
-//! seen by looking or by the layout check.
+//! seen by looking or by the layout check. Nor is a width, a gap or a height in px: the text grows and
+//! the box it is in does not (§8.2).
 
 use std::path::Path;
 
-/// Declarations that may break a rule, each as written, with the reason. None does today.
+/// Declarations that may break a rule, each as written, with the reason. None breaks the first two
+/// rules today.
 const ALLOWED: &[(&str, &str)] = &[];
+
+/// Absolute-length declarations that stay, each as written, with the reason (§8.2). Everything else
+/// that is a length is in `rem`, or in `em`, which is relative to the text it sits in and so follows
+/// the reader's size. Borders, outlines, radii and shadows are not here: they are named by their
+/// property in [`THE_LINE_AND_THE_CORNER`], since a line is a pixel of the screen, not of the text.
+const ABSOLUTE_ALLOWED: &[(&str, &str)] = &[
+    (
+        "width: 1px",
+        "the toolbar's separator: a hairline, one device pixel wide whatever the text size",
+    ),
+    (
+        "height: 1px",
+        "the row menu's separator: a hairline, one device pixel high whatever the text size",
+    ),
+];
+
+/// Properties whose length is a line or a corner, which does not grow with the text.
+const THE_LINE_AND_THE_CORNER: &[&str] = &[
+    "border",
+    "border-top",
+    "border-bottom",
+    "border-left",
+    "border-right",
+    "border-inline-start",
+    "border-inline-end",
+    "border-block-start",
+    "border-block-end",
+    "border-width",
+    "border-radius",
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-left-radius",
+    "border-bottom-right-radius",
+    "border-start-start-radius",
+    "border-start-end-radius",
+    "border-end-start-radius",
+    "border-end-end-radius",
+    "outline",
+    "outline-width",
+    "outline-offset",
+    "box-shadow",
+    "text-shadow",
+];
+
+/// The units that do not follow the reader's text size.
+const ABSOLUTE_UNITS: &[&str] = &["px", "pt", "pc", "cm", "mm", "in", "q"];
+
+/// Whether `value` has a length in an absolute unit (`12px`, `0.5pt`; not `px` in a name).
+fn has_absolute_length(value: &str) -> bool {
+    let chars: Vec<char> = value.to_ascii_lowercase().chars().collect();
+    let mut at = 0;
+    while at < chars.len() {
+        if chars[at].is_ascii_digit()
+            || (chars[at] == '.' && chars.get(at + 1).is_some_and(char::is_ascii_digit))
+        {
+            let mut end = at;
+            while end < chars.len() && (chars[end].is_ascii_digit() || chars[end] == '.') {
+                end += 1;
+            }
+            let unit: String = chars[end..]
+                .iter()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect();
+            if ABSOLUTE_UNITS.contains(&unit.as_str()) {
+                return true;
+            }
+            at = end + unit.len();
+        } else if chars[at].is_ascii_alphabetic() || chars[at] == '-' || chars[at] == '_' {
+            // A name (`--panel-2px`, `h2`): its digits are not a length.
+            while at < chars.len()
+                && (chars[at].is_ascii_alphanumeric() || chars[at] == '-' || chars[at] == '_')
+            {
+                at += 1;
+            }
+        } else {
+            at += 1;
+        }
+    }
+    false
+}
+
+/// Declarations in `css` with a length in an absolute unit that neither a line nor a corner nor the
+/// allow-list covers, and media queries in an absolute unit (they would not follow the text size either).
+fn absolute(css: &str) -> Vec<String> {
+    let mut found: Vec<String> = declarations(css)
+        .into_iter()
+        .filter(|(p, v)| has_absolute_length(v) && !THE_LINE_AND_THE_CORNER.contains(&p.as_str()))
+        .map(|(p, v)| format!("{p}: {v}"))
+        .filter(|written| {
+            !ABSOLUTE_ALLOWED
+                .iter()
+                .any(|(allowed, _)| allowed == written)
+        })
+        .collect();
+    let mut rest = css;
+    while let Some((_, after)) = rest.split_once("@media") {
+        let (query, next) = after.split_once('{').unwrap_or((after, ""));
+        if has_absolute_length(query) {
+            found.push(format!("@media{query}"));
+        }
+        rest = next;
+    }
+    found
+}
 
 /// `property: value` of every declaration in `css`, comments left out.
 fn declarations(css: &str) -> Vec<(String, String)> {
@@ -85,6 +191,32 @@ fn each_kind_of_break_is_noticed() {
     );
 }
 
+#[test]
+fn every_length_follows_the_readers_text_size() {
+    assert_eq!(absolute(CSS), Vec::<String>::new());
+}
+
+/// Each kind of break is noticed, and what is allowed is not.
+#[test]
+fn each_kind_of_absolute_length_is_noticed() {
+    let css = "a { width: 12px; padding: 0 4px 0.5rem; margin: 1pt; gap: 0.25cm; height: 1px; top: 2in;\
+               border: 1px solid red; border-radius: 6px; outline-offset: -3px; box-shadow: 0 1px 2px #000;\
+               line-height: 1.4; max-width: 40rem; margin-top: 0.5em; color: var(--a-2px); width: calc(100% - 3px) }\
+               @media (min-width: 600px) { b { width: 1rem } } @media (prefers-reduced-motion: reduce) { c { top: 0 } }";
+    assert_eq!(
+        absolute(css),
+        [
+            "width: 12px",
+            "padding: 0 4px 0.5rem",
+            "margin: 1pt",
+            "gap: 0.25cm",
+            "top: 2in",
+            "width: calc(100% - 3px)",
+            "@media (min-width: 600px) ",
+        ]
+    );
+}
+
 /// The reader's own size at the root, and the interface a fixed part of it.
 #[test]
 fn the_root_is_the_readers_size() {
@@ -104,6 +236,16 @@ fn no_style_in_the_code_names_a_physical_side() {
     assert_eq!(found, Vec::<String>::new());
 }
 
+/// The scan of a style in the code reads a length in an absolute unit, and only that.
+#[test]
+fn a_length_in_an_absolute_unit_is_read_as_one() {
+    assert!(has_absolute_length(" \"flex: 1; padding: 4px\","));
+    assert!(has_absolute_length("margin: 0.5PT"));
+    assert!(!has_absolute_length(" \"flex: 1; padding: {indent}rem\","));
+    assert!(!has_absolute_length("font: 600 0.75rem/1.4 serif"));
+    assert!(!has_absolute_length("var(--panel-2px)"));
+}
+
 fn look(dir: &Path, found: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).expect("sources") {
         let path = entry.expect("an entry").path();
@@ -114,6 +256,14 @@ fn look(dir: &Path, found: &mut Vec<String>) {
             }
         } else if name.ends_with(".rs") && !name.ends_with("tests.rs") {
             let source = std::fs::read_to_string(&path).expect("a source");
+            // A style written in the code is a length like any other (§8.2).
+            for (at, line) in source.lines().enumerate() {
+                if let Some((_, style)) = line.split_once("style:")
+                    && has_absolute_length(style)
+                {
+                    found.push(format!("{}:{}: {}", path.display(), at + 1, line.trim()));
+                }
+            }
             for side in [
                 "padding-left",
                 "padding-right",

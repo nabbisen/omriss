@@ -12,7 +12,8 @@
 #   japanese  The Microsoft Japanese input method (install-japanese.ps1 first): a word started at the
 #             start of a section, converted with Space, Ctrl+S, and more typing. (Step 2.)
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
-#   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch.
+#   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch; section 8.1: the
+#             user's own text carries lang="" (unknown).
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
@@ -306,6 +307,26 @@ function Switch-Language([string]$Key) {
     Start-Sleep -Milliseconds 500
 }
 
+# RFC-079 section 8.1: the user's own text says it is of no known language. lang="" is "unknown": an
+# attribute that is there and empty, which is not the same as none (null). Read from the real WebView2 page,
+# on a document with a section inside a section, so that the heading, the editor, the Map's row, the
+# breadcrumb, the child card and the file's name are all on the page.
+$script:UserTextPlaces = '[".focus-title","textarea.body-editor",".document-map-tree .dx-swdir-label",".breadcrumb .here",".child-card","span.file"]'
+function Test-UserTextLanguage([string]$Tag) {
+    $label = ('lang is empty on the user text, interface in ' + $Tag)
+    $file = Join-Path $work ('userlang-' + $Tag + '.md')
+    Write-Bytes $file ("# A title`n`nSome body text.`n`n## Inside`n`nmore`n")
+    Start-Omriss $Exe $file $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$Tag`"`n"))
+    if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+    Start-Sleep -Milliseconds 500
+    $seen = [string](Invoke-Cdp ('JSON.stringify(' + $script:UserTextPlaces + '.map(function(s){var e=document.querySelector(s);return s+"="+(e?JSON.stringify(e.getAttribute("lang")):"missing");}))'))
+    $bad = @(($seen | ConvertFrom-Json) | Where-Object { -not $_.EndsWith('=""') })
+    if ($bad.Count -eq 0) { Add-Result $label 'pass' $seen }
+    else { Add-Result $label 'FAIL' ('not lang="" : ' + ($bad -join ' ; ') + ' (all: ' + $seen + ')') }
+    Save-Shot $Out ('userlang-' + $Tag)
+    Stop-Omriss
+}
+
 function Run-PageLang {
     try {
         foreach ($tag in 'en', 'ja') {
@@ -322,6 +343,7 @@ function Run-PageLang {
         Switch-Language 'Up'
         Test-PageLanguage 'en' 'switched back to en'
         Stop-Omriss
+        foreach ($tag in 'en', 'ja') { Test-UserTextLanguage $tag }
     }
     catch { Add-Result 'lang and dir on the page' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }

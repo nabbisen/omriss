@@ -108,7 +108,8 @@ pub fn StatusBar(
                 // Two spans (RFC-088 §11): the directory gives way when the bar is short, the file
                 // name never does. Together they read as the whole path, which the title also holds
                 // for when the directory is cut off (RFC-079 §7.2).
-                span { class: "file", title: "{file}",
+                // A file's name and its folders are the user's own words (RFC-079 §8.1).
+                span { class: "file", lang: "", title: "{file}",
                     span { class: "file-dir", "{dir}" }
                     span { class: "file-name", "{name}" }
                 }

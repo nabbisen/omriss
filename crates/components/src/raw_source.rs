@@ -118,7 +118,7 @@ pub fn RawSourceView(
                     tabindex: "0",
                     "data-focus-primary": "true",
                     "aria-label": t(lang, "raw.source_label"),
-                    code { class: "raw-code", {source} }
+                    code { class: "raw-code", lang: "", {source} }
                 }
             }
         }
@@ -138,6 +138,7 @@ fn RawField(
     rsx! {
         textarea {
             class: "raw-editor",
+            lang: "",
             "data-draft-field": "{field}",
             "data-focus-primary": "true",
             "aria-label": t(lang, "raw.editor_label"),

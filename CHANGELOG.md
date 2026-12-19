@@ -124,6 +124,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
 - **The window says which language its interface is in, and which way it is written** (RFC-079).
   Screen readers and fonts take their cue from it. Until now omriss said nothing, so a screen reader
   could read the Japanese interface with an English voice.
+  - **Your own text says it is of no known language.** omriss does not guess what language a file is
+    in, so your titles and text, the file's name and its folders, and the plain text of the file are
+    marked as such (`lang=""`) instead of taking the interface's. In a Japanese interface, English text
+    is no longer read with a Japanese voice, and Chinese or Korean text no longer takes Japanese letter
+    forms.
+  - **Every size in the interface follows the text size** except lines, corners and the two hairline
+    separators, which stay one pixel. A test reads the style sheet for it.
 - **A section action from the Document Map that omriss refused could leave the writing area
   showing another section's text.** The Document Map's row menu first moves to its section, then
   does the action. When the action was refused (a level that cannot go further, a join with

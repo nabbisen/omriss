@@ -42,7 +42,7 @@ pub fn PreviewPane(
             role: "region",
             "aria-label": t(lang, "editor.preview"),
             div { class: "preview-header",
-                h2 { class: "preview-title", "{title}" }
+                h2 { class: "preview-title", lang: "", "{title}" }
                 button {
                     class: "preview-back",
                     autofocus: true,
@@ -91,6 +91,8 @@ pub fn PreviewPane(
             } else {
                 div {
                     class: "preview-body",
+                    // The user's text (RFC-079 §8.1).
+                    lang: "",
                     // RFC-045: read-only HTML rendering; source is unchanged.
                     dangerous_inner_html: "{html}",
                 }

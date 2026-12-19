@@ -46,6 +46,7 @@ pub fn OverviewPane(
                             let id = item.id;
                             let count = item.child_count;
                             let title = item.display_title(lang);
+                            let title_lang = item.title_lang(lang);
                             // The label each format already uses (RFC-085 §3.3 item 3): "H2"
                             // for a Markdown section; for JSON, what the value is. A group or
                             // list is told apart by its item count, below.
@@ -84,7 +85,7 @@ pub fn OverviewPane(
                                     },
                                     div { class: "card-header",
                                         span { class: "card-level", "{level_label}" }
-                                        span { class: "card-title",
+                                        span { class: "card-title", lang: title_lang,
                                             "{title}"
                                         }
                                     }

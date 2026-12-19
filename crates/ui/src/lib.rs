@@ -56,7 +56,7 @@ pub use interface::errors::{
     StructureErrorKindCatalogKey, is_structural_refusal_key, structural_refusal_key,
 };
 pub use interface::node_item::NodeItem;
-pub use interface::title::{PRODUCT_NAME, display_title, window_title};
+pub use interface::title::{PRODUCT_NAME, display_title, display_title_lang, window_title};
 pub use session::{
     Checkpoint, CommittedText, EditorSession, EmptyMap, HistoryStep, LateKeys,
     MAX_EDITABLE_PLAIN_TEXT_BYTES, NodeTrack, Place, RawCommit,

@@ -33,4 +33,9 @@ impl NodeItem {
     pub fn display_title(&self, lang: crate::i18n::Locale) -> String {
         crate::interface::title::display_title(lang, &self.title, self.positional)
     }
+
+    /// The language of [`display_title`](Self::display_title): `""` for the user's own text.
+    pub fn title_lang(&self, lang: crate::i18n::Locale) -> &'static str {
+        crate::interface::title::display_title_lang(lang, &self.title, self.positional)
+    }
 }

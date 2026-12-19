@@ -61,8 +61,8 @@ pub fn WelcomeScreen(
                                         class: "recent-item",
                                         key: "{p}",
                                         onclick: move |_| on_open_recent.call(p.clone()),
-                                        span { class: "recent-name", "{display}" }
-                                        span { class: "recent-dir hint-text", "{dir}" }
+                                        span { class: "recent-name", lang: "", "{display}" }
+                                        span { class: "recent-dir hint-text", lang: "", "{dir}" }
                                     }
                                 }
                             }

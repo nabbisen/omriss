@@ -52,6 +52,7 @@ pub fn Breadcrumb(
                         } else {
                             let item = path[item_idx].clone();
                             let label = item.display_title(lang);
+                            let label_lang = item.title_lang(lang);
                             rsx! {
                                 if item_idx > 0 {
                                     span { class: "sep", "aria-hidden": "true", " › " }
@@ -59,6 +60,7 @@ pub fn Breadcrumb(
                                 if is_current {
                                     span {
                                         class: "here",
+                                        lang: label_lang,
                                         title: "{label}",
                                         "aria-current": "page",
                                         "{label}"
@@ -66,6 +68,7 @@ pub fn Breadcrumb(
                                 } else {
                                     button {
                                         class: "crumb-btn",
+                                        lang: label_lang,
                                         title: "{label}",
                                         onclick: move |_| {
                                             if item.is_root {
