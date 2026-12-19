@@ -1900,28 +1900,36 @@ function Run-Icons {
     try {
         Start-Omriss $Exe $md $Out -SettingsBytes $english
         Focus-Field $Section 90
-        $js = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("button"),function(b){var word=(b.innerText||"").replace(/\s+/g," ").trim();var icons=b.querySelectorAll("svg.icon");var s=icons[0];var cs=s?getComputedStyle(s):null;var bs=getComputedStyle(b);out.push({word:word,n:icons.length,first:!!(s&&b.firstElementChild===s),hidden:s?s.getAttribute("aria-hidden"):"",focusable:s?s.getAttribute("focusable"):"",fill:cs?cs.fill:"",color:bs.color,w:s?parseFloat(cs.width):0,fs:parseFloat(bs.fontSize),all:document.querySelectorAll("svg").length});});return JSON.stringify(out);})()'
-        $buttons = @([string](Invoke-Cdp $js) | ConvertFrom-Json)
-        $with = @('Open', 'Save', 'Undo', 'Redo', 'Search', 'Settings', 'Up', 'Preview', 'Hide', 'Top', 'Inside', 'After', 'Show plain file text')
-        $without = @('Open recent', 'Save As', 'Back', 'Forward', 'Quick Actions')
+        # Every button on the page, with what its pictures are; and how many svg there are in all.
+        $js = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("button"),function(b){var word=(b.innerText||"").replace(/\s+/g," ").replace(/[\u2026]|\.\.\./g,"").trim();var icons=b.querySelectorAll("svg");var s=icons[0];var cs=s?getComputedStyle(s):null;var bs=getComputedStyle(b);out.push({word:word,n:icons.length,cls:s?s.getAttribute("class"):"",first:!!(s&&b.firstElementChild===s),hidden:s?s.getAttribute("aria-hidden"):"",focusable:s?s.getAttribute("focusable"):"",fill:cs?cs.fill:"",color:bs.color,w:s?parseFloat(cs.width):0,fs:parseFloat(bs.fontSize)});});return JSON.stringify({buttons:out,svgs:document.querySelectorAll("svg").length});})()'
+        $page = [string](Invoke-Cdp $js) | ConvertFrom-Json
+        $buttons = @($page.buttons)
         $words = @($buttons | ForEach-Object { $_.word })
-        foreach ($want in $with) {
-            $b = $buttons | Where-Object { $_.word -eq $want -or ($want -in 'Open', 'Save As' -and $_.word -eq ($want + [string][char]0x2026)) } | Select-Object -First 1
-            if (-not $b) { throw ('no button says "' + $want + '"; the buttons say: ' + ($words -join ' | ')) }
-            if ($b.n -ne 1) { throw ('"' + $want + '" has ' + $b.n + ' pictures, not 1') }
-            if (-not $b.first) { throw ('the picture of "' + $want + '" is not the first thing in its button') }
-            if ($b.hidden -ne 'true' -or $b.focusable -ne 'false') { throw ('the picture of "' + $want + '" is not hidden from a screen reader and out of the focus order: aria-hidden=' + $b.hidden + ', focusable=' + $b.focusable) }
-            if ($b.fill -ne $b.color) { throw ('the picture of "' + $want + '" is drawn in ' + $b.fill + ', not in the color of its word, ' + $b.color) }
-            if ([Math]::Abs($b.w - 1.25 * $b.fs) -gt 0.6) { throw ('the picture of "' + $want + '" is ' + $b.w + ' px, not 1.25 em of ' + $b.fs + ' px') }
+        $drawn = 0
+        $checked = @()
+        foreach ($b in $buttons) {
+            if ($b.n -eq 0) { continue }
+            $drawn += $b.n
+            if ($b.n -ne 1) { throw ('"' + $b.word + '" has ' + $b.n + ' pictures, not 1') }
+            if ($b.cls -ne 'icon') { throw ('the picture of "' + $b.word + '" is not an icon (class "' + $b.cls + '")') }
+            if (-not $b.first) { throw ('the picture of "' + $b.word + '" is not the first thing in its button') }
+            if ($b.hidden -ne 'true' -or $b.focusable -ne 'false') { throw ('the picture of "' + $b.word + '" is not hidden from a screen reader and out of the focus order: aria-hidden=' + $b.hidden + ', focusable=' + $b.focusable) }
+            if ($b.fill -ne $b.color) { throw ('the picture of "' + $b.word + '" is drawn in ' + $b.fill + ', not in the color of its word, ' + $b.color) }
+            if ([Math]::Abs($b.w - 1.25 * $b.fs) -gt 0.6) { throw ('the picture of "' + $b.word + '" is ' + $b.w + ' px, not 1.25 em of ' + $b.fs + ' px') }
+            $checked += $b.word
         }
-        foreach ($want in $without) {
-            $b = $buttons | Where-Object { $_.word -eq $want -or $_.word -eq ($want + [string][char]0x2026) } | Select-Object -First 1
-            if (-not $b) { throw ('no button says "' + $want + '"; the buttons say: ' + ($words -join ' | ')) }
-            if ($b.n -ne 0) { throw ('"' + $want + '" has a picture, and the table gives it none') }
+        # The buttons the page always has, and the ones the table gives a picture.
+        foreach ($want in @('Open', 'Save', 'Undo', 'Redo', 'Search', 'Settings')) {
+            if (-not ($words -contains $want)) { throw ('no button says "' + $want + '"; the buttons say: ' + ($words -join ' | ')) }
+            if (-not ($checked -contains $want)) { throw ('"' + $want + '" has no picture, and the table gives it one') }
         }
-        $all = [int]($buttons | Select-Object -First 1).all
-        if ($all -ne $with.Count) { throw ('the page has ' + $all + ' pictures, not ' + $with.Count + ': a picture is somewhere other than in these buttons') }
-        Add-Result ($label + ': beside the words') 'pass' ($with.Count.ToString() + ' buttons have a picture first, before the word, hidden from a screen reader, in the color of the word, 1.25 em; ' + $without.Count.ToString() + ' have none; no other picture is on the page')
+        # The ones it gives none (each is there or not, by the state of the page; where one is there it has no picture).
+        foreach ($b in $buttons) {
+            if ($b.word -in @('Open recent', 'Save As', 'Back', 'Forward', 'Quick Actions') -and $b.n -ne 0) { throw ('"' + $b.word + '" has a picture, and the table gives it none') }
+        }
+        if (-not ($words -contains 'Quick Actions')) { throw ('no button says "Quick Actions"; the buttons say: ' + ($words -join ' | ')) }
+        if ($page.svgs -ne $drawn) { throw ('the page has ' + $page.svgs + ' svg, and ' + $drawn + ' of them are the pictures beside a word: one is somewhere else') }
+        Add-Result ($label + ': beside the words') 'pass' ($drawn.ToString() + ' pictures (' + ($checked -join ', ') + '), each first in its button before the word, hidden from a screen reader, in the color of the word, 1.25 em; Quick Actions has none; no other svg is on the page')
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
