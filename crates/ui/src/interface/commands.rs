@@ -282,6 +282,18 @@ mod tests {
         assert_eq!(group_key(&Command::Search.spec()), "palette.group.search");
     }
 
+    /// The id is searchable too (what the first Quick Actions found by), so a query that is in no title, line or key
+    /// and only in an id still finds the command.
+    #[test]
+    fn a_query_in_nothing_but_the_id_finds_the_command() {
+        use crate::i18n::{Locale, t};
+        let t_fn = |key: &'static str| t(Locale::En, key).to_string();
+        let no_keys = |_: Command| String::new();
+        let found = filter_commands(&listed_commands(), "go_map", &t_fn, &no_keys);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].command, Command::GoToMap);
+    }
+
     /// Each command says what it does in words of its own: two commands with the one line say nothing of either.
     #[test]
     fn every_listed_command_has_a_description_of_its_own_in_both_languages() {
