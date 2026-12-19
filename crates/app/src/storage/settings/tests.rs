@@ -2270,6 +2270,47 @@ mod dialog_settings {
         let _ = fs::remove_dir_all(dir);
     }
 
+    /// A file that is gone and written whole from the session never holds a list with it off, even when the
+    /// session started from a file that held one.
+    #[test]
+    fn a_file_written_whole_with_remembering_off_holds_no_list() {
+        let (dir, path) = file(
+            "off-whole",
+            "remember_recent = false\nrecent_files = [\"/left.md\"]\n",
+        );
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        assert_eq!(
+            a.settings().recent_files,
+            vec!["/left.md"],
+            "as it was read"
+        );
+        fs::remove_file(&path).unwrap();
+        update(&mut a, SettingChange::LineWrap(false));
+        let text = read(&path);
+        assert!(!text.contains("left.md"), "{text}");
+        assert!(text.contains("remember_recent = false"), "{text}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Files opened and not yet written are still listed when a restore comes after them: it adds to the
+    /// list, and the changes before it count.
+    #[test]
+    fn a_restore_keeps_the_files_opened_before_it_that_have_not_been_written() {
+        let (dir, path) = file("restore-after-opened", "");
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        a.fail_writes();
+        a.update(SettingChange::Opened("/opened.md".into()));
+        a.update(SettingChange::RestoreRecent(vec!["/cleared.md".into()]));
+        a.writes_work_again();
+        assert!(a.update(SettingChange::LineWrap(false)).saved);
+        let (again, _) = SettingsStore::load_at(Some(path));
+        assert_eq!(
+            again.settings().recent_files,
+            vec!["/opened.md", "/cleared.md"]
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
     /// Undo of a Clear is a change: what was opened since comes first, then what was cleared, with no repeats.
     #[test]
     fn undo_of_a_clear_is_merged_with_what_was_opened_since_newest_first() {
