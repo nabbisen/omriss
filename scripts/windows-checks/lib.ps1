@@ -147,6 +147,21 @@ public static class Win
         if (sent != 3) throw new Exception("SendInput sent " + sent + " of 3 mouse events, error " + Marshal.GetLastWin32Error());
     }
 
+    // A turn of the mouse wheel at a point of the screen: negative delta scrolls down (120 is one notch).
+    public static void Wheel(int x, int y, int delta)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        INPUT[] a = new INPUT[2];
+        for (int i = 0; i < 2; i++) a[i].type = 0; // INPUT_MOUSE
+        a[0].u.mi.dx = (int)((x * 65535L) / (w - 1));
+        a[0].u.mi.dy = (int)((y * 65535L) / (h - 1));
+        a[0].u.mi.dwFlags = 0x8001;  // MOVE | ABSOLUTE
+        a[1].u.mi.mouseData = unchecked((uint)delta);
+        a[1].u.mi.dwFlags = 0x0800;  // WHEEL
+        uint sent = SendInput(2, a, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != 2) throw new Exception("SendInput sent " + sent + " of 2 mouse events, error " + Marshal.GetLastWin32Error());
+    }
+
     // The keyboard layout of the window's thread: the low word is the language, 0x0411 Japanese.
     public static string LayoutOf(IntPtr window)
     {
@@ -790,7 +805,9 @@ function Js-ByExactText([string]$Selector, [string]$Text) {
 }
 
 function Get-JsRect([string]$ElementExpression) {
-    $j = Invoke-Cdp ('(function(){var e=' + $ElementExpression + ';if(!e)return "null";var r=e.getBoundingClientRect();return JSON.stringify({x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,iw:window.innerWidth,dpr:window.devicePixelRatio});})()')
+    # Where it is, what of it can be seen (not outside the window, not outside a pane that scrolls), the middle of
+    # what can be seen, and the pane that scrolls (so that a control below the fold can be brought into view).
+    $j = Invoke-Cdp ('(function(){var e=' + $ElementExpression + ';if(!e)return "null";var r=e.getBoundingClientRect();var top=0,bottom=innerHeight;var sc=null;for(var p=e.parentElement;p;p=p.parentElement){var s=getComputedStyle(p);if(/(auto|scroll)/.test(s.overflowY)&&p.scrollHeight>p.clientHeight){var pr=p.getBoundingClientRect();top=Math.max(top,pr.top);bottom=Math.min(bottom,pr.bottom);if(!sc)sc=pr;}}var t=Math.max(r.top,top),b=Math.min(r.bottom,bottom);var cx=r.left+r.width/2,cy=(t+b)/2;var hit=b>t+1&&cx>=0&&cx<innerWidth&&!!document.elementFromPoint(cx,cy)&&e.contains(document.elementFromPoint(cx,cy));return JSON.stringify({x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,iw:window.innerWidth,dpr:window.devicePixelRatio,cx:cx,cy:cy,hit:hit,scrolls:!!sc,sx:sc?sc.left+sc.width/2:0,sy:sc?sc.top+sc.height/2:0,below:r.top>(sc?sc.top+sc.height/2:innerHeight/2)});})()')
     if ([string]$j -eq 'null') { return $null }
     return ($j | ConvertFrom-Json)
 }
@@ -799,18 +816,32 @@ function Get-JsRect([string]$ElementExpression) {
 function Click-Js([string]$ElementExpression, [int]$Seconds, [string]$What) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     $r = $null
+    $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if (-not $host_) { throw 'no WebView2 window to click into' }
+    $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
     while ((Get-Date) -lt $deadline) {
-        try { $r = Get-JsRect $ElementExpression; if ($r -and $r.w -gt 0 -and $r.h -gt 0 -and $r.y -ge 0 -and $r.y -lt $r.ih) { break } } catch { }
+        try {
+            $r = Get-JsRect $ElementExpression
+            if ($r -and $r.w -gt 0 -and $r.h -gt 0) {
+                # Seen: press it. Below the fold of a pane that scrolls: turn the mouse wheel over that pane, as a
+                # person does, and look again. (A pane that does not scroll keeps the old rule: inside the window.)
+                if ($r.hit) { break }
+                if ($r.scrolls) {
+                    $wx = [int]($rc[0] + $r.sx * $r.dpr); $wy = [int]($rc[1] + $r.sy * $r.dpr)
+                    if ($r.below) { [Win]::Wheel($wx, $wy, -120) } else { [Win]::Wheel($wx, $wy, 120) }
+                    Start-Sleep -Milliseconds 300
+                    $r = $null
+                    continue
+                }
+                if ($r.y -ge 0 -and $r.y -lt $r.ih) { break }
+            }
+        } catch { }
         $r = $null
         Start-Sleep -Milliseconds 400
     }
     if (-not $r) { throw ('no ' + $What + ' to press on the page within ' + $Seconds + ' s') }
-    $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
-    if (-not $host_) { throw 'no WebView2 window to click into' }
-    $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
-    $visibleH = [Math]::Min($r.h, $r.ih - $r.y)
-    $px = [int]($rc[0] + ($r.x + $r.w / 2) * $r.dpr)
-    $py = [int]($rc[1] + ($r.y + $visibleH / 2) * $r.dpr)
+    $px = [int]($rc[0] + $r.cx * $r.dpr)
+    $py = [int]($rc[1] + $r.cy * $r.dpr)
     Write-Log ('press ' + $What + ' at ' + $px + ',' + $py)
     [Win]::Click($px, $py)
     Start-Sleep -Milliseconds 500

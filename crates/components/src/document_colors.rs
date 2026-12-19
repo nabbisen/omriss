@@ -46,10 +46,9 @@ pub fn DocumentColors(colors: Signal<Colors>, system: Signal<Palette>) -> Elemen
             let mut watch = document::eval(WATCH_SCRIPT);
             let mut system = system;
             while let Ok(name) = watch.recv::<String>().await {
-                if let Some(palette) = Palette::from_attr(&name) {
-                    if *system.peek() != palette {
-                        system.set(palette);
-                    }
+                match Palette::from_attr(&name) {
+                    Some(palette) if *system.peek() != palette => system.set(palette),
+                    _ => {}
                 }
             }
         })

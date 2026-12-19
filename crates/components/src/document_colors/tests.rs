@@ -45,10 +45,8 @@ impl Evaluator for Script {
     }
     fn poll_recv(&mut self, _: &mut Context<'_>) -> Poll<Result<Value, EvalError>> {
         // The watch is answered once, with what the test says the computer asks for; then it is quiet.
-        if self.js == WATCH_SCRIPT {
-            if let Some(name) = REPLY.take() {
-                return Poll::Ready(Ok(json!(name)));
-            }
+        if let (true, Some(name)) = (self.js == WATCH_SCRIPT, REPLY.take()) {
+            return Poll::Ready(Ok(json!(name)));
         }
         Poll::Pending
     }
