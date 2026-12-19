@@ -226,6 +226,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/keydefaults -Items keydefaults
 
+      # The key study (RFC-081 §11.3): what the page is told of each candidate and each existing key, in five
+      # layouts, with Sticky Keys, and with the Japanese input method idle and composing. Recorded, not judged.
+      - name: The key study
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/keystudy -Items keystudy
+
       # Text size, forced colors and the contrast themes (RFC-091 §3.1 items 3 and 4): recorded, not judged.
       # Last, because it changes the runner's settings.
       - name: Text size, forced colors and the contrast themes

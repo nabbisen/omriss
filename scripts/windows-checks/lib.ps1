@@ -40,6 +40,13 @@ public static class Win
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
     [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
     [DllImport("user32.dll")] public static extern short VkKeyScan(char ch);
+    [DllImport("user32.dll")] static extern short VkKeyScanEx(char ch, IntPtr hkl);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyEx(uint code, uint mapType, IntPtr hkl);
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STICKYKEYS { public uint cbSize; public uint dwFlags; }
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, ref STICKYKEYS sk, uint winIni);
+    [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
@@ -161,6 +168,46 @@ public static class Win
             if (LayoutOf(window).EndsWith(klid.Substring(4), StringComparison.OrdinalIgnoreCase)) break;
         }
         return LayoutOf(window);
+    }
+
+    // The key that prints this character with this layout, as "virtual key,scan code,shift state" (the
+    // state is VkKeyScan's: 1 Shift, 2 Ctrl, 4 Alt, so 6 is AltGr), or "none" when no key prints it.
+    public static string KeyFor(char ch, string klid)
+    {
+        IntPtr hkl = LoadKeyboardLayout(klid, 0);
+        if (hkl == IntPtr.Zero) return "layout not loaded";
+        short r = VkKeyScanEx(ch, hkl);
+        if (r == -1) return "none";
+        int vk = r & 0xFF;
+        int state = (r >> 8) & 0xFF;
+        uint scan = MapVirtualKeyEx((uint)vk, 0, hkl);
+        return vk + "," + scan + "," + state;
+    }
+
+    // Sticky Keys on or off, as the Ease of Access setting does (SPI_SETSTICKYKEYS). The hot key (Shift five
+    // times) is left off, so that no dialog asks about it. Says "ok" or the error.
+    public static string SetSticky(bool on)
+    {
+        STICKYKEYS s = new STICKYKEYS();
+        s.cbSize = 8;
+        s.dwFlags = on ? 3u : 0u;   // SKF_STICKYKEYSON | SKF_AVAILABLE
+        if (SystemParametersInfo(0x3B, 8, ref s, 0)) return "ok";
+        return "error " + Marshal.GetLastWin32Error();
+    }
+
+    // Whether the system holds a key down: by the thread's state and by the keyboard's own (a latched modifier shows in either).
+    public static string Held(ushort vk)
+    {
+        return "thread " + (((GetKeyState(vk) & 0x8000) != 0) ? "held" : "not held") + ", keyboard " + (((GetAsyncKeyState(vk) & 0x8000) != 0) ? "held" : "not held");
+    }
+
+    // What Sticky Keys is now: the flags (bit 1 is on), or an error.
+    public static string GetSticky()
+    {
+        STICKYKEYS s = new STICKYKEYS();
+        s.cbSize = 8;
+        if (SystemParametersInfo(0x3A, 8, ref s, 0)) return "flags " + s.dwFlags;
+        return "error " + Marshal.GetLastWin32Error();
     }
 
     const uint KEYEVENTF_EXTENDEDKEY = 1;

@@ -379,10 +379,70 @@ PR 2 and PR 3 add their words in both languages, and add to the layout check (Qu
 of §3.5, with a red proof on the build before. **When PR 3 is accepted, RFC-087 moves to `done/`** (its
 layout check over the hidden map is RFC-079's, already in).
 
-### 11.3 The key study
+### 11.3 The key study (filled 2026-12-19, PR 1)
 
-Filled by PR 1; the architect decides each row from its evidence.
+Sixteen chords: the five candidates' (§11.1.3) and the three existing keys. The columns are §3.5's six
+questions. **Decision** is left to the architect; the text after "Dev team:" is a recommendation with its
+reason, and **"no key" is the default** (§3.5). No key was changed by this PR.
+
+How each column was measured is in §11.3.1. In the table, "page" means what the page is told of the key
+(`key`, `code`, modifiers), the only thing omriss can act on. `C` is Ctrl, `S` is Shift.
 
 | Candidate | Conventions | WebViews | Input methods | Screen readers | Layouts | Reach, Sticky Keys | Decision |
 |---|---|---|---|---|---|---|---|
-| (PR 1) | | | | | | | |
+| **Help: F1** | Help on Windows and GNOME; macOS only Control-F1 | WebView2 and WebKitGTK: nothing happens; no help window | Idle: reaches the page. Composing: Windows page sees `Process` then `F1` flagged composing; Linux Mozc takes it | JAWS: Insert+F1 only; Narrator: with its key only; NVDA, Orca free | Same on all five | An F-key: needs Fn on many laptops (KDE HIG). No modifier | Open. Dev team: **yes**, as Quick Actions at "Keys here". The toolbar button stays the way for those without Fn |
+| **Help: Ctrl+/** | None found (GNOME, Microsoft, KDE); macOS Command-/ unstated | Nothing | Composing: reaches the page flagged composing | Narrator: with its key only | Needs Shift on German (Ctrl+Shift+7), French (Ctrl+Shift+.) and Arabic (Ctrl+Shift+L's key); plain on US, JIS. `Shift` is matched exactly (`bindings.rs`), so the chord as written does not match on three layouts | Two modifiers on three layouts | Open. Dev team: **no** |
+| **Help: Ctrl+?** | GNOME: "Ctrl+? opens the shortcuts dialog"; macOS Command-? opens Help | Nothing | Same as Ctrl+/ | Free on all four | Always Shift; the key is `Slash` (US, JIS), `Minus` (German), `KeyM` (French); **Arabic has no key that prints it** | Two modifiers, always | Open. Dev team: **no**: F1 covers help; no key on Arabic |
+| **Text size: Ctrl+=** | Zoom in is Ctrl++ (GNOME, Microsoft, KDE); no page read names Ctrl+= | **Neither WebView zooms** (page width and device ratio unchanged on every layout) | Reaches the page, flagged composing | Free on all four | **German: it is Ctrl+Shift+0 and nothing reaches the page at all.** Plain on the others | | Open. Dev team: see the row for Ctrl+0 |
+| **Text size: Ctrl++** | GNOME, Microsoft, KDE: Zoom In | Same | Same | Narrator: Ctrl+its key+Plus only | Reaches on all five: plain `+` on German, Ctrl+Shift+= elsewhere | Two modifiers except on German | Open. See Ctrl+0 |
+| **Text size: Ctrl+-** | GNOME, Microsoft, KDE: Zoom Out | Same | Same | Narrator: Ctrl+its key+Minus only | Reaches on all five (the `6` key on French) | One modifier | Open. See Ctrl+0 |
+| **Text size: Ctrl+0** | GNOME, Microsoft, KDE: normal size | Same | Same | Free on all four | **French: it is Ctrl+Shift+0 and nothing reaches the page.** Plain on the others | | Open. Dev team: **no keys for text size in 0.19.0**: the pair Ctrl+= and Ctrl+0 is lost on German and French, and a set without "back to normal" misleads. Size is a setting (RFC-080). If keys are wanted: Ctrl++ and Ctrl+- only, which reach on all five layouts |
+| **Areas: F6** | Microsoft: "Go to the next UI pane", to be implemented by the app; macOS Control-F6; GNOME: not stated | Nothing | Idle: reaches the page. Composing: the IME takes it (Windows: `Process` only; Linux: nothing) | JAWS, NVDA, Orca: free; Narrator: with its key only | Same on all five | An F-key (Fn). No modifier | Open. Dev team: **yes** |
+| **Areas: Shift+F6** | Microsoft: previous pane; macOS Control-Shift-F6 | Nothing | Idle: reaches the page. Composing: reaches it flagged composing | Same as F6 | Same on all five | One modifier | Open. Dev team: **yes**, with F6 |
+| **Map: F9** | GNOME: F9 toggles the utility pane; Microsoft: F7, F8, F9, F12 for non-standard frequent commands | Nothing | Idle: reaches the page. Composing: the IME takes it (Windows: `Process` only) | JAWS: Insert+F9 only; NVDA: its key+F9 only; Narrator: with its key only | Same on all five | An F-key (Fn) | Open. Dev team: **yes** |
+| **Map: Ctrl+\\** | None; Microsoft's guide names `\` among the characters not to use, as locale-specific | Nothing | Composing: reaches the page flagged composing | Narrator: with its key only | **German and French: AltGr+key; the page sees `\` with no modifier at all**, the same as typing a backslash. Plain on US, JIS, Arabic | Not usable on two layouts | Open. Dev team: **no** |
+| **Map: Ctrl+B** | Bold in GNOME, Microsoft, KDE, macOS | Nothing | Composing: the IME takes it (Windows: `Process` only) | Free on all four | Plain on US, German, French, JIS; no Latin `b` on Arabic (the physical key is used, §3.1) | One modifier | Open. Dev team: **no**: it means Bold everywhere |
+| **Settings: Ctrl+,** | GNOME: Preferences; macOS: Command-Comma; Microsoft: none | Nothing | Composing: reaches the page flagged composing | Narrator: with its key only | Reaches on all five. Needs Shift on Arabic (Ctrl+Shift+,), so a chord that rejects Shift fails there | One modifier (two on Arabic) | Open. Dev team: **yes**; the binding must not reject Shift for a punctuation key whose layout needs it |
+| **Existing: Ctrl+P** | Print in every platform's guide | WebView2 does not print on Ctrl+P here (no dialog, no window) | Composing: the IME takes it (Windows: `Process` only); nothing fires | Narrator: legacy layout, with its key only | Reaches as `p KeyP C` on US, German, French, JIS; Arabic: physical key | One modifier | Open. Dev team: **keep**: no measured failure, so §3.5 gives no reason to change it |
+| **Existing: Ctrl+Shift+P** | GNOME: Print Preview | Nothing | Composing: the IME takes it | Free on all four | Same as Ctrl+P | Two modifiers | Open. Dev team: **keep** |
+| **Existing: Ctrl+`** | None; macOS Command-` switches windows | Nothing | **JIS, input method on, idle: nothing reaches the page** (Ctrl+Zenkaku/Hankaku is the IME's). Input method off: reaches as `Zenkaku` / `Hankaku`, code `Backquote` | Free on all four | **German: `Dead`, code `Equal`, Ctrl+Shift. French: `Dead`, code `Digit7`, no modifier (AltGr).** JIS: the key is Zenkaku/Hankaku. The binding matches by `code` where the printed key is a dead key (§3.1), so the physical key left of 1 on German and French works, and is never the one printing `` ` `` | | Open. Dev team: **keep** and say where the key is in the reference page; raw view stays reachable in Quick Actions. A replacement key is a new row, to be measured first |
+
+**Sticky Keys is not measured.** The Windows runner does not latch an injected modifier: with Sticky Keys on
+(`SPI_SETSTICKYKEYS`, confirmed by reading it back), one tap of Ctrl leaves the system without Ctrl held
+(`GetKeyState` and `GetAsyncKeyState` both say not held), so the chords sent in sequence reached the page
+without their modifiers. That says nothing about the real filter. It stays open. What is known: a chord of
+one or two modifiers and a key is the same event stream to the page whether held or latched, *if* Windows
+reports the latched modifier on the key event; **this has not been checked**. On GNOME, Sticky Keys is
+mutter's, which XKB-set modifiers do not pass; also not measured.
+
+#### 11.3.1 How each column was measured
+
+- **Conventions**: the platforms' own pages, read 2026-12-19: GNOME HIG (keyboard, reference, utility panes,
+  sidebars), Microsoft Learn (keyboard accelerators, 2026-08-28; keyboard accessibility, 2026-11-10; access
+  keys, 2026-06-25; the Win32 keyboard guide, 2025-05-12, written for Windows 7), Apple HIG (keyboards,
+  sidebars), KDE (only the legacy 4.14 KStandardShortcut page could be read; **KDE's current defaults are
+  unverified**). "Not stated" means the page says nothing.
+- **WebViews**: on Windows, WebView2 on `windows-latest`, each chord sent with `SendInput`; on Linux,
+  WebKitGTK in a private session, by XTEST. After each chord: the page's width and device ratio (a zoom
+  changes either), any new window, and the keydown events the page saw. **No chord zoomed, printed, opened a
+  window or reloaded the page, on either platform.** Not tried: F5, Ctrl+F, Ctrl+Shift+I.
+- **Input methods**: Windows, the Japanese input method on, idle and with `ka` being composed (a
+  composition was confirmed from the page's `compositionstart`). While composing, every chord arrives as a
+  `Process` key flagged composing; the real key follows for some and never for F6, F9, Ctrl+B, Ctrl+P and
+  Ctrl+Shift+P. omriss does not act during a composition, so these cannot fire. Linux: fcitx5 with Mozc;
+  **no chord of the sixteen reaches the page while composing**.
+- **Screen readers**: the readers' own key lists (NVDA 2026.3.2 user guide; JAWS `Keystrokes.txt`, undated;
+  Narrator's appendix and chapter 2, undated; Orca's help, GNOME 51). "Free" means not in the list without
+  the reader's own key. Not read: Orca's key-binding page; JAWS's HTML help (refused). Readers also take
+  Ctrl alone, Shift alone (NVDA), Ctrl+Alt with arrows, Alt+Up and Alt+Down (NVDA) and bare letters in
+  browse mode; none of the sixteen is one of these.
+- **Layouts**: Windows only (US 00000409, German 00000407, French 0000040C, Japanese 00000411, Arabic
+  00000401), each confirmed on the window that takes the keys; the key sent is the one that prints the
+  chord's character on that layout. **Arabic has no Latin key for `?`, `b`, `p` or `` ` ``**: those rows
+  are "not sent". Why nothing reaches the page for Ctrl+Shift+0 (German Ctrl+=, French Ctrl+0) was not
+  established. On Linux the layout could not be changed on this machine's display server.
+- **Reach**: from the conventions' notes and from the chord's modifier count on each layout. Not measured:
+  a laptop without an F-row.
+
+Raw records: the Windows checks' `keys:` lines (run 50457874655 on `wip/081-study`) and the Linux logs, in
+the PR's report.

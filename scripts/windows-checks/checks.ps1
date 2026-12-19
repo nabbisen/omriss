@@ -14,6 +14,8 @@
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
 #   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch.
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
+#   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
+#             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
 #
 # Every item runs on every call; one failing does not stop the next. The exit code is 1 if any item
 # failed, or if an item whose result is needed (not `language`) could not run. The results go to
@@ -21,7 +23,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,layouts,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -1013,6 +1015,185 @@ function Run-KeyDefaults {
     }
 }
 
+# -- RFC-081 11.3: the key study (item 11, PR 1) ----------------------------------------------------------
+# For each candidate chord and each existing one, what the page is told: key, code and modifiers, whether
+# a handler prevented the default, what appeared (omriss's own panels, a new window, a zoom). Under five
+# layouts (QWERTY, QWERTZ, AZERTY, JIS, Arabic), from the page and from the text field; with Sticky Keys
+# on and every modifier pressed on its own before the key; and with the Japanese input method idle and
+# composing. Nothing here passes or fails: the architect decides each row from what was seen.
+#
+# A chord is named by what it prints. The key that prints it is looked up in the layout (VkKeyScanEx), with
+# the Shift or AltGr the layout needs; a character no key of the layout prints is recorded as that.
+
+$script:KeyStudy = @(
+    @{ Name = 'F1'; Vk = 0x70 }, @{ Name = 'F6'; Vk = 0x75 }, @{ Name = 'Shift+F6'; Vk = 0x75; Shift = $true }, @{ Name = 'F9'; Vk = 0x78 },
+    @{ Name = 'Ctrl+/'; Char = '/' }, @{ Name = 'Ctrl+?'; Char = '?' }, @{ Name = 'Ctrl+='; Char = '=' }, @{ Name = 'Ctrl++'; Char = '+' },
+    @{ Name = 'Ctrl+-'; Char = '-' }, @{ Name = 'Ctrl+0'; Char = '0' }, @{ Name = 'Ctrl+\'; Char = '\' }, @{ Name = 'Ctrl+B'; Char = 'b' },
+    @{ Name = 'Ctrl+,'; Char = ',' }, @{ Name = 'Ctrl+P'; Char = 'p' }, @{ Name = 'Ctrl+Shift+P'; Char = 'p'; Shift = $true }, @{ Name = 'Ctrl+`'; Char = '`' }
+)
+
+# The keys to press for a chord under a layout, or $null (and why) when no key prints it.
+function Get-ChordKeys($Chord, [string]$Klid) {
+    $keys = [pscustomobject]@{ Ctrl = $false; Shift = $false; Alt = $false; Direct = $false; Vk = 0; Scan = 0; Why = '' }
+    if ($Chord.ContainsKey('Shift')) { $keys.Shift = $true }
+    if (-not $Chord.ContainsKey('Char')) { $keys.Direct = $true; $keys.Vk = $Chord.Vk; return $keys }
+    $keys.Ctrl = $true
+    $found = [Win]::KeyFor([char]$Chord.Char, $Klid)
+    if ($found -eq 'none' -or $found -eq 'layout not loaded') { $keys.Why = ('no key prints ' + $Chord.Char + ' with this layout (' + $found + ')'); return $keys }
+    $f = $found.Split(',')
+    $keys.Vk = [int]$f[0]; $keys.Scan = [int]$f[1]
+    $state = [int]$f[2]
+    if (($state -band 1) -ne 0) { $keys.Shift = $true }
+    if (($state -band 4) -ne 0) { $keys.Alt = $true }
+    return $keys
+}
+
+function Send-StudyChord($Keys, [bool]$Sequential) {
+    $mods = @()
+    if ($Keys.Ctrl) { $mods += $(if ($script:StudyLeft) { 0xA2 } else { 0x11 }) }
+    if ($Keys.Shift) { $mods += $(if ($script:StudyLeft) { 0xA0 } else { 0x10 }) }
+    if ($Keys.Alt) { $mods += $(if ($script:StudyLeft) { 0xA4 } else { 0x12 }) }
+    foreach ($m in $mods) {
+        [Win]::Key([uint16]$m, $false); Start-Sleep -Milliseconds 30
+        if ($Sequential) { [Win]::Key([uint16]$m, $true); Start-Sleep -Milliseconds 200 }
+    }
+    if ($Keys.Direct) { [Win]::Key([uint16]$Keys.Vk, $false); Start-Sleep -Milliseconds 30; [Win]::Key([uint16]$Keys.Vk, $true) }
+    else { [Win]::KeyOfScan([uint16]$Keys.Vk, [uint16]$Keys.Scan, $false); Start-Sleep -Milliseconds 30; [Win]::KeyOfScan([uint16]$Keys.Vk, [uint16]$Keys.Scan, $true) }
+    Start-Sleep -Milliseconds 30
+    if (-not $Sequential) { [array]::Reverse($mods); foreach ($m in $mods) { [Win]::Key([uint16]$m, $true); Start-Sleep -Milliseconds 20 } }
+    Start-Sleep -Milliseconds 700
+}
+
+$script:StudyLeft = $false
+$script:StudyRestart = $false
+$script:StudyJs = @'
+window.__e=[];window.__m=1;window.__c=0;addEventListener('keydown',function(e){window.__e.push(e);},true);addEventListener('compositionstart',function(){window.__c=1;},true);addEventListener('compositionend',function(){window.__c=0;},true);'ok'
+'@
+$script:StudyRead = @'
+JSON.stringify(window.__e.filter(function(e){return ['Control','Shift','Alt','Meta'].indexOf(e.key)<0;}).map(function(e){return e.key+'|'+e.code+'|'+(e.ctrlKey?'C':'')+(e.shiftKey?'S':'')+(e.altKey?'A':'')+(e.metaKey?'M':'')+(e.isComposing?'I':'')+(e.defaultPrevented?'P':'');}))
+'@
+$script:StudyState = @'
+JSON.stringify({w:innerWidth,d:devicePixelRatio,m:!!window.__m,c:window.__c,ui:['.palette-list','.search-input','.preview-body','.raw-pre','.modal-overlay','.toolbar-settings-menu'].filter(function(s){return document.querySelector(s);}).join(',')})
+'@
+
+# The page, ready: the layout asked for, confirmed on the window that takes the keys (as Test-Layout does).
+function Start-StudyApp([string]$Klid, [bool]$Ime, [bool]$ImeOn) {
+    Start-Omriss $Exe $script:StudyDoc $Out
+    if ($Ime) { Enable-JapaneseIme; Start-Sleep -Seconds 1 }
+    [void][Win]::ChangeLayout($script:Hwnd, $Klid)
+    $target = [Win]::FindChildHandle($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if ($target -ne [IntPtr]::Zero) { [void][Win]::ChangeLayout($target, $Klid) }
+    Start-Sleep -Seconds 1
+    $keyWindow = $(if ($target -ne [IntPtr]::Zero) { $target } else { $script:Hwnd })
+    $deadline = (Get-Date).AddSeconds(3)
+    while ((Get-Date) -lt $deadline -and -not ([Win]::LayoutOf($keyWindow)).EndsWith($Klid.Substring(4), [StringComparison]::OrdinalIgnoreCase)) { Start-Sleep -Milliseconds 200 }
+    $now = [Win]::LayoutOf($keyWindow)
+    $confirmed = $now.EndsWith($Klid.Substring(4), [StringComparison]::OrdinalIgnoreCase)
+    Write-Log ('study: layout asked for ' + $Klid + ', the window that takes the keys has ' + $now + '; confirmed: ' + $confirmed)
+    [void](Wait-Js 'document.querySelector("textarea")' 30)
+    [void](Invoke-Cdp $script:StudyJs)
+    if ($ImeOn) {
+        Focus-Field $Section 60
+        [Win]::Key(0x16, $false); [Win]::Key(0x16, $true)     # VK_IME_ON
+        Start-Sleep -Milliseconds 700
+    }
+    return $confirmed
+}
+
+function Test-StudyEditor { return ((Invoke-Cdp '!!document.querySelector("textarea")') -eq $true) }
+
+# One chord, from one place. Adds one record; says whether the editor is still there to go on with.
+function Measure-StudyChord($Chord, [string]$Klid, [string]$Condition, [string]$Where, [bool]$Sequential, [bool]$Composing) {
+    $label = ('keys: ' + $Condition + ' ' + $Where + ' ' + $Chord.Name)
+    $keys = Get-ChordKeys $Chord $Klid
+    if ($keys.Why) { Add-Result $label 'record' ('not sent; ' + $keys.Why); return }
+    if ($Where -eq 'field') { Focus-Field $Section 60 }
+    else { [void](Invoke-Cdp 'document.activeElement && document.activeElement.blur(); "ok"'); Click-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 8 'the Document Map'; Start-Sleep -Milliseconds 300 }
+    if ($Composing) { Send-Text 'ka' 60; Start-Sleep -Milliseconds 500 }
+    [void](Invoke-Cdp 'window.__e=[];"ok"')
+    $s0 = (Invoke-Cdp $script:StudyState) | ConvertFrom-Json
+    $comp = $(if ($Composing) { '; composition active before ' + [bool]$s0.c } else { '' })
+    $w0 = Get-WindowSet
+    $sent = ('vk ' + $(if ($keys.Direct) { '0x{0:X}' -f $keys.Vk } else { '0x{0:X} scan 0x{1:X}' -f $keys.Vk, $keys.Scan }) + ' mods ' + $(if ($keys.Ctrl) { 'C' }) + $(if ($keys.Shift) { 'S' }) + $(if ($keys.Alt) { 'A' }))
+    Send-StudyChord $keys $Sequential
+    $seen = [string](Invoke-Cdp $script:StudyRead)
+    $s1 = (Invoke-Cdp $script:StudyState) | ConvertFrom-Json
+    $w1 = Get-WindowSet
+    $new = @($w1 | Where-Object { $w0 -notcontains $_ })
+    Add-Result $label 'record' ('sent ' + $sent + '; seen ' + $seen + '; ui ' + $(if ($s1.ui) { $s1.ui } else { '(none)' }) + '; width ' + $s0.w + ' to ' + $s1.w + '; ratio ' + $s0.d + ' to ' + $s1.d + '; page kept ' + $s1.m + '; new windows ' + $(if ($new.Count) { $new -join ' ; ' } else { '(none)' }) + $comp)
+    # Back to the editor, whatever the chord opened.
+    for ($i = 0; $i -lt 3 -and ((Invoke-Cdp $script:StudyState | ConvertFrom-Json).ui); $i++) { Send-Chord @('Escape'); Start-Sleep -Milliseconds 400 }
+    if ($Composing) { Send-Chord @('Escape'); Start-Sleep -Milliseconds 200; Send-Chord @('Escape'); Start-Sleep -Milliseconds 200 }
+    # What the chord opened, or a composition, may leave the next one without the editor: start again, as after a failure.
+    $script:StudyRestart = ($Composing -or [bool]((Invoke-Cdp $script:StudyState | ConvertFrom-Json).ui) -or -not (Test-StudyEditor))
+}
+
+function Invoke-StudyRun([string]$Condition, [string]$Klid, [bool]$Ime, [bool]$Sequential, [bool]$Composing, [string[]]$Wheres) {
+    $imeOn = $Condition -like 'IME-*'
+    foreach ($chord in $script:KeyStudy) {
+        foreach ($where in $Wheres) {
+            try {
+                if (-not (Test-StudyEditor)) { throw 'the editor is not on the page' }
+                $script:StudyRestart = $false
+                Measure-StudyChord $chord $Klid $Condition $where $Sequential $Composing
+                if ($script:StudyRestart) {
+                    try { Stop-Omriss } catch { }
+                    [void](Start-StudyApp $Klid $Ime $imeOn)
+                }
+            }
+            catch {
+                Add-Result ('keys: ' + $Condition + ' ' + $where + ' ' + $chord.Name) 'record' ('could not be measured: ' + $_.Exception.Message)
+                # What a chord opened may have taken the page out of reach: start again, in the same layout.
+                try { Stop-Omriss } catch { }
+                try { [void](Start-StudyApp $Klid $Ime $imeOn) } catch { Write-Log ('study: could not start again: ' + $_.Exception.Message); return }
+            }
+        }
+    }
+}
+
+function Run-KeyStudy {
+    $dir = Join-Path $work 'keystudy'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $script:StudyDoc = Join-Path $dir 'keys.md'
+    Write-Bytes $script:StudyDoc ("# Keys`n`nSome text for the keys to act on.`n`n## A section`n`nmore`n")
+    $layouts = @(@('US', '00000409', $false), @('German-QWERTZ', '00000407', $false), @('French-AZERTY', '0000040C', $false), @('Japanese-JIS', '00000411', $true), @('Arabic', '00000401', $false))
+    foreach ($l in $layouts) {
+        try {
+            $confirmed = Start-StudyApp $l[1] $l[2] $false
+            Add-Result ('keys: ' + $l[0] + ' layout') 'record' ('asked for ' + $l[1] + '; confirmed on the window that takes the keys: ' + $confirmed)
+            Invoke-StudyRun $l[0] $l[1] $l[2] $false $false @('page', 'field')
+        }
+        catch { Add-Result ('keys: ' + $l[0] + ' layout') 'record' ('could not be measured: ' + $_.Exception.Message) }
+        finally { try { Stop-Omriss } catch { } }
+    }
+    # Sticky Keys: every modifier pressed on its own, then the key. The US layout.
+    try {
+        $before = [Win]::GetSticky()
+        $on = [Win]::SetSticky($true)
+        Add-Result 'keys: Sticky Keys setting' 'record' ('before ' + $before + '; switched on: ' + $on + '; now ' + [Win]::GetSticky())
+        [void](Start-StudyApp '00000409' $false $false)
+        # The control: one tap of Ctrl, then ask the system whether it holds Ctrl. With Sticky Keys at work it does.
+        [Win]::Key(0xA2, $false); Start-Sleep -Milliseconds 50; [Win]::Key(0xA2, $true); Start-Sleep -Milliseconds 300
+        $held = [Win]::Held(0x11)
+        [Win]::Key(0xA2, $false); Start-Sleep -Milliseconds 50; [Win]::Key(0xA2, $true); Start-Sleep -Milliseconds 300
+        Add-Result 'keys: Sticky Keys control' 'record' ('after one tap of Ctrl the system says: ' + $held + '; after a second tap: ' + [Win]::Held(0x11))
+        Invoke-StudyRun 'Sticky' '00000409' $false $true $false @('field')
+        # The same with the left-hand modifier keys by name, as a keyboard sends them.
+        $script:StudyLeft = $true
+        Invoke-StudyRun 'Sticky-left' '00000409' $false $true $false @('field')
+    }
+    catch { Add-Result 'keys: Sticky Keys setting' 'record' ('could not be measured: ' + $_.Exception.Message) }
+    finally { $script:StudyLeft = $false; try { Stop-Omriss } catch { }; [void][Win]::SetSticky($false) }
+    # The Japanese input method, switched on: idle, and with a word being composed. The Japanese layout.
+    try {
+        [void](Start-StudyApp '00000411' $true $true)
+        Invoke-StudyRun 'IME-idle' '00000411' $true $false $false @('field')
+        Invoke-StudyRun 'IME-composing' '00000411' $true $false $true @('field')
+    }
+    catch { Add-Result 'keys: input method' 'record' ('could not be measured: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # -- the two measurements for RFC-080 and the contrast themes (RFC-091 3.1 items 3 and 4) --
 # Results recorded for the architect, not pass or fail. They change the runner's settings and put them
 # back, so this item runs last.
@@ -1132,6 +1313,7 @@ try {
             'remote' { Run-Remote }
             'settings' { Run-Settings }
             'layouts' { Run-Layouts }
+            'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }
             'measure' { Run-Measure }
             default { throw ('unknown item: ' + $item) }
