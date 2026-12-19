@@ -81,7 +81,12 @@ pub fn FocusedContentPane(
                 lang: omriss_ui::display_title_lang(lang, &snapshot.title, false),
                 "{omriss_ui::display_title(lang, &snapshot.title, false)}"
                 if local_dirty {
-                    span { class: "local-dirty", " \u{25cf}" }
+                    // Named differently from the document's "Unsaved" (RFC-059 §6.4, RFC-080 §5.4.1): this is a draft in the
+                    // Writing Area that the section does not hold yet.
+                    span { class: "local-dirty",
+                        span { "aria-hidden": "true", " \u{25cf} " }
+                        {t(lang, "marker.draft")}
+                    }
                 }
             }
 

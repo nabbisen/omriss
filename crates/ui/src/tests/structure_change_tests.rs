@@ -407,3 +407,17 @@ mod message {
         assert_eq!(n(0, 1), 2);
     }
 }
+
+/// RFC-080 §5.4.8: the warning stays until it is dismissed or acted on. Closing it changes the notice and nothing
+/// else: the document is as the edit left it, and Undo is still there.
+#[test]
+fn dismissing_the_warning_closes_it_and_leaves_the_document_and_undo() {
+    let mut s = open(TWO);
+    commit(&mut s, "One", "<!--");
+    assert!(s.structure_change().is_some());
+    let source = s.source().to_string();
+    s.dismiss_structure_change();
+    assert_eq!(s.structure_change(), None);
+    assert_eq!(s.source(), source);
+    assert!(s.can_undo(), "Undo is still there");
+}

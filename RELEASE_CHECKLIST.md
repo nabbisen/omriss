@@ -132,12 +132,12 @@ Record pass/fail and the OS version tested.
 1. **Launch** — app opens without error
 2. **Open** — open `crates/core/tests/fixtures/academic-paper.md` via Ctrl+O
 3. **Overview** — top-level sections appear as heading cards
-4. **Zoom in** — press Enter on the first heading card
+4. **Open the section** — press Enter on the first heading card
 5. **Edit body** — type a word, confirm textarea is responsive
 6. **Save** — Ctrl+S saves without error; status shows "Saved"
 7. **Byte check** — open saved file in external editor; verify unedited sections unchanged
 8. **Raw source** — Ctrl+` shows the full Markdown source
-9. **Zoom out** — Esc returns to overview
+9. **Up one level** — Esc returns to overview
 10. **Keyboard nav** — Tab + arrow keys navigate without trapping
 11. **Search** — Ctrl+F opens search panel; type a query; result appears
 12. **Close/reopen** — close and reopen the saved file; content intact

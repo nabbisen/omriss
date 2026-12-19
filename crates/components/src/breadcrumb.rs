@@ -93,7 +93,8 @@ pub fn Breadcrumb(
                 onclick: move |_| {
                     crate::draft_sync::zoom_out(&mut session, &mut draft, &mut status);
                 },
-                "↑"
+                span { "aria-hidden": "true", "↑ " }
+                {t(lang, "nav.up_short")}
             }
         }
     }

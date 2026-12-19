@@ -423,6 +423,12 @@ impl EditorSession {
         self.structure_change
     }
 
+    /// The reader has read the notice and closed it (RFC-080 §5.4.8: a notice that needs action stays until it is
+    /// dismissed or acted on). The document is not touched; Undo still brings the outline back.
+    pub fn dismiss_structure_change(&mut self) {
+        self.structure_change = None;
+    }
+
     /// Snapshots the outline and what `op` intends, before it runs. `None` for
     /// a non-Markdown document, which has no heading outline to protect.
     fn begin_change(&self, op: Operation) -> Option<(OutlineSummary, ExpectedChange)> {

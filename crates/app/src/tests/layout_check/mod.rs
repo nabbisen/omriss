@@ -96,7 +96,18 @@ fn findings_in(css: &str, windows: &[(u32, u32)]) -> Vec<String> {
                 "{}: nothing was measured",
                 view.name
             );
-            small.extend(report.small);
+            small.extend(report.small.iter().cloned());
+            // Targets are asserted (RFC-080 §5.4.7, ruled in §11.1.8): at the least the page itself says.
+            found.extend(report.small.iter().map(|target| {
+                format!(
+                    "{} {} {}x{}: a target under {} px: {target}",
+                    view.name,
+                    locale.tag(),
+                    size.0,
+                    size.1,
+                    report.least
+                )
+            }));
             found.extend(report.findings.into_iter().map(|finding| {
                 format!(
                     "{} {} {}x{}: {finding}",
@@ -108,8 +119,8 @@ fn findings_in(css: &str, windows: &[(u32, u32)]) -> Vec<String> {
             }));
         }
     });
-    // Recorded, not judged (§7.3): seen with `--nocapture`.
-    println!("targets under 24x24 px: {small:#?}");
+    // What is under the least, kept to see with `--nocapture`.
+    println!("targets under the least: {small:#?}");
     found
 }
 
@@ -286,6 +297,43 @@ fn assert_a_text_size_that_does_not_fit_is_seen_where_it_does_not() {
     );
 }
 
+/// RFC-080 §5.4.7, §11.1.8: targets are asserted, and the rule can fail. A button that is made smaller than the
+/// least is seen, in every view that has one; and the least itself grows with the text size (32 px at 100 %, 40
+/// at 125 %, 48 at 150 %: past the 44 px that WCAG 2.5.5 asks from about 137 %).
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_target_under_the_least_is_seen_and_the_least_grows_with_the_text_size() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("writing");
+    let markup = render(&view, Locale::En, work.path());
+    let least = |css: &str| {
+        measure(
+            work.path(),
+            &page(&markup, Locale::En, css),
+            TEXT_SIZE_WINDOWS[0],
+        )
+    };
+    let normal = least(CSS);
+    assert!(normal.small.is_empty(), "{:?}", normal.small);
+    assert_eq!(normal.least, 32.0);
+    let tight = least(&format!(
+        "{CSS}\nbutton{{min-height:0;min-width:0;height:20px;padding:0}}"
+    ));
+    assert!(
+        tight.small.iter().any(|s| s.starts_with("button")),
+        "a 20 px button is not seen: {:?}",
+        tight.small
+    );
+    for (percent, want) in [(125, 40.0), (150, 48.0)] {
+        let at = least(&at_text_size(percent));
+        assert_eq!(at.least, want, "at {percent}%");
+        assert!(at.small.is_empty(), "at {percent}%: {:?}", at.small);
+    }
+}
+
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
 fn assert_text_spacing_breaks_nothing() {
@@ -362,8 +410,7 @@ fn assert_fails_on_text_cut_off() {
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
 fn assert_fails_on_spacing_that_cuts_text_off() {
-    let tight =
-        ".toolbar button{height:20px;padding-top:0;padding-bottom:0;line-height:1;overflow:hidden}";
+    let tight = ".toolbar button{height:20px;min-height:0;padding-top:0;padding-bottom:0;line-height:1;overflow:hidden}";
     assert_eq!(
         narrow("writing", &format!("{CSS}{tight}")),
         Vec::<String>::new()

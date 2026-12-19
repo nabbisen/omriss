@@ -30,7 +30,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -368,7 +368,10 @@ function Test-Fits([string]$View) {
     Save-Shot $Out ('fit-' + $View)
     $size = ('{0}x{1}, {2} boxes' -f $found.width, $found.height, @($found.boxes).Count)
     if (@($found.boxes).Count -eq 0) { Add-Result $label 'FAIL' 'nothing was measured'; return }
-    if (@($found.findings).Count -eq 0) { Add-Result $label 'pass' ('nothing overflows or is cut off (' + $size + ')') }
+    # Targets are judged from RFC-080 PR 5: at least 32 px at 100 %, growing with the text size, 44 px from about 137 %.
+    $little = @($found.small)
+    if ($little.Count -gt 0) { Add-Result $label 'FAIL' ($size + ': a target under ' + $found.least + ' px: ' + ($little -join '; ')); return }
+    if (@($found.findings).Count -eq 0) { Add-Result $label 'pass' ('nothing overflows or is cut off, and every target is at least ' + $found.least + ' px (' + $size + ')') }
     else { Add-Result $label 'FAIL' ($size + ': ' + (@($found.findings) -join '; ')) }
 }
 
@@ -1741,6 +1744,38 @@ function Run-Writing {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-080 section 5.4 (PR 5): the clarity rules, as the page is drawn. Words beside the icons, nothing decorated, nothing small,
+# grey only where it is named, a notice that needs the reader that can be dismissed.
+function Run-Clarity {
+    $label = 'clarity'
+    $dir = Join-Path $work 'clarity'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'clarity.md'
+    Write-Bytes $md ("# Clarity`n`nSome text.`n`n## Inside`n`nMore text.`n")
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    try {
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        Focus-Field $Section 90
+        # Rule 2: the Search and the Up buttons say what they are in words, not in a picture and a tooltip.
+        $search = [string](Invoke-Cdp '(document.querySelector(".toolbar-icon-btn")||{}).innerText||""')
+        if ($search -notmatch 'Search') { throw ('the search button says "' + $search + '"') }
+        $settings = [string](Invoke-Cdp '(document.querySelector("#toolbar-settings-btn")||{}).innerText||""')
+        if ($settings -notmatch 'Settings') { throw ('the settings button says "' + $settings + '"') }
+        $up = [string](Invoke-Cdp '(document.querySelector(".breadcrumb-up")||{}).innerText||"none"')
+        if ($up -ne 'none' -and $up -notmatch 'Up') { throw ('the up button says "' + $up + '"') }
+        # Rule 4: nothing informational is italic, in capitals or below 0.875 of the base size (the document's own emphasis is its author's).
+        $bad = [string](Invoke-Cdp '(() => { const out = []; const floor = 0.875 * parseFloat(getComputedStyle(document.body).fontSize) - 0.01; for (const el of document.querySelectorAll("#main *, .modal *")) { if (el.closest(".preview-body")) continue; const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim()); if (!own) continue; const cs = getComputedStyle(el); const why = []; if (cs.fontStyle === "italic") why.push("italic"); if (cs.textTransform === "uppercase") why.push("capitals"); if (parseFloat(cs.fontSize) < floor) why.push(cs.fontSize); if (why.length) out.push((el.className || el.tagName) + " " + why.join(" ")); } return out.slice(0, 12).join("; "); })()')
+        if ($bad -ne '') { throw ('decorated or small text: ' + $bad) }
+        # Rule 7: every control is a target of at least 32 px.
+        $least = [double](Invoke-Cdp '32 * parseFloat(getComputedStyle(document.documentElement).fontSize) / 16')
+        $few = [string](Invoke-Cdp ('(() => { const out = []; for (const c of document.querySelectorAll("#main button, #main input:not([type=hidden]), #main select")) { const el = c.closest("label") || c; const r = el.getBoundingClientRect(); if (r.width && (r.width < ' + $least + ' - 0.5 || r.height < ' + $least + ' - 0.5)) out.push((el.className || el.tagName) + " " + Math.round(r.width) + "x" + Math.round(r.height)); } return out.slice(0, 12).join("; "); })()'))
+        if ($few -ne '') { throw ('a target under ' + $least + ' px: ' + $few) }
+        Add-Result ($label + ': words, text and targets') 'pass' ('Search says "' + ($search -replace '\s+', ' ') + '", Settings says "' + ($settings -replace '\s+', ' ') + '", Up says "' + ($up -replace '\s+', ' ') + '"; no italic, capitals or small text; every control at least ' + $least + ' px')
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 function Look-At-Page {
     [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)
     $text = ((Page-Text) -replace '\s+', ' ')
@@ -1854,6 +1889,7 @@ try {
             'textsize' { Run-TextSize }
             'colors' { Run-Colors }
             'writing' { Run-Writing }
+            'clarity' { Run-Clarity }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

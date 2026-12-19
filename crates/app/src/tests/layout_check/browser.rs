@@ -23,6 +23,8 @@ pub(super) struct Report {
     /// What overflows and is allowed to, with the reason in `measure.js`.
     pub(super) excused: Vec<String>,
     pub(super) small: Vec<String>,
+    /// The least a target may be on this page, in px: 32 at 100 %, growing with the text size (RFC-080 §5.4.7).
+    pub(super) least: f64,
 }
 
 /// The desktop's page around the rendered markup, with `css` as its style sheet. The `<style>` the
@@ -219,6 +221,7 @@ fn report(dom: &str) -> Report {
         findings: list("findings"),
         excused: list("excused"),
         small: list("small"),
+        least: value["least"].as_f64().expect("least"),
     }
 }
 

@@ -60,7 +60,11 @@ pub fn Toolbar(
             button { disabled: !can_forward, onclick: forward, {t(lang, "nav.forward")} }
             div { class: "spacer" }
             if dirty {
-                span { class: "dirty-indicator", "aria-label": t(lang, "status.unsaved"), "●" }
+                // The marker carries a word (RFC-080 §5.4.1): the dot is for the eye, the word is the marker.
+                span { class: "dirty-indicator",
+                    span { "aria-hidden": "true", "● " }
+                    {t(lang, "marker.unsaved")}
+                }
             }
             div {
                 class: "toolbar-actions",
@@ -75,7 +79,9 @@ pub fn Toolbar(
                             on_search.call(());
                         }
                     },
-                    "\u{2315}"
+                    // The word beside the icon (RFC-080 §5.4.2): a tooltip is never the only place a name appears.
+                    span { "aria-hidden": "true", "\u{2315} " }
+                    {t(lang, "search.title")}
                 }
                 // The word, beside the icon (RFC-083 §4.1): older users are the least likely to go looking.
                 button {

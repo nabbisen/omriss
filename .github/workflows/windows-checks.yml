@@ -257,6 +257,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/writing -Items writing
 
+      # The clarity rules (RFC-080 §5.4): words beside the icons, no italic or capitals or small text, every control at least 32 px
+      # (the least grows with the text size). A build before them FAILS at the first step.
+      - name: Clarity - words, text and targets
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/clarity -Items clarity
+
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
       # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control.
       - name: Z undoes and Y redoes on every layout

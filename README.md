@@ -10,7 +10,7 @@ and refine them, consideration by consideration, **layer by layer**.
 
 omriss treats a Markdown document as a stack of layers: the Document Map is
 the map, and each section is a layer you can focus on in isolation. You
-zoom into one section, refine just that thought, and zoom back out — without
+open one section, refine just that thought, and come back up a level — without
 the rest of the document getting in the way, and without the editor ever
 rewriting a byte you didn't touch.
 

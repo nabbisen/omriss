@@ -292,34 +292,30 @@ const PAIRS: &[Pair] = &[
     // The selected row, the notice and the hovered row are tinted: what is written on them.
     pair("--text", On::Tint("--bg"), false),
     pair("--text", On::Tint("--panel"), false),
-    pair("--muted", On::Tint("--bg"), false),
-    pair("--muted", On::Tint("--panel"), false),
     pair("--accent", On::Tint("--bg"), false),
     pair("--accent", On::Tint("--panel"), false),
 ];
 
 /// Pairs that are below their palette's tier **today**, each with its reason. The test holds this list to what
 /// is measured, both ways: a pair that is fixed must leave it, and a new one cannot join it unseen. The
-/// high-contrast palettes have none.
+/// high-contrast palettes have none. (The grey audit, RFC-080 §5.4.5, took `--muted` off the selected row's tint:
+/// grey is for de-emphasis only now, and none of it is written on a tint.)
 const BELOW_ITS_TIER: &[(&str, &str, &str)] = &[
     (
         "dark",
-        "--muted on --accent-soft over --panel",
-        "the grey audit (RFC-080 §5.4.5, 0.19.0 item 10 PR 5): a selected row's count is --muted on the tint",
-    ),
-    ("dark", "--muted on --accent-soft over --bg", "the same"),
-    (
-        "dark",
         "--accent on --accent-soft over --panel",
-        "the same: a selected row's icon is --accent on the tint",
+        "an accent-colored name or icon on a selected or hovered row (4.30:1): the accent is today's look, which Dark keeps (RFC-080 §11.1.4); the architect decides whether it moves",
     ),
-    ("light", "--muted on --accent-soft over --panel", "the same"),
     (
         "light",
         "--accent on --accent-soft over --panel",
-        "the same",
+        "the same (4.15:1)",
     ),
-    ("light", "--accent on --accent-soft over --bg", "the same"),
+    (
+        "light",
+        "--accent on --accent-soft over --bg",
+        "the same (4.47:1)",
+    ),
 ];
 
 /// The color of what is under `on`, in `theme`.

@@ -356,8 +356,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("focused_content.title", "Writing Area"),
     (
         "keyboard.overview.hint",
-        "\u{2191}/\u{2193} select  \u{00b7}  Enter zoom in  \u{00b7}  Esc return",
+        "\u{2191}/\u{2193} select  \u{00b7}  Enter open section  \u{00b7}  Esc return",
     ),
+    ("marker.draft", "Edits not applied yet"),
+    ("marker.unsaved", "Unsaved"),
     ("menu.file.new", "New"),
     ("menu.file.open", "Open\u{2026}"),
     ("menu.file.open_recent", "Open recent…"),
@@ -378,6 +380,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Previous section no longer exists — navigated to nearest ancestor.",
     ),
     ("nav.up", "Up one level"),
+    ("nav.up_short", "Up"),
     (
         "outline.empty",
         "No sections yet — the whole document is one layer.",
@@ -659,6 +662,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Not done: typing arrived at the same moment. Your typing is kept. You can do it again.",
     ),
     ("status.crlf", "CRLF"),
+    ("status.dismiss", "Dismiss"),
     (
         "status.input_recovered",
         "Your latest typing had not reached omriss; it has now been recovered. Please repeat your last action.",

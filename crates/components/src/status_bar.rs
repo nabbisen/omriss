@@ -10,6 +10,12 @@ use omriss_ui::EditorSession;
 use crate::draft_sync;
 use omriss_ui::i18n::{Locale, t};
 
+/// A save the disk did not confirm is not an error, and it needs the reader (RFC-080 §5.4.8, RFC-068 §9): it stays
+/// until it is dismissed.
+fn needs_dismissing(key: &str) -> bool {
+    key == "status.saved_unconfirmed"
+}
+
 fn is_error_key(key: &str) -> bool {
     key.starts_with("error.")
 }
@@ -75,8 +81,16 @@ pub fn StatusBar(
             role: "status",
             "aria-live": "polite",
             "aria-atomic": "true",
-            for sentence in structure_notice {
+            for sentence in structure_notice.iter() {
                 span { "{sentence}" }
+            }
+            // It stays until it is dismissed or acted on (RFC-080 §5.4.8): Undo is the action, closing is the other.
+            if !structure_notice.is_empty() {
+                button {
+                    class: "status-action",
+                    onclick: move |_| session.write().dismiss_structure_change(),
+                    {t(lang, "status.dismiss")}
+                }
             }
         }
         footer { class: "statusbar", "aria-label": t(lang, "aria.status_bar"),
@@ -93,6 +107,21 @@ pub fn StatusBar(
                             onclick: move |_| on_save_as.call(()),
                             {t(lang, "menu.file.save_as")}
                         }
+                    }
+                    // A failed save, a refused edit: it stays until it is dismissed or acted on (RFC-080 §5.4.8).
+                    button {
+                        class: "status-action",
+                        onclick: move |_| status.set("status.ready".into()),
+                        {t(lang, "status.dismiss")}
+                    }
+                }
+            } else if needs_dismissing(&key) {
+                span { "aria-live": "assertive", "aria-atomic": "true", class: "status-attention",
+                    {status_msg}
+                    button {
+                        class: "status-action",
+                        onclick: move |_| status.set("status.ready".into()),
+                        {t(lang, "status.dismiss")}
                     }
                 }
             } else {

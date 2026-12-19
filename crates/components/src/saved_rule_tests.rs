@@ -319,3 +319,196 @@ fn the_recovery_message_says_what_to_do() {
     );
     assert!(t(Locale::Ja, "status.input_recovered").contains("もう一度操作してください"));
 }
+
+/// RFC-080 §5.4.1: nothing by color alone. The toolbar's marker is a dot **and a word**: the word is the marker, the
+/// dot is for the eye (it is hidden from assistive technology, which would otherwise read "black circle").
+#[test]
+fn the_toolbar_marker_carries_a_word_and_the_dot_is_only_for_the_eye() {
+    // The icons hidden from assistive technology with no class of their own: the Search and Settings icons, and the
+    // dot when something is unsaved.
+    let hidden_icons = || {
+        elements_of_settled(toolbar_app)
+            .into_iter()
+            .filter(|e| e.attr("aria-hidden") == Some("true") && e.attr("class").is_none())
+            .count()
+    };
+    STATE.with(|s| s.set(State::Saved));
+    let without_the_dot = hidden_icons();
+    in_each_state(|state| {
+        let word = t(Locale::En, "marker.unsaved");
+        let said = texts_of(toolbar_app).iter().any(|t| t.trim() == word);
+        assert_eq!(said, state != State::Saved, "{state:?}");
+        assert_eq!(
+            hidden_icons(),
+            without_the_dot + usize::from(state != State::Saved),
+            "{state:?}: the dot is not hidden from assistive technology"
+        );
+    });
+}
+
+fn pane_app() -> Element {
+    let (session, draft, status, locale) = scenario();
+    rsx! {
+        crate::FocusedContentPane { session, locale, draft, status, preview_open: Signal::new(false) }
+    }
+}
+
+/// The draft's marker is in the pane's heading exactly when the Writing Area holds typing the section does not,
+/// and it never says the document's word (RFC-059 §6.4, RFC-080 §5.4.1).
+#[test]
+fn the_draft_marker_is_named_in_words_and_only_when_a_draft_is_not_applied() {
+    in_each_state(|state| {
+        let shown = texts_of(pane_app);
+        let draft = shown.iter().any(|t| t.trim() == t_en("marker.draft"));
+        assert_eq!(
+            draft,
+            state == State::TypedNotCommitted,
+            "{state:?}: {shown:?}"
+        );
+        assert!(
+            !shown.iter().any(|t| t.trim() == t_en("marker.unsaved")),
+            "{state:?}: the pane says the document's word: {shown:?}"
+        );
+    });
+}
+
+fn t_en(key: &str) -> &str {
+    t(Locale::En, key)
+}
+
+/// The document's "not saved" and a draft's "not applied yet" are named differently, in both languages (RFC-059
+/// §6.4), and neither is the other's words.
+#[test]
+fn a_draft_not_applied_and_a_document_not_saved_are_named_differently() {
+    for locale in Locale::ALL {
+        let saved = t(*locale, "marker.unsaved");
+        let draft = t(*locale, "marker.draft");
+        let status = t(*locale, "status.unsaved");
+        assert_ne!(saved, draft);
+        assert_ne!(draft, status);
+        assert!(!draft.is_empty() && !saved.is_empty());
+    }
+}
+
+// ── RFC-080 §5.4.8: what needs the reader stays until it is dismissed or acted on ──
+
+thread_local! {
+    static KEY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+fn status_bar_saying() -> Element {
+    let session = Signal::new(EditorSession::open("# One\nbody\n".to_string(), None).unwrap());
+    let status = Signal::new(KEY.with(|k| k.borrow().clone()));
+    rsx! {
+        StatusBar {
+            session,
+            locale: Signal::new(Locale::En),
+            status,
+            draft: Signal::new(String::new()),
+            on_save_as: move |()| {},
+        }
+    }
+}
+
+fn buttons_when_saying(key: &str) -> Vec<String> {
+    KEY.with(|k| *k.borrow_mut() = key.to_string());
+    texts_of(status_bar_saying)
+}
+
+#[test]
+fn a_failed_save_an_unconfirmed_save_and_every_error_can_be_dismissed_and_a_routine_message_cannot()
+{
+    let dismiss = t(Locale::En, "status.dismiss");
+    for key in [
+        "error.save_failed",
+        "error.save.storage_full",
+        "error.stale_edit",
+        "status.saved_unconfirmed",
+    ] {
+        let shown = buttons_when_saying(key);
+        assert!(shown.iter().any(|s| s == dismiss), "{key}: {shown:?}");
+    }
+    for key in ["status.ready", "status.saved", "status.reloaded"] {
+        let shown = buttons_when_saying(key);
+        assert!(!shown.iter().any(|s| s == dismiss), "{key}: {shown:?}");
+    }
+}
+
+#[test]
+fn a_failed_save_names_the_way_out_and_does_not_blame() {
+    // Rule 8: the message says how to fix it ("try Save As") and never accuses (no "you did", "invalid", "illegal").
+    for locale in [Locale::En, Locale::Ja] {
+        for key in [
+            "error.save_failed",
+            "error.save.folder_missing",
+            "error.save.permission_denied",
+            "error.save.read_only",
+            "error.save.storage_full",
+        ] {
+            let said = t(locale, key);
+            let lower = said.to_lowercase();
+            for blame in [
+                "your fault",
+                "you did",
+                "you must have",
+                "invalid",
+                "illegal",
+                "wrong",
+            ] {
+                assert!(!lower.contains(blame), "{locale:?} {key}: {said}");
+            }
+        }
+    }
+    assert!(t(Locale::En, "error.save_failed").contains("Save As"));
+    assert!(t(Locale::En, "error.save.storage_full").contains("free some space"));
+}
+
+#[test]
+fn the_search_and_settings_buttons_say_their_names_in_words() {
+    // RFC-080 §5.4.2: a tooltip is never the only place a name appears.
+    let shown = texts_of(toolbar_app).join("|");
+    assert!(shown.contains(t(Locale::En, "search.title")), "{shown}");
+    assert!(shown.contains(t(Locale::En, "menu.settings")), "{shown}");
+}
+
+thread_local! {
+    static STATUS: std::cell::Cell<Option<Signal<String>>> = const { std::cell::Cell::new(None) };
+}
+
+fn status_bar_remembering() -> Element {
+    let session = Signal::new(EditorSession::open("# One\nbody\n".to_string(), None).unwrap());
+    let status = Signal::new(KEY.with(|k| k.borrow().clone()));
+    STATUS.with(|s| s.set(Some(status)));
+    rsx! {
+        StatusBar {
+            session,
+            locale: Signal::new(Locale::En),
+            status,
+            draft: Signal::new(String::new()),
+            on_save_as: move |()| {},
+        }
+    }
+}
+
+#[test]
+fn pressing_dismiss_clears_what_was_said_and_nothing_else_does() {
+    use dioxus::dioxus_core::NoOpMutations;
+    for key in ["error.stale_edit", "status.saved_unconfirmed"] {
+        KEY.with(|k| *k.borrow_mut() = key.to_string());
+        let mut dom = VirtualDom::new(status_bar_remembering);
+        dom.rebuild_in_place();
+        for _ in 0..3 {
+            dom.render_immediate(&mut NoOpMutations);
+        }
+        let status = STATUS.with(|s| s.get()).expect("mounted");
+        // Time does not clear it: it is still said after the page has rendered again.
+        assert_eq!(*status.peek(), key);
+        let button = crate::test_texts::elements_in(&dom)
+            .into_iter()
+            .find(|e| e.attr("class") == Some("status-action"))
+            .and_then(|e| e.id)
+            .unwrap_or_else(|| panic!("{key}: no Dismiss button to press"));
+        crate::test_keys::click(&mut dom, button);
+        assert_eq!(*status.peek(), "status.ready", "{key}");
+    }
+}

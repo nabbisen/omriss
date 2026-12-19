@@ -8,6 +8,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Clearer text and controls** (RFC-080 §5.4, 0.19.0 item 10, PR 5). **The unsaved marker is a word**, not only a
+  dot: the toolbar says "Unsaved", and a draft the section does not hold yet says "Edits not applied yet" (the two
+  are named differently). **Search and "Up one level" say their names** beside their icons (a tooltip is never the
+  only place a name appears). **Nothing informational is italic, in capitals or centered**, and **nothing is below
+  0.875 of the base size** (the smallest text was 10 px; it is 13 px now). **Grey is for de-emphasis only**: status
+  text, labels, hints and every control's name use the full text color; the places that stay grey are named in a test.
+  **Every control is a target of at least 32 px at the normal text size** (it grows with the text size, to 44 px and
+  more from about 137 %), and the layout check holds every view to it. **A failed save, a refused edit, a save the
+  disk did not confirm and the outline warning stay until they are dismissed or acted on**: each has a Dismiss button.
+  **The word "zoom" is used for nothing** in either language or in the docs: Enter opens a section, Esc goes up one
+  level, and size is "Text size".
 - **Font for writing and line spacing** (RFC-080 §5.1, §5.5, 0.19.0 item 10, PR 4). Settings has a **Display**
   disclosure (closed until opened; it says how many of its settings are changed) with the font for writing
   (Sans-serif, Serif, Monospace; system fonts, none bundled; each name written in its own font) and the line

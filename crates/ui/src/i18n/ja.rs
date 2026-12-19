@@ -363,8 +363,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("focused_content.title", "ライティングエリア"),
     (
         "keyboard.overview.hint",
-        "↑/↓ で選択  ·  Enter でズームイン  ·  Esc で戻る",
+        "↑/↓ で選択  ·  Enter でセクションを開く  ·  Esc で戻る",
     ),
+    ("marker.draft", "編集はまだ反映されていません"),
+    ("marker.unsaved", "未保存"),
     ("menu.file.new", "新規作成"),
     ("menu.file.open", "開く…"),
     ("menu.file.open_recent", "最近使ったファイルを開く…"),
@@ -385,6 +387,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "前のセクションは存在しなくなりました。最も近い祖先に移動しました。",
     ),
     ("nav.up", "上の階層へ"),
+    ("nav.up_short", "上へ"),
     (
         "outline.empty",
         "セクションはまだありません — 文書全体がひとつの層です。",
@@ -666,6 +669,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "同じ瞬間に入力があったため、操作は実行されませんでした。入力した文字は残っています。もう一度操作できます。",
     ),
     ("status.crlf", "CRLF"),
+    ("status.dismiss", "閉じる"),
     (
         "status.input_recovered",
         "直前の入力が omriss に届いていませんでしたが、復元しました。もう一度操作してください。",

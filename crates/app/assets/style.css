@@ -200,7 +200,7 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
    (RFC-087 §8.2). The focus ring is drawn inside it, since it touches the window's edge. */
 .map-strip {
   flex-shrink: 0;
-  width: 2.625rem;
+  width: 3rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -210,8 +210,8 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
   border: none;
   border-inline-end: 1px solid var(--panel-edge);
   border-radius: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
+  color: var(--text);
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 .map-strip-glyph { font-size: 1rem; line-height: 1; }
@@ -227,10 +227,9 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
 }
 .outline-pane h2 {
   margin: 0 0 0.5rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--text);
 }
 .outline-item {
   display: block;
@@ -243,8 +242,8 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
   margin-bottom: 0.125rem;
 }
 .outline-item:hover { background: var(--accent-soft); }
-.outline-item .count { color: var(--muted); font-size: 0.75rem; margin-inline-start: 0.375rem; }
-.outline-empty { color: var(--muted); font-style: italic; }
+.outline-item .count { color: var(--text); font-size: 0.8125rem; margin-inline-start: 0.375rem; }
+.outline-empty { color: var(--text);}
 
 .main-pane { flex: 1; overflow-y: auto; padding: 1.125rem 1.375rem; }
 
@@ -255,12 +254,12 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
    there is a flex one, so it does not shrink away above the text. */
 .raw-why { flex-shrink: 0; }
 
-.breadcrumb { color: var(--muted); margin-bottom: 0.625rem; }
+.breadcrumb { color: var(--text); margin-bottom: 0.625rem; }
 .breadcrumb button {
   border: none;
   background: transparent;
   padding: 0 0.125rem;
-  color: var(--muted);
+  color: var(--text);
 }
 .breadcrumb button:hover { color: var(--accent); }
 .breadcrumb .sep { margin: 0 0.25rem; }
@@ -268,7 +267,7 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
 
 .focus-title { margin: 0 0 0.75rem; font-size: 1.375rem; }
 .focus-title .level {
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.8125rem;
   font-weight: normal;
   margin-inline-start: 0.5rem;
@@ -321,7 +320,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   white-space: nowrap;
 }
 .child-card:hover { border-color: var(--accent); }
-.child-card .count { color: var(--muted); font-size: 0.75rem; margin-inline-start: 0.375rem; }
+.child-card .count { color: var(--text); font-size: 0.8125rem; margin-inline-start: 0.375rem; }
 
 /* × delete button on each child row — visible but secondary */
 .child-delete {
@@ -330,7 +329,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   background: transparent;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: var(--muted);
+  color: var(--text);
   font-size: 1rem;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
@@ -350,7 +349,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   background: transparent;
   border: 1px dashed var(--panel-edge);
   border-radius: 8px;
-  color: var(--muted);
+  color: var(--text);
   text-align: start;
   cursor: pointer;
   font-size: 0.8125rem;
@@ -367,8 +366,8 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   align-items: center;
   gap: 0.875rem;
   padding: 0.3125rem 0.75rem;
-  font-size: 0.75rem;
-  color: var(--muted);
+  font-size: 0.8125rem;
+  color: var(--text);
   background: var(--panel);
   border-top: 1px solid var(--panel-edge);
   position: relative;
@@ -387,7 +386,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .structure-notice {
   flex: 0 0 auto;
   padding: 0.25rem 0.75rem;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   border-top: 1px solid var(--panel-edge);
   border-inline-start: 3px solid var(--accent);
   background: var(--accent-soft);
@@ -402,7 +401,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   background: var(--accent-soft);
 }
 .settings-notice-text { flex: 1 1 24em; overflow-wrap: anywhere; user-select: text; }
-.settings-notice-dismiss { font-size: 0.75rem; padding: 0.1875rem 0.625rem; }
+.settings-notice-dismiss { font-size: 0.8125rem; padding: 0.1875rem 0.625rem; }
 .structure-notice > span + span { margin-inline-start: 0.5em; }
 .toolbar-actions {
   display: inline-flex;
@@ -420,7 +419,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   justify-content: center;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   border-radius: 4px;
   cursor: pointer;
   font-size: 0.875rem;
@@ -454,12 +453,12 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .outline-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .outline-up {
   display: block; width: 100%; margin-top: 0.625rem;
-  color: var(--muted); font-size: 0.75rem; border-style: dashed;
+  color: var(--text); font-size: 0.8125rem; border-style: dashed;
 }
 
 /* Keyboard hint line */
-.outline-hint { color: var(--muted); font-size: 0.6875rem; margin: 0.375rem 0 0;
-                font-style: italic; line-height: 1.4; }
+.outline-hint { color: var(--text); font-size: 0.8125rem; margin: 0.375rem 0 0;
+line-height: 1.4; }
 
 /* Overview cards (main canvas in outline mode) */
 .overview-cards { display: flex; flex-direction: column; gap: 0.625rem; }
@@ -480,12 +479,12 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .overview-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card-header { display: flex; align-items: baseline; gap: 0.5rem; }
 .card-level {
-  font-size: 0.625rem; text-transform: uppercase; letter-spacing: .08em;
-  color: var(--muted); background: var(--panel-edge); border-radius: 3px;
+  font-size: 0.8125rem; letter-spacing: .08em;
+  color: var(--text); background: var(--panel-edge); border-radius: 3px;
   padding: 0.0625rem 0.3125rem; flex-shrink: 0;
 }
 .card-title { font-size: 1rem; font-weight: 600; }
-.card-meta { margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); }
+.card-meta { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--text); }
 
 /* Breadcrumb: semantic nav, accessible ellipsis */
 .breadcrumb {
@@ -493,7 +492,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   align-items: center;
   flex-wrap: nowrap;
   gap: 0;
-  color: var(--muted);
+  color: var(--text);
   margin-bottom: 0.625rem;
   justify-content: space-between;
 }
@@ -534,7 +533,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .breadcrumb-up {
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   cursor: pointer;
   font-size: 0.875rem;
   padding: 0 0.25rem;
@@ -544,22 +543,22 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .breadcrumb-up:hover { color: var(--accent); }
 .crumb-btn {
   border: none; background: transparent; padding: 0 0.125rem;
-  color: var(--muted); cursor: pointer; font-size: inherit;
+  color: var(--text); cursor: pointer; font-size: inherit;
 }
 .crumb-btn:hover { color: var(--accent); }
 .ellipsis { color: var(--muted); padding: 0 0.125rem; }
 
 /* Focus editor: local dirty marker */
 .local-dirty { color: var(--danger); font-size: 0.875rem; margin-inline-start: 0.25rem; }
-.hint-text { color: var(--muted); font-size: 0.8125rem; font-style: italic; }
+.hint-text { color: var(--text); font-size: 0.8125rem;}
 
 /* Welcome screen */
 .welcome { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; }
-.welcome-inner { text-align: center; max-width: 26.25rem; }
+.welcome-inner { text-align: start; max-width: 26.25rem; }
 .welcome-title { font-size: 2rem; margin: 0 0 0.75rem; }
-.welcome-hint { color: var(--muted); margin: 0 0 1.5rem; line-height: 1.6; }
+.welcome-hint { color: var(--text); margin: 0 0 1.5rem; line-height: 1.6; }
 .welcome-actions { display: flex; gap: 0.625rem; justify-content: center; margin-bottom: 0.875rem; }
-.welcome-shortcut { color: var(--muted); font-size: 0.75rem; font-family: ui-monospace, monospace; }
+.welcome-shortcut { color: var(--text); font-size: 0.8125rem; font-family: ui-monospace, monospace; }
 
 /* ARIA and high-contrast: visible focus rings everywhere */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -581,7 +580,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   min-width: 20rem; max-width: 30rem;
 }
 .modal h2 { margin: 0 0 0.625rem; font-size: 1.125rem; }
-.modal p  { margin: 0 0 1.125rem; color: var(--muted); line-height: 1.5; }
+.modal p  { margin: 0 0 1.125rem; color: var(--text); line-height: 1.5; }
 .modal-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
 
 /* Raw source view */
@@ -601,7 +600,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
   padding: 0.75rem 0.875rem;
   margin: 0;
 }
-.raw-toolbar .raw-edit-toggle { font-size: 0.75rem; padding: 0.1875rem 0.625rem; }
+.raw-toolbar .raw-edit-toggle { font-size: 0.8125rem; padding: 0.1875rem 0.625rem; }
 textarea.raw-editor {
   flex: 1; min-height: 16.25rem; resize: none;
   background: var(--panel);
@@ -609,14 +608,14 @@ textarea.raw-editor {
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 0.75rem 0.875rem;
-  font: 0.75rem/calc(1.65 * var(--line-scale)) var(--writing-font);
+  font: 0.8125rem/calc(1.65 * var(--line-scale)) var(--writing-font);
   white-space: pre-wrap;
   overflow: auto;
 }
 textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .raw-code {
   display: block;
-  font: 0.75rem/calc(1.65 * var(--line-scale)) var(--writing-font);
+  font: 0.8125rem/calc(1.65 * var(--line-scale)) var(--writing-font);
   color: var(--text);
   /* Wrapping is the setting "Wrap long lines" (RFC-083 §15): on, a long line continues on the next; off
      (`.no-wrap` on the app, below), it stays on one line and the text scrolls sideways. */
@@ -626,14 +625,14 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 
 /* Status bar additions */
 .newline-label {
-  font-size: 0.6875rem;
-  color: var(--muted);
+  font-size: 0.8125rem;
+  color: var(--text);
   padding: 0.0625rem 0.3125rem;
   border: 1px solid var(--panel-edge);
   border-radius: 3px;
 }
 .raw-badge {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   color: var(--accent);
   padding: 0.0625rem 0.3125rem;
   border: 1px solid var(--accent);
@@ -646,7 +645,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .sibling-nav {
   display: flex; gap: 0.375rem; margin-bottom: 0.75rem; flex-wrap: wrap;
 }
-.sibling-btn { font-size: 0.75rem; padding: 0.1875rem 0.5rem; }
+.sibling-btn { font-size: 0.8125rem; padding: 0.1875rem 0.5rem; }
 
 /* Search overlay */
 .search-overlay {
@@ -670,11 +669,11 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
   padding: 0.4375rem 0.625rem; font-size: 0.8125rem;
 }
 .search-input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
-.search-scope { display: flex; gap: 0.75rem; font-size: 0.75rem; color: var(--muted); }
+.search-scope { display: flex; gap: 0.75rem; font-size: 0.8125rem; color: var(--text); }
 .search-scope label { display: flex; align-items: center; gap: 0.25rem; cursor: pointer; }
 .search-results { flex: 1; overflow-y: auto; }
-.search-count { margin: 0 0 0.5rem; font-size: 0.75rem; }
-.search-empty { margin-top: 1rem; font-style: italic; }
+.search-count { margin: 0 0 0.5rem; font-size: 0.8125rem; }
+.search-empty { margin-top: 1rem;}
 .search-result {
   display: flex; flex-direction: column; gap: 0.25rem;
   width: 100%; text-align: start;
@@ -683,14 +682,14 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
   border: 1px solid var(--panel-edge); border-radius: 6px;
 }
 .search-result:hover { border-color: var(--accent); }
-.result-path { font-size: 0.6875rem; }
+.result-path { font-size: 0.8125rem; }
 /* The word for what a title result matched ("Heading", "Key"): a word in a box, not colour alone. */
 .result-kind {
   font-weight: 600; color: var(--text);
   border: 1px solid var(--panel-edge); border-radius: 4px;
   padding: 0 0.3125rem; margin-inline-end: 0.25rem;
 }
-.result-preview { font-size: 0.75rem; color: var(--text); line-height: 1.4; }
+.result-preview { font-size: 0.8125rem; color: var(--text); line-height: 1.4; }
 
 /* Command palette */
 .palette-overlay {
@@ -729,8 +728,8 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .palette-item:focus-visible,
 .palette-item--active { background: var(--accent-soft); }
 .palette-title { flex: 1; font-size: 0.875rem; }
-.palette-shortcut { font-size: 0.6875rem; font-family: ui-monospace, monospace; }
-.palette-empty { padding: 0.75rem; font-style: italic; }
+.palette-shortcut { font-size: 0.8125rem; font-family: ui-monospace, monospace; }
+.palette-empty { padding: 0.75rem;}
 
 /* ── M5 additions (RFC-023..026) ────────────────────────────────────────── */
 
@@ -738,7 +737,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .struct-toggle {
   background: transparent;
   border: none;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.8125rem;
   cursor: pointer;
   padding: 0.25rem 0.5rem;
@@ -757,7 +756,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
   border-radius: 8px;
 }
 .struct-btn {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   padding: 0.1875rem 0.5rem;
   border-radius: 4px;
 }
@@ -781,7 +780,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 /* RFC-029: error status styling */
 .status-error { color: var(--danger); }
 .status-action {
-  font-size: 0.6875rem; padding: 0.0625rem 0.375rem; margin-inline-start: 0.25rem;
+  font-size: 0.8125rem; padding: 0.0625rem 0.375rem; margin-inline-start: 0.25rem;
   border: 1px solid var(--danger); border-radius: 4px;
   color: var(--danger); background: transparent; cursor: pointer;
 }
@@ -810,7 +809,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 
 /* Recent files list on welcome screen */
 .recent-files { margin-top: 1.5rem; }
-.recent-title { font-size: 0.8125rem; color: var(--muted); margin-bottom: 0.5rem; }
+.recent-title { font-size: 0.8125rem; color: var(--text); margin-bottom: 0.5rem; }
 .recent-item {
   display: flex; flex-direction: column; gap: 0.125rem;
   width: 100%; text-align: start; max-width: 30rem;
@@ -820,7 +819,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 }
 .recent-item:hover { border-color: var(--accent); }
 .recent-name { font-size: 0.875rem; font-weight: 500; }
-.recent-dir  { font-size: 0.6875rem; }
+.recent-dir  { font-size: 0.8125rem; }
 
 /* Error dialog title */
 .error-title { color: var(--danger); }
@@ -835,10 +834,10 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem;
   display: flex; flex-direction: column; gap: 0.75rem;
 }
-.preview-header { display: flex; align-items: baseline; gap: 0.75rem; }
+.preview-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .preview-title  { margin: 0; font-size: 1.25rem; font-weight: 600; }
-.preview-back   { font-size: 0.75rem; color: var(--accent); background: none;
-  border: none; cursor: pointer; padding: 0; }
+.preview-back   { font-size: 0.8125rem; color: var(--accent); background: none;
+  border: none; cursor: pointer; padding: 0 0.5rem; }
 .preview-back:hover { text-decoration: underline; }
 
 /* RFC-045: scope rendered Markdown HTML styles inside .preview-body */
@@ -878,22 +877,22 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 /* The sentence takes focus after the press (RFC-064 §9f.2). It shows it: a script-given focus after a
    mouse click is not always `:focus-visible`, so the ring is not left to that rule. */
 .preview-remote-notice p:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
-.preview-remote-load { font-size: 0.75rem; padding: 0.1875rem 0.625rem; }
+.preview-remote-load { font-size: 0.8125rem; padding: 0.1875rem 0.625rem; }
 .preview-body .remote-image {
   display: inline-block; max-width: 100%; box-sizing: border-box;
   border: 1px dashed var(--muted); border-radius: 6px; padding: 0.375rem 0.625rem; margin: 0.125rem 0;
   overflow-wrap: anywhere;
 }
 .preview-body .remote-image-label { font-weight: 600; margin-inline-end: 0.5em; }
-.preview-body .remote-image-url { color: var(--muted); font-family: ui-monospace, monospace;
+.preview-body .remote-image-url { color: var(--text); font-family: ui-monospace, monospace;
   font-size: 0.88em; user-select: text; }
 
 /* Preview toggle button in editor-actions */
-.btn-preview { font-size: 0.75rem; padding: 0.1875rem 0.625rem; }
+.btn-preview { font-size: 0.8125rem; padding: 0.1875rem 0.625rem; }
 .btn-preview.active { background: var(--accent-soft); border-color: var(--accent); }
 
 /* ── RFC-046: Stats in status bar ────────────────────────────────────────── */
-.stats { font-size: 0.6875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats { font-size: 0.8125rem; color: var(--text); font-variant-numeric: tabular-nums; }
 
 /* ── RFC-048/049: Document Map panel ────────────────────────────────────── */
 
@@ -921,16 +920,15 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   flex-shrink: 0;
   padding: 0.0625rem 0.375rem;
   background: transparent;
-  color: var(--muted);
-  font-size: 0.75rem;
+  color: var(--text);
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 .document-map-title {
   margin: 0;
-  font-size: 0.75rem;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--text);
 }
 .document-map-create-actions {
   display: flex;
@@ -945,7 +943,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 1.75rem;
+  min-height: 2rem;
   padding: 0.3125rem 0.5rem;
   background: transparent;
   border: 1px solid var(--panel-edge);
@@ -985,7 +983,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   padding: 0;
   background: transparent;
   border: none;
-  color: var(--muted);
+  color: var(--text);
   font-weight: 600;
   cursor: pointer;
   border-radius: 3px;
@@ -997,14 +995,13 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   background: var(--accent-soft);
 }
 .document-map-empty {
-  color: var(--muted);
-  font-style: italic;
+  color: var(--text);
   font-size: 0.8125rem;
   margin: 0.25rem 0 0;
 }
 .document-map-hint {
-  color: var(--muted);
-  font-size: 0.6875rem;
+  color: var(--text);
+  font-size: 0.8125rem;
   margin: 0.125rem 0 0;
 }
 /* "Show file text" button anchored at the bottom of the Document Map panel */
@@ -1012,8 +1009,8 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   display: block;
   width: 100%;
   margin-top: 0.5rem;
-  color: var(--muted);
-  font-size: 0.75rem;
+  color: var(--text);
+  font-size: 0.8125rem;
   border-style: dashed;
   text-align: start;
   background: transparent;
@@ -1080,8 +1077,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   min-height: 0;
 }
 .focused-content-empty-hint {
-  color: var(--muted);
-  font-style: italic;
+  color: var(--text);
   font-size: 0.8125rem;
   margin: 0 0 0.75rem;
 }
@@ -1093,8 +1089,8 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 }
 .save-status {
   margin-inline-start: auto;
-  font-size: 0.75rem;
-  color: var(--muted);
+  font-size: 0.8125rem;
+  color: var(--text);
 }
 .focused-content-children {
   margin-top: 1.125rem;
@@ -1107,11 +1103,10 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
    write (J7b: text/number input, on/off toggle, container raw editor). */
 .structured-kind-label {
   margin: 0 0 0.625rem;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+  color: var(--text);
 }
 .structured-value-display {
   padding: 0.625rem 0.75rem;
@@ -1124,7 +1119,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 .structured-item-count {
   margin: 0 0 0.625rem;
   font-size: 0.8125rem;
-  color: var(--muted);
+  color: var(--text);
 }
 .structured-group-summary {
   padding: 0.625rem 0.75rem;
@@ -1134,7 +1129,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   font-size: 0.8125rem;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--muted);
+  color: var(--text);
 }
 .structured-value-input {
   width: 100%;
@@ -1183,7 +1178,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 .structured-raw-editor.invalid { border-color: var(--danger); }
 .structured-error {
   margin: 0.5rem 0 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--danger);
 }
 .structured-onoff { display: flex; gap: 0.5rem; }
@@ -1202,7 +1197,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   resize: vertical;
 }
 .structured-raw-editor:focus { outline: none; border-color: var(--accent); }
-.btn-show-raw { margin-top: 0.375rem; font-size: 0.75rem; padding: 0.1875rem 0.625rem; }
+.btn-show-raw { margin-top: 0.375rem; font-size: 0.8125rem; padding: 0.1875rem 0.625rem; }
 
 /* ── dioxus-swdir-tree overrides ─────────────────────────────────────────── */
 
@@ -1252,7 +1247,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   flex-shrink: 0;
 }
 .dx-swdir-icon::before {
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   content: "#";
   color: var(--muted);
@@ -1321,7 +1316,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 .settings-spacing-sample { display: block; flex: 1; min-width: 0; font-family: var(--writing-font); font-size: 0.8125rem; line-height: calc(1.6 * var(--line-scale)); }
 .settings-disclosure { margin: 0 0 0.5rem; }
 .settings-disclosure-btn { width: 100%; text-align: start; font-weight: 600; }
-.settings-changed { font-weight: 400; color: var(--muted); }
+.settings-changed { font-weight: 400; color: var(--text); }
 .settings-panel { padding: 0.5rem 0.75rem 0.25rem; border-inline-start: 2px solid var(--panel-edge); margin-block-start: 0.25rem; margin-inline-start: 0.375rem; }
 .settings-panel p { margin: 0.375rem 0; }
 .settings-switch { text-align: start; }
@@ -1370,3 +1365,14 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   }
   .settings-swatch { border: 1px solid ButtonText; }
 }
+
+/* ── RFC-080 §5.4.7, §11.1.8: targets ───────────────────────────────────────
+   A control is at least 2rem square: 32 px at 100 %, and growing with the text size (the root scales), so 48 px at
+   150 %, past the 44 px WCAG 2.5.5 asks from about 137 %. What is pressed is the control, or the label that holds a
+   radio button or a switch (the circle is 13 px; the label is what a finger meets). The layout check holds every
+   view to this, at every text size offered. */
+button { min-height: 2rem; min-width: 2rem; }
+input[type="text"], input[type="search"], input:not([type]), select { min-height: 2rem; }
+label.settings-choice, label:has(> input[type="radio"]), label:has(> input[type="checkbox"]) { min-height: 2rem; display: flex; align-items: center; }
+.toolbar-icon-btn { width: auto; height: auto; padding: 0 0.625rem; gap: 0.25rem; }
+.breadcrumb-up { padding: 0 0.5rem; }

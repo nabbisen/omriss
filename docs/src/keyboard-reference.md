@@ -28,8 +28,8 @@ there, and the key beside each command is the one that works.
 | Keys | Action |
 |------|--------|
 | **↑** / **↓** | Move selection in the Document Map or overview |
-| **Enter** | Zoom into the selected heading (when in overview) |
-| **Esc** | Dismiss search/palette · zoom out one level (commits pending edit) |
+| **Enter** | Open the selected heading's section (when in overview) |
+| **Esc** | Dismiss search/palette · go up one level (commits pending edit) |
 | Alt+← | Back — return to the previous focus location (commits pending edit) |
 | Alt+→ | Forward — re-enter the next focus location (commits pending edit) |
 

@@ -219,3 +219,37 @@ fn from_tag_reads_the_language_whatever_follows_it() {
         assert_eq!(Locale::from_tag(tag), locale, "{tag:?}");
     }
 }
+
+/// RFC-080 §5.4.10 (owner, 2026-11-26): the word "zoom" is used for nothing. Moving into and out of a section is
+/// "Open section" and "Up one level"; size is "Text size". Neither language's words, nor the pages that tell a
+/// user about the application, use it (the names of functions and old release notes are not words a user reads).
+#[test]
+fn the_word_zoom_is_used_for_nothing_in_either_language_or_in_the_user_docs() {
+    let said = |text: &str| {
+        let lower = text.to_lowercase();
+        lower.contains("zoom")
+            || text.contains("ズーム")
+            || text.contains("拡大")
+            || text.contains("縮小")
+    };
+    for (locale, catalog) in catalogs() {
+        for (key, value) in *catalog {
+            assert!(!said(value), "{locale:?} {key}: {value}");
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut pages = vec![root.join("README.md")];
+    for entry in std::fs::read_dir(root.join("docs/src")).expect("the user docs") {
+        let path = entry.expect("a file").path();
+        if path.extension().is_some_and(|e| e == "md") {
+            pages.push(path);
+        }
+    }
+    assert!(pages.len() > 5, "{pages:?}");
+    for page in pages {
+        let text = std::fs::read_to_string(&page).expect("a page");
+        for (n, line) in text.lines().enumerate() {
+            assert!(!said(line), "{}:{}: {line}", page.display(), n + 1);
+        }
+    }
+}

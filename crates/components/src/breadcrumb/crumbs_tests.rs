@@ -77,7 +77,9 @@ fn crumbs(
     CASE.with(|c| c.set((source, format, focus, locale)));
     texts_of(host)
         .into_iter()
-        .filter(|t| !t.trim().is_empty() && t.trim() != "›" && t != "…" && t != "↑")
+        .filter(|t| !t.trim().is_empty() && t.trim() != "›" && t != "…" && t.trim() != "↑")
+        // The Up button's word (RFC-080 §5.4.2) is not a crumb.
+        .filter(|t| *t != omriss_ui::i18n::t(locale, "nav.up_short"))
         .collect()
 }
 
@@ -121,4 +123,19 @@ fn a_list_members_crumb_is_in_the_users_language() {
     let ja = crumbs(JSON, DocumentFormat::Json, &["list", "1"], Locale::Ja);
     assert_eq!(ja[2], "項目 1", "{ja:?}");
     assert_eq!(ja[1], "list", "a key is shown as written");
+}
+
+#[test]
+fn the_up_button_says_up_in_words_in_each_language() {
+    // RFC-080 §5.4.2: a tooltip is never the only place a name appears.
+    for locale in [Locale::En, Locale::Ja] {
+        CASE.with(|c| c.set((MD, DocumentFormat::Markdown, &["One", "Child"], locale)));
+        let shown = texts_of(host);
+        assert!(
+            shown
+                .iter()
+                .any(|t| t == omriss_ui::i18n::t(locale, "nav.up_short")),
+            "{locale:?}: {shown:?}"
+        );
+    }
 }

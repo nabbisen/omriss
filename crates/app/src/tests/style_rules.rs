@@ -365,3 +365,156 @@ fn look(dir: &Path, found: &mut Vec<String>) {
         }
     }
 }
+
+// ── RFC-080 §5.4 (item 10, PR 5): the clarity rules, read from the style sheet ──
+
+/// The rules of the style sheet, each as `(selector, body)`, without comments.
+fn rules(css: &str) -> Vec<(String, String)> {
+    let mut text = String::new();
+    let mut rest = css;
+    while let Some((before, comment)) = rest.split_once("/*") {
+        text.push_str(before);
+        rest = comment.split_once("*/").map_or("", |(_, after)| after);
+    }
+    text.push_str(rest);
+    let mut found = Vec::new();
+    let mut at = 0;
+    while let Some(open) = text[at..].find('{') {
+        let open = at + open;
+        let selector = text[at..open].trim().to_string();
+        let Some(close) = text[open..].find('}') else {
+            break;
+        };
+        let body = &text[open + 1..open + close];
+        // An at-rule holds rules: its own `{` is skipped, and the rules inside are read in turn.
+        if body.contains('{') {
+            at = open + 1;
+            continue;
+        }
+        found.push((selector.replace('\n', " "), body.to_string()));
+        at = open + close + 1;
+    }
+    found
+}
+
+fn each_declaration(css: &str) -> Vec<(String, String, String)> {
+    rules(css)
+        .into_iter()
+        .flat_map(|(selector, body)| {
+            body.split(';')
+                .filter_map(|d| d.split_once(':'))
+                .map(|(p, v)| (selector.clone(), p.trim().to_string(), v.trim().to_string()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// RFC-080 §5.4.4: no informational text in italic or all capitals; long text is never justified or centered.
+/// What is left is what the *document* says for itself (an emphasized word is the author's, and is shown as written).
+#[test]
+fn no_informational_text_is_italic_capitalized_justified_or_centered() {
+    let css = CSS.replace("\r\n", "\n");
+    let mut found = Vec::new();
+    for (selector, property, value) in each_declaration(&css) {
+        let bad = match (property.as_str(), value.as_str()) {
+            ("font-style", "italic") => selector != ".preview-body em",
+            ("text-transform", "uppercase" | "capitalize") => true,
+            ("text-align", "justify" | "center") => {
+                // The caret's slot is a one-character cell, not text.
+                selector != ".dx-swdir-caret"
+            }
+            _ => false,
+        };
+        if bad {
+            found.push(format!("{selector} {{ {property}: {value} }}"));
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
+}
+
+/// Nothing informational is smaller than 0.875 of the base size (RFC-080 §5.4.4). The base is the body's
+/// `0.875rem` (RFC-079 §8.2), so the floor is 0.7656rem; a decoration is not informational, and is named here.
+#[test]
+fn nothing_informational_is_below_the_floor() {
+    const FLOOR: f64 = 0.875 * 0.875;
+    const DECORATION: &[(&str, &str)] = &[];
+    let css = CSS.replace("\r\n", "\n");
+    let mut found = Vec::new();
+    for (selector, property, value) in each_declaration(&css) {
+        let size = match property.as_str() {
+            "font-size" => value.strip_suffix("rem"),
+            "font" => value
+                .split_whitespace()
+                .find(|part| part.ends_with("rem") || part.contains("rem/"))
+                .map(|part| {
+                    part.split('/')
+                        .next()
+                        .unwrap_or(part)
+                        .trim_end_matches("rem")
+                }),
+            _ => None,
+        };
+        let Some(size) = size.and_then(|s| s.parse::<f64>().ok()) else {
+            continue;
+        };
+        if size < FLOOR && !DECORATION.iter().any(|(s, _)| *s == selector) {
+            found.push(format!("{selector}: {size}rem"));
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
+}
+
+/// RFC-080 §5.4.5: grey is for de-emphasis only. Every use of `--muted` is named here with its reason; status
+/// text, labels, hints and every control's name use the full text color. The list is held to the style sheet both
+/// ways: a use that is not on it fails, and an entry that is no longer used fails.
+#[test]
+fn grey_is_used_only_where_it_is_named_and_for_de_emphasis() {
+    const GREY: &[(&str, &str)] = &[
+        (
+            ".toolbar-icon-btn:disabled",
+            "a disabled control (WCAG 1.4.3 exempts it)",
+        ),
+        (".document-map-create-action:disabled", "a disabled control"),
+        (".row-menu-item:disabled", "a disabled menu item"),
+        (
+            ".dx-swdir-icon::before",
+            "a decorative glyph that carries no word",
+        ),
+        (
+            ".ellipsis",
+            "the breadcrumb's \u{2026}, a separator and not words",
+        ),
+        (
+            ".preview-body blockquote",
+            "the user's own document: a quotation is set back",
+        ),
+        (".preview-body del", "the user's own document: deleted text"),
+        (
+            ".preview-body .remote-image",
+            "a dashed border around a placeholder, not text",
+        ),
+        (".document-map-show-raw:hover", "a border"),
+    ];
+    let css = CSS.replace("\r\n", "\n");
+    let mut used: Vec<String> = each_declaration(&css)
+        .into_iter()
+        .filter(|(_, _, value)| value.contains("var(--muted)"))
+        .map(|(selector, _, _)| selector)
+        .collect();
+    used.sort();
+    used.dedup();
+    let mut named: Vec<String> = GREY.iter().map(|(s, _)| (*s).to_string()).collect();
+    named.sort();
+    assert_eq!(
+        used, named,
+        "a use of --muted that is not named, or one that is named and gone"
+    );
+    assert!(GREY.iter().all(|(_, why)| !why.is_empty()));
+}
+
+/// The welcome text is read from the start of the line, never centered (RFC-080 §5.4.4).
+#[test]
+fn the_welcome_text_starts_at_the_start_of_the_line() {
+    let css = CSS.replace("\r\n", "\n");
+    assert!(css.contains(".welcome-inner { text-align: start;"));
+}

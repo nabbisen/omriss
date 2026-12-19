@@ -68,11 +68,20 @@
     }
   }
 
-  // Recorded, not judged, until RFC-080 sets the minimum (RFC-079 section 7.3).
+  // Targets (RFC-080 section 5.4.7, ruled in 11.1.8): 32 px at 100 %, growing with the text size, and 44 px from
+  // about 137 % (WCAG 2.5.5). What is pressed is a control, or the label that holds it (a radio button's circle is
+  // 13 px; the label around it is what a finger meets).
+  const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+  const least = Math.max(32 * scale, scale >= 1.37 ? 44 : 0);
+  out.least = Math.round(least * 10) / 10;
   const targets = '#main button, #main input, #main select, #main [role=menuitem], #main [role=button]';
-  for (const el of document.querySelectorAll(targets)) {
+  const seen = new Set();
+  for (const control of document.querySelectorAll(targets)) {
+    const el = control.closest('label') || control;
+    if (seen.has(el)) continue;
+    seen.add(el);
     const r = el.getBoundingClientRect();
-    if (r.width && (r.width < 24 || r.height < 24)) {
+    if (r.width && (r.width < least - 0.5 || r.height < least - 0.5)) {
       out.small.push(name(el) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     }
   }
