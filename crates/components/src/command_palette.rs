@@ -14,9 +14,11 @@
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t, t_args};
 use omriss_ui::{
-    Area, Command, CommandSpec, Platform, Situation, all_labels, areas_here,
+    Area, Command, CommandSpec, Platform, Situation, all_labels, areas_here, command_icon,
     document_map_title_key, filter_commands, group_key, listed_commands, refusal, shortcut_label,
 };
+
+use crate::icon::IconSlot;
 
 /// What Quick Actions opens at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -218,6 +220,9 @@ pub fn CommandPalette(
                                                 class,
                                                 "aria-disabled": why.is_some().then_some("true"),
                                                 onclick: move |_| choose(command),
+                                                // The same picture as the button (RFC-080 §5.4a.2), in room kept for it so the
+                                                // titles of rows without one stand where the others do.
+                                                IconSlot { icon: command_icon(command, map_visible) }
                                                 span { class: "palette-text",
                                                     span { class: "palette-title", "{title}" }
                                                     span { class: "palette-desc", "{description}" }

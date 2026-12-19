@@ -139,8 +139,9 @@ fn one_control_at_the_maps_edge_in_each_state_and_none_on_welcome() {
                     assert_eq!(button.attr("role"), None, "{at}: not a landmark");
                 }
                 let visible = match locale {
-                    Locale::En => ("« Hide", "»Map"),
-                    Locale::Ja => ("« 隠す", "»マップ"),
+                    // The picture is an svg: it is no text (RFC-080 §5.4a).
+                    Locale::En => ("Hide", "Map"),
+                    Locale::Ja => ("隠す", "マップ"),
                 };
                 if let Some(button) = hide.first() {
                     assert_eq!(button.text, visible.0, "{at}");
@@ -189,12 +190,12 @@ fn the_controls_are_placed_where_the_map_is() {
             .position(|e| class(e) == "body map-hidden")
             .expect("the body");
         assert_eq!(class(&all[body + 1]), "map-strip", "{view:?}");
-        let inside: Vec<&str> = all[body + 2..body + 4]
+        let inside: Vec<&str> = all[body + 2..body + 5]
             .iter()
             .map(|e| e.tag.as_str())
             .collect();
-        assert_eq!(inside, ["span", "span"], "{view:?}");
-        assert_eq!(all[body + 4].tag, "main", "{view:?}");
+        assert_eq!(inside, ["svg", "path", "span"], "{view:?}");
+        assert_eq!(all[body + 5].tag, "main", "{view:?}");
     }
 }
 
@@ -268,7 +269,7 @@ fn the_two_buttons_are_wired_to_the_toggle() {
         code.split(&format!("class: \"{class}\",\n"))
             .nth(1)
             .unwrap_or_else(|| panic!("{class}"))
-            .split("span {")
+            .split("IconMark {")
             .next()
             .unwrap()
             .to_string()

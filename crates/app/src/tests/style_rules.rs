@@ -518,3 +518,37 @@ fn the_welcome_text_starts_at_the_start_of_the_line() {
     let css = CSS.replace("\r\n", "\n");
     assert!(css.contains(".welcome-inner { text-align: start;"));
 }
+
+/// RFC-080 §5.4a with RFC-013: the root crumb never shrinks, so on a short line the picture of the Up button is what
+/// goes, and its word stays (found by the layout check, Japanese at 150 % in the 720x480 window). The rule is a
+/// container query on the breadcrumb, in `rem` like every length; and a picture is drawn in the word's color, sized in
+/// `em` (§5.4a.5).
+#[test]
+fn an_icon_is_sized_in_em_and_the_up_buttons_gives_way_on_a_short_line() {
+    let css = CSS.replace("\r\n", "\n");
+    let icon = css
+        .split("\n.icon {")
+        .nth(1)
+        .and_then(|rest| rest.split_once('}'))
+        .map(|(rule, _)| rule)
+        .expect("the base rule for an icon");
+    let said: std::collections::BTreeMap<_, _> = declarations(icon).into_iter().collect();
+    assert_eq!(said.get("width").map(String::as_str), Some("1.25em"));
+    assert_eq!(said.get("height").map(String::as_str), Some("1.25em"));
+    assert_eq!(said.get("fill").map(String::as_str), Some("currentColor"));
+    assert!(css.contains(".breadcrumb { container: breadcrumb / inline-size; }"));
+    let query = css
+        .split("@container breadcrumb (max-width: 12rem) {")
+        .nth(1)
+        .and_then(|rest| rest.split_once("\n}"))
+        .map(|(body, _)| body)
+        .expect("the Up button's picture gives way on a short line");
+    assert!(
+        query.contains(".breadcrumb-up .icon { display: none; }"),
+        "{query}"
+    );
+    assert!(
+        !query.contains(".breadcrumb-up {"),
+        "only the picture goes, never the word: {query}"
+    );
+}

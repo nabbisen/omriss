@@ -578,3 +578,101 @@ fn a_tint_is_the_page_color_with_the_translucent_accent_over_it() {
         );
     }
 }
+
+/// RFC-080 §5.4a.5: an icon is at least **3:1** against its background (WCAG 1.4.11), **per palette**. An icon has
+/// no color of its own: it is drawn in `currentColor`, the color of the word beside it, so it is on exactly the
+/// pairs the text is on, and every one of them (the hovered and the tinted included) holds three to one.
+#[test]
+fn an_icon_is_three_to_one_on_every_pair_its_word_is_on_in_every_palette() {
+    let palettes = palettes(&stylesheet());
+    let mut failures = Vec::new();
+    for (palette, theme) in &palettes {
+        for pair in PAIRS {
+            let r = ratio(theme, pair);
+            if r < NON_TEXT {
+                failures.push(format!(
+                    "{palette}: an icon in {} ({r:.2}:1)",
+                    name_of(pair)
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "an icon is below 3:1 (WCAG 1.4.11):\n{}",
+        failures.join("\n")
+    );
+}
+
+/// The other half: that the icon is the word's color is in the style sheet. The `.icon` rule says
+/// `fill: currentColor` and nothing about a color, an opacity or a filter; no rule on a button's icon gives it a
+/// color apart from its word's. (`forced-colors` then needs nothing: `currentColor` is a system color there.)
+#[test]
+fn an_icon_has_no_color_of_its_own() {
+    let css = stylesheet();
+    let mut seen = 0;
+    for (selector, body) in rules(&css) {
+        if !selector.split(',').any(|s| {
+            let s = s.trim();
+            s == ".icon"
+                || s.starts_with(".icon ")
+                || s.contains(" .icon")
+                || s.ends_with(" svg")
+                || s == "svg"
+        }) {
+            continue;
+        }
+        seen += 1;
+        for (property, value) in declarations(&body) {
+            assert!(
+                !matches!(
+                    property.as_str(),
+                    "color" | "opacity" | "filter" | "stroke" | "background" | "background-color"
+                ),
+                "{selector} sets {property}: an icon takes its word's color"
+            );
+            if property == "fill" {
+                assert_eq!(value, "currentColor", "{selector}");
+            }
+        }
+    }
+    assert!(seen >= 2, "the style sheet has a rule for .icon");
+    assert!(
+        css.contains("fill: currentColor"),
+        "the .icon rule draws in currentColor"
+    );
+}
+
+/// `selector { body }` pairs of the stylesheet; the rules inside an `@media` block are read as rules too.
+fn rules(css: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut selector = String::new();
+    let mut body: Option<String> = None;
+    for c in css.chars() {
+        match (c, body.as_mut()) {
+            ('{', None) => {
+                if selector.trim_start().starts_with('@') {
+                    selector.clear();
+                } else {
+                    body = Some(String::new());
+                }
+            }
+            ('}', Some(_)) => {
+                out.push((selector.trim().to_string(), body.take().unwrap()));
+                selector.clear();
+            }
+            ('}', None) => selector.clear(),
+            (c, Some(b)) => b.push(c),
+            (c, None) => selector.push(c),
+        }
+    }
+    out
+}
+
+/// `property: value` pairs of one rule's body.
+fn declarations(body: &str) -> Vec<(String, String)> {
+    body.split(';')
+        .filter_map(|d| d.split_once(':'))
+        .map(|(p, v)| (p.trim().to_string(), v.trim().to_string()))
+        .collect()
+}

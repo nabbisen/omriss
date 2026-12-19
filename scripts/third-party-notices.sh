@@ -21,10 +21,14 @@
 #   - that section does not carry, as pinned here by hash, the licence files of what Rust's list
 #     does not name: addr2line, object, compiler_builtins and libm (§9.5). Whether that is still
 #     the whole of it is scripts/check-std-notices.sh's question;
+#   - the icons drawn on the buttons (crates/ui/assets/icons/, Microsoft's Fluent UI System Icons, MIT) are not
+#     covered: a file there differs from the hash recorded in SHA256SUMS, one is there that the section for
+#     them does not name (or named that is not there), or the section does not carry the licence file as it is
+#     (RFC-080 §5.4a, RFC-089 §9.3.1: what is in the binary is covered);
 #   - a placeholder copyright line is left in the file (§9.3.3). The standard MIT text, shown for
 #     crates that publish no copyright line, comes with one; it is taken out.
 #
-# ABOUT_CONFIG, ABOUT_TEMPLATE and NOTICES_FILE name other files, and RUST_MIT_SHA256,
+# ABOUT_CONFIG, ABOUT_TEMPLATE, NOTICES_FILE and ICONS_DIR name other files, and RUST_MIT_SHA256,
 # RUST_APACHE_SHA256, STD_ADDR2LINE_SHA256, LOADER_SHA256 and DROP_LINE change what is expected,
 # for the self-test.
 set -euo pipefail
@@ -34,6 +38,7 @@ version=0.9.3
 config=${ABOUT_CONFIG:-about.toml}
 template=${ABOUT_TEMPLATE:-about.hbs}
 file=${NOTICES_FILE:-THIRD-PARTY-LICENSES.md}
+icons_dir=${ICONS_DIR:-crates/ui/assets/icons}
 # The same targets as about.toml's, for `cargo tree`.
 targets="x86_64-unknown-linux-gnu x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin"
 
@@ -100,13 +105,13 @@ verify() { # $1 = the generated notices
     cargo tree --locked --offline -p omriss -e normal --target "$t" --prefix none -f '{p}' >> "$tmp/tree.txt" \
       || die "cargo tree failed for $t"
   done
-  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" "$rust_mit_sha256" "$rust_apache_sha256" \
+  python3 -I - "$1" "$tmp/tree.txt" "$tmp/about.json" "$loader_sha256" "$rust_mit_sha256" "$rust_apache_sha256" "$icons_dir" \
     "$std_addr2line_sha256" "$std_object_sha256" "$std_builtins_sha256" "$std_libm_sha256" <<'PY'
 import hashlib, json, os, re, sys
 
-notices, tree, about, loader_sha256, rust_mit_sha256, rust_apache_sha256 = sys.argv[1:7]
+notices, tree, about, loader_sha256, rust_mit_sha256, rust_apache_sha256, icons_dir = sys.argv[1:8]
 std_parts = dict(zip(("addr2line's LICENSE-MIT", "object's LICENSE-MIT", "compiler_builtins' LICENSE.txt",
-                      "libm's LICENSE.txt"), sys.argv[7:11]))
+                      "libm's LICENSE.txt"), sys.argv[8:12]))
 OWN = {"omriss", "omriss-components", "omriss-core", "omriss-source-text", "omriss-ui"}
 # cargo-about evaluates cfg() against all the targets at once, so it lists these although no single
 # target builds them. More notices than needed, never fewer; a new name here is looked at first.
@@ -190,6 +195,40 @@ else:
             problems.append(f"the Rust standard library section does not carry {name} as pinned")
     if "`COPYRIGHT-library.html`" not in rust.group(1):
         problems.append("the Rust standard library section does not name COPYRIGHT-library.html")
+
+# The icons drawn on the buttons: Microsoft's, vendored, and in the binary, so covered like a crate (RFC-089 §9.3.1).
+def sha256_of(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+vendored = sorted(n for n in os.listdir(icons_dir) if n.endswith(".svg"))
+recorded = {}
+for line in open(os.path.join(icons_dir, "SHA256SUMS"), encoding="utf-8"):
+    if line.strip():
+        want, name = line.split()
+        recorded[name] = want
+for name in vendored + ["LICENSE"]:
+    if name not in recorded:
+        problems.append(f"{icons_dir}/{name} is not in SHA256SUMS")
+    elif sha256_of(os.path.join(icons_dir, name)) != recorded[name]:
+        problems.append(f"{icons_dir}/{name} is not the file whose hash is recorded in SHA256SUMS: they are the upstream "
+                        "files byte for byte; to take a newer one, move the pin in the README and record it")
+for name in sorted(set(recorded) - set(vendored) - {"LICENSE"}):
+    problems.append(f"SHA256SUMS records {name}, which is not in {icons_dir}")
+section = re.search(r"^## Fluent UI System Icons[^\n]*\n(.*?)(?=^## |\Z)", whole, re.M | re.S)
+if not section:
+    problems.append("the section for the Fluent UI System Icons is missing")
+else:
+    blocks = re.findall(r"^~~~~text\n(.*?\n)~~~~$", section.group(1), re.M | re.S)
+    if sha256_of(os.path.join(icons_dir, "LICENSE")) not in [hashlib.sha256(b.encode()).hexdigest() for b in blocks]:
+        problems.append("the Fluent UI System Icons section does not carry the LICENSE of the icons as it is")
+    named = set(re.findall(r"`([a-z0-9_]+)`", re.sub(r"~~~~text\n.*?\n~~~~", "", section.group(1), flags=re.S)))
+    for name in vendored:
+        if name[:-4] not in named:
+            problems.append(f"{icons_dir}/{name} is in the binary and the Fluent UI System Icons section does not name it")
+    for name in sorted(named - {n[:-4] for n in vendored} - {"crates/ui/assets/icons"}):
+        if "/" not in name and not re.fullmatch(r"[0-9a-f]{40}", name):
+            problems.append(f"the Fluent UI System Icons section names {name}, which is not in {icons_dir}")
 
 for number, line in enumerate(whole.splitlines(), 1):
     if re.search(r"<year>|<copyright holders?>|<owner>|<COPYRIGHT HOLDER>", line, re.I):
@@ -280,6 +319,16 @@ PY
   edit about.hbs "$tmp/gimli.hbs" "Copyright (c) 2016-2018 The gimli Developers" "Copyright (c) Somebody"
   expect "a standard library part's licence text changed" "does not carry addr2line's LICENSE-MIT as pinned" ABOUT_TEMPLATE="$tmp/gimli.hbs"
   expect "the placeholder copyright line left in" "has a placeholder: Copyright (c) <year>" DROP_LINE=
+  edit about.hbs "$tmp/noicon.hbs" '`add`, ' ''
+  expect "an icon in the binary that the notices do not name" "add.svg is in the binary and the Fluent UI System Icons section does not name it" ABOUT_TEMPLATE="$tmp/noicon.hbs"
+  edit about.hbs "$tmp/ghost.hbs" '`add`, ' '`add`, `ghost`, '
+  expect "an icon named that is not there" "names ghost, which is not in" ABOUT_TEMPLATE="$tmp/ghost.hbs"
+  edit about.hbs "$tmp/nomicro.hbs" "Copyright (c) 2020 Microsoft Corporation" "Copyright (c) Somebody"
+  expect "the icons' licence text not the file's" "does not carry the LICENSE of the icons as it is" ABOUT_TEMPLATE="$tmp/nomicro.hbs"
+  cp -r "$icons_dir" "$tmp/icons-changed"; printf '<svg/>\n' > "$tmp/icons-changed/save.svg"
+  expect "an icon that is not the upstream file" "save.svg is not the file whose hash is recorded" ICONS_DIR="$tmp/icons-changed"
+  cp -r "$icons_dir" "$tmp/icons-extra"; printf '<svg/>\n' > "$tmp/icons-extra/extra.svg"
+  expect "an icon in the folder that the sums do not record" "extra.svg is not in SHA256SUMS" ICONS_DIR="$tmp/icons-extra"
   expect "a WebView2 loader other than the quoted licence's" "carries another WebView2 loader" LOADER_SHA256=0000
 
   [ "$fails" -eq 0 ] && { echo "all third-party-notices self-tests passed"; exit 0; }

@@ -76,6 +76,7 @@ mod error_dialog;
 mod ext_modified_dialog;
 mod focused_content_pane;
 mod history_keys;
+mod icon;
 mod navigation;
 mod notice_banner;
 mod open_recent_dialog;

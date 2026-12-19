@@ -28,6 +28,7 @@ use omriss_ui::{
 };
 
 use crate::draft_sync::{open_node_at, open_raw};
+use crate::icon::IconMark;
 use crate::structure_request::StructureRequest;
 use crate::unreadable::{too_large_message, unreadable_message};
 use create_buttons::SelectedSectionCreateButtons;
@@ -244,7 +245,7 @@ pub fn DocumentMapPane(
                     focus_claim.set(true);
                     on_toggle.call(());
                 },
-                span { class: "map-strip-glyph", "aria-hidden": "true", "»" }
+                IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::ShowMap) }
                 span { {t(lang, "document_map.strip")} }
             }
         };
@@ -323,7 +324,7 @@ pub fn DocumentMapPane(
                         ev.stop_propagation();
                         on_toggle.call(());
                     },
-                    span { "aria-hidden": "true", "« " }
+                    IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::Command(omriss_ui::Command::ToggleDocumentMap)) }
                     {t(lang, "document_map.hide_short")}
                 }
             }
@@ -352,7 +353,7 @@ pub fn DocumentMapPane(
                             }
                             request.set(Some(StructureRequest::AddTopLevel));
                         },
-                        "+ "
+                        IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::AddTopLevel) }
                         {t(lang, "document_map.add_top_level")}
                     }
                 }
@@ -627,6 +628,7 @@ pub fn DocumentMapPane(
                 if is_raw {
                     {t(lang, "raw.back")}
                 } else {
+                    IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::Command(omriss_ui::Command::ToggleRaw)) }
                     {t(lang, "document_map.action.show_plain_text")}
                 }
             }

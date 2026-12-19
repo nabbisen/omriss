@@ -23,6 +23,17 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Pictures beside the words of the buttons** (RFC-080 §5.4a, 0.19.0 item 10, PR 6). Open, Save, Undo, Redo,
+  Search, Settings, Up one level, Preview, Plain File Text, the Document Map's hide and show, the three buttons that
+  add a section, and the row menu's Move up, Move down, Move inside, Move out, Rename and Delete have **a small
+  picture before their word**; Quick Actions shows the same pictures in its rows. **The word is the name** (the
+  picture is hidden from a screen reader) and a picture is never alone. A button with no familiar picture has none
+  (**Open recent**, **Save As**, **Back**, **Forward**, **Quick Actions**, **Join with previous** and the rest). They
+  are Microsoft's **Fluent UI System Icons** (Regular, MIT), vendored as SVG and listed in
+  `THIRD-PARTY-LICENSES.md`, drawn in the word's own color (so they follow every palette and Windows' contrast
+  themes) and sized with the text. **Changed:** the Unicode signs used before (⌕ ⚙ ☰ ↑ « » ←) are gone, because how
+  they looked depended on the fonts installed; Quick Actions' button no longer has the ☰; the preview's way back is
+  the word **Source**; on a very short line the Up button keeps its word and loses its picture.
 - **Quick Actions is the help utility** (RFC-081 §3.3, §3.3a, 0.19.0 item 11, PR 2). The toolbar has a **Quick
   Actions** button with its word, beside Settings, and the welcome page says which key finds any action ("…or press
   Ctrl+P to find any action"). Every action in the list has **a line saying what it does** and its keys. An action

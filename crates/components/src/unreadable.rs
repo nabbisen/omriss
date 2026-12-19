@@ -11,6 +11,7 @@ use omriss_ui::i18n::{Locale, t, t_args};
 use omriss_ui::{EditorSession, EmptyMap};
 
 use crate::draft_sync::open_raw;
+use crate::icon::IconMark;
 
 /// The sentence for a file whose structure cannot be shown. It says what
 /// happened, where the text is, and what makes the structure appear; it does not
@@ -137,6 +138,7 @@ pub fn UnreadablePane(
                 onclick: move |_| {
                     open_raw(&mut session.clone(), &mut draft.clone(), &mut status.clone());
                 },
+                IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::Command(omriss_ui::Command::ToggleRaw)) }
                 {t(lang, "document_map.action.show_plain_text")}
             }
         }

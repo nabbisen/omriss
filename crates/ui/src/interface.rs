@@ -6,6 +6,7 @@ pub mod colors;
 pub mod commands;
 pub mod document_map;
 pub mod errors;
+pub mod icons;
 pub mod keys_here;
 pub mod node_item;
 pub mod text_size;

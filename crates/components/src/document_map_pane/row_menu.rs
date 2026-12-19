@@ -9,6 +9,7 @@ use omriss_ui::{
 };
 
 use crate::draft_sync::{Before, STALE_SECTION, commit_and_find};
+use crate::icon::IconSlot;
 use crate::structure_request::StructureRequest;
 
 use super::draft::sync_draft;
@@ -174,6 +175,7 @@ pub(super) fn NodeRowMenu(
                         move_node(session, draft, status, node_id, moved, |s| s.move_focused_up());
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::MoveUp) }
                     {t(lang, "document_map.action.move_up")}
                 }
             }
@@ -188,6 +190,7 @@ pub(super) fn NodeRowMenu(
                         move_node(session, draft, status, node_id, moved, |s| s.move_focused_down());
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::MoveDown) }
                     {t(lang, "document_map.action.move_down")}
                 }
             }
@@ -202,6 +205,7 @@ pub(super) fn NodeRowMenu(
                         move_node(session, draft, status, node_id, moved, |s| s.demote_focused());
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::MoveInsidePrevious) }
                     {t(lang, "document_map.action.move_inside_previous")}
                 }
             }
@@ -216,6 +220,7 @@ pub(super) fn NodeRowMenu(
                         move_node(session, draft, status, node_id, moved, |s| s.promote_focused());
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::MoveOutOneLevel) }
                     {t(lang, "document_map.action.move_out_one_level")}
                 }
             }
@@ -240,6 +245,7 @@ pub(super) fn NodeRowMenu(
                         request.set(Some(StructureRequest::Rename));
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::Rename) }
                     {t(lang, "document_map.action.rename")}
                 }
             }
@@ -259,6 +265,7 @@ pub(super) fn NodeRowMenu(
                         run_on_node(session, draft, status, node_id, |s| s.merge_focused_up());
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::JoinWithPrevious) }
                     {t(lang, "document_map.action.join_with_previous")}
                 }
             }
@@ -280,6 +287,7 @@ pub(super) fn NodeRowMenu(
                         request.set(Some(StructureRequest::Delete));
                         menu_open_for.set(None);
                     },
+                    IconSlot { icon: omriss_ui::icon_of(omriss_ui::Spot::Delete) }
                     {t(lang, "document_map.action.delete")}
                 }
             }

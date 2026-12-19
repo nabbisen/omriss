@@ -49,7 +49,7 @@ pub fn PreviewPane(
                     autofocus: true,
                     onclick: move |_| on_close.call(()),
                     "aria-label": t(lang, "editor.source"),
-                    "\u{2190} {t(lang, \"editor.source\")}"
+                    {t(lang, "editor.source")}
                 }
             }
             // RFC-064 §9e.4: the notice appears only when the preview holds a remote image.

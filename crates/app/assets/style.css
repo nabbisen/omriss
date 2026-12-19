@@ -214,7 +214,21 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
   font-size: 0.8125rem;
   white-space: nowrap;
 }
-.map-strip-glyph { font-size: 1rem; line-height: 1; }
+.map-strip .icon { margin-inline-end: 0; width: 1.5em; height: 1.5em; }
+
+/* The picture beside a button's word (RFC-080 §5.4a): drawn in the word's own color, so it follows every palette and
+   Windows' contrast themes; sized in em, so it grows with the text and the text size; first in the button, with the
+   gap on the start side. Never alone: the word is beside it, and is the name (the picture is aria-hidden). */
+.icon {
+  width: 1.25em; height: 1.25em;
+  flex: none;
+  fill: currentColor;
+  vertical-align: -0.28em;
+  margin-inline-end: 0.375em;
+}
+/* Quick Actions keeps the room for a picture in every row, so the titles stand in a line. */
+.icon-slot { flex: none; width: 1.25rem; height: 1.3rem; display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; font-size: 0.875rem; }
+.icon-slot .icon { margin-inline-end: 0; }
 .map-strip:focus-visible { outline-offset: -3px; }
 
 .outline-pane {
@@ -1056,7 +1070,10 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 .row-menu-item {
-  display: block;
+  /* The picture's room is kept in every item (an item with none, Join, has its word where the others do). */
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
   width: 100%;
   padding: 0.375rem 0.625rem;
   text-align: start;
@@ -1395,4 +1412,14 @@ button { min-height: 2rem; min-width: 2rem; }
 input[type="text"], input[type="search"], input:not([type]), select { min-height: 2rem; }
 label.settings-choice, label:has(> input[type="radio"]), label:has(> input[type="checkbox"]) { min-height: 2rem; display: flex; align-items: center; }
 .toolbar-icon-btn { width: auto; height: auto; padding: 0 0.625rem; gap: 0.25rem; }
-.breadcrumb-up { padding: 0 0.5rem; }
+/* The root crumb never shrinks (a cut "Document" says nothing), so what the path has left is what Up does not take.
+   Up has its picture before its word, as every button does (RFC-080 §5.4a); where the line is so short that the
+   path would be clipped, the picture gives way and the word stays (found by the layout check: Japanese at 150 % in
+   the 720x480 window, where the old arrow glyph had fitted). The word is the name, so nothing is lost: an icon is
+   never alone, and it is the one that goes. */
+.breadcrumb-up { padding: 0 0.25rem; }
+.breadcrumb-up .icon { margin-inline-end: 0.25em; }
+.breadcrumb { container: breadcrumb / inline-size; }
+@container breadcrumb (max-width: 12rem) {
+  .breadcrumb-up .icon { display: none; }
+}

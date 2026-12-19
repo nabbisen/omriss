@@ -57,6 +57,7 @@ pub use interface::document_map::{CapabilityReasonCatalogKey, DocumentMapNode, n
 pub use interface::errors::{
     StructureErrorKindCatalogKey, is_structural_refusal_key, structural_refusal_key,
 };
+pub use interface::icons::{Icon, Picture, Spot, VIEW_BOX, command_icon, icon_of, picture, spots};
 pub use interface::keys_here::{Area, areas_here};
 pub use interface::node_item::NodeItem;
 pub use interface::text_size::TextSize;

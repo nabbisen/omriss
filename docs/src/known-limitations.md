@@ -252,6 +252,16 @@ chosen; the same layout work in 0.20.0 covers it.
 - **"Same as my computer"** follows the computer's own light/dark and "more contrast" settings when omriss
   starts and while it is open. A computer that offers neither is read as Light.
 
+## Pictures Beside the Words
+
+- **Nobody has been asked what the pictures mean.** RFC-080 §5.4a says older readers are asked, before they read
+  the word, what each picture means, and that a picture most of them misread is taken out. That test needs people,
+  and has not been done: the pictures are Microsoft's Fluent UI System Icons, chosen where a familiar picture
+  exists, and they are always beside their word, so a picture that is misread costs nothing.
+- **Some buttons have none, on purpose.** Where no familiar picture exists, or a second one would look like its
+  neighbor's, the button is a word only.
+- **On a very short line the Up button loses its picture** and keeps its word (the path would be cut otherwise).
+
 ---
 
 ## Platform Limitations

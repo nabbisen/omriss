@@ -35,6 +35,17 @@ cargo run -p omriss -- notes.md
 3. Click a section to focus it. Refine its text in the Writing Area, then move on.
 4. **Save** writes your original file back with only your edits applied.
 
+## Pictures beside the words
+
+Some buttons have a small picture **before** their word: a folder for **Open**, a disk for **Save**, curved arrows
+for **Undo** and **Redo**, a magnifier for **Search**, a gear for **Settings**, an eye for **Preview**, and the
+actions of the Document Map's rows (move, rename, delete). The word is always there beside it, and it is the word that
+names the button: a picture never stands alone, and a button with no familiar picture has none (**Open recent**,
+**Save As**, **Back** and **Forward** are words only). Quick Actions shows the same pictures as the buttons. The
+pictures are drawn in the color of the word, so they follow the color choice in Settings and Windows' high-contrast
+themes, and they grow with the text size. The set is Microsoft's Fluent UI System Icons (MIT licence; the licence is
+in `THIRD-PARTY-LICENSES.md`).
+
 ## Open recent
 
 **Open recent** on the toolbar (or *Open recent…* in Quick Actions) lists the files you opened last, newest

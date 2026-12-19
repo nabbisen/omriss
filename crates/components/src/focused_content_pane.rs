@@ -28,12 +28,13 @@ pub(crate) mod structured;
 
 use dioxus::prelude::*;
 use omriss_core::DocumentFormat;
-use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
+use omriss_ui::{Command, EditorSession, Spot, icon_of};
 
 use super::draft_sync::{commit_and_resync, open_preview};
 use super::{Breadcrumb, PreviewPane};
 use crate::field::{Slot, use_draft_field};
+use crate::icon::IconMark;
 use structured::StructuredFocusView;
 
 #[component]
@@ -125,6 +126,7 @@ pub fn FocusedContentPane(
                                 open_preview(&mut session, &mut draft, &mut status, preview_open);
                             }
                         },
+                        IconMark { icon: icon_of(Spot::Command(Command::TogglePreview)) }
                         {t(lang, "editor.preview")}
                     }
 

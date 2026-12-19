@@ -1,8 +1,9 @@
 use dioxus::prelude::*;
-use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
+use omriss_ui::{EditorSession, Spot, icon_of};
 
 use crate::draft_sync::{open_node, open_overview};
+use crate::icon::IconMark;
 
 /// Maximum number of segments shown before collapsing the middle.
 const MAX_VISIBLE: usize = 4;
@@ -93,7 +94,7 @@ pub fn Breadcrumb(
                 onclick: move |_| {
                     crate::draft_sync::zoom_out(&mut session, &mut draft, &mut status);
                 },
-                span { "aria-hidden": "true", "↑ " }
+                IconMark { icon: icon_of(Spot::Command(omriss_ui::Command::UpOneLevel)) }
                 {t(lang, "nav.up_short")}
             }
         }
