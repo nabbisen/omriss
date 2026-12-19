@@ -164,3 +164,36 @@ What the real check must do, as the spike found:
 8. §2's counts are old (`style.css` is 1197 lines today). The source test is the count that matters.
 
 Handoff: `rfcs/handoffs/079-presentation-foundation/`.
+
+## 8. PR 1–3 accepted; PR 4 (2026-12-19)
+
+**Accepted:**
+- **PR 1** (`f58dd71`, `f3d44c6`): `lang` and `dir` on `<html>`. Red proof on Windows: `lang=null dir=null`
+  on the build before. Orca now speaks the interface in each language's voice. The GUI harness fails a run
+  in which a process dumped core.
+- **PR 2** (`faf86b2` … `5465c03`): the layout check runs in CI (`layout`) and in the real WebView2.
+  - It found and fixed four faults:
+    - a JSON value that widened the editor;
+    - the same under 1.4.12;
+    - a card and the folder path cut off with no way to read them.
+  - Cut text is excused only by a title or label holding that text.
+- **PR 3** (`60fe901`): the CSS pass. 9760 boxes, 0 differ, tolerance 0. 0 differing pixels in WebKitGTK.
+  The same computed sizes in WebView2 at 100 % and 150 %.
+
+**Residual, recorded:** CI's Chrome is not pinned, so an update of it can change a measurement. Assert
+mode then fails on a real overflow in an engine like WebView2's, which is a signal, not noise.
+
+**PR 4 (small, before the tag):**
+
+1. **The user's own text carries `lang=""`** (language unknown), not the interface's language. omriss does
+   not guess a document's language.
+   - It goes on the writing fields, the Preview, the plain file text, and the user's titles in the Map,
+     breadcrumb, cards and search results.
+   - Today a Japanese document in the English interface is announced in the English voice, and shared
+     Han characters may take other glyph forms.
+   - A source test names every element that shows the user's text. The Windows `pagelang` check reads
+     `lang=""` on them in WebView2.
+2. **Every length in `style.css` is in `rem`**, except borders, radii, outlines, shadows and hairlines.
+   These are named in the source test's allow-list with reasons (§3.2: "type, spacing and control sizes").
+3. **Compare mode renders each side with its own markup and its own sheet** (each at its own commit), as
+   PR 3's proof had to by hand. A sheet's meaning depends on its markup.

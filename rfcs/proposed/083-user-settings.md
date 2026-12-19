@@ -343,3 +343,66 @@ Handoff: `rfcs/handoffs/083-user-settings/task-breakdown-pr-plan.md` ("Round 3")
 
 **Residual, recorded:** another omriss window's first set-aside can replace a `.bak` this window made (the
 rule is per session). RFC-083's storage slice (0.19.0 item 5) is done.
+
+## 15. The dialog: 0.19.0 item 9 (designed 2026-12-19)
+
+§3 and §4 hold. This section says what item 9 builds, and what waits for item 10 (RFC-080).
+
+**What item 9 builds:**
+
+1. **The Settings dialog replaces the gear popover** (`toolbar.rs`, `SettingsPopover`).
+   - **Opening it:** a toolbar button that shows the word "Settings" beside its icon, and a Quick Actions
+     entry "Settings". There is no key unless RFC-081's study gives one.
+   - **The dialog:** a real dialog (RFC-059 §12). Focus stays inside it, Esc closes it, and focus returns
+     to the control that opened it. Every control is labelled.
+2. **Its groups, in item 9:**
+   - **Language, always visible.** Each language is named in itself ("English", "日本語"), plus "Same as
+     my computer (currently: English)". The language is applied at once and saved (§10.7).
+   - **Editing, a disclosure: "Line wrapping".** "Wrap long lines" **becomes real**: the writing fields and
+     the plain file text wrap, or scroll sideways, as it says. Today `line_wrap` is stored and read by
+     nothing, which §8 forbids.
+   - **Privacy, a disclosure: "Recent files".**
+     - "Remember recently opened files", on by default.
+     - "Clear the list", which says how many files it will forget, asks once, and can be undone from the
+       same place until the dialog closes.
+     - Turning remembering **off also clears the list**, and the confirmation says so.
+     - While it is off, nothing is recorded, and no recent list is written to the file.
+3. **The Display group (text size, colours, font, line spacing) is not shown in item 9.** Item 10 adds it,
+   with RFC-080's settings. A control that changes nothing is never shown (§8), and there are no
+   placeholders.
+4. **The disclosures follow §4.3:**
+   - each names what is inside;
+   - each is a visible, labelled control, never hover;
+   - each stays open if left open, which is remembered;
+   - none is "Advanced";
+   - a disclosure says "1 changed" or "2 changed" when a setting inside it differs from its default.
+5. **"Reset to defaults" (§4.6)** names the settings it will change, asks once, and can be undone from
+   the same place until the dialog closes. It never clears the recent list: that is "Clear the list"'s
+   job, said separately.
+6. **"Open recent" (owner, 2026-12-04):**
+   - **Where:** a toolbar button beside Open, with its word, and the Quick Actions entry "Open recent…".
+     Both open one list: the files, newest first, each with its name and its folder written out.
+   - **When it is empty, or remembering is off,** the list says so in words ("No recent files." /
+     "Recent files are not remembered. You can turn this on in Settings, Recent files.") and never
+     disappears (RFC-080 §5.4 rule 11).
+   - **Choosing a file** opens it through the ordinary Open, so unsaved changes are asked about, and a
+     file that is gone gives the ordinary open failure.
+   - The Welcome screen's list is unchanged.
+7. **The window's size and maximised state are remembered** (GitHub #10). Its position is not (§3).
+   - At start the size is limited to the work area of the monitor the window opens on, so a smaller
+     monitor never gets a window larger than itself.
+   - It is written when the window is closed, and after a resize settles, so a crash does not lose it.
+8. **Storage:**
+   - new kinds of `SettingChange` (remember recent; clear recent; window size; open disclosures), under
+     §10–§13's rules: each write reads first, changes are replayed, and values this build cannot read
+     are kept.
+   - `SECURITY.md` and `PRIVACY.md` say what remembering off does.
+9. **Validation:**
+   - level 2 for each setting: it changes what it says, it survives a restart, and Reset and Undo work;
+   - the layout check gains the dialog with every disclosure open, and the Open recent list, in both
+     languages and both window sizes;
+   - Linux GUI and **the Windows checks, not the owner** (§7's "Windows by the owner" is withdrawn, owner
+     2026-12-05): open Settings by button and by Quick Actions; change the language; turn wrapping off and
+     see the field scroll; turn remembering off and see the list cleared and the words; Open recent opens
+     a file; the window size survives a restart;
+   - each has a red proof on the build before.

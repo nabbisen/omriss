@@ -68,3 +68,18 @@ Report: `.git-exclude/review-request/083-settings-storage-3/README.md`.
 
 Do RFC-083 §13 items 1–7.
 Report: `.git-exclude/review-request/083-settings-storage-4/README.md`.
+
+## PR 2 — the Settings dialog (RFC-083 §15; 0.19.0 item 9)
+
+Do §15 items 1, 2, 4, 5, 8 and 9: the dialog, Language, Line wrapping (made real), Privacy, the
+disclosures, Reset, and storage.
+Report: `.git-exclude/review-request/083-dialog/README.md`.
+
+## PR 3 — Open recent and the window size (RFC-083 §15 items 6, 7)
+
+After PR 2 (it uses the Privacy setting).
+Report: `.git-exclude/review-request/083-open-recent/README.md`.
+
+Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its
+counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency
+and notices checks, `scripts/check-layout.sh`, and the Windows checks on a wip branch, with red proofs.

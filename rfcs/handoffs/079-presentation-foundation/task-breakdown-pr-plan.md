@@ -53,3 +53,8 @@ Report: `.git-exclude/review-request/079-css-pass/README.md`
 Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its
 counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency
 and notices checks, and the Windows checks on a wip branch.
+
+## PR 4 — the user's text, every length, compare mode (§8)
+
+Do RFC-079 §8 items 1–3.
+Report: `.git-exclude/review-request/079-pr4/README.md`.

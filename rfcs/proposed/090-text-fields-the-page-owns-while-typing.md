@@ -541,3 +541,20 @@ The dev team's questions:
 
 **Recorded, not built:** in a JSON document's plain file text, `[1, 2]` → `[10, 1, 2]` records the edit
 inside the value, so Back, Forward or an open row can follow `10` for `1`. No text changes. It is rare.
+
+## 18. Round 6 accepted; round 7 before the tag (2026-12-19)
+
+**Accepted:** `c22cc74`.
+- After a move, the view stays on the moved section.
+- Late keys after a last-line heading are placed.
+- A burst that was not made stays not made.
+- C is now constructed in its tests, as decided: no reachable state is left for it, and it stays as a
+  defence.
+
+**Round 7, before the 0.19.0 tag (the dev team's recommendation, accepted):** Undo and Redo after a move
+show the moved section.
+- Since round 6, Undo after "Move up" on Beta shows Alpha.
+- Core's history record keeps where the moved section started before and after, and Undo and Redo report
+  both.
+- **One rule for Move, Undo and Redo:** if the view is on that section, it stays on it.
+- The four moves × Undo × Redo are tests, and the dev team's probe table becomes them.
