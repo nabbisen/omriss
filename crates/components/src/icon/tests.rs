@@ -250,3 +250,117 @@ fn every_picture_is_first_in_a_button_and_has_its_word_after_it() {
     );
     assert!(found.is_empty(), "{found:#?}");
 }
+
+/// Each button's picture is the one **its own spot** says. The table is right by its tests; a button that asks for
+/// another spot's picture is what they cannot see. Read from the sources: each `icon_of(Spot::…)` / `icon(Command::…)`
+/// is followed, within a few lines, by the catalog key of the word beside it, and each pair below is there.
+#[test]
+fn every_button_asks_for_its_own_spot_and_the_word_beside_it_is_its_own() {
+    // (the spot as written, the catalog key of the word beside the picture)
+    const SITES: &[(&str, &str)] = &[
+        ("Command::Open", "menu.file.open"),
+        ("Command::Save", "menu.file.save"),
+        ("Command::Undo", "toolbar.undo"),
+        ("Command::Redo", "toolbar.redo"),
+        ("Command::Search", "search.title"),
+        ("Command::Settings", "menu.settings"),
+        ("Command::UpOneLevel", "nav.up_short"),
+        ("Command::TogglePreview", "editor.preview"),
+        ("Command::ToggleRaw", "document_map.action.show_plain_text"),
+        ("Command::ToggleDocumentMap", "document_map.hide_short"),
+        ("Spot::ShowMap", "document_map.strip"),
+        ("Spot::AddTopLevel", "document_map.add_top_level"),
+        ("Spot::AddInside", "document_map.action.add_inside_short"),
+        ("Spot::AddAfter", "document_map.action.add_after_short"),
+        ("Spot::MoveUp", "document_map.action.move_up"),
+        ("Spot::MoveDown", "document_map.action.move_down"),
+        (
+            "Spot::MoveInsidePrevious",
+            "document_map.action.move_inside_previous",
+        ),
+        (
+            "Spot::MoveOutOneLevel",
+            "document_map.action.move_out_one_level",
+        ),
+        ("Spot::Rename", "document_map.action.rename"),
+        (
+            "Spot::JoinWithPrevious",
+            "document_map.action.join_with_previous",
+        ),
+        ("Spot::Delete", "document_map.action.delete"),
+    ];
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut wrong = Vec::new();
+    for path in ui_layer_files() {
+        if path.file_name().is_some_and(|n| n == "icon.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines = production_code(&text);
+        for (at, (number, line)) in lines.iter().enumerate() {
+            let asks = line.contains("icon_of(") || line.contains("icon(Command::");
+            if !asks {
+                continue;
+            }
+            // `Command::X` first (it is inside `Spot::Command(Command::X)` too), then `Spot::X`.
+            let spot = ["Command::", "Spot::"].iter().find_map(|prefix| {
+                let from = line.rfind(prefix)? + prefix.len();
+                let name: String = line[from..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric())
+                    .collect();
+                Some(format!("{prefix}{name}"))
+            });
+            // The toolbar's own closure, which the buttons call with their command.
+            if line.contains("Spot::Command(command)") {
+                continue;
+            }
+            let Some(spot) = spot else { continue };
+            let window: String = lines[at..(at + 5).min(lines.len())]
+                .iter()
+                .map(|(_, l)| l.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            match SITES.iter().find(|(s, _)| *s == spot) {
+                Some((_, key)) if window.contains(&format!("\"{key}\"")) => {
+                    found.push((spot, key.to_string()))
+                }
+                Some((_, key)) => wrong.push(format!(
+                    "{}:{number}: {spot}: the word beside it is not {key}",
+                    path.display()
+                )),
+                None => wrong.push(format!(
+                    "{}:{number}: {spot} is asked for and is in no row of SITES",
+                    path.display()
+                )),
+            }
+        }
+    }
+    // The toolbar asks through a closure (`icon(Command::Open)`) and its words are in the same lines.
+    for (spot, key) in SITES {
+        assert!(
+            found.iter().any(|(s, k)| s == spot && k == key),
+            "{spot} has no button with {key} beside it"
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Every item of the row menu keeps the room for a picture (so the words stand in a line, Join's among them), and
+/// every item has its own spot's. Seven items, seven slots.
+#[test]
+fn every_item_of_the_row_menu_has_its_slot() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("src/document_map_pane/row_menu.rs");
+    let code: Vec<String> = production_code(&std::fs::read_to_string(path).unwrap())
+        .into_iter()
+        .map(|(_, l)| l)
+        .collect();
+    let items = code
+        .iter()
+        .filter(|l| l.contains("class: \"row-menu-item"))
+        .count();
+    let slots = code.iter().filter(|l| l.contains("IconSlot {")).count();
+    assert_eq!(items, 7);
+    assert_eq!(slots, items, "an item without its slot stands out of line");
+}

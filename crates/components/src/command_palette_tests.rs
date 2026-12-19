@@ -10,8 +10,8 @@ use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    Command, Platform, Situation, all_labels, document_map_title_key, listed_commands,
-    shortcut_label,
+    Command, Platform, Situation, all_labels, command_icon, document_map_title_key,
+    listed_commands, shortcut_label,
 };
 
 use crate::command_palette::{CommandPalette, PaletteStart};
@@ -113,6 +113,47 @@ fn each_row_hands_the_dispatcher_the_command_its_words_name() {
         assert_eq!(chosen.len(), before + 1, "{words}: nothing was chosen");
         assert_eq!(chosen[before], spec.command, "{words}");
     }
+}
+
+/// RFC-080 §5.4a.2: Quick Actions shows the same pictures as the buttons, from the one table. Every row keeps the room
+/// for a picture (so the titles stand in a line), and a row has the picture of its command, before its title, or none
+/// where the table says none.
+#[test]
+fn each_row_has_the_picture_of_its_button_or_the_room_for_one() {
+    let dom = mounted();
+    let all = elements_in(&dom);
+    let mut with_a_picture = 0;
+    for (row, spec) in rows(&dom).iter().zip(listed_commands()) {
+        let at = all
+            .iter()
+            .position(|e| e.id.is_some() && e.id == row.id)
+            .expect("the row");
+        let slot = &all[at + 1];
+        assert_eq!(
+            slot.attr("class"),
+            Some("icon-slot"),
+            "{}: the room for a picture comes first",
+            spec.id
+        );
+        let next = all.get(at + 2);
+        match command_icon(spec.command, true) {
+            Some(icon) => {
+                with_a_picture += 1;
+                assert_eq!(next.map(|e| e.tag.as_str()), Some("svg"), "{}", spec.id);
+                assert_eq!(all[at + 3].attr("d"), Some(icon.path_data()), "{}", spec.id);
+            }
+            None => assert_ne!(
+                next.map(|e| e.tag.as_str()),
+                Some("svg"),
+                "{} has none in the table",
+                spec.id
+            ),
+        }
+    }
+    assert_eq!(
+        with_a_picture, 10,
+        "Open, Save, Undo, Redo, Up, Plain File Text, Preview, the Document Map, Search and Settings"
+    );
 }
 
 /// §8.8: the keys the rows show are derived from the table, and Quick Actions itself is not a row.
