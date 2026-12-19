@@ -22,9 +22,10 @@ use crate::test_texts::{Rendered, elements_in};
 use crate::{
     CommandPalette, DocumentMapPane, DocumentSurfaces, FocusedContentPane, HistoryKey,
     NO_ENGINE_HISTORY_HEAD, OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel,
-    SectionTitleAction, SectionTitleDialog, StatusBar, Toolbar, act_on_history, history_key,
-    is_history_key,
+    SectionTitleAction, SectionTitleDialog, SettingsDialog, StatusBar, Toolbar, act_on_history,
+    history_key, is_history_key,
 };
+use crate::{LanguageChoice, SettingsView};
 
 const MARKDOWN: &str = "# One\n\nfirst\n\n## Inner\n\nd\n\n# Two\n\nsecond\n";
 
@@ -147,6 +148,7 @@ fn page() -> Element {
                     on_save_as: move |()| {},
                     search_available: true,
                     on_search: move |()| {},
+                    on_settings: move |()| {},
                 }
                 DocumentSurfaces {
                     class: "body", session, draft, status,
@@ -181,6 +183,20 @@ fn page() -> Element {
                     action: SectionTitleAction::Rename,
                     initial_title: "One".to_string(),
                     on_choice: move |_| {},
+                }
+                SettingsDialog {
+                    locale,
+                    view: SettingsView {
+                        language: LanguageChoice::Computer,
+                        detected: Locale::En,
+                        wrap: true,
+                        remember: true,
+                        recent_count: 0,
+                        open: Vec::new(),
+                        done: None,
+                    },
+                    on_event: move |_| {},
+                    on_close: move |()| {},
                 }
             }
         }
@@ -467,23 +483,20 @@ fn while_an_input_method_composes_the_history_keys_are_not_the_applications() {
     assert_ne!(source(&mut dom), after);
 }
 
-/// The settings popover is the toolbar's, but drawn over the page like a dialog: there
-/// the keys do nothing, and the engine's undo is still prevented.
+/// The Settings dialog is drawn over the page: there the keys do nothing, and the engine's
+/// undo is still prevented.
 #[test]
-fn in_the_settings_popover_they_do_nothing() {
+fn in_the_settings_dialog_they_do_nothing() {
     let mut dom = mounted(SECTION);
     apply(&mut dom, "changed\n");
     let after = source(&mut dom);
-    let gear = elements_in(&dom)
+    let radio = elements_in(&dom)
         .into_iter()
-        .find(|e| e.attr("id") == Some("toolbar-settings-btn"))
+        .find(|e| e.attr("name") == Some("settings-language"))
         .and_then(|e| e.id)
-        .expect("the settings button");
-    click(&mut dom, gear);
-    settle(&mut dom);
-    let select = with_class(&dom, "toolbar-locale");
+        .expect("the language's first choice");
     for chord in chords() {
-        assert!(!key(&mut dom, select, chord), "{chord:?} not prevented");
+        assert!(!key(&mut dom, radio, chord), "{chord:?} not prevented");
         assert_eq!(source(&mut dom), after, "{chord:?}");
     }
 }

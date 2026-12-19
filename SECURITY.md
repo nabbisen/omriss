@@ -60,6 +60,14 @@ document content (RFC-036). A settings file that omriss cannot read is moved asi
 and is **not deleted**, so that copy holds the same paths; the notice names it. Anyone who can read the
 user's config folder can read both.
 
+**The user can stop the list being kept.** In Settings, *Recent files*, "Remember recently opened files"
+turns it off. Turning it off also clears the list (omriss asks first and says how many files it will
+forget), and while it is off omriss records no path and writes no list: the file says `recent_files = []`.
+"Clear the list" empties it and keeps remembering. Clearing empties the list **in the settings file**;
+copies of that file that omriss set aside earlier as `settings.toml.bak` are not touched and still hold
+the old paths, so those are to be deleted by hand (the notice that set one aside names it). The files
+themselves are never touched by any of this.
+
 ## Dependencies and licences
 
 **The dependencies and their licences are checked with `cargo-audit` and `cargo-deny`.**

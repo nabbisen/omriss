@@ -37,6 +37,8 @@ fn host() -> Element {
         preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
         notices: use_signal(Vec::new),
+        wrap: use_signal(|| true),
+        settings_undo: use_signal(|| None),
     };
     CTX.with(|c| c.set(Some(ctx)));
     rsx! {}
@@ -134,6 +136,15 @@ fn every_command_changes_something_you_can_see() {
         assert!(*ctx.palette_open.peek(), "Quick Actions opens");
         ran_it(Command::QuickActions);
         assert!(!*ctx.palette_open.peek(), "and closes");
+
+        // The Settings dialog (RFC-083 §15): a command, in Quick Actions and on the toolbar.
+        ran_it(Command::Settings);
+        assert!(
+            matches!(*ctx.modal.peek(), Modal::Settings),
+            "the Settings dialog opens"
+        );
+        let mut modal = ctx.modal;
+        modal.set(Modal::None);
 
         // The statistics are words in the status bar.
         assert!(ctx.status.peek().is_empty());

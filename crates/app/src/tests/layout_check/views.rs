@@ -7,17 +7,18 @@ use std::path::{Path, PathBuf};
 
 use dioxus::dioxus_core::{Mutations, NoOpMutations};
 use dioxus::prelude::*;
-use omriss_components::SectionTitleAction;
+use omriss_components::{Disclosure, SectionTitleAction, SettingsEvent};
 use omriss_ui::Command;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::Locale;
 
 use super::clicks::{click, element_with};
 use crate::cli::StartupArg;
 use crate::shell::app::App;
 use crate::shell::app_ctx::{AppCtx, Modal};
 use crate::shell::dispatch::dispatch;
+use crate::shell::settings_dialog::handle_settings_event;
 use crate::shell::settings_notice::StartupNotices;
-use crate::storage::settings::{SaveWhy, SettingsNotice};
+use crate::storage::settings::{AppSettings, SaveWhy, SettingsNotice, SettingsStore};
 
 const MARKDOWN: &str = "# Release notes for the quarter\n\nThe first paragraph, long enough to \
 wrap in any column of an ordinary window, and then some more words so that it does.\n\n## A \
@@ -48,6 +49,8 @@ pub(super) enum Step {
     Edit,
     Run(Command),
     Dialog(Modal),
+    /// A choice made in the Settings dialog (RFC-083 §15), as its button would.
+    Settings(SettingsEvent),
 }
 
 /// The steps a render asks of the app, as launch context. Absent outside the check.
@@ -81,6 +84,7 @@ pub(crate) fn use_steps(ctx: AppCtx) {
                 let mut modal = ctx.modal;
                 modal.set(dialog);
             }
+            Step::Settings(event) => handle_settings_event(event, ctx),
         }
         taken.set(at + 1);
     });
@@ -91,7 +95,8 @@ pub(crate) fn use_steps(ctx: AppCtx) {
 enum Menu {
     None,
     Row,
-    Settings,
+    /// A button of the Settings dialog, found by its `id`: what asks a question there.
+    Press(&'static str),
 }
 
 pub(super) struct View {
@@ -102,6 +107,8 @@ pub(super) struct View {
     steps: Vec<Step>,
     menu: Menu,
     notice: bool,
+    /// The settings the app starts with; the defaults when absent.
+    settings: Option<AppSettings>,
 }
 
 fn view(name: &'static str, marker: &'static str, file: File) -> View {
@@ -112,7 +119,31 @@ fn view(name: &'static str, marker: &'static str, file: File) -> View {
         steps: Vec::new(),
         menu: Menu::None,
         notice: false,
+        settings: None,
     }
+}
+
+/// Ten recent files with long names: the longest list the dialog can say it will forget.
+fn long_recent_list() -> Vec<String> {
+    (0..10)
+        .map(|n| format!("/home/someone/a-folder-with-a-long-name/another-one/file-number-{n}.md"))
+        .collect()
+}
+
+/// The settings of a person who has left everything open and changed what can be changed.
+fn all_open(settings: AppSettings) -> AppSettings {
+    AppSettings {
+        recent_files: long_recent_list(),
+        open_disclosures: vec!["line_wrapping".into(), "recent_files".into()],
+        ..settings
+    }
+}
+
+fn no_wrap() -> Option<AppSettings> {
+    Some(AppSettings {
+        line_wrap: false,
+        ..AppSettings::default()
+    })
 }
 
 pub(super) fn views() -> Vec<View> {
@@ -163,9 +194,73 @@ pub(super) fn views() -> Vec<View> {
             menu: Menu::Row,
             ..view("row-menu", "row-menu-item", Markdown)
         },
+        // The Settings dialog (RFC-083 §15): closed, with every disclosure open, with each question it
+        // asks, and with what it says after a choice. The questions are asked of a person whose
+        // settings all differ from the default, so that every line there is is in the view.
+        run("settings", "settings-modal", Markdown, Command::Settings),
         View {
-            menu: Menu::Settings,
-            ..view("settings-menu", "toolbar-settings-menu", Markdown)
+            settings: Some(all_open(AppSettings::default())),
+            ..run(
+                "settings-open",
+                "settings-modal",
+                Markdown,
+                Command::Settings,
+            )
+        },
+        View {
+            settings: Some(all_open(AppSettings::default())),
+            menu: Menu::Press("settings-clear"),
+            ..run(
+                "settings-clear-ask",
+                "settings-question",
+                Markdown,
+                Command::Settings,
+            )
+        },
+        View {
+            settings: Some(all_open(AppSettings::default())),
+            menu: Menu::Press("settings-remember"),
+            ..run(
+                "settings-off-ask",
+                "settings-question",
+                Markdown,
+                Command::Settings,
+            )
+        },
+        View {
+            settings: Some(all_open(AppSettings {
+                language: Some("ja".into()),
+                ..AppSettings::default()
+            })),
+            menu: Menu::Press("settings-reset"),
+            steps: vec![
+                Step::Run(Command::Settings),
+                Step::Settings(SettingsEvent::Wrap(false)),
+                Step::Settings(SettingsEvent::RememberOff),
+                Step::Settings(SettingsEvent::Disclosure(Disclosure::RecentFiles, true)),
+            ],
+            ..view("settings-reset-ask", "settings-question", Markdown)
+        },
+        View {
+            settings: Some(all_open(AppSettings::default())),
+            steps: vec![
+                Step::Run(Command::Settings),
+                Step::Settings(SettingsEvent::ClearRecent),
+            ],
+            ..view("settings-done", "settings-done", Markdown)
+        },
+        // "Wrap long lines" off: the fields scroll sideways, and the page never does.
+        View {
+            settings: no_wrap(),
+            ..view("writing-no-wrap", "body-editor", Markdown)
+        },
+        View {
+            settings: no_wrap(),
+            ..run("file-text-no-wrap", "raw-pre", Markdown, Command::ToggleRaw)
+        },
+        View {
+            settings: no_wrap(),
+            ..view("json-value-no-wrap", "structured-kind-label", JsonValue)
         },
         View {
             notice: true,
@@ -227,8 +322,14 @@ pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
     } else {
         StartupNotices::default()
     };
+    let store = view
+        .settings
+        .clone()
+        .map(SettingsStore::holding)
+        .unwrap_or_default();
     let mut dom = VirtualDom::new(App)
         .with_root_context(start)
+        .with_root_context(store)
         .with_root_context(locale)
         .with_root_context(notices)
         .with_root_context(Steps(view.steps.clone()));
@@ -240,7 +341,7 @@ pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
     let button = match view.menu {
         Menu::None => None,
         Menu::Row => Some(element_with(&edits, "id", "row-actions-")),
-        Menu::Settings => Some(element_with(&edits, "title", t(locale, "menu.settings"))),
+        Menu::Press(id) => Some(element_with(&edits, "id", id)),
     };
     if let Some(button) = button {
         click(&mut dom, button.expect("the menu's button"));

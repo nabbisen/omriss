@@ -29,7 +29,7 @@ report says so and the architect decides, instead of handing the owner a step.
 | File | What it is |
 |---|---|
 | `lib.ps1` | the helpers: input, windows, the page, the dialog, results |
-| `checks.ps1` | the items: `typing`, `large`, `japanese`, `language`, `pagelang`, `fit`, `reduced`, `dialog`, `remote`, `settings`, `layouts`, `keystudy`, `keydefaults`, `measure` |
+| `checks.ps1` | the items: `typing`, `large`, `japanese`, `language`, `pagelang`, `settingsdialog`, `fit`, `reduced`, `dialog`, `remote`, `settings`, `layouts`, `keystudy`, `keydefaults`, `measure` |
 | `install-japanese.ps1` | installs the Japanese input method the `japanese` item types through |
 
 ## Results

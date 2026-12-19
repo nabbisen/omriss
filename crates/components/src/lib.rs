@@ -79,6 +79,7 @@ mod preview_pane;
 mod raw_source;
 mod root_keys;
 mod search_panel;
+mod settings_dialog;
 mod split_dialog;
 mod status_bar;
 mod structure_request;
@@ -111,6 +112,9 @@ pub use preview_pane::PreviewPane;
 pub use raw_source::RawSourceView;
 pub use root_keys::RootKeysEndHere;
 pub use search_panel::SearchPanel;
+pub use settings_dialog::{
+    Disclosure, LanguageChoice, SettingsDialog, SettingsDone, SettingsEvent, SettingsView,
+};
 pub use split_dialog::{SectionTitleAction, SectionTitleChoice, SectionTitleDialog};
 pub use status_bar::StatusBar;
 pub use structure_request::{

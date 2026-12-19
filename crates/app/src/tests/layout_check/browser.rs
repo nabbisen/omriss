@@ -20,6 +20,8 @@ pub(super) struct Report {
     pub(super) height: u64,
     pub(super) boxes: Vec<String>,
     pub(super) findings: Vec<String>,
+    /// What overflows and is allowed to, with the reason in `measure.js`.
+    pub(super) excused: Vec<String>,
     pub(super) small: Vec<String>,
 }
 
@@ -200,6 +202,7 @@ fn report(dom: &str) -> Report {
         height: value["height"].as_u64().expect("height"),
         boxes: list("boxes"),
         findings: list("findings"),
+        excused: list("excused"),
         small: list("small"),
     }
 }

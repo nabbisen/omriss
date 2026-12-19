@@ -95,6 +95,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("dialog.section_title.placeholder", "セクションタイトル…"),
     ("dialog.section_title.rename.confirm", "名前を変更"),
     ("dialog.section_title.rename.title", "セクション名を変更"),
+    (
+        "dialog.settings.intro",
+        "ここで選んだ内容は、すぐに使われて保存されます。",
+    ),
     ("dialog.split.cancel", "キャンセル"),
     ("dialog.split.confirm", "追加"),
     ("dialog.split.placeholder", "新しいセクションのタイトル…"),
@@ -430,11 +434,25 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("search.scope.section", "現在のセクション"),
     ("search.title", "検索"),
     ("search.unavailable", "文書を開くと検索できます。"),
+    ("settings.changed", "{count} 件変更"),
+    (
+        "settings.changed.label",
+        "初期設定から {count} 件変更されています",
+    ),
+    (
+        "settings.language.computer",
+        "コンピューターの設定に合わせる(現在: {language})",
+    ),
+    ("settings.name.disclosures", "設定画面で開いている部分"),
     ("settings.name.document_map", "ドキュメントマップの表示"),
     ("settings.name.font_size", "文字の大きさ"),
     ("settings.name.language", "言語"),
     ("settings.name.line_wrap", "行の折り返し"),
     ("settings.name.recent_files", "最近使ったファイルの一覧"),
+    (
+        "settings.name.remember_recent",
+        "最近使ったファイルを記憶するかどうか",
+    ),
     (
         "settings.name.some_recent_files",
         "最近使ったファイルの一覧（一部の項目）",
@@ -476,6 +494,68 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "settings.notice.unreadable_set_aside",
         "設定ファイルを読み込めなかったため、別の場所に移しました。古いファイルは {backup} として残してあります。",
     ),
+    ("settings.off", "オフ"),
+    ("settings.on", "オン"),
+    ("settings.recent.clear", "一覧を消去する"),
+    (
+        "settings.recent.clear_ask_many",
+        "{count} 件のファイルを忘れます。ファイル自体には何もしません。",
+    ),
+    (
+        "settings.recent.clear_ask_one",
+        "1 件のファイルを忘れます。ファイル自体には何もしません。",
+    ),
+    ("settings.recent.cleared", "一覧を消去しました。"),
+    (
+        "settings.recent.count_many",
+        "一覧には {count} 件のファイルがあります。",
+    ),
+    (
+        "settings.recent.count_one",
+        "一覧には 1 件のファイルがあります。",
+    ),
+    ("settings.recent.empty", "一覧は空です。"),
+    (
+        "settings.recent.help",
+        "一覧は、このコンピューターの設定ファイルに、ファイルの場所として保存されます。オフにしている間、omriss は一覧を書き込みません。",
+    ),
+    ("settings.recent.keep", "一覧を残す"),
+    (
+        "settings.recent.off_ask_many",
+        "オフにすると一覧も消去されます。{count} 件のファイルを忘れます。ファイル自体には何もしません。",
+    ),
+    (
+        "settings.recent.off_ask_one",
+        "オフにすると一覧も消去されます。1 件のファイルを忘れます。ファイル自体には何もしません。",
+    ),
+    ("settings.recent.off_no", "記憶を続ける"),
+    ("settings.recent.off_yes", "オフにして一覧を消去する"),
+    ("settings.recent.remember", "最近開いたファイルを記憶する"),
+    ("settings.recent.title", "最近使ったファイル"),
+    (
+        "settings.recent.turned_off",
+        "最近使ったファイルを記憶しないようにして、一覧を消去しました。",
+    ),
+    ("settings.reset", "初期設定に戻す"),
+    ("settings.reset.ask", "次の設定が変わります:"),
+    ("settings.reset.done", "設定を初期設定に戻しました。"),
+    (
+        "settings.reset.language",
+        "言語: コンピューターの設定に合わせる",
+    ),
+    ("settings.reset.no", "今の設定を残す"),
+    (
+        "settings.reset.nothing",
+        "ここにある設定は、すべて初期設定のままです。",
+    ),
+    (
+        "settings.reset.recent_kept",
+        "最近使ったファイルの一覧は消去されません。",
+    ),
+    ("settings.reset.remember", "最近使ったファイル: 記憶する"),
+    ("settings.reset.wrap", "行の折り返し: オン"),
+    ("settings.reset.yes", "これらの設定を戻す"),
+    ("settings.undo", "元に戻す"),
     (
         "settings.why.no_folder",
         "このコンピューターには設定用のフォルダーがありません",
@@ -489,6 +569,12 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "コンピューターがファイルを書き込めませんでした",
     ),
     ("settings.why.storage_full", "ディスクの空きがありません"),
+    (
+        "settings.wrap.help",
+        "オン: 長い行は次の行に続きます。オフ: 長い行は 1 行のままで、横にスクロールして読みます。",
+    ),
+    ("settings.wrap.title", "行の折り返し"),
+    ("settings.wrap.wrap", "長い行を折り返す"),
     (
         "stats.message.sections",
         "{words}語 \u{b7} {count}セクション",

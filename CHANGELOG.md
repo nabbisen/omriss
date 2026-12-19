@@ -8,6 +8,22 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Settings is a dialog** (RFC-083 §15, 0.19.0 item 9). The gear and its popover are gone. A **Settings**
+  button on the toolbar, and *Settings* in Quick Actions, open a dialog where each choice is used and
+  saved at once, Esc closes it, and the focus goes back to what opened it.
+  - **Language** is always visible, each language named in itself, with "Same as my computer (currently:
+    English)".
+  - **Line wrapping** is now a setting that does something: off, a long line stays on one line and the field
+    scrolls sideways (the Writing Area, the plain file text and a JSON or TOML value). **The plain file text
+    now wraps by default**; it used to scroll sideways.
+  - **Recent files**: "Remember recently opened files" (on by default). Turning it off **also clears the
+    list**, after asking and saying how many files it will forget; while it is off no path is recorded and no
+    list is written. "Clear the list" asks once. `SECURITY.md` and `PRIVACY.md` say so.
+  - **Reset to defaults** names the settings it will change, asks once, and never clears the list. After a
+    clear, a turn-off or a reset the dialog offers **Undo** (the last of these, until another choice or the
+    dialog closes).
+  - A part of the dialog left open stays open, and says "N changed" when a setting inside it is not at its
+    default.
 - **A level change or a move is made only if the headings and the link destinations come out as
   intended** (RFC-078). omriss reads the result before it writes it. After a level change the document
   must have the same headings, with the same titles, each at the level it had (the section and what is

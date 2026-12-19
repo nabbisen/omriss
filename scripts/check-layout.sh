@@ -21,7 +21,7 @@ run() { # FILTER AT-LEAST
 }
 
 case "${1:-}" in
-  "") run tests::layout_check::assert_ 7 ;;
+  "") run tests::layout_check::assert_ 8 ;;
   --compare)
     ref=${2:-$(git merge-base origin/main HEAD)}
     base=$(mktemp)

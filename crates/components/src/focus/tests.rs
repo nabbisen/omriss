@@ -11,11 +11,11 @@ use dioxus::prelude::*;
 use omriss_ui::EditorSession;
 use omriss_ui::i18n::Locale;
 
-use crate::toolbar::SettingsPopover;
 use crate::{
     CommandPalette, ConfirmDeleteDialog, ErrorDialog, ExtModifiedDialog, PreviewPane, SearchPanel,
     SectionTitleAction, SectionTitleDialog, UnsavedDialog,
 };
+use crate::{LanguageChoice, SettingsDialog, SettingsView};
 
 /// The static attributes of the first element a template renders.
 fn static_attrs(template: &Template) -> Vec<(String, String)> {
@@ -193,14 +193,30 @@ fn the_search_panel_is_drawn_over_the_page_so_it_contains_focus() {
 }
 
 #[test]
-fn the_settings_popover_is_drawn_over_the_page_so_it_contains_focus() {
+fn the_settings_dialog_is_drawn_over_the_page_so_it_contains_focus() {
     fn host() -> Element {
-        rsx! { SettingsPopover { locale: use_signal(Locale::default), on_close: |_| {} } }
+        rsx! {
+            SettingsDialog {
+                locale: use_signal(Locale::default),
+                view: SettingsView {
+                    language: LanguageChoice::Computer,
+                    detected: Locale::En,
+                    wrap: true,
+                    remember: true,
+                    recent_count: 0,
+                    open: Vec::new(),
+                    done: None,
+                },
+                on_event: |_| {},
+                on_close: |_| {},
+            }
+        }
     }
     let attrs = overlay_attrs(host);
     assert_eq!(attr(&attrs, "data-focus-scope").as_deref(), Some("contain"));
-    // It holds a label and a select, not menu items.
-    assert_ne!(attr(&attrs, "role").as_deref(), Some("menu"));
+    // A dialog, not a menu: it holds choices and buttons.
+    assert_eq!(attr(&attrs, "role").as_deref(), Some("dialog"));
+    assert_eq!(attr(&attrs, "aria-modal").as_deref(), Some("true"));
 }
 
 #[test]

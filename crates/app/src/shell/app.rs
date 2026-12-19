@@ -14,19 +14,20 @@ use crate::shell::actions::{
     handle_confirm_delete, handle_ext_modified_choice, handle_load, handle_section_title_choice,
     handle_unsaved_choice,
 };
-use crate::shell::app_ctx::{AppCtx, Modal, change_settings, dismiss_notice};
+use crate::shell::app_ctx::{AppCtx, Modal, dismiss_notice};
 use crate::shell::dispatch::{command_for_key, dispatch};
 use crate::shell::open_error::OpenErrorDialog;
+use crate::shell::settings_dialog::{close_settings, handle_settings_event, settings_view};
 use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
-use crate::storage::settings::{SettingChange, SettingsStore};
+use crate::storage::settings::SettingsStore;
 use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentLanguage, DocumentMapPane,
     DocumentSurfaces, DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane,
     NoticeBanner, NoticeLine, OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel,
-    SectionTitleAction, SectionTitleChoice, SectionTitleDialog, StatusBar, StructureDialog,
-    StructureRequest, Toolbar, UnreadablePane, UnsavedChoice, UnsavedDialog, WelcomeScreen,
-    is_history_key, use_field_script, use_focus_script, use_structure_requests,
+    SectionTitleAction, SectionTitleChoice, SectionTitleDialog, SettingsDialog, StatusBar,
+    StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice, UnsavedDialog,
+    WelcomeScreen, is_history_key, use_field_script, use_focus_script, use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -57,6 +58,10 @@ pub fn App() -> Element {
     // RFC-087: whether the Document Map is shown, as it was left last time.
     let map_was_visible = initial_store.settings().document_map_visible;
     let map_visible = use_signal(move || map_was_visible);
+    // RFC-083 §15 item 2: read at start, and changed only by the dialog (like the map): a file read later
+    // does not move the screen (§13.2).
+    let wrap_at_start = initial_store.settings().line_wrap;
+    let wrap = use_signal(move || wrap_at_start);
     // RFC-087 §8.5: set by the map's strip, read by the map.
     let map_focus_claim = use_signal(|| false);
     let modal: Signal<Modal> = use_signal(Modal::default);
@@ -88,6 +93,8 @@ pub fn App() -> Element {
         preview_open,
         settings,
         notices,
+        wrap,
+        settings_undo: use_signal(|| None),
     };
 
     // ── callbacks — thin wrappers around free functions ───────────────────────
@@ -173,6 +180,7 @@ pub fn App() -> Element {
                         let mut modal = modal;
                         modal.set(Modal::None);
                     }
+                    Modal::Settings => close_settings(ctx),
                     Modal::None => {}
                 }
             }
@@ -240,6 +248,8 @@ pub fn App() -> Element {
         Some(EmptyMap::Unreadable | EmptyMap::TooLarge)
     );
     let mode = session.read().view_mode();
+    // RFC-083 §15 item 2: long lines wrap, or stay on one line and scroll sideways, as the setting says.
+    let wrap = *wrap.read();
 
     // ── render tree ───────────────────────────────────────────────────────────
 
@@ -249,7 +259,7 @@ pub fn App() -> Element {
         omriss_components::input_ledger::InputReportSink { draft, status }
         style { {STYLE} }
         div {
-            class: "app",
+            class: if wrap { "app" } else { "app no-wrap" },
             tabindex: 0,
             onkeydown: move |event| on_keydown.call(event),
 
@@ -264,10 +274,7 @@ pub fn App() -> Element {
                     on_save_as: move |()| run.call(Command::SaveAs),
                     search_available: !is_welcome,
                     on_search: move |()| run.call(Command::Search),
-                    // The language is remembered when it is chosen (RFC-083 §10.7).
-                    on_language: move |chosen: Locale| {
-                        change_settings(ctx, SettingChange::Language(chosen.tag().to_string()));
-                    },
+                    on_settings: move |()| run.call(Command::Settings),
                 }
                 // RFC-083 §10.6: told once, in words, until dismissed.
                 NoticeBanner {
@@ -391,6 +398,14 @@ pub fn App() -> Element {
                             action,
                             initial_title: initial_title.clone(),
                             on_choice: move |c| on_section_title_choice.call((action, c)),
+                        }
+                    },
+                    Modal::Settings => rsx! {
+                        SettingsDialog {
+                            locale,
+                            view: settings_view(ctx),
+                            on_event: move |event| handle_settings_event(event, ctx),
+                            on_close: move |()| close_settings(ctx),
                         }
                     },
                     Modal::OpenError { ref failure } => rsx! {

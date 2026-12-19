@@ -20,6 +20,8 @@ pub(crate) enum SettingValue {
     LineWrap,
     DocumentMap,
     Language,
+    RememberRecent,
+    Disclosures,
 }
 
 impl SettingValue {
@@ -31,6 +33,8 @@ impl SettingValue {
             SettingValue::LineWrap => "line_wrap",
             SettingValue::DocumentMap => "document_map_visible",
             SettingValue::Language => "language",
+            SettingValue::RememberRecent => "remember_recent",
+            SettingValue::Disclosures => "open_disclosures",
         }
     }
 
@@ -43,18 +47,22 @@ impl SettingValue {
             SettingValue::LineWrap => "settings.name.line_wrap",
             SettingValue::DocumentMap => "settings.name.document_map",
             SettingValue::Language => "settings.name.language",
+            SettingValue::RememberRecent => "settings.name.remember_recent",
+            SettingValue::Disclosures => "settings.name.disclosures",
         }
     }
 
     /// Every setting, for the tests that check each one has words.
     #[cfg(test)]
-    pub(crate) const ALL: [SettingValue; 6] = [
+    pub(crate) const ALL: [SettingValue; 8] = [
         SettingValue::RecentFiles,
         SettingValue::SomeRecentFiles,
         SettingValue::FontSize,
         SettingValue::LineWrap,
         SettingValue::DocumentMap,
         SettingValue::Language,
+        SettingValue::RememberRecent,
+        SettingValue::Disclosures,
     ];
 }
 
@@ -120,6 +128,30 @@ impl AppSettings {
                 settings.language = Some(tag)
             }
             Some(_) => reset.push(SettingValue::Language),
+        }
+
+        match table.remove(SettingValue::RememberRecent.key()) {
+            None => {}
+            Some(toml::Value::Boolean(b)) => settings.remember_recent = b,
+            Some(_) => reset.push(SettingValue::RememberRecent),
+        }
+
+        match table.remove(SettingValue::Disclosures.key()) {
+            None => {}
+            // Names, as text. A name this build does not know is kept (it is a newer omriss's); a
+            // value that is not a list of text is wrong, and the file keeps it (§11.2).
+            Some(toml::Value::Array(items)) => {
+                let names: Vec<String> = items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_string))
+                    .collect();
+                if names.len() == items.len() {
+                    settings.open_disclosures = names;
+                } else {
+                    reset.push(SettingValue::Disclosures);
+                }
+            }
+            Some(_) => reset.push(SettingValue::Disclosures),
         }
 
         // What is left is not ours, and is not read into anything: the file keeps it.

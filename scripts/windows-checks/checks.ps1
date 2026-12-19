@@ -14,6 +14,8 @@
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
 #   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch; section 8.1: the
 #             user's own text carries lang="" (unknown).
+#   settingsdialog  RFC-083 section 15 (0.19.0 item 9): the Settings dialog, opened by its button and by Quick
+#             Actions; the language, line wrapping and recent files changed in it, saved, and kept after a restart.
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
@@ -24,7 +26,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -295,16 +297,16 @@ function Test-PageLanguage([string]$Tag, [string]$When) {
     if ($seen -ceq $want) { Add-Result $label 'pass' $seen } else { Add-Result $label 'FAIL' ('the page says "' + $seen + '", not "' + $want + '"') }
 }
 
-# The language chosen in the running app: the settings button, then the list, changed with the arrow keys.
-function Switch-Language([string]$Key) {
+# The language chosen in the running app: the Settings button, then that language's choice in the dialog
+# (RFC-083 section 15), then Escape. The choice is used at once, so the page is read after it.
+function Switch-Language([string]$Tag) {
     Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
-    if (-not (Wait-Js 'document.querySelector("select.toolbar-locale")' 15)) { throw 'no language list' }
-    [void](Invoke-Cdp 'document.querySelector("select.toolbar-locale").focus()')
-    Start-Sleep -Milliseconds 300
-    Send-Chord @($Key)
+    if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+    Click-Js ('(document.querySelector("input[name=settings-language][value=' + $Tag + ']"))') 20 ('the choice of ' + $Tag)
     Start-Sleep -Milliseconds 500
     Send-Chord @('Escape')
-    Start-Sleep -Milliseconds 500
+    if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+    Start-Sleep -Milliseconds 300
 }
 
 # RFC-079 section 8.1: the user's own text says it is of no known language. lang="" is "unknown": an
@@ -338,9 +340,9 @@ function Run-PageLang {
         }
         Start-Omriss $Exe '' $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`n"))
         if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
-        Switch-Language 'Down'
+        Switch-Language 'ja'
         Test-PageLanguage 'ja' 'switched from en to ja'
-        Switch-Language 'Up'
+        Switch-Language 'en'
         Test-PageLanguage 'en' 'switched back to en'
         Stop-Omriss
         foreach ($tag in 'en', 'ja') { Test-UserTextLanguage $tag }
@@ -417,9 +419,15 @@ function Run-Fit {
         Test-Fits 'file-text'
         Send-Chord @('Ctrl', 'Backtick')
         Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
-        if (-not (Wait-Js 'document.querySelector(".toolbar-settings-menu")' 15)) { throw 'no settings menu' }
-        Test-Fits 'settings-menu'
+        if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+        Test-Fits 'settings'
+        foreach ($name in 'line_wrapping', 'recent_files') {
+            Click-Js ('(document.querySelector("[aria-controls=settings-panel-' + $name + ']"))') 20 ('the disclosure ' + $name)
+        }
+        if (-not (Wait-Js 'document.querySelector("#settings-remember")' 15)) { throw 'the disclosures did not open' }
+        Test-Fits 'settings-open'
         Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
         Click-Js '(document.querySelector(".document-map-hide"))' 20 'the Hide button'
         if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
         Test-Fits 'map-hidden'
@@ -794,6 +802,105 @@ function Same-Bytes([byte[]]$A, [byte[]]$B) {
     return $true
 }
 
+# RFC-083 section 15, items 1, 2, 4, 5: the Settings dialog in the real WebView2, with real clicks and keys.
+# Every step reads what the user would see (the page) and what is kept (the file). A build without the
+# dialog has no .settings-modal and fails at the first step.
+function Run-SettingsDialog {
+    $label = 'settings dialog'
+    $dir = Join-Path $work 'settingsdialog'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $doc = Join-Path $dir 'doc.md'
+    # One very long line with no break a wrap could not take: it only fits on a line if the field scrolls.
+    Write-Bytes $doc ("# Notes`n`n" + (('word ' * 120).TrimEnd()) + "`n")
+    $recent = @()
+    foreach ($n in 1, 2, 3) {
+        $p = Join-Path $dir ('recent' + $n + '.md')
+        Write-Bytes $p "# Recent`n"
+        $recent += ("'" + $p + "'")
+    }
+    $start = $script:Utf8.GetBytes("language = `"en`"`nrecent_files = [ " + ($recent -join ', ') + " ]`n")
+    $file = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+    $open = 'document.querySelector(".settings-modal")'
+    $fits = '(function(){var e=document.querySelector("textarea.body-editor");return e.scrollWidth<=e.clientWidth+1;})()'
+    try {
+        Start-Omriss $Exe $doc $Out -SettingsBytes $start
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        Start-Sleep -Milliseconds 500
+        # 1. By its button; Escape closes it and the focus goes back to the button.
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js $open 15)) { throw 'the settings button did not open the dialog' }
+        Save-Shot $Out 'settingsdialog-open'
+        if (-not (Invoke-Cdp '!!document.querySelector(".settings-modal") && document.querySelectorAll("input[name=settings-language]").length === 3')) { throw 'the dialog does not offer the two languages and the computer' }
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'Escape did not close the dialog' }
+        if (-not (Wait-Js 'document.activeElement && document.activeElement.id === "toolbar-settings-btn"' 10)) { throw ('the focus did not go back to the button: ' + (Invoke-Cdp 'document.activeElement ? document.activeElement.tagName + "#" + document.activeElement.id : "none"')) }
+        # 2. By Quick Actions.
+        Send-Chord @('Ctrl', 'P')
+        if (-not (Wait-Js 'document.querySelector(".palette-list")' 15)) { throw 'no quick actions' }
+        Send-Text 'Settings' 40
+        Start-Sleep -Milliseconds 400
+        Send-Chord @('Enter')
+        if (-not (Wait-Js $open 15)) { throw 'Quick Actions did not open the dialog' }
+        Add-Result ($label + ': opened') 'pass' 'the Settings button and Quick Actions open it; it offers each language and the computer''s; Escape closes it and the focus returns to the button'
+
+        # 3. Line wrapping: on at first (the long line wraps, the field does not scroll sideways); off, it scrolls.
+        if (-not (Invoke-Cdp $fits)) { throw 'the long line did not wrap at the start' }
+        Click-Js '(document.querySelector("[aria-controls=settings-panel-line_wrapping]"))' 20 'the Line wrapping disclosure'
+        Click-Js '(document.querySelector("#settings-wrap"))' 20 'the wrap switch'
+        if (-not (Wait-Js 'document.querySelector(".app.no-wrap")' 15)) { throw 'the app did not stop wrapping' }
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the dialog stayed' }
+        $scrolls = Invoke-Cdp '(function(){var e=document.querySelector("textarea.body-editor");return e.scrollWidth>e.clientWidth+1;})()'
+        if (-not $scrolls) { throw 'with wrapping off the long line does not scroll sideways' }
+        $kept = $false
+        for ($i = 0; $i -lt 20 -and -not $kept; $i++) { Start-Sleep -Milliseconds 300; $kept = ((Read-Text $file) -match 'line_wrap = false') }
+        if (-not $kept) { throw ('line_wrap = false is not in the file: ' + (Read-Text $file)) }
+        Add-Result ($label + ': line wrapping') 'pass' 'on, the long line wraps; off, the field scrolls sideways and the file says line_wrap = false'
+
+        # 4. Recent files: the question says how many and that the list is cleared; yes forgets them, and says it.
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js $open 15)) { throw 'no dialog' }
+        Click-Js '(document.querySelector("[aria-controls=settings-panel-recent_files]"))' 20 'the Recent files disclosure'
+        if (-not (Wait-Js 'document.querySelector("#settings-remember")' 15)) { throw 'the Recent files disclosure did not open' }
+        Click-Js '(document.querySelector("#settings-remember"))' 20 'the remember switch'
+        if (-not (Wait-Js 'document.querySelector(".settings-question")' 15)) { throw 'turning remembering off did not ask' }
+        $ask = [string](Invoke-Cdp 'document.querySelector(".settings-question").innerText')
+        if ($ask -notmatch '3 files' -or $ask -notmatch 'clears the list') { throw ('the question does not say 3 files and that the list is cleared: ' + $ask) }
+        if ((Read-Text $file) -match 'remember_recent') { throw 'something was written before the answer' }
+        Save-Shot $Out 'settingsdialog-ask'
+        Click-Js (Js-ByExactText 'button' 'Turn off and clear the list') 20 'the yes answer'
+        if (-not (Wait-Js 'document.body.innerText.indexOf("The list is empty.") >= 0' 15)) { throw 'the dialog does not say the list is empty' }
+        $kept = $false
+        for ($i = 0; $i -lt 20 -and -not $kept; $i++) { Start-Sleep -Milliseconds 300; $kept = ((Read-Text $file) -match 'remember_recent = false') }
+        $text = Read-Text $file
+        if (-not $kept) { throw ('remember_recent = false is not in the file: ' + $text) }
+        if ($text -match 'recent1') { throw ('the list is still in the file: ' + $text) }
+        if (-not (Invoke-Cdp 'document.querySelector("[role=status] button") !== null')) { throw 'nothing says it can be undone' }
+        Add-Result ($label + ': recent files') 'pass' 'the question says 3 files and that the list is cleared, and nothing is written before the answer; yes empties the list in the file and the dialog, and offers Undo'
+
+        # 5. The language: used at once, kept; and a restart keeps all of it (the disclosures left open, too).
+        Click-Js '(document.querySelector("input[name=settings-language][value=ja]"))' 20 'the choice of Japanese'
+        if (-not (Wait-Js 'document.documentElement.getAttribute("lang") === "ja"' 15)) { throw 'the page did not change to Japanese' }
+        $kept = $false
+        for ($i = 0; $i -lt 20 -and -not $kept; $i++) { Start-Sleep -Milliseconds 300; $kept = ((Read-Text $file) -match 'language = "ja"') }
+        if (-not $kept) { throw ('language = "ja" is not in the file: ' + (Read-Text $file)) }
+        Send-Chord @('Escape')
+        Stop-Omriss
+        Start-Omriss $Exe $doc $Out -KeepSettings
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor after the restart' }
+        if (-not (Wait-Js 'document.documentElement.getAttribute("lang") === "ja"' 15)) { throw 'the language was not kept' }
+        if (-not (Wait-Js 'document.querySelector(".app.no-wrap")' 15)) { throw 'the wrapping choice was not kept' }
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js $open 15)) { throw 'no dialog after the restart' }
+        if (-not (Wait-Js 'document.querySelector("#settings-remember") && document.querySelector("#settings-wrap")' 15)) { throw 'the disclosures left open were not open again' }
+        if (-not (Invoke-Cdp 'document.querySelector("#settings-remember").getAttribute("aria-checked") === "false"')) { throw 'remembering is not off after the restart' }
+        Save-Shot $Out 'settingsdialog-restart'
+        Add-Result ($label + ': restart') 'pass' 'Japanese, wrapping off and remembering off are kept, and the two disclosures left open are open again'
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 function Run-Settings {
     $label = 'settings'
     $dir = Join-Path $work 'settings'
@@ -1095,7 +1202,7 @@ $script:StudyRead = @'
 JSON.stringify(window.__e.filter(function(e){return ['Control','Shift','Alt','Meta'].indexOf(e.key)<0;}).map(function(e){return e.key+'|'+e.code+'|'+(e.ctrlKey?'C':'')+(e.shiftKey?'S':'')+(e.altKey?'A':'')+(e.metaKey?'M':'')+(e.isComposing?'I':'')+(e.defaultPrevented?'P':'');}))
 '@
 $script:StudyState = @'
-JSON.stringify({w:innerWidth,d:devicePixelRatio,m:!!window.__m,c:window.__c,ui:['.palette-list','.search-input','.preview-body','.raw-pre','.modal-overlay','.toolbar-settings-menu'].filter(function(s){return document.querySelector(s);}).join(',')})
+JSON.stringify({w:innerWidth,d:devicePixelRatio,m:!!window.__m,c:window.__c,ui:['.palette-list','.search-input','.preview-body','.raw-pre','.modal-overlay','.settings-modal'].filter(function(s){return document.querySelector(s);}).join(',')})
 '@
 
 # The page, ready: the layout asked for, confirmed on the window that takes the keys (as Test-Layout does).
@@ -1334,6 +1441,7 @@ try {
             'dialog' { Run-Dialog }
             'remote' { Run-Remote }
             'settings' { Run-Settings }
+            'settingsdialog' { Run-SettingsDialog }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

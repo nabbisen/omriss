@@ -5,7 +5,7 @@ use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t};
 
 use crate::draft_sync;
-use crate::history_keys::{HistoryKey, act_on_history, history_key_of, surface_keydown};
+use crate::history_keys::{HistoryKey, act_on_history, surface_keydown};
 use crate::navigation::{Direction, go};
 
 #[component]
@@ -19,8 +19,8 @@ pub fn Toolbar(
     on_save_as: EventHandler<()>,
     search_available: bool,
     on_search: EventHandler<()>,
-    // The user chose a language: the shell remembers it (RFC-083 §10.7). Unset, nothing is.
-    #[props(default)] on_language: EventHandler<Locale>,
+    // Opens the Settings dialog (RFC-083 §15 item 1). The button says its word beside its icon.
+    on_settings: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
     let dirty = draft_sync::is_unsaved(&session, &draft);
@@ -31,8 +31,6 @@ pub fn Toolbar(
     let can_redo = session.read().can_redo() && !pending;
     let can_back = session.read().can_go_back();
     let can_forward = session.read().can_go_forward();
-    let mut settings_open = use_signal(|| false);
-    let settings_expanded = *settings_open.read();
     let search_title = if search_available {
         t(lang, "search.title")
     } else {
@@ -48,12 +46,6 @@ pub fn Toolbar(
         header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"),
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),
-            if settings_expanded {
-                div {
-                    class: "toolbar-menu-backdrop",
-                    onclick: move |_| settings_open.set(false),
-                }
-            }
             button { onclick: move |_| on_open.call(()), {t(lang, "menu.file.open")} }
             button { onclick: move |_| on_save.call(()), {t(lang, "menu.file.save")} }
             button { onclick: move |_| on_save_as.call(()), {t(lang, "menu.file.save_as")} }
@@ -77,85 +69,21 @@ pub fn Toolbar(
                     "aria-label": "{search_title}",
                     onclick: move |_| {
                         if search_available {
-                            settings_open.set(false);
                             on_search.call(());
                         }
                     },
                     "\u{2315}"
                 }
-                div {
-                    class: "toolbar-settings",
-                    button {
-                        class: "toolbar-icon-btn",
-                        id: "toolbar-settings-btn",
-                        // Esc closes the popover and focus returns here, even
-                        // where a click does not focus a button (§12.2 step 2).
-                        "data-focus-return": "toolbar-settings-btn",
-                        title: t(lang, "menu.settings"),
-                        "aria-label": t(lang, "menu.settings"),
-                        "aria-expanded": "{settings_expanded}",
-                        onclick: move |_| {
-                            let open = *settings_open.read();
-                            settings_open.set(!open);
-                        },
-                        "\u{2699}"
-                    }
-                    if settings_expanded {
-                        SettingsPopover { locale, on_language, on_close: move |()| settings_open.set(false) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The settings popover: language choice. Drawn over the toolbar and the page,
-/// so it is a contained focus scope (RFC-059 §12.3a); Esc closes it.
-///
-/// Not a menu: it holds a label and a `select`, so it is a labelled group, not
-/// `role="menu"`, and the button that opens it does not say `aria-haspopup`.
-#[component]
-pub(crate) fn SettingsPopover(
-    locale: Signal<Locale>,
-    on_close: EventHandler<()>,
-    #[props(default)] on_language: EventHandler<Locale>,
-) -> Element {
-    let lang = *locale.read();
-    rsx! {
-        div {
-            class: "toolbar-settings-menu",
-            "data-focus-scope": "contain",
-            role: "group",
-            "aria-label": t(lang, "menu.settings"),
-            onclick: move |event| event.stop_propagation(),
-            onkeydown: move |event| {
-                if event.data().key() == Key::Escape {
-                    event.stop_propagation();
-                    event.prevent_default();
-                    on_close.call(());
-                } else if history_key_of(&event.data()).is_some() {
-                    // Drawn over the page, like a dialog: although it is the toolbar's, no
-                    // undo of the document happens behind it.
-                    event.stop_propagation();
-                    event.prevent_default();
-                }
-            },
-            label { class: "toolbar-settings-label", {t(lang, "menu.language")} }
-            select {
-                class: "toolbar-locale",
-                "aria-label": t(lang, "menu.language"),
-                onchange: move |event| {
-                    if let Some(picked) = Locale::from_tag(&event.value()) {
-                        locale.set(picked);
-                        on_language.call(picked);
-                    }
-                },
-                for entry in Locale::ALL {
-                    option {
-                        value: entry.tag(),
-                        selected: *entry == lang,
-                        {entry.native_name()}
-                    }
+                // The word, beside the icon (RFC-083 §4.1): older users are the least likely to go looking.
+                button {
+                    class: "toolbar-settings-btn",
+                    id: "toolbar-settings-btn",
+                    // Esc closes the dialog and focus returns here, even where a click does not focus a
+                    // button (RFC-059 §12.2 step 2).
+                    "data-focus-return": "toolbar-settings-btn",
+                    onclick: move |_| on_settings.call(()),
+                    span { "aria-hidden": "true", "\u{2699} " }
+                    {t(lang, "menu.settings")}
                 }
             }
         }

@@ -1,0 +1,450 @@
+//! The Settings dialog (RFC-083 §4, §15; 0.19.0 item 9).
+//!
+//! It replaces the gear popover. A real dialog (RFC-059 §12): focus stays inside, Esc closes it, and focus
+//! goes back to what opened it. Every choice is **used and saved at once**; there is no Apply.
+//!
+//! The dialog knows nothing of the settings file. It is given what it shows ([`SettingsView`]) and says what
+//! the user chose ([`SettingsEvent`]); the shell makes the change through the one writer. What asks first
+//! (a clear, a turn-off that clears, a reset) is asked here, once, inside the dialog, and what was done can
+//! be undone from the same place until the dialog closes (§4.6, §15 items 2 and 5).
+//!
+//! Item 9 shows: the language (always visible), and two disclosures, **Line wrapping** and **Recent
+//! files**. The Display group is item 10's (RFC-080); a control that changes nothing is never shown.
+
+use dioxus::prelude::*;
+use omriss_ui::i18n::{Locale, t, t_args};
+
+/// Which language the user has chosen: one of the shipped ones, or "the same as my computer".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguageChoice {
+    /// No language is chosen: the one detected at start is used (RFC-083 §10.7).
+    Computer,
+    Chosen(Locale),
+}
+
+/// A part of the dialog that is closed until the user opens it (§4.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Disclosure {
+    LineWrapping,
+    RecentFiles,
+}
+
+impl Disclosure {
+    pub const ALL: [Disclosure; 2] = [Disclosure::LineWrapping, Disclosure::RecentFiles];
+
+    /// The name the settings file keeps it under. Never changes: it is what "left open" is remembered by.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Disclosure::LineWrapping => "line_wrapping",
+            Disclosure::RecentFiles => "recent_files",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|d| d.name() == name)
+    }
+
+    const fn title_key(self) -> &'static str {
+        match self {
+            Disclosure::LineWrapping => "settings.wrap.title",
+            Disclosure::RecentFiles => "settings.recent.title",
+        }
+    }
+}
+
+/// What the user last did here that Undo takes back, for the words beside the button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsDone {
+    /// The list was cleared.
+    Cleared,
+    /// Remembering was turned off, and the list cleared with it.
+    TurnedOff,
+    /// The settings were reset.
+    Reset,
+}
+
+/// What the dialog shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsView {
+    pub language: LanguageChoice,
+    /// The language the computer asks for: what "the same as my computer" is now.
+    pub detected: Locale,
+    /// Whether long lines wrap.
+    pub wrap: bool,
+    /// Whether recently opened files are remembered.
+    pub remember: bool,
+    /// How many files are in the list now.
+    pub recent_count: usize,
+    /// The disclosures that are open.
+    pub open: Vec<Disclosure>,
+    /// What can be undone, if anything.
+    pub done: Option<SettingsDone>,
+}
+
+impl SettingsView {
+    /// Settings inside `disclosure` that differ from their default: said on the disclosure, so that the app
+    /// never looks different for a reason the user cannot see (§4.3).
+    pub fn changed_in(&self, disclosure: Disclosure) -> usize {
+        match disclosure {
+            Disclosure::LineWrapping => usize::from(!self.wrap),
+            Disclosure::RecentFiles => usize::from(!self.remember),
+        }
+    }
+
+    /// Whether Reset would change something: the settings it would change, in the order it names them.
+    pub fn reset_would_change(&self) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        if self.language != LanguageChoice::Computer {
+            names.push("settings.reset.language");
+        }
+        if !self.wrap {
+            names.push("settings.reset.wrap");
+        }
+        if !self.remember {
+            names.push("settings.reset.remember");
+        }
+        names
+    }
+}
+
+/// What the user chose. The shell makes it, through the one writer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsEvent {
+    Language(LanguageChoice),
+    Wrap(bool),
+    /// Turn remembering on.
+    RememberOn,
+    /// Turn remembering off, **and clear the list** (the confirmation said so).
+    RememberOff,
+    ClearRecent,
+    Reset,
+    Undo,
+    Disclosure(Disclosure, bool),
+}
+
+/// The buttons that ask a question: named, so that the layout check and the GUI scripts can press them.
+const CLEAR_ID: &str = "settings-clear";
+const RESET_ID: &str = "settings-reset";
+
+/// A question the dialog has asked and is waiting on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asking {
+    Clear,
+    TurnOff,
+    Reset,
+}
+
+#[component]
+pub fn SettingsDialog(
+    locale: Signal<Locale>,
+    view: SettingsView,
+    on_event: EventHandler<SettingsEvent>,
+    on_close: EventHandler<()>,
+) -> Element {
+    let lang = *locale.read();
+    let mut asking: Signal<Option<Asking>> = use_signal(|| None);
+    let count = view.recent_count;
+
+    // What is done is told and can be undone; a question is over once it is answered.
+    let mut emit = move |event: SettingsEvent| {
+        asking.set(None);
+        on_event.call(event);
+    };
+
+    let computer_label = t_args(
+        lang,
+        "settings.language.computer",
+        &[("language", view.detected.native_name())],
+    );
+    let reset_names = view.reset_would_change();
+
+    rsx! {
+        div {
+            class: "modal-overlay",
+            "data-focus-scope": "contain",
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-labelledby": "settings-title",
+            tabindex: "-1",
+            onkeydown: move |event| {
+                // While an input method composes, Esc is its key (RFC-081 §9.3).
+                if crate::input_method_has_the_key(&event.data()) {
+                    return;
+                }
+                // Drawn over the page, like any dialog: no undo of the document happens behind it, and
+                // the engine's own is still prevented (0.18.0 D.1).
+                if crate::history_keys::history_key_of(&event.data()).is_some() {
+                    event.stop_propagation();
+                    event.prevent_default();
+                } else if event.data().key() == Key::Escape {
+                    event.stop_propagation();
+                    event.prevent_default();
+                    // A question is closed first; the dialog the next time.
+                    if asking.peek().is_some() {
+                        asking.set(None);
+                    } else {
+                        on_close.call(());
+                    }
+                }
+            },
+            div { class: "modal settings-modal",
+                h2 { id: "settings-title", {t(lang, "menu.settings")} }
+                p { class: "hint-text", {t(lang, "dialog.settings.intro")} }
+
+                // ── Language: always visible (§4.2) ─────────────────────────────
+                fieldset { class: "settings-group",
+                    legend { {t(lang, "menu.language")} }
+                    for entry in Locale::ALL {
+                        label { class: "settings-choice", lang: entry.tag(),
+                            input {
+                                r#type: "radio",
+                                name: "settings-language",
+                                checked: view.language == LanguageChoice::Chosen(*entry),
+                                autofocus: view.language == LanguageChoice::Chosen(*entry),
+                                value: entry.tag(),
+                                // A click (the mouse, or an arrow key moving the choice) on what is not
+                                // chosen yet; one on what is chosen changes nothing and says nothing.
+                                onclick: {
+                                    let choice = LanguageChoice::Chosen(*entry);
+                                    move |_| {
+                                        if view.language != choice {
+                                            emit(SettingsEvent::Language(choice));
+                                        }
+                                    }
+                                },
+                            }
+                            // Each language is named in itself, never translated (§4.2).
+                            span { "{entry.native_name()}" }
+                        }
+                    }
+                    label { class: "settings-choice",
+                        input {
+                            r#type: "radio",
+                            name: "settings-language",
+                            checked: view.language == LanguageChoice::Computer,
+                            autofocus: view.language == LanguageChoice::Computer,
+                            value: "computer",
+                            onclick: move |_| {
+                                if view.language != LanguageChoice::Computer {
+                                    emit(SettingsEvent::Language(LanguageChoice::Computer));
+                                }
+                            },
+                        }
+                        span { "{computer_label}" }
+                    }
+                }
+
+                // ── The disclosures (§4.3) ──────────────────────────────────────
+                for disclosure in Disclosure::ALL {
+                    {
+                        let changed = view.changed_in(disclosure);
+                        let is_open = view.open.contains(&disclosure);
+                        let panel_id = format!("settings-panel-{}", disclosure.name());
+                        rsx! {
+                            div { class: "settings-disclosure",
+                                button {
+                                    class: "settings-disclosure-btn",
+                                    "aria-expanded": "{is_open}",
+                                    "aria-controls": "{panel_id}",
+                                    onclick: move |_| emit(SettingsEvent::Disclosure(disclosure, !is_open)),
+                                    span { "aria-hidden": "true", if is_open { "\u{25be} " } else { "\u{25b8} " } }
+                                    {t(lang, disclosure.title_key())}
+                                    if changed > 0 {
+                                        span {
+                                            class: "settings-changed",
+                                            "aria-label": t_args(lang, "settings.changed.label", &[("count", &changed.to_string())]),
+                                            " — "
+                                            {t_args(lang, "settings.changed", &[("count", &changed.to_string())])}
+                                        }
+                                    }
+                                }
+                                if is_open {
+                                    div { class: "settings-panel", id: "{panel_id}",
+                                        match disclosure {
+                                            Disclosure::LineWrapping => rsx! {
+                                                Switch {
+                                                    id: "settings-wrap",
+                                                    label: t(lang, "settings.wrap.wrap").to_string(),
+                                                    on: view.wrap,
+                                                    on_word: t(lang, "settings.on").to_string(),
+                                                    off_word: t(lang, "settings.off").to_string(),
+                                                    onclick: move |_| emit(SettingsEvent::Wrap(!view.wrap)),
+                                                }
+                                                p { class: "hint-text", {t(lang, "settings.wrap.help")} }
+                                            },
+                                            Disclosure::RecentFiles => rsx! {
+                                                Switch {
+                                                    id: "settings-remember",
+                                                    label: t(lang, "settings.recent.remember").to_string(),
+                                                    on: view.remember,
+                                                    on_word: t(lang, "settings.on").to_string(),
+                                                    off_word: t(lang, "settings.off").to_string(),
+                                                    onclick: move |_| {
+                                                        if !view.remember {
+                                                            emit(SettingsEvent::RememberOn);
+                                                        } else if count > 0 {
+                                                            asking.set(Some(Asking::TurnOff));
+                                                        } else {
+                                                            emit(SettingsEvent::RememberOff);
+                                                        }
+                                                    },
+                                                }
+                                                p { class: "hint-text", {t(lang, "settings.recent.help")} }
+                                                p { class: "settings-count", {count_words(lang, count)} }
+                                                if asking() == Some(Asking::TurnOff) {
+                                                    Question {
+                                                        text: forget_words(lang, "settings.recent.off_ask_one", "settings.recent.off_ask_many", count),
+                                                        yes: t(lang, "settings.recent.off_yes").to_string(),
+                                                        no: t(lang, "settings.recent.off_no").to_string(),
+                                                        on_yes: move |()| emit(SettingsEvent::RememberOff),
+                                                        on_no: move |()| asking.set(None),
+                                                    }
+                                                } else if asking() == Some(Asking::Clear) {
+                                                    Question {
+                                                        text: forget_words(lang, "settings.recent.clear_ask_one", "settings.recent.clear_ask_many", count),
+                                                        yes: t(lang, "settings.recent.clear").to_string(),
+                                                        no: t(lang, "settings.recent.keep").to_string(),
+                                                        on_yes: move |()| emit(SettingsEvent::ClearRecent),
+                                                        on_no: move |()| asking.set(None),
+                                                    }
+                                                } else {
+                                                    button {
+                                                        id: "{CLEAR_ID}",
+                                                        disabled: count == 0,
+                                                        onclick: move |_| asking.set(Some(Asking::Clear)),
+                                                        {t(lang, "settings.recent.clear")}
+                                                    }
+                                                }
+                                            },
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── Reset (§4.6): names what it will change, asks once, can be undone ──
+                div { class: "settings-reset",
+                    if asking() == Some(Asking::Reset) {
+                        div { class: "settings-question", role: "group", "aria-label": t(lang, "settings.reset"),
+                            p { {t(lang, "settings.reset.ask")} }
+                            ul {
+                                for key in reset_names.iter() {
+                                    li { {t(lang, key)} }
+                                }
+                            }
+                            p { class: "hint-text", {t(lang, "settings.reset.recent_kept")} }
+                            div { class: "modal-actions",
+                                button { onclick: move |_| emit(SettingsEvent::Reset), {t(lang, "settings.reset.yes")} }
+                                button { onclick: move |_| asking.set(None), {t(lang, "settings.reset.no")} }
+                            }
+                        }
+                    } else {
+                        button {
+                            id: "{RESET_ID}",
+                            disabled: reset_names.is_empty(),
+                            "aria-describedby": if reset_names.is_empty() { "settings-reset-nothing" } else { "" },
+                            onclick: move |_| asking.set(Some(Asking::Reset)),
+                            {t(lang, "settings.reset")}
+                        }
+                        if reset_names.is_empty() {
+                            span { class: "hint-text", id: "settings-reset-nothing", {t(lang, "settings.reset.nothing")} }
+                        }
+                    }
+                }
+
+                // ── What was done, and the way back ─────────────────────────────
+                if let Some(done) = view.done {
+                    div { class: "settings-done", role: "status",
+                        span { {done_words(lang, done)} }
+                        button { onclick: move |_| emit(SettingsEvent::Undo), {t(lang, "settings.undo")} }
+                    }
+                }
+
+                div { class: "modal-actions",
+                    button { onclick: move |_| on_close.call(()), {t(lang, "dialog.close")} }
+                }
+            }
+        }
+    }
+}
+
+/// A setting that is on or off, said in words as well as by its state: the label, then "On" or "Off".
+#[component]
+fn Switch(
+    id: &'static str,
+    label: String,
+    on: bool,
+    on_word: String,
+    off_word: String,
+    onclick: EventHandler<MouseEvent>,
+) -> Element {
+    let state = if on { &on_word } else { &off_word };
+    rsx! {
+        button {
+            class: "settings-switch",
+            id: "{id}",
+            role: "switch",
+            "aria-checked": "{on}",
+            onclick: move |event| onclick.call(event),
+            "{label}: {state}"
+        }
+    }
+}
+
+/// A question asked inside the dialog, with its two answers. The safe one is the second, and has focus.
+#[component]
+fn Question(
+    text: String,
+    yes: String,
+    no: String,
+    on_yes: EventHandler<()>,
+    on_no: EventHandler<()>,
+) -> Element {
+    rsx! {
+        div { class: "settings-question", role: "group", "aria-label": "{text}",
+            p { "{text}" }
+            div { class: "modal-actions",
+                button { onclick: move |_| on_yes.call(()), "{yes}" }
+                button { autofocus: true, onclick: move |_| on_no.call(()), "{no}" }
+            }
+        }
+    }
+}
+
+fn count_words(lang: Locale, count: usize) -> String {
+    match count {
+        0 => t(lang, "settings.recent.empty").to_string(),
+        1 => t(lang, "settings.recent.count_one").to_string(),
+        n => t_args(
+            lang,
+            "settings.recent.count_many",
+            &[("count", &n.to_string())],
+        ),
+    }
+}
+
+/// "omriss will forget 3 files…": the sentence for one file, or for many.
+fn forget_words(lang: Locale, one: &'static str, many: &'static str, count: usize) -> String {
+    if count == 1 {
+        t(lang, one).to_string()
+    } else {
+        t_args(lang, many, &[("count", &count.to_string())])
+    }
+}
+
+fn done_words(lang: Locale, done: SettingsDone) -> String {
+    t(
+        lang,
+        match done {
+            SettingsDone::Cleared => "settings.recent.cleared",
+            SettingsDone::TurnedOff => "settings.recent.turned_off",
+            SettingsDone::Reset => "settings.reset.done",
+        },
+    )
+    .to_string()
+}
+
+#[cfg(test)]
+mod tests;

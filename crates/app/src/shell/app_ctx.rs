@@ -41,6 +41,8 @@ pub(crate) enum Modal {
     OpenError {
         failure: OpenFailure,
     },
+    /// The Settings dialog (RFC-083 §15). Nothing is pending in it: every choice is used and saved at once.
+    Settings,
 }
 
 // ── AppCtx ───────────────────────────────────────────────────────────────────
@@ -72,6 +74,11 @@ pub(crate) struct AppCtx {
     pub settings: Signal<SettingsStore>,
     /// What the user has been told about their settings and has not dismissed (§10.6).
     pub notices: Signal<Vec<SettingsNotice>>,
+    /// Whether long lines wrap (RFC-083 §15 item 2). Read from the settings at start and changed only by the
+    /// dialog, like the map's state: the screen does not follow a file read later (§13.2).
+    pub wrap: Signal<bool>,
+    /// What the Settings dialog's Undo would put back; empty when it is closed (RFC-083 §15 items 2, 5).
+    pub settings_undo: Signal<Option<crate::shell::settings_dialog::SettingsUndo>>,
 }
 
 impl AppCtx {

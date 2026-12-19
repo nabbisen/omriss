@@ -110,15 +110,31 @@ impl SettingsNotice {
 /// instead (the whole recent list) would write over what another process saved meanwhile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SettingChange {
-    /// A file was opened: it goes to the front of the recent files list.
+    /// A file was opened: it goes to the front of the recent files list, unless remembering is off.
     Opened(String),
-    // The settings dialog (RFC-083) changes these two; until it exists only the tests do.
+    // Text size is item 10's (RFC-080); until it exists only the tests change it.
     #[allow(dead_code)]
     FontSize(u8),
-    #[allow(dead_code)]
     LineWrap(bool),
     DocumentMap(bool),
     Language(String),
+    /// "Same as my computer": no language is chosen, and the one detected at start is used (§10.7).
+    FollowComputer,
+    /// Remember recently opened files, or not (RFC-083 §15 item 2). It changes this one setting; the
+    /// list is cleared by [`SettingChange::ClearRecent`], which the dialog makes with it when the
+    /// user turns remembering off (the confirmation says so).
+    RememberRecent(bool),
+    /// Forget the recent files: the list is empty.
+    ClearRecent,
+    /// Put this list back (Undo of a clear, from the dialog the clear was made in). The one change
+    /// that sets the whole list: it is the user's own list, kept in this session until the dialog closes.
+    RestoreRecent(Vec<String>),
+    /// A disclosure of the Settings dialog is left open or closed. By its name, so that a name this
+    /// build does not know, and one another omriss window opened, are kept.
+    Disclosure {
+        name: String,
+        open: bool,
+    },
 }
 
 impl SettingChange {
@@ -138,18 +154,41 @@ impl SettingChange {
             SettingChange::FontSize(_) => SettingValue::FontSize,
             SettingChange::LineWrap(_) => SettingValue::LineWrap,
             SettingChange::DocumentMap(_) => SettingValue::DocumentMap,
-            SettingChange::Language(_) => SettingValue::Language,
+            SettingChange::Language(_) | SettingChange::FollowComputer => SettingValue::Language,
+            SettingChange::RememberRecent(_) => SettingValue::RememberRecent,
+            SettingChange::ClearRecent | SettingChange::RestoreRecent(_) => {
+                SettingValue::RecentFiles
+            }
+            SettingChange::Disclosure { .. } => SettingValue::Disclosures,
         }
     }
 
     pub(crate) fn apply(&self, settings: &mut AppSettings) {
         let before = settings.clone();
         match self {
-            SettingChange::Opened(path) => settings.push_recent(path),
+            // While remembering is off nothing is recorded (§15 item 2): the file is not listed.
+            SettingChange::Opened(path) => {
+                if settings.remember_recent {
+                    settings.push_recent(path);
+                }
+            }
             SettingChange::FontSize(size) => settings.font_size = *size,
             SettingChange::LineWrap(wrap) => settings.line_wrap = *wrap,
             SettingChange::DocumentMap(visible) => settings.document_map_visible = *visible,
             SettingChange::Language(tag) => settings.language = Some(tag.clone()),
+            SettingChange::FollowComputer => settings.language = None,
+            SettingChange::RememberRecent(on) => settings.remember_recent = *on,
+            SettingChange::ClearRecent => settings.recent_files.clear(),
+            SettingChange::RestoreRecent(list) => {
+                settings.recent_files = list.clone();
+                settings.recent_files.truncate(super::MAX_RECENT);
+            }
+            SettingChange::Disclosure { name, open } => {
+                settings.open_disclosures.retain(|n| n != name);
+                if *open {
+                    settings.open_disclosures.push(name.clone());
+                }
+            }
         }
         debug_assert!(
             only_differs_in(&before, settings, self.touches()),
@@ -393,6 +432,42 @@ impl SettingsStore {
                 self.pending
                     .retain(|c| !matches!(c, SettingChange::Opened(p) if p == path));
             }
+            // One disclosure's last choice is its choice; another's is another.
+            SettingChange::Disclosure { name, .. } => {
+                self.pending.retain(
+                    |c| !matches!(c, SettingChange::Disclosure { name: n, .. } if n == name),
+                );
+            }
+            // A clear, or a list put back, makes what was listed before it no longer matter; the
+            // changes in order do the rest.
+            SettingChange::ClearRecent | SettingChange::RestoreRecent(_) => {
+                self.pending.retain(|c| {
+                    !matches!(
+                        c,
+                        SettingChange::Opened(_)
+                            | SettingChange::ClearRecent
+                            | SettingChange::RestoreRecent(_)
+                    )
+                });
+            }
+            // Turned off: what was waiting to be listed is not to be (nothing is recorded while it is
+            // off). Turned on again, the files opened in between are not listed either.
+            SettingChange::RememberRecent(on) => {
+                let on = *on;
+                self.pending.retain(|c| {
+                    !matches!(c, SettingChange::RememberRecent(_))
+                        && (on || !matches!(c, SettingChange::Opened(_)))
+                });
+            }
+            // Language is one setting with two changes: the later one is the choice.
+            SettingChange::Language(_) | SettingChange::FollowComputer => {
+                self.pending.retain(|c| {
+                    !matches!(
+                        c,
+                        SettingChange::Language(_) | SettingChange::FollowComputer
+                    )
+                });
+            }
             other => {
                 let kind = std::mem::discriminant(other);
                 self.pending.retain(|c| std::mem::discriminant(c) != kind);
@@ -439,6 +514,8 @@ fn copy_value(to: &mut AppSettings, from: &AppSettings, which: SettingValue) {
         SettingValue::LineWrap => to.line_wrap = from.line_wrap,
         SettingValue::DocumentMap => to.document_map_visible = from.document_map_visible,
         SettingValue::Language => to.language = from.language.clone(),
+        SettingValue::RememberRecent => to.remember_recent = from.remember_recent,
+        SettingValue::Disclosures => to.open_disclosures = from.open_disclosures.clone(),
     }
 }
 
@@ -460,6 +537,14 @@ fn toml_value(settings: &AppSettings, which: SettingValue) -> Option<Value> {
         SettingValue::LineWrap => Value::from(settings.line_wrap),
         SettingValue::DocumentMap => Value::from(settings.document_map_visible),
         SettingValue::Language => Value::from(settings.language.as_deref()?),
+        SettingValue::RememberRecent => Value::from(settings.remember_recent),
+        SettingValue::Disclosures => Value::Array(
+            settings
+                .open_disclosures
+                .iter()
+                .map(String::as_str)
+                .collect(),
+        ),
     })
 }
 
@@ -513,12 +598,14 @@ fn restore_style(original: &str, mut edited: String) -> String {
 }
 
 /// Every setting this version has: what a new file holds.
-const EVERY: [SettingValue; 5] = [
+const EVERY: [SettingValue; 7] = [
     SettingValue::RecentFiles,
     SettingValue::FontSize,
     SettingValue::LineWrap,
     SettingValue::DocumentMap,
     SettingValue::Language,
+    SettingValue::RememberRecent,
+    SettingValue::Disclosures,
 ];
 
 /// The text of a new settings file: every setting this version has.
@@ -547,6 +634,14 @@ pub(crate) fn write_settings(path: &std::path::Path, settings: &AppSettings) -> 
 
 #[cfg(test)]
 impl SettingsStore {
+    /// A store that holds `settings` and writes nowhere: what the layout check starts a view with.
+    pub(crate) fn holding(settings: AppSettings) -> Self {
+        Self {
+            settings,
+            ..Self::default()
+        }
+    }
+
     /// From now on every write fails (a full disk, say), whatever the system.
     pub(crate) fn fail_writes(&mut self) {
         self.writer = |_, _| Err(io::Error::new(io::ErrorKind::PermissionDenied, "a test"));

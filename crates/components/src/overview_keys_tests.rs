@@ -80,6 +80,7 @@ fn page() -> Element {
                     on_save_as: move |()| {},
                     search_available: true,
                     on_search: move |()| {},
+                    on_settings: move |()| {},
                 }
                 DocumentSurfaces {
                     class: "body", session, draft, status,

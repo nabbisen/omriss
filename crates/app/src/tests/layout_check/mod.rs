@@ -205,6 +205,48 @@ fn assert_fails_on_spacing_that_cuts_text_off() {
     );
 }
 
+/// RFC-083 §15 item 2: the setting is real. With "Wrap long lines" off a long line stays on one line and
+/// the field scrolls sideways (the measurement says so, and excuses it); with it on, **nothing scrolls**.
+/// Without this the layout check would pass whether the setting did anything or not.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_wrap_wraps_and_no_wrap_scrolls() {
+    let work = Work::new();
+    for (wrapping, scrolling, marker) in [
+        ("writing", "writing-no-wrap", "scrolls textarea.body-editor"),
+        ("file-text", "file-text-no-wrap", "scrolls pre.raw-pre"),
+        (
+            "json-value",
+            "json-value-no-wrap",
+            "scrolls textarea.structured-value-input",
+        ),
+    ] {
+        for locale in Locale::ALL {
+            let measured = |name: &str| {
+                let view = views().into_iter().find(|v| v.name == name).expect(name);
+                let markup = render(&view, *locale, work.path());
+                measure(work.path(), &page(&markup, *locale, CSS), WINDOWS[1])
+            };
+            let on = measured(wrapping);
+            let off = measured(scrolling);
+            assert!(on.findings.is_empty(), "{wrapping}: {:?}", on.findings);
+            assert!(
+                on.excused.iter().all(|e| !e.starts_with("scrolls")),
+                "{wrapping} ({}): wraps, and so does not scroll: {:?}",
+                locale.tag(),
+                on.excused
+            );
+            assert!(off.findings.is_empty(), "{scrolling}: {:?}", off.findings);
+            assert!(
+                off.excused.iter().any(|e| e.starts_with(marker)),
+                "{scrolling} ({}): the line stays on one line and the field scrolls: {:?}",
+                locale.tag(),
+                off.excused
+            );
+        }
+    }
+}
+
 // ── compare ────────────────────────────────────────────────────────────────
 
 /// Where a page is kept by `dump_the_pages`: `<view>.<language>.html`.

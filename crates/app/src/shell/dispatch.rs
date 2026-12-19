@@ -15,6 +15,7 @@ use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save
 use crate::shell::app_ctx::{
     AppCtx, change_settings, commit_pending, leave_raw_guarded, sync_draft,
 };
+use crate::shell::settings_dialog::open_settings;
 use crate::storage::settings::SettingChange;
 use omriss_components::draft_sync::{self, Before};
 use omriss_components::{Direction, HistoryKey, OverviewKey, act_on_history, act_on_overview, go};
@@ -78,6 +79,7 @@ pub(crate) fn dispatch(command: Command, ctx: AppCtx) {
         Command::ToggleDocumentMap => toggle_document_map(ctx),
         Command::Search => search(ctx),
         Command::DocumentStatistics => show_statistics(ctx),
+        Command::Settings => open_settings(ctx),
         Command::QuickActions => {
             let mut palette_open = ctx.palette_open;
             let open = !*palette_open.read();

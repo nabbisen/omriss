@@ -16,8 +16,8 @@ use omriss_ui::i18n::{Locale, t};
 
 use crate::test_texts::{Rendered, elements_of_settled};
 use crate::{
-    ConfirmDeleteDialog, ErrorDialog, ExtModifiedDialog, SectionTitleAction, SectionTitleDialog,
-    UnsavedDialog,
+    ConfirmDeleteDialog, Disclosure, ErrorDialog, ExtModifiedDialog, LanguageChoice,
+    SectionTitleAction, SectionTitleDialog, SettingsDialog, SettingsView, UnsavedDialog,
 };
 
 /// The labels (catalog keys) of the choices that can lose text: danger, never primary.
@@ -45,9 +45,13 @@ enum Dialog {
     ErrorWithRecovery,
     /// An error with only its Close button.
     ErrorPlain,
+    /// The Settings dialog, every disclosure open. Nothing it forgets is the user's text (a list of
+    /// names, which a button can bring back), so none of its buttons is danger; and none is primary,
+    /// because the dialog has no one choice to make (RFC-083 §15).
+    Settings,
 }
 
-const DIALOGS: [Dialog; 9] = [
+const DIALOGS: [Dialog; 10] = [
     Dialog::Unsaved,
     Dialog::ExtModified,
     Dialog::ConfirmDelete,
@@ -57,6 +61,7 @@ const DIALOGS: [Dialog; 9] = [
     Dialog::SectionTitle(SectionTitleAction::Rename),
     Dialog::ErrorWithRecovery,
     Dialog::ErrorPlain,
+    Dialog::Settings,
 ];
 
 thread_local! {
@@ -94,6 +99,22 @@ fn host() -> Element {
                 secondary_label: Some("Save As".to_string()),
                 on_dismiss: |_| {},
                 on_secondary: Some(EventHandler::new(|_| {})),
+            }
+        },
+        Dialog::Settings => rsx! {
+            SettingsDialog {
+                locale,
+                view: SettingsView {
+                    language: LanguageChoice::Computer,
+                    detected: Locale::En,
+                    wrap: true,
+                    remember: true,
+                    recent_count: 2,
+                    open: vec![Disclosure::LineWrapping, Disclosure::RecentFiles],
+                    done: None,
+                },
+                on_event: |_| {},
+                on_close: |()| {},
             }
         },
         Dialog::ErrorPlain => rsx! {
@@ -205,5 +226,17 @@ fn the_unsaved_dialog_keeps_save_primary_and_the_disk_dialog_has_no_primary_at_a
                 .iter()
                 .all(|b| !is_primary(b))
         );
+    }
+}
+
+#[test]
+fn the_settings_dialog_has_no_primary_choice_and_no_danger_one() {
+    for lang in [Locale::En, Locale::Ja] {
+        let all = buttons(Dialog::Settings, lang);
+        assert!(all.len() >= 5, "{all:?}");
+        for b in &all {
+            assert!(!is_primary(b), "{:?} is primary ({lang:?})", b.text);
+            assert!(!is_danger(b), "{:?} is danger ({lang:?})", b.text);
+        }
     }
 }

@@ -91,6 +91,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("dialog.section_title.placeholder", "Section title\u{2026}"),
     ("dialog.section_title.rename.confirm", "Rename"),
     ("dialog.section_title.rename.title", "Rename Section"),
+    (
+        "dialog.settings.intro",
+        "What you choose here is used and saved at once.",
+    ),
     ("dialog.split.cancel", "Cancel"),
     ("dialog.split.confirm", "Add"),
     ("dialog.split.placeholder", "New section title\u{2026}"),
@@ -426,6 +430,16 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "search.unavailable",
         "Search is available after opening a document.",
     ),
+    ("settings.changed", "{count} changed"),
+    ("settings.changed.label", "{count} changed from the default"),
+    (
+        "settings.language.computer",
+        "Same as my computer (currently: {language})",
+    ),
+    (
+        "settings.name.disclosures",
+        "which parts of the Settings window are open",
+    ),
     (
         "settings.name.document_map",
         "whether the Document Map is shown",
@@ -434,6 +448,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.name.language", "the language"),
     ("settings.name.line_wrap", "line wrapping"),
     ("settings.name.recent_files", "the recent files list"),
+    (
+        "settings.name.remember_recent",
+        "whether recent files are remembered",
+    ),
     (
         "settings.name.some_recent_files",
         "some entries of the recent files list",
@@ -475,6 +493,65 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "settings.notice.unreadable_set_aside",
         "Your settings file could not be read, so omriss set it aside. The old file is kept as {backup}.",
     ),
+    ("settings.off", "Off"),
+    ("settings.on", "On"),
+    ("settings.recent.clear", "Clear the list"),
+    (
+        "settings.recent.clear_ask_many",
+        "omriss will forget {count} files. The files themselves are not touched.",
+    ),
+    (
+        "settings.recent.clear_ask_one",
+        "omriss will forget 1 file. The file itself is not touched.",
+    ),
+    ("settings.recent.cleared", "The list was cleared."),
+    (
+        "settings.recent.count_many",
+        "{count} files are in the list.",
+    ),
+    ("settings.recent.count_one", "1 file is in the list."),
+    ("settings.recent.empty", "The list is empty."),
+    (
+        "settings.recent.help",
+        "The list is kept on this computer, in your settings file, as the paths of the files. While this is off, omriss does not write a list.",
+    ),
+    ("settings.recent.keep", "Keep the list"),
+    (
+        "settings.recent.off_ask_many",
+        "Turning this off also clears the list: omriss will forget {count} files. The files themselves are not touched.",
+    ),
+    (
+        "settings.recent.off_ask_one",
+        "Turning this off also clears the list: omriss will forget 1 file. The file itself is not touched.",
+    ),
+    ("settings.recent.off_no", "Keep remembering"),
+    ("settings.recent.off_yes", "Turn off and clear the list"),
+    ("settings.recent.remember", "Remember recently opened files"),
+    ("settings.recent.title", "Recent files"),
+    (
+        "settings.recent.turned_off",
+        "Recent files are no longer remembered, and the list was cleared.",
+    ),
+    ("settings.reset", "Reset to defaults"),
+    ("settings.reset.ask", "These settings will change:"),
+    ("settings.reset.done", "The settings were reset."),
+    (
+        "settings.reset.language",
+        "Language: the same as my computer",
+    ),
+    ("settings.reset.no", "Keep my settings"),
+    (
+        "settings.reset.nothing",
+        "Every setting here is at its default.",
+    ),
+    (
+        "settings.reset.recent_kept",
+        "Your list of recent files is not cleared.",
+    ),
+    ("settings.reset.remember", "Recent files: remembered"),
+    ("settings.reset.wrap", "Line wrapping: on"),
+    ("settings.reset.yes", "Reset these settings"),
+    ("settings.undo", "Undo"),
     (
         "settings.why.no_folder",
         "this computer has no folder for settings",
@@ -488,6 +565,12 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "the computer would not write the file",
     ),
     ("settings.why.storage_full", "the disk is full"),
+    (
+        "settings.wrap.help",
+        "On: a long line continues on the next line. Off: a long line stays on one line, and you scroll sideways to read it.",
+    ),
+    ("settings.wrap.title", "Line wrapping"),
+    ("settings.wrap.wrap", "Wrap long lines"),
     (
         "stats.message.sections",
         "{words} words \u{b7} {count} sections",

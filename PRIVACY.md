@@ -22,10 +22,15 @@ to us or to any third party. There is no server to send it to.
 omriss stores two things locally, and only locally:
 
 - **Your preferences** — font size, line wrap, whether the Document Map is
-  shown, and the language you chose (if you did).
+  shown, the language you chose (if you did), whether recently opened files are
+  remembered, and which parts of the Settings dialog you left open.
 - **Your recently opened files** — their full paths, so the list can be shown
   when you reopen the app. These paths may include your user name and your
-  document names.
+  document names. **You can turn this off:** in Settings, under Recent files,
+  switch "Remember recently opened files" off. omriss then clears the list
+  (it asks first, and says how many files it will forget), records no path from
+  then on, and writes no list. "Clear the list" there empties the list and keeps
+  remembering.
 
 Both live in a single plain-text file on your own device:
 
@@ -39,7 +44,8 @@ You can delete that file at any time. omriss will start again with its defaults
 and an empty recent-files list. If omriss could not read the file, it keeps the old
 one beside it as `settings.toml.bak` (or `settings.toml.bak.2` and so on, if that
 happens again before you close omriss) and tells you; those copies hold the same
-paths, so delete them too if you want them gone. Nothing is kept anywhere else.
+paths, **and clearing the list or turning remembering off does not change them**, so
+delete them too if you want them gone. Nothing is kept anywhere else.
 
 Documents you edit are read from, and written to, exactly the paths you choose.
 omriss never copies them elsewhere and never scans your filesystem.

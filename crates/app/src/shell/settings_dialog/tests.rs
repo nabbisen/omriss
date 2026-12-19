@@ -1,0 +1,313 @@
+//! RFC-083 §15, level 2: each choice in the Settings dialog does what it says, is used and saved at once,
+//! and can be undone from the dialog until another choice is made or the dialog closes.
+//!
+//! Each is run through [`handle_settings_event`] against a mounted context whose settings store holds a
+//! known state; what the user would see (the language, the wrapping, the lists) and what is saved (the
+//! store) are read back.
+
+use std::cell::Cell;
+
+use dioxus::dioxus_core::NoOpMutations;
+use dioxus::prelude::*;
+use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
+use omriss_ui::EditorSession;
+use omriss_ui::i18n::Locale;
+
+use super::{close_settings, handle_settings_event, open_settings, settings_view};
+use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
+use crate::storage::settings::{AppSettings, SettingChange, SettingsStore};
+
+thread_local! {
+    static CTX: Cell<Option<AppCtx>> = const { Cell::new(None) };
+    static START: Cell<Option<(Locale, bool)>> = const { Cell::new(None) };
+}
+
+fn recent() -> Vec<String> {
+    vec!["/a.md".into(), "/b.md".into(), "/c.md".into()]
+}
+
+fn host() -> Element {
+    let (locale, wrap) = START.with(Cell::get).expect("a start");
+    let settings = AppSettings {
+        recent_files: recent(),
+        line_wrap: wrap,
+        language: (locale == Locale::Ja).then(|| "ja".to_string()),
+        ..AppSettings::default()
+    };
+    let store = SettingsStore::holding(settings);
+    let ctx = AppCtx {
+        session: use_signal(EditorSession::new_empty),
+        draft: use_signal(String::new),
+        status: use_signal(String::new),
+        selected_card: use_signal(|| 0),
+        modal: use_signal(Modal::default),
+        recent_files: use_signal(recent),
+        locale: use_signal(|| locale),
+        map_visible: use_signal(|| true),
+        search_open: use_signal(|| false),
+        search_epoch: use_signal(|| 0),
+        palette_open: use_signal(|| false),
+        preview_open: use_signal(|| false),
+        settings: use_signal(|| store),
+        notices: use_signal(Vec::new),
+        wrap: use_signal(|| wrap),
+        settings_undo: use_signal(|| None),
+    };
+    CTX.with(|c| c.set(Some(ctx)));
+    rsx! {}
+}
+
+/// Runs `body` with a mounted context that starts in `locale`, with wrapping `wrap`.
+fn with_ctx(locale: Locale, wrap: bool, body: impl FnOnce(AppCtx)) {
+    START.with(|s| s.set(Some((locale, wrap))));
+    let mut dom = VirtualDom::new(host);
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut NoOpMutations);
+    let ctx = CTX.with(Cell::get).expect("mounted");
+    dom.in_scope(ScopeId::ROOT, || body(ctx));
+}
+
+fn list(ctx: AppCtx) -> Vec<String> {
+    ctx.settings.peek().settings().recent_files.clone()
+}
+
+fn view(ctx: AppCtx) -> SettingsView {
+    settings_view(ctx)
+}
+
+#[test]
+fn opening_shows_the_dialog_with_nothing_to_undo_and_closing_takes_the_way_back() {
+    with_ctx(Locale::En, true, |ctx| {
+        open_settings(ctx);
+        assert_eq!(*ctx.modal.peek(), Modal::Settings);
+        assert_eq!(view(ctx).done, None);
+        handle_settings_event(SettingsEvent::ClearRecent, ctx);
+        assert_eq!(view(ctx).done, Some(SettingsDone::Cleared));
+        close_settings(ctx);
+        assert_eq!(*ctx.modal.peek(), Modal::None);
+        open_settings(ctx);
+        assert_eq!(
+            view(ctx).done,
+            None,
+            "a dialog that was closed undoes nothing"
+        );
+        // And a dialog that is not open is not closed over another one.
+        let mut modal = ctx.modal;
+        modal.set(Modal::UnsavedBeforeNew);
+        close_settings(ctx);
+        assert_eq!(*ctx.modal.peek(), Modal::UnsavedBeforeNew);
+    });
+}
+
+#[test]
+fn closing_alone_and_opening_alone_each_take_the_way_back() {
+    with_ctx(Locale::En, true, |ctx| {
+        open_settings(ctx);
+        handle_settings_event(SettingsEvent::ClearRecent, ctx);
+        close_settings(ctx);
+        assert_eq!(view(ctx).done, None, "closing takes it");
+        // Opened by something that left an undo behind (the slot is the context's, not the dialog's).
+        let mut slot = ctx.settings_undo;
+        slot.set(Some(super::SettingsUndo::Cleared(recent())));
+        open_settings(ctx);
+        assert_eq!(view(ctx).done, None, "opening takes it too");
+    });
+}
+
+#[test]
+fn the_view_says_what_is_in_effect() {
+    with_ctx(Locale::Ja, false, |ctx| {
+        let v = view(ctx);
+        assert_eq!(v.language, LanguageChoice::Chosen(Locale::Ja));
+        assert!(!v.wrap && v.remember);
+        assert_eq!(v.recent_count, 3);
+        assert!(v.open.is_empty());
+        assert_eq!(v.changed_in(Disclosure::LineWrapping), 1);
+        assert_eq!(v.changed_in(Disclosure::RecentFiles), 0);
+    });
+    with_ctx(Locale::En, true, |ctx| {
+        assert_eq!(view(ctx).language, LanguageChoice::Computer);
+    });
+}
+
+#[test]
+fn a_language_is_used_at_once_and_saved_and_the_computers_is_a_choice_too() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(
+            SettingsEvent::Language(LanguageChoice::Chosen(Locale::Ja)),
+            ctx,
+        );
+        assert_eq!(*ctx.locale.peek(), Locale::Ja);
+        assert_eq!(
+            ctx.settings.peek().settings().language.as_deref(),
+            Some("ja")
+        );
+        handle_settings_event(SettingsEvent::Language(LanguageChoice::Computer), ctx);
+        assert_eq!(*ctx.locale.peek(), crate::locale::detect_locale());
+        assert_eq!(ctx.settings.peek().settings().language, None);
+        assert_eq!(view(ctx).language, LanguageChoice::Computer);
+    });
+}
+
+#[test]
+fn wrapping_is_used_at_once_and_saved() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::Wrap(false), ctx);
+        assert!(!*ctx.wrap.peek());
+        assert!(!ctx.settings.peek().settings().line_wrap);
+        assert!(!view(ctx).wrap);
+        handle_settings_event(SettingsEvent::Wrap(true), ctx);
+        assert!(*ctx.wrap.peek());
+        assert!(ctx.settings.peek().settings().line_wrap);
+    });
+}
+
+#[test]
+fn clearing_the_list_forgets_the_files_and_undo_puts_them_back() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::ClearRecent, ctx);
+        assert!(list(ctx).is_empty());
+        assert!(
+            ctx.recent_files.peek().is_empty(),
+            "the Welcome list follows"
+        );
+        assert!(
+            ctx.settings.peek().settings().remember_recent,
+            "still remembering"
+        );
+        assert_eq!(view(ctx).done, Some(SettingsDone::Cleared));
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(list(ctx), recent());
+        assert_eq!(view(ctx).done, None, "undone once");
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(list(ctx), recent(), "nothing more to undo");
+    });
+}
+
+#[test]
+fn turning_remembering_off_clears_the_list_with_it_and_undo_brings_both_back() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::RememberOff, ctx);
+        assert!(!ctx.settings.peek().settings().remember_recent);
+        assert!(list(ctx).is_empty());
+        assert!(ctx.recent_files.peek().is_empty());
+        assert_eq!(view(ctx).done, Some(SettingsDone::TurnedOff));
+        assert_eq!(view(ctx).changed_in(Disclosure::RecentFiles), 1);
+        // Nothing is recorded while it is off.
+        change_settings(ctx, SettingChange::Opened("/new.md".into()));
+        assert!(list(ctx).is_empty());
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert!(ctx.settings.peek().settings().remember_recent);
+        assert_eq!(list(ctx), recent());
+        assert_eq!(
+            *ctx.recent_files.peek(),
+            Vec::<String>::new(),
+            "files that do not exist are not shown"
+        );
+    });
+}
+
+#[test]
+fn turning_it_on_again_starts_an_empty_list_that_fills_as_files_open() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::RememberOff, ctx);
+        handle_settings_event(SettingsEvent::RememberOn, ctx);
+        assert!(ctx.settings.peek().settings().remember_recent);
+        assert!(list(ctx).is_empty());
+        change_settings(ctx, SettingChange::Opened("/new.md".into()));
+        assert_eq!(list(ctx), vec!["/new.md"]);
+    });
+}
+
+#[test]
+fn a_reset_changes_what_differs_names_nothing_else_and_never_clears_the_list() {
+    with_ctx(Locale::Ja, false, |ctx| {
+        handle_settings_event(SettingsEvent::RememberOff, ctx);
+        // The list was cleared by that, which is not the reset's doing: put it back to see.
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        handle_settings_event(SettingsEvent::Wrap(false), ctx);
+        handle_settings_event(
+            SettingsEvent::Disclosure(Disclosure::RecentFiles, true),
+            ctx,
+        );
+        let before = list(ctx);
+        assert_eq!(
+            view(ctx).reset_would_change(),
+            vec!["settings.reset.language", "settings.reset.wrap"]
+        );
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        let s = ctx.settings.peek().settings().clone();
+        assert_eq!(s.language, None);
+        assert!(s.line_wrap && s.remember_recent);
+        assert_eq!(*ctx.locale.peek(), crate::locale::detect_locale());
+        assert!(*ctx.wrap.peek());
+        assert_eq!(list(ctx), before, "a reset does not clear the list");
+        assert_eq!(
+            s.open_disclosures,
+            vec!["recent_files"],
+            "nor close what is open"
+        );
+        assert!(view(ctx).reset_would_change().is_empty());
+        assert_eq!(view(ctx).done, Some(SettingsDone::Reset));
+    });
+}
+
+#[test]
+fn undo_after_a_reset_puts_back_the_language_the_wrapping_and_the_remembering() {
+    with_ctx(Locale::Ja, false, |ctx| {
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(*ctx.locale.peek(), Locale::Ja);
+        assert_eq!(
+            ctx.settings.peek().settings().language.as_deref(),
+            Some("ja")
+        );
+        assert!(!*ctx.wrap.peek());
+        assert!(!ctx.settings.peek().settings().line_wrap);
+        assert_eq!(view(ctx).done, None);
+    });
+}
+
+#[test]
+fn another_choice_takes_the_undo_away_but_opening_a_disclosure_does_not() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::ClearRecent, ctx);
+        handle_settings_event(
+            SettingsEvent::Disclosure(Disclosure::LineWrapping, true),
+            ctx,
+        );
+        assert_eq!(
+            view(ctx).done,
+            Some(SettingsDone::Cleared),
+            "a disclosure is not a choice about a setting"
+        );
+        handle_settings_event(SettingsEvent::Wrap(false), ctx);
+        assert_eq!(
+            view(ctx).done,
+            None,
+            "Undo would put back what a later choice changed"
+        );
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert!(list(ctx).is_empty(), "so Undo does nothing now");
+    });
+}
+
+#[test]
+fn a_disclosure_left_open_is_remembered_by_name_and_shown_open() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(
+            SettingsEvent::Disclosure(Disclosure::RecentFiles, true),
+            ctx,
+        );
+        assert_eq!(view(ctx).open, vec![Disclosure::RecentFiles]);
+        assert_eq!(
+            ctx.settings.peek().settings().open_disclosures,
+            vec!["recent_files"]
+        );
+        handle_settings_event(
+            SettingsEvent::Disclosure(Disclosure::RecentFiles, false),
+            ctx,
+        );
+        assert!(view(ctx).open.is_empty());
+    });
+}

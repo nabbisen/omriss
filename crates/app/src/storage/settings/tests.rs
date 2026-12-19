@@ -930,7 +930,7 @@ mod one_reader_one_writer {
         for (file, needle) in [
             ("shell/actions.rs", "change_settings(ctx"),
             ("shell/dispatch.rs", "change_settings(ctx"),
-            ("shell/app.rs", "change_settings(ctx"),
+            ("shell/settings_dialog.rs", "change_settings(ctx"),
         ] {
             assert!(
                 files_with(needle).contains(&file.to_string()),
@@ -1788,7 +1788,7 @@ mod round_four {
             // A change of one setting that is none of the wrong ones.
             let update = store.update(SettingChange::DocumentMap(false));
             assert!(update.saved, "{label}: {update:?}");
-            assert_eq!(update.written.len(), 5, "{label}: {:?}", update.written);
+            assert_eq!(update.written.len(), 7, "{label}: {:?}", update.written);
             apply_update(&mut notices, update);
             assert!(
                 !notices
@@ -2035,9 +2035,283 @@ mod round_four {
         let ctx = read(include_str!("../../shell/app_ctx.rs"));
         let count = |code: &str| code.matches(".settings()").count();
         assert_eq!(count(&main), 1, "the language, at start");
-        assert_eq!(count(&app), 2, "the map and the recent list, at start");
+        assert_eq!(
+            count(&app),
+            3,
+            "the map, the recent list and line wrapping, at start"
+        );
         assert_eq!(count(&actions), 1, "the recent list, after an open");
         assert_eq!(count(&dispatch), 0);
         assert_eq!(count(&ctx), 0);
+    }
+}
+
+// ── RFC-083 §15: what the Settings dialog changes ───────────────────────────
+
+mod dialog_settings {
+    use super::durable::scratch;
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn file(label: &str, text: &str) -> (PathBuf, PathBuf) {
+        let dir = scratch(label);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        fs::write(&path, text).unwrap();
+        (dir, path)
+    }
+
+    fn read(path: &std::path::Path) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    fn update(store: &mut SettingsStore, change: SettingChange) {
+        let done = store.update(change);
+        assert!(done.saved, "{done:?}");
+    }
+
+    #[test]
+    fn remembering_off_the_cleared_list_and_the_open_disclosures_survive_a_restart() {
+        let (dir, path) = file("round-trip", "recent_files = [\"/a.md\", \"/b.md\"]\n");
+        let (mut store, notices) = SettingsStore::load_at(Some(path.clone()));
+        assert!(notices.is_empty());
+        update(&mut store, SettingChange::RememberRecent(false));
+        update(&mut store, SettingChange::ClearRecent);
+        for name in ["line_wrapping", "recent_files"] {
+            update(
+                &mut store,
+                SettingChange::Disclosure {
+                    name: name.into(),
+                    open: true,
+                },
+            );
+        }
+        let text = read(&path);
+        assert!(text.contains("remember_recent = false"), "{text}");
+        assert!(
+            text.contains("recent_files = []"),
+            "no list is written: {text}"
+        );
+        assert!(
+            text.contains("open_disclosures = [\"line_wrapping\", \"recent_files\"]"),
+            "{text}"
+        );
+        let (again, notices) = SettingsStore::load_at(Some(path));
+        assert!(notices.is_empty(), "{notices:?}");
+        assert!(!again.settings().remember_recent);
+        assert!(again.settings().recent_files.is_empty());
+        assert_eq!(
+            again.settings().open_disclosures,
+            vec!["line_wrapping", "recent_files"]
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn while_remembering_is_off_an_opened_file_is_not_listed_and_when_on_it_is() {
+        let (dir, path) = file("off-records-nothing", "remember_recent = false\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut store, SettingChange::Opened("/a.md".into()));
+        assert!(store.settings().recent_files.is_empty());
+        assert!(
+            !read(&path).contains("a.md"),
+            "no path is written while it is off: {}",
+            read(&path)
+        );
+        update(&mut store, SettingChange::RememberRecent(true));
+        update(&mut store, SettingChange::Opened("/b.md".into()));
+        assert_eq!(store.settings().recent_files, vec!["/b.md"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_list_a_file_still_holds_is_not_shown_while_remembering_is_off() {
+        // The settings file is itself a path that exists.
+        let (dir, path) = file("hold-and-hide", "");
+        let here = path.to_str().unwrap().to_string();
+        let mut s = AppSettings::default();
+        s.recent_files = vec![here.clone()];
+        assert_eq!(s.valid_recent_files(), vec![here]);
+        s.remember_recent = false;
+        assert!(s.valid_recent_files().is_empty());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_cleared_list_comes_back_whole_and_only_as_the_list_it_was() {
+        let (dir, path) = file("clear-restore", "recent_files = [\"/a.md\", \"/b.md\"]\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut store, SettingChange::ClearRecent);
+        assert!(store.settings().recent_files.is_empty());
+        update(
+            &mut store,
+            SettingChange::RestoreRecent(vec!["/a.md".into(), "/b.md".into()]),
+        );
+        assert_eq!(store.settings().recent_files, vec!["/a.md", "/b.md"]);
+        assert!(
+            read(&path).contains("[\"/a.md\", \"/b.md\"]"),
+            "{}",
+            read(&path)
+        );
+        // The list is never longer than the list may be, whatever is put back.
+        let long: Vec<String> = (0..MAX_RECENT + 4).map(|n| format!("/f{n}.md")).collect();
+        update(&mut store, SettingChange::RestoreRecent(long));
+        assert_eq!(store.settings().recent_files.len(), MAX_RECENT);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn following_the_computer_removes_the_language_and_changes_nothing_else() {
+        let (dir, path) = file(
+            "follow",
+            "# mine\nfont_size = 22\nlanguage = \"ja\"\nfuture_key = \"from a newer omriss\"\n",
+        );
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut store, SettingChange::FollowComputer);
+        let text = read(&path);
+        assert!(!text.contains("language"), "{text}");
+        assert!(text.contains("# mine"), "{text}");
+        assert!(text.contains("font_size = 22"), "{text}");
+        assert!(
+            text.contains("future_key = \"from a newer omriss\""),
+            "{text}"
+        );
+        assert_eq!(store.settings().language, None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_disclosure_changes_only_its_own_name_and_keeps_the_names_it_does_not_know() {
+        let (dir, path) = file("names", "open_disclosures = [\"from_a_newer_omriss\"]\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path));
+        let set = |store: &mut SettingsStore, name: &str, open| {
+            update(
+                store,
+                SettingChange::Disclosure {
+                    name: name.into(),
+                    open,
+                },
+            )
+        };
+        set(&mut store, "recent_files", true);
+        set(&mut store, "recent_files", true);
+        assert_eq!(
+            store.settings().open_disclosures,
+            vec!["from_a_newer_omriss", "recent_files"],
+            "opened once, kept once"
+        );
+        set(&mut store, "recent_files", false);
+        assert_eq!(
+            store.settings().open_disclosures,
+            vec!["from_a_newer_omriss"]
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_wrong_value_for_either_is_named_and_what_else_the_file_says_is_used() {
+        for (wrong, which) in [
+            ("remember_recent = \"no\"", SettingValue::RememberRecent),
+            ("open_disclosures = 5", SettingValue::Disclosures),
+            ("open_disclosures = [1, \"x\"]", SettingValue::Disclosures),
+        ] {
+            let (dir, path) = file(
+                "wrong",
+                &format!("language = \"ja\"\nline_wrap = false\n{wrong}\n"),
+            );
+            let loaded = load_settings_file(&path, false);
+            assert_eq!(
+                loaded.outcome,
+                Outcome::Repaired { reset: vec![which] },
+                "{wrong}"
+            );
+            let s = loaded.settings;
+            assert!(s.remember_recent, "{wrong}: the default");
+            assert!(s.open_disclosures.is_empty(), "{wrong}: the default");
+            assert_eq!(s.language.as_deref(), Some("ja"), "{wrong}");
+            assert!(!s.line_wrap, "{wrong}");
+            // The file keeps what it said until this build writes that setting.
+            assert!(read(&path).contains(wrong), "{wrong}");
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn changes_that_could_not_be_written_are_written_in_order_over_what_another_window_saved() {
+        let (dir, path) = file("replay", "recent_files = [\"/theirs.md\"]\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        store.fail_writes();
+        store.update(SettingChange::RememberRecent(false));
+        store.update(SettingChange::ClearRecent);
+        assert_eq!(store.pending_len(), 2);
+        store.writes_work_again();
+        update(&mut store, SettingChange::LineWrap(false));
+        let (again, _) = SettingsStore::load_at(Some(path.clone()));
+        assert!(!again.settings().remember_recent);
+        assert!(again.settings().recent_files.is_empty(), "{}", read(&path));
+        assert!(!again.settings().line_wrap);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn turning_remembering_off_drops_the_files_that_were_waiting_to_be_listed() {
+        let (dir, path) = file("off-drops-pending", "");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        store.fail_writes();
+        store.update(SettingChange::Opened("/waiting.md".into()));
+        assert_eq!(store.pending_len(), 1);
+        store.update(SettingChange::RememberRecent(false));
+        assert_eq!(store.pending_len(), 1, "only the choice waits");
+        store.writes_work_again();
+        update(&mut store, SettingChange::ClearRecent);
+        assert!(!read(&path).contains("waiting.md"), "{}", read(&path));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_clear_makes_the_files_waiting_to_be_listed_not_matter_and_so_they_do_not_wait() {
+        let (dir, path) = file("clear-drops-pending", "");
+        let (mut store, _) = SettingsStore::load_at(Some(path));
+        store.fail_writes();
+        store.update(SettingChange::Opened("/waiting.md".into()));
+        store.update(SettingChange::Opened("/waiting-too.md".into()));
+        assert_eq!(store.pending_len(), 2);
+        store.update(SettingChange::ClearRecent);
+        assert_eq!(store.pending_len(), 1, "only the clear waits");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn each_new_change_touches_the_one_setting_it_names() {
+        let changes = [
+            (SettingChange::FollowComputer, SettingValue::Language),
+            (
+                SettingChange::RememberRecent(false),
+                SettingValue::RememberRecent,
+            ),
+            (SettingChange::ClearRecent, SettingValue::RecentFiles),
+            (
+                SettingChange::RestoreRecent(vec!["/a".into()]),
+                SettingValue::RecentFiles,
+            ),
+            (
+                SettingChange::Disclosure {
+                    name: "x".into(),
+                    open: true,
+                },
+                SettingValue::Disclosures,
+            ),
+        ];
+        for (change, which) in changes {
+            assert_eq!(change.touches(), which, "{change:?}");
+            // `apply` asserts it changes no other setting (a debug assertion, on in tests).
+            let mut s = AppSettings {
+                language: Some("ja".into()),
+                recent_files: vec!["/z".into()],
+                ..AppSettings::default()
+            };
+            change.apply(&mut s);
+        }
     }
 }

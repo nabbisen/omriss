@@ -86,6 +86,8 @@ commands! {
     Search => ("search.open", "search.title", true);
     /// Show the document's word and section counts in the status bar.
     DocumentStatistics => ("view.stats", "view.stats", true);
+    /// Open the Settings dialog (RFC-083 §15). It has no key until RFC-081 §12's set is built.
+    Settings => ("app.settings", "menu.settings", true);
     /// Open or close Quick Actions. Not listed in Quick Actions: choosing it there can
     /// do nothing useful (RFC-081 §8.4). Its key stays.
     QuickActions => ("palette.open", "palette.title", false);

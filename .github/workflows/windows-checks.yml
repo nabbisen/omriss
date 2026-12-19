@@ -203,6 +203,18 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/settings -Items settings
 
+      # The Settings dialog (RFC-083 §15, 0.19.0 item 9): opened by its button and by Quick Actions; the
+      # language, line wrapping and recent files changed in it, saved, and kept after a restart. A build
+      # without the dialog FAILS at its first step.
+      - name: The Settings dialog
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/settingsdialog -Items settingsdialog
+
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
       # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control.
       - name: Z undoes and Y redoes on every layout

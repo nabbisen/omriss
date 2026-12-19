@@ -2,7 +2,7 @@
 # RFC-083 §10: settings are never lost silently. Three damaged settings files, each started, read, used
 # and restarted in the real application:
 #
-#     bash scripts/gui/regress-settings.sh [damaged|repaired|unreadable]...      (all three by default)
+#     bash scripts/gui/regress-settings.sh [damaged|repaired|unreadable|dialog]...      (all four by default)
 #
 #   damaged     the file is not TOML. The notice says the old file is kept as settings.toml.bak, whose bytes are
 #               the damaged ones; opening a document and hiding the map (the two writes that used to destroy
@@ -17,12 +17,20 @@
 #               list (an earlier change that nothing later replaces) and the values it held; the notice becomes the
 #               one about the next start (RFC-083 §12.2, §13.2, §13.5). (Skipped when the user can read anything.)
 #
+#   dialog      the Settings dialog (RFC-083 section 15, 0.19.0 item 9), with real clicks and keys. Opened by its
+#               button and by Quick Actions; Escape closes it and the focus goes back to the button. "Wrap long
+#               lines" off makes a long line stay on one line (read from the field's own layout, through AT-SPI:
+#               the visual line that holds a character of it is the whole line, not a part), and the file says
+#               so. "Remember recently opened files" off asks first, says it clears the list, writes nothing
+#               before the answer, and then the list in the file is empty and Undo is offered. The language is
+#               used at once and kept. A restart keeps all three, and the disclosures left open are open again.
+#
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 LANG_WAS=$OMRISS_GUI_LANG
-cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(damaged repaired unreadable)
+cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(damaged repaired unreadable dialog)
 gui_init
 W="$OMRISS_GUI_WORK/settings"
 CONF="$OMRISS_GUI_WORK/xdg/config/omriss"
@@ -57,6 +65,87 @@ hide_the_map() {
   gui_wait_until "the map is hidden" gui_tree_has "Show Document Map"
 }
 
+# The visual line that holds a character of the long line, and the characters in all (atspi_first_line.py).
+line_width() { python3 -W ignore -I "$GUI_DIR/atspi_first_line.py" omriss entry "${1:-Edit section text}" | sed -n 's/^LINE=\([0-9]*\) .*/\1/p'; }
+settings_open() { gui_tree_has "[dialog] 'Settings"; }
+settings_closed() {
+  local t; t=$(gui_tree 2>/dev/null) || return 1
+  grep -qF -- "[button] 'Save" <<<"$t" && ! grep -qF -- "[dialog] 'Settings" <<<"$t"
+}
+open_settings() { gui_press button 'Settings'; gui_wait_until "the Settings dialog is open" settings_open; sleep 0.4; }
+
+dialog_case() {
+  local c=dialog
+  # One very long line, with nothing in it that a wrap could not take.
+  python3 -I -c "print('# Notes\n\n' + ' '.join(['word'] * 120) + '\n')" > "$W/long.md"
+  gui_launch "$W/long.md"
+  gui_wait_until "the page is there" gui_tree_has "Edit section text"
+  [ "$(line_width)" -lt 200 ] || fail "$c" "the long line wraps at the start" "its visual line is $(line_width) characters"
+  # 1. By its button: the dialog, the three choices of language, the focus inside it; Escape closes it.
+  open_settings
+  [ "$(gui_tree | grep -c "\[radio button\]")" = 3 ] || fail "$c" "English, Japanese and the computer's" "$(gui_tree | grep -c 'radio button') radio buttons"
+  gui_focused_within dialog 'Settings' || fail "$c" "the focus is inside the dialog" "$(gui_focused)"
+  gui_key Escape
+  gui_wait_until "the dialog is closed" settings_closed
+  gui_wait_until "the focus is back on the button" gui_focused_is button 'Settings'
+  result "$c" "button opens it; Escape closes it; the focus returns" "pass"
+  # 2. By Quick Actions.
+  gui_key ctrl+p
+  gui_wait_until "Quick Actions is open" gui_tree_has "[dialog] 'Quick Actions"
+  gui_key --delay 60 S e t t i n g s
+  sleep 0.5
+  gui_key Return
+  gui_wait_until "the Settings dialog is open" settings_open
+  gui_key Escape
+  gui_wait_until "the dialog is closed" settings_closed
+  result "$c" "Quick Actions opens it" "pass"
+  # 3. Line wrapping off: the line stays on one line, and the file says so.
+  open_settings
+  gui_press button 'Line wrapping'
+  gui_wait_until "the wrap switch is shown" gui_tree_has "[toggle button] 'Wrap long lines: On"
+  gui_press 'toggle button' 'Wrap long lines'
+  gui_wait_until "the switch says Off" gui_tree_has "[toggle button] 'Wrap long lines: Off"
+  gui_shot "settings-dialog-wrap-off"
+  gui_key Escape
+  gui_wait_until "the dialog is closed" settings_closed
+  gui_wait_until "the long line stays on one line" test "$(line_width)" -gt 500
+  gui_wait_until "line_wrap = false is in the file" grep -q 'line_wrap = false' "$SETTINGS"
+  result "$c" "wrapping off: one visual line of $(line_width) characters; the file says so" "pass"
+  # 4. Remembering off asks first (1 file: the one opened at launch), says it clears, writes nothing yet.
+  open_settings
+  gui_press button 'Recent files'
+  gui_wait_until "the remember switch is shown" gui_tree_has "[toggle button] 'Remember recently opened files: On"
+  gui_press 'toggle button' 'Remember recently'
+  gui_wait_until "the question is asked" gui_tree_has "Turning this off also clears the list: omriss will forget 1 file."
+  grep -q "remember_recent = false" "$SETTINGS" && fail "$c" "nothing is written before the answer" "$(cat "$SETTINGS")"
+  gui_shot "settings-dialog-ask"
+  gui_press button 'Turn off and clear the list'
+  gui_wait_until "the list is empty" gui_tree_has "The list is empty."
+  gui_wait_until "remember_recent = false is in the file" grep -q 'remember_recent = false' "$SETTINGS"
+  [ "$(toml_get "$SETTINGS" recent_files)" = "[]" ] || fail "$c" "no list is kept" "$(cat "$SETTINGS")"
+  gui_tree_has "[button] 'Undo" || fail "$c" "Undo is offered" "$(gui_tree | head -60)"
+  result "$c" "remembering off: asked, said it clears, then an empty list in the file, and Undo" "pass"
+  # 5. The language: used at once and kept.
+  gui_press 'radio button' '日本語'
+  gui_wait_until "the dialog is in Japanese" gui_tree_has "[dialog] '設定"
+  gui_wait_until "language = ja is in the file" grep -q 'language = "ja"' "$SETTINGS"
+  result "$c" "Japanese is used at once and kept" "pass"
+  gui_key Escape
+  gui_wait_until "the dialog is closed" gui_tree_has "[button] '保存"
+  gui_quit
+  # 6. A restart keeps all of it; the disclosures left open are open again.
+  gui_launch "$W/long.md"
+  gui_wait_until "the page is there" gui_tree_has "[button] '設定"
+  gui_press button '設定'
+  gui_wait_until "the dialog is open" gui_tree_has "[dialog] '設定"
+  gui_wait_until "both disclosures are open again" gui_tree_has "[toggle button] '最近開いたファイルを記憶する: オフ"
+  gui_tree_has "[toggle button] '長い行を折り返す: オフ" || fail "$c" "wrapping is still off" "$(gui_tree | head -60)"
+  gui_key Escape
+  gui_wait_until "the dialog is closed" gui_tree_has "[button] '保存"
+  [ "$(line_width セクションテキストを編集)" -gt 500 ] || fail "$c" "the long line stays on one line after the restart" "$(line_width セクションテキストを編集)"
+  result "$c" "restart: Japanese, wrapping off and remembering off kept; the disclosures are open" "pass"
+}
+
 for c in "${cases[@]}"; do
   fresh_config
   case "$c" in
@@ -74,9 +163,11 @@ for c in "${cases[@]}"; do
       chmod 000 "$SETTINGS"
       if cat "$SETTINGS" >/dev/null 2>&1; then result "$c" "skipped" "this user can read a mode 000 file"; chmod_back; continue; fi
       ;;
+    dialog) ;;
     *) echo "unknown case: $c" >&2; exit 2 ;;
   esac
 
+  [ "$c" != dialog ] || { dialog_case; continue; }
   gui_launch "$W/doc.md"
   case "$c" in
     damaged)

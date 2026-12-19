@@ -34,6 +34,8 @@ fn host() -> Element {
         preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
         notices: use_signal(Vec::new),
+        wrap: use_signal(|| true),
+        settings_undo: use_signal(|| None),
     };
     CTX.with(|c| c.set(Some(ctx)));
     rsx! {}

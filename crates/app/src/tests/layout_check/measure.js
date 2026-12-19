@@ -4,10 +4,18 @@
 (() => {
   // What may overflow, and why. An entry names the elements and the kinds of finding it excuses.
   const allowed = [
+    // "Wrap long lines" is off (RFC-083 section 15, item 2): a field keeps its lines as they are written, and
+    // scrolls sideways. With it on, none of these may scroll: that is the setting working.
     {
-      selector: 'pre.raw-pre, pre.raw-pre code',
+      selector: '.no-wrap pre.raw-pre, .no-wrap pre.raw-pre code, .no-wrap textarea.body-editor, ' +
+        '.no-wrap textarea.raw-editor, .no-wrap .structured-raw-editor, .no-wrap .structured-value-input',
       kinds: ['spills', 'scrolls'],
-      why: 'the plain file text keeps its lines as they are written, and scrolls',
+      why: 'Wrap long lines is off: the text keeps its lines as they are written, and scrolls sideways',
+    },
+    {
+      selector: '.no-wrap .structured-value-grow',
+      kinds: ['clipped'],
+      why: 'Wrap long lines is off: the hidden copy that sizes the one-line field is clipped, the field scrolls',
     },
   ];
 

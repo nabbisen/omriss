@@ -52,6 +52,14 @@ pub struct AppSettings {
     /// The language the user chose, as a BCP 47 tag (RFC-083 §10.7). **Absent means "follow
     /// the computer"**, detected at start, so nothing changes for anyone who never chose.
     pub language: Option<String>,
+
+    /// Whether the recent-files list is kept (RFC-083 §15 item 2, the owner's Privacy note). On unless
+    /// the user turned it off; while it is off nothing is recorded and no list is written.
+    pub remember_recent: bool,
+
+    /// The disclosures of the Settings dialog the user left open, by name (§4.3: left open, it stays
+    /// open). Names this build does not know are kept: they are a newer omriss's.
+    pub open_disclosures: Vec<String>,
 }
 
 fn default_font_size() -> u8 {
@@ -69,6 +77,8 @@ impl Default for AppSettings {
             line_wrap: default_true(),
             document_map_visible: default_true(),
             language: None,
+            remember_recent: default_true(),
+            open_disclosures: Vec::new(),
         }
     }
 }
@@ -94,8 +104,12 @@ impl AppSettings {
         self.recent_files.retain(|p| p != path);
     }
 
-    /// Returns only the recent paths that still exist on disk.
+    /// Returns only the recent paths that still exist on disk. **Nothing while remembering is off**
+    /// (RFC-083 §15 item 2): a list a file still holds is not shown, whoever wrote it.
     pub fn valid_recent_files(&self) -> Vec<String> {
+        if !self.remember_recent {
+            return Vec::new();
+        }
         self.recent_files
             .iter()
             .filter(|p| std::path::Path::new(p.as_str()).exists())
