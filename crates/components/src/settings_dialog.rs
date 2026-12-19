@@ -13,8 +13,8 @@
 //! pieces of item 10 (RFC-080); a control that changes nothing is never shown.
 
 use dioxus::prelude::*;
-use omriss_ui::TextSize;
 use omriss_ui::i18n::{Locale, t, t_args};
+use omriss_ui::{Colors, Palette, TextSize};
 
 /// Which language the user has chosen: one of the shipped ones, or "the same as my computer".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +71,10 @@ pub struct SettingsView {
     pub language: LanguageChoice,
     /// The size of the text now.
     pub text_size: TextSize,
+    /// The colors chosen now.
+    pub colors: Colors,
+    /// The palette the computer asks for: what "the same as my computer" is now.
+    pub system_palette: Palette,
     /// The language the computer asks for: what "the same as my computer" is now.
     pub detected: Locale,
     /// Whether long lines wrap.
@@ -104,6 +108,9 @@ impl SettingsView {
         if self.text_size != TextSize::NORMAL {
             names.push("settings.reset.text_size");
         }
+        if self.colors != Colors::Computer {
+            names.push("settings.reset.colors");
+        }
         if !self.wrap {
             names.push("settings.reset.wrap");
         }
@@ -120,6 +127,8 @@ pub enum SettingsEvent {
     Language(LanguageChoice),
     /// A size of the text, one of those offered.
     TextSize(TextSize),
+    /// The colors: a palette, or the same as the computer's.
+    Colors(Colors),
     Wrap(bool),
     /// Turn remembering on.
     RememberOn,
@@ -269,6 +278,34 @@ pub fn SettingsDialog(
                         }
                     }
                     p { class: "hint-text", {t(lang, "settings.text_size.help")} }
+                }
+
+                // ── Colors: always visible, each choice written in its own colors (RFC-080 §11.2) ──
+                fieldset { class: "settings-group",
+                    legend { {t(lang, "settings.colors.title")} }
+                    for choice in Colors::ALL {
+                        label { class: "settings-choice",
+                            input {
+                                r#type: "radio",
+                                name: "settings-colors",
+                                checked: view.colors == choice,
+                                value: choice.attr(),
+                                onclick: move |_| {
+                                    if view.colors != choice {
+                                        emit(SettingsEvent::Colors(choice));
+                                    }
+                                },
+                            }
+                            // The sample names its own palette, so the style sheet draws it as it will look;
+                            // "the same as my computer" names `computer`, and is whatever the computer asks.
+                            span {
+                                class: "settings-swatch",
+                                "data-colors": choice.attr(),
+                                {colors_words(lang, choice, view.system_palette)}
+                            }
+                        }
+                    }
+                    p { class: "hint-text", {t(lang, "settings.colors.help")} }
                 }
 
                 // ── The disclosures (§4.3) ──────────────────────────────────────
@@ -447,6 +484,18 @@ fn Question(
                 button { autofocus: true, onclick: move |_| on_no.call(()), "{no}" }
             }
         }
+    }
+}
+
+/// The name of a choice of colors; the computer's says which palette it is now.
+fn colors_words(lang: Locale, choice: Colors, system: Palette) -> String {
+    match choice {
+        Colors::Computer => t_args(
+            lang,
+            "settings.colors.computer",
+            &[("palette", t(lang, system.name_key()))],
+        ),
+        Colors::Chosen(palette) => t(lang, palette.name_key()).to_string(),
     }
 }
 

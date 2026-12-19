@@ -30,7 +30,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -1522,6 +1522,121 @@ function Measure-Page([string]$Label) {
 }
 
 # The page with the file open: waits for the Document Map, opens the first card if there is one, and says what is on the page.
+# -- RFC-080 section 11.1.4, 11.1.6: the colors ----------------------------------------------------------
+# A palette's token, as crates/app/assets/style.css writes it, as the rgb() the page computes.
+function Palette-Rgb([string]$Palette, [string]$Token) {
+    $css = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\assets\style.css'))
+    if ($Palette -eq 'dark') { $head = ':root, [data-colors="dark"]' } else { $head = "`n" + '[data-colors="' + $Palette + '"]' }
+    $at = $css.IndexOf($head, [StringComparison]::Ordinal)
+    if ($at -lt 0) { throw ('style.css has no palette ' + $Palette) }
+    $open = $css.IndexOf('{', $at)
+    $block = $css.Substring($open, $css.IndexOf('}', $open) - $open)
+    if ($block -notmatch ('--' + $Token + ':\s*#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})')) { throw ('palette ' + $Palette + ' has no --' + $Token) }
+    return ('rgb(' + [Convert]::ToInt32($Matches[1], 16) + ', ' + [Convert]::ToInt32($Matches[2], 16) + ', ' + [Convert]::ToInt32($Matches[3], 16) + ')')
+}
+
+# Every computed color of the page that is not a system color, as JSON: [count, first ten]. Under a contrast
+# theme the page draws no colors of its own (what is drawn is Canvas, CanvasText, ButtonFace, ...).
+$script:AuditColors = '(function(){var names=["Canvas","CanvasText","ButtonFace","ButtonText","Field","FieldText","Highlight","HighlightText","LinkText","VisitedText","ActiveText","GrayText","Mark","MarkText"];var probe=document.createElement("span");document.body.appendChild(probe);var ok={};names.forEach(function(n){probe.style.color=n;ok[getComputedStyle(probe).color]=n;});probe.remove();var bad=[];var seen=0;Array.from(document.querySelectorAll("body, body *")).forEach(function(e){var s=getComputedStyle(e);if(s.display==="none")return;seen++;var tag=e.tagName.toLowerCase()+(e.className&&typeof e.className==="string"?"."+e.className.split(" ")[0]:"");var chk=function(what,v){if(v&&v!=="rgba(0, 0, 0, 0)"&&v!=="transparent"&&!ok[v])bad.push(tag+" "+what+" "+v);};chk("color",s.color);chk("background-color",s.backgroundColor);["Top","Right","Bottom","Left"].forEach(function(side){if(parseFloat(s["border"+side+"Width"])>0&&s["border"+side+"Style"]!=="none")chk("border-"+side.toLowerCase(),s["border"+side+"Color"]);});});return JSON.stringify({seen:seen,count:bad.length,first:bad.slice(0,10)});})()'
+
+function Run-Colors {
+    $label = 'colors'
+    $dir = Join-Path $work 'colors'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'colors.md'
+    Write-Bytes $md ("# Colors`n`nSome words to look at.`n")
+    $file = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    $bg = 'getComputedStyle(document.body).backgroundColor'
+    $fg = 'getComputedStyle(document.body).color'
+    try {
+        # Chosen in the dialog: the page says it, draws it, and the file keeps it.
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+        $radios = [int](Invoke-Cdp 'document.querySelectorAll("input[name=settings-colors]").length')
+        if ($radios -ne 5) { throw ('the dialog offers ' + $radios + ' choices of colors, not 5') }
+        $computer = [string](Invoke-Cdp 'document.querySelector(".settings-swatch[data-colors=computer]").textContent')
+        if ($computer -notmatch 'currently: ') { throw ('the computer''s choice does not say what it is now: ' + $computer) }
+        $said = @()
+        foreach ($p in 'dark-high', 'light-high', 'light', 'dark') {
+            Click-Js ('(document.querySelector("input[name=settings-colors][value=\"' + $p + '\"]"))') 20 ('the ' + $p + ' choice')
+            $want = Palette-Rgb $p 'bg'
+            if (-not (Wait-Js ('document.documentElement.dataset.colors==="' + $p + '"&&' + $bg + '==="' + $want + '"') 15)) { throw ($p + ': the page says ' + (Invoke-Cdp 'document.documentElement.dataset.colors') + ' and draws ' + (Invoke-Cdp $bg) + ', not ' + $want) }
+            $wantText = Palette-Rgb $p 'text'
+            $gotText = [string](Invoke-Cdp $fg)
+            if ($gotText -ne $wantText) { throw ($p + ': the text is ' + $gotText + ', not ' + $wantText) }
+            $deadline = (Get-Date).AddSeconds(15); $kept = ''
+            while ((Get-Date) -lt $deadline) { if (Test-Path $file) { $kept = Read-Text $file; if ($kept -match ('colors = "' + $p + '"')) { break } }; Start-Sleep -Milliseconds 300 }
+            if ($kept -notmatch ('colors = "' + $p + '"')) { throw ($p + ': the file does not say so: ' + $kept) }
+            $said += ($p + ' ' + $want)
+        }
+        Add-Result ($label + ': chosen') 'pass' ('each palette is said on the page, drawn (background, text from style.css) and kept in the file: ' + ($said -join '; '))
+        Click-Js '(document.querySelector("input[name=settings-colors][value=\"dark-high\"]"))' 20 'dark high contrast'
+        if (-not (Wait-Js 'document.documentElement.dataset.colors==="dark-high"' 15)) { throw 'dark-high not set again' }
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+        Stop-Omriss
+
+        # The next start opens in the palette kept, from the page's head.
+        Start-Omriss $Exe $md $Out -KeepSettings
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor after the restart' }
+        $now = [string](Invoke-Cdp 'document.documentElement.dataset.colors')
+        $drawn = [string](Invoke-Cdp $bg)
+        if ($now -ne 'dark-high' -or $drawn -ne (Palette-Rgb 'dark-high' 'bg')) { throw ('the next start opens in ' + $now + ' drawing ' + $drawn) }
+        Add-Result ($label + ': next start') 'pass' ('opens in the palette kept: ' + $now + ', background ' + $drawn)
+        Stop-Omriss
+
+        # No choice: the computer's, which follows the system's own settings (the page asks, the style sheet follows).
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor with no choice' }
+        $attr = [string](Invoke-Cdp 'document.documentElement.dataset.colors')
+        if ($attr -ne 'computer') { throw ('with no choice the page says ' + $attr + ', not computer') }
+        Add-Result ($label + ': the computer') 'pass' ('with no choice the page says computer and draws ' + (Invoke-Cdp $bg))
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+
+    # The four classic contrast themes: the page draws no colors of its own, and the focus is seen.
+    $themeDir = Join-Path $env:SystemRoot 'Resources\Ease of Access Themes'
+    $present = @()
+    try { $present = @(Get-ChildItem -Path $themeDir -Filter '*.theme' -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { }
+    $dark = $script:Utf8.GetBytes("language = `"en`"`ncolors = `"dark-high`"`n")
+    $light = $script:Utf8.GetBytes("language = `"en`"`ncolors = `"light`"`n")
+    foreach ($t in @(@('High Contrast 1', 'hc1.theme'), @('High Contrast 2', 'hc2.theme'), @('High Contrast Black', 'hcblack.theme'), @('High Contrast White', 'hcwhite.theme'))) {
+        $tl = ('contrast theme ' + $t[0])
+        if ($present -notcontains $t[1]) { Add-Result $tl 'FAIL' ('the runner has no ' + $t[1] + ' (it has: ' + ($present -join ', ') + ')'); continue }
+        try {
+            Start-Process -FilePath (Join-Path $themeDir $t[1])
+            Start-Sleep -Seconds 12
+            Get-Process -Name SystemSettings -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+            # A palette is chosen: under the theme it must give way (a build that draws its own colors fails here).
+            foreach ($settings in @(@('dark-high', $dark), @('light', $light))) {
+                Start-Omriss $Exe $md $Out -SettingsBytes $settings[1]
+                if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+                if (-not (Wait-Js 'matchMedia("(forced-colors: active)").matches' 20)) { throw 'the theme did not force colors (forced-colors is not active)' }
+                $a = (Invoke-Cdp $script:AuditColors) | ConvertFrom-Json
+                if ($a.seen -lt 10) { throw ('only ' + $a.seen + ' elements were looked at') }
+                if ($a.count -ne 0) { throw ($settings[0] + ' chosen: ' + $a.count + ' computed colors are not system colors, e.g. ' + ($a.first -join '; ')) }
+                # The focus: a key moves it to a control, which is seen (an outline of 2 px or more, in a system color).
+                Send-Chord @('Tab')
+                Start-Sleep -Milliseconds 400
+                $ring = (Invoke-Cdp '(function(){var e=document.activeElement;if(!e||e===document.body)return JSON.stringify({none:true});var s=getComputedStyle(e);var p=document.createElement("span");document.body.appendChild(p);p.style.color="Highlight";var h=getComputedStyle(p).color;p.remove();return JSON.stringify({tag:e.tagName+"#"+e.id,style:s.outlineStyle,width:parseFloat(s.outlineWidth),color:s.outlineColor,highlight:h});})()') | ConvertFrom-Json
+                if ($ring.none) { throw 'a key did not move the focus to a control' }
+                if ($ring.style -eq 'none' -or $ring.width -lt 2) { throw ('the focus is not seen on ' + $ring.tag + ': outline ' + $ring.style + ' ' + $ring.width + ' px') }
+                if ($ring.color -ne $ring.highlight) { throw ('the focus ring on ' + $ring.tag + ' is ' + $ring.color + ', not the theme''s Highlight ' + $ring.highlight) }
+                Add-Result ($tl + ': ' + $settings[0] + ' chosen') 'pass' ('forced colors active; ' + $a.seen + ' elements, every computed color a system color; the focus on ' + $ring.tag + ' is a ' + $ring.width + ' px ' + $ring.style + ' ' + $ring.color + ' (Highlight)')
+                Stop-Omriss
+            }
+        }
+        catch { Add-Result $tl 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+        finally { try { Stop-Omriss } catch { } }
+    }
+    try { $aero = Join-Path $env:SystemRoot 'Resources\Themes\aero.theme'; if (Test-Path $aero) { Start-Process -FilePath $aero; Start-Sleep -Seconds 8; Get-Process -Name SystemSettings -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } } } } catch { }
+    Add-Result 'contrast themes of Windows 11' 'record' 'Aquatic, Desert, Dusk and Night sky are not on the runner (only the four classic themes are); they are not checked here'
+}
+
 function Look-At-Page {
     [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)
     $text = ((Page-Text) -replace '\s+', ' ')
@@ -1633,6 +1748,7 @@ try {
             'settingsdialog' { Run-SettingsDialog }
             'openrecent' { Run-OpenRecent }
             'textsize' { Run-TextSize }
+            'colors' { Run-Colors }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

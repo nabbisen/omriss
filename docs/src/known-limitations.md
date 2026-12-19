@@ -240,6 +240,18 @@ combined.
 rows, the breadcrumb is cut and the editor runs past the bottom. That is the case today, with no text size
 chosen; the same layout work in 0.20.0 covers it.
 
+## Colors Limitations
+
+- **Windows 11's own contrast themes** (Aquatic, Desert, Dusk, Night sky) are not checked by a machine: the
+  test machines have only the four classic ones (High Contrast 1, High Contrast 2, High Contrast Black and High
+  Contrast White). They are handled the same way (the page draws no colors of its own under any contrast
+  theme), but nobody has looked at them yet.
+- **Light and Dark are as they were.** In those two, muted and accent text on a selected row is a little under
+  4.5:1. The two high-contrast choices have no such exception. The remaining Light and Dark cases are in
+  RFC-080 §5.4.5 (0.19.0, PR 5).
+- **"Same as my computer"** follows the computer's own light/dark and "more contrast" settings when omriss
+  starts and while it is open. A computer that offers neither is read as Light.
+
 ---
 
 ## Platform Limitations

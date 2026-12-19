@@ -201,6 +201,8 @@ fn the_settings_dialog_is_drawn_over_the_page_so_it_contains_focus() {
                 view: SettingsView {
                     language: LanguageChoice::Computer,
                     text_size: omriss_ui::TextSize::NORMAL,
+                    colors: omriss_ui::Colors::Computer,
+                    system_palette: omriss_ui::Palette::Dark,
                     detected: Locale::En,
                     wrap: true,
                     remember: true,

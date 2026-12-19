@@ -47,6 +47,7 @@ pub use interface::bindings::{
     BINDINGS, Binding, BoundKey, Chord, Platform, binding_label, command_for, letter_code,
     shortcut_label,
 };
+pub use interface::colors::{Colors, Palette};
 pub use interface::commands::{
     Command, CommandSpec, TOGGLE_DOCUMENT_MAP, document_map_title_key, filter_commands,
     listed_commands,

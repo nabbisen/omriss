@@ -17,7 +17,7 @@ mod views;
 
 use omriss_ui::i18n::Locale;
 
-use browser::{Work, measure, page};
+use browser::{Work, measure, page, page_in_colors};
 pub(crate) use views::use_steps;
 use views::{View, render, views};
 
@@ -149,6 +149,38 @@ fn report_every_text_size() {
             println!("TEXTSIZE   {percent}% {f}");
         }
     }
+}
+
+/// RFC-080 §7: every view in each palette, both languages, in the default window and the small one. The palettes
+/// change colors and edges, never sizes; this holds that they stay so (an edge that took room, a swatch that
+/// does not fit), and that the page measures the same whichever one the root names.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_every_palette_fits() {
+    let work = Work::new();
+    let mut found = Vec::new();
+    each_view(&work, |view, locale, markup| {
+        for palette in omriss_ui::Palette::ALL {
+            for size in [(1080, 720), WINDOWS[1]] {
+                let report = measure(
+                    work.path(),
+                    &page_in_colors(markup, locale, CSS, Some(palette.attr())),
+                    size,
+                );
+                found.extend(report.findings.into_iter().map(|finding| {
+                    format!(
+                        "{} {} {} {}x{}: {finding}",
+                        view.name,
+                        locale.tag(),
+                        palette.attr(),
+                        size.0,
+                        size.1
+                    )
+                }));
+            }
+        }
+    });
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The style a text size adds: the root's size, as the page's head and the shell set it.

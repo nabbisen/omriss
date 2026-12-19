@@ -2,6 +2,7 @@
 //!
 //! * the page's first name (`STARTUP_HEAD`, RFC-060 §11 item 2);
 //! * the engine's own undo turned off from the first keystroke (`NO_ENGINE_HISTORY_HEAD`, 0.18.0 D.1);
+//! * the colors the window opens in (`colors_head`, RFC-080 §11.1.4);
 //! * the text size the window opens at (`text_size_head`, RFC-080 §11.1.2);
 //! * **no DNS lookup without a click** (RFC-064 §9f.3): [`NO_DNS_PREFETCH_HEAD`].
 //!
@@ -17,13 +18,14 @@ pub const NO_DNS_PREFETCH_HEAD: &str =
 
 /// The whole head the page is given. `text_size` is the one the window opens at (RFC-080 §11.1.2), as a
 /// style, so that it is never shown at another size first.
-pub fn page_head(text_size: omriss_ui::TextSize) -> String {
+pub fn page_head(text_size: omriss_ui::TextSize, colors: omriss_ui::Colors) -> String {
     format!(
-        "{}{}{}{}",
+        "{}{}{}{}{}",
         NO_DNS_PREFETCH_HEAD,
         omriss_components::STARTUP_HEAD,
         omriss_components::NO_ENGINE_HISTORY_HEAD,
-        omriss_components::text_size_head(text_size)
+        omriss_components::text_size_head(text_size),
+        omriss_components::colors_head(colors)
     )
 }
 

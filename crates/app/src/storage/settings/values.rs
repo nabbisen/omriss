@@ -17,6 +17,7 @@ pub(crate) enum SettingValue {
     /// "some entries of the recent files list". Written as `recent_files`, like the whole list.
     SomeRecentFiles,
     TextSize,
+    Colors,
     LineWrap,
     DocumentMap,
     Language,
@@ -32,6 +33,7 @@ impl SettingValue {
         match self {
             SettingValue::RecentFiles | SettingValue::SomeRecentFiles => "recent_files",
             SettingValue::TextSize => "text_size",
+            SettingValue::Colors => "colors",
             SettingValue::LineWrap => "line_wrap",
             SettingValue::DocumentMap => "document_map_visible",
             SettingValue::Language => "language",
@@ -48,6 +50,7 @@ impl SettingValue {
             SettingValue::RecentFiles => "settings.name.recent_files",
             SettingValue::SomeRecentFiles => "settings.name.some_recent_files",
             SettingValue::TextSize => "settings.name.text_size",
+            SettingValue::Colors => "settings.name.colors",
             SettingValue::LineWrap => "settings.name.line_wrap",
             SettingValue::DocumentMap => "settings.name.document_map",
             SettingValue::Language => "settings.name.language",
@@ -60,10 +63,11 @@ impl SettingValue {
 
     /// Every setting, for the tests that check each one has words.
     #[cfg(test)]
-    pub(crate) const ALL: [SettingValue; 10] = [
+    pub(crate) const ALL: [SettingValue; 11] = [
         SettingValue::RecentFiles,
         SettingValue::SomeRecentFiles,
         SettingValue::TextSize,
+        SettingValue::Colors,
         SettingValue::LineWrap,
         SettingValue::DocumentMap,
         SettingValue::Language,
@@ -115,6 +119,16 @@ impl AppSettings {
                 None => reset.push(SettingValue::TextSize),
             },
             Some(_) => reset.push(SettingValue::TextSize),
+        }
+
+        // A palette this build does not have (a newer build's) is a wrong value, named, and kept as written.
+        match table.remove(SettingValue::Colors.key()) {
+            None => {}
+            Some(toml::Value::String(name)) => match omriss_ui::Colors::from_attr(&name) {
+                Some(colors) => settings.colors = colors,
+                None => reset.push(SettingValue::Colors),
+            },
+            Some(_) => reset.push(SettingValue::Colors),
         }
 
         match table.remove(SettingValue::LineWrap.key()) {

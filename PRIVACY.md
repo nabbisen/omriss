@@ -21,7 +21,7 @@ to us or to any third party. There is no server to send it to.
 
 omriss stores two things locally, and only locally:
 
-- **Your preferences** — text size, line wrap, whether the Document Map is
+- **Your preferences** — colors, text size, line wrap, whether the Document Map is
   shown, the language you chose (if you did), whether recently opened files are
   remembered, which parts of the Settings dialog you left open, and the size of
   the window and whether it was maximized (not where it is on the screen).

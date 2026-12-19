@@ -116,6 +116,8 @@ pub(crate) enum SettingChange {
     Opened(String),
     /// The text size chosen in Settings (RFC-080 §11.1.2).
     TextSize(omriss_ui::TextSize),
+    /// The colors chosen in Settings (RFC-080 §11.1.4); `Computer` is no choice, and removes the key.
+    Colors(omriss_ui::Colors),
     LineWrap(bool),
     DocumentMap(bool),
     Language(String),
@@ -158,6 +160,7 @@ impl SettingChange {
         match self {
             SettingChange::Opened(_) => SettingValue::RecentFiles,
             SettingChange::TextSize(_) => SettingValue::TextSize,
+            SettingChange::Colors(_) => SettingValue::Colors,
             SettingChange::LineWrap(_) => SettingValue::LineWrap,
             SettingChange::DocumentMap(_) => SettingValue::DocumentMap,
             SettingChange::Language(_) | SettingChange::FollowComputer => SettingValue::Language,
@@ -181,6 +184,7 @@ impl SettingChange {
                 }
             }
             SettingChange::TextSize(size) => settings.text_size = *size,
+            SettingChange::Colors(colors) => settings.colors = *colors,
             SettingChange::LineWrap(wrap) => settings.line_wrap = *wrap,
             SettingChange::DocumentMap(visible) => settings.document_map_visible = *visible,
             SettingChange::Language(tag) => settings.language = Some(tag.clone()),
@@ -521,6 +525,7 @@ fn copy_value(to: &mut AppSettings, from: &AppSettings, which: SettingValue) {
             to.recent_files = from.recent_files.clone()
         }
         SettingValue::TextSize => to.text_size = from.text_size,
+        SettingValue::Colors => to.colors = from.colors,
         SettingValue::LineWrap => to.line_wrap = from.line_wrap,
         SettingValue::DocumentMap => to.document_map_visible = from.document_map_visible,
         SettingValue::Language => to.language = from.language.clone(),
@@ -546,6 +551,11 @@ fn toml_value(settings: &AppSettings, which: SettingValue) -> Option<Value> {
             Value::Array(settings.recent_files.iter().map(String::as_str).collect())
         }
         SettingValue::TextSize => Value::from(i64::from(settings.text_size.percent())),
+        // No choice: no key, as with the language.
+        SettingValue::Colors => match settings.colors {
+            omriss_ui::Colors::Computer => return None,
+            chosen => Value::from(chosen.attr()),
+        },
         SettingValue::LineWrap => Value::from(settings.line_wrap),
         SettingValue::DocumentMap => Value::from(settings.document_map_visible),
         SettingValue::Language => Value::from(settings.language.as_deref()?),
@@ -620,9 +630,10 @@ fn restore_style(original: &str, mut edited: String) -> String {
 }
 
 /// Every setting this version has: what a new file holds.
-const EVERY: [SettingValue; 9] = [
+const EVERY: [SettingValue; 10] = [
     SettingValue::RecentFiles,
     SettingValue::TextSize,
+    SettingValue::Colors,
     SettingValue::LineWrap,
     SettingValue::DocumentMap,
     SettingValue::Language,

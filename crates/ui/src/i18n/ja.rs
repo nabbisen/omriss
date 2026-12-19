@@ -452,9 +452,23 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "初期設定から {count} 件変更されています",
     ),
     (
+        "settings.colors.computer",
+        "コンピューターの設定に合わせる(現在: {palette})",
+    ),
+    ("settings.colors.dark", "ダーク"),
+    ("settings.colors.dark_high", "ダーク(ハイコントラスト)"),
+    (
+        "settings.colors.help",
+        "それぞれの選択肢は、その色で表示されます。ハイコントラストは、より強い色と枠線を使います。",
+    ),
+    ("settings.colors.light", "ライト"),
+    ("settings.colors.light_high", "ライト(ハイコントラスト)"),
+    ("settings.colors.title", "色"),
+    (
         "settings.language.computer",
         "コンピューターの設定に合わせる(現在: {language})",
     ),
+    ("settings.name.colors", "色"),
     ("settings.name.disclosures", "設定画面で開いている部分"),
     ("settings.name.document_map", "ドキュメントマップの表示"),
     ("settings.name.language", "言語"),
@@ -555,6 +569,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("settings.reset", "初期設定に戻す"),
     ("settings.reset.ask", "次の設定が変わります:"),
+    (
+        "settings.reset.colors",
+        "色: コンピューターの設定に合わせる",
+    ),
     ("settings.reset.done", "設定を初期設定に戻しました。"),
     (
         "settings.reset.language",
@@ -580,7 +598,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.text_size.large", "大きい"),
     ("settings.text_size.larger", "とても大きい"),
     ("settings.text_size.normal", "標準"),
-    ("settings.text_size.option", "{name}（{percent}%）"),
+    ("settings.text_size.option", "{name}({percent}%)"),
     ("settings.text_size.title", "文字の大きさ"),
     ("settings.undo", "元に戻す"),
     (

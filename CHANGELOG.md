@@ -8,6 +8,18 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Colors** (RFC-080 §11, 0.19.0 item 10, PR 3). Settings has a **Colors** choice, always visible, each choice
+  written in its own colors: *Same as my computer* (it says which it is now, "currently: Dark"), *Light*,
+  *Dark*, and two new palettes, *Light, high contrast* and *Dark, high contrast*, whose text, accent and
+  danger colors are at least **7:1** against their backgrounds (Light and Dark are as they were). A palette is a
+  set of tokens in the style sheet, and a test reads each as data: 4.5:1 (7:1 for the high-contrast ones) for
+  every text pair, 3:1 for the focus ring, a field's edge and an icon. The keyboard focus is now a 3 px line
+  with a second contrasting line inside it, so it shows on any background, and a field's edge is its own token
+  (3:1; it was a faint border). Under a Windows contrast theme the page draws no color of its own: the
+  forced-colors block says only system colors, and a Windows check holds every computed color to that under
+  each of the four classic themes. The choice is in the page's head, so a window never shows the other
+  palette first. **Known, for PR 5 (RFC-080 §5.4.5, the grey audit):** in Light and Dark, muted and accent text
+  on a selected row's tint is below 4.5:1; the contrast test lists these and fails if the list grows.
 - **Text size** (RFC-080 §11, 0.19.0 item 10, PR 2). Settings has a **Text size** choice, always visible: Normal
   (100%), Large (125%) and Extra large (150%), each written at its own size. It scales the root, so text,
   buttons and the spaces between them grow together, and a scrolled pane stays at the same place in its text.

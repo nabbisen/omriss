@@ -39,6 +39,8 @@ pub struct AppSettings {
     /// Ordered list of recently opened file paths (most recent first).
     pub recent_files: Vec<String>,
 
+    /// The colors (RFC-080 §11.1.4): a palette, or the same as the computer's (the default).
+    pub colors: omriss_ui::Colors,
     /// The size of the text, as a percent of the system's (RFC-080 §11.1.2): one of the sizes offered.
     pub text_size: omriss_ui::TextSize,
 
@@ -107,6 +109,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             recent_files: Vec::new(),
+            colors: omriss_ui::Colors::Computer,
             text_size: omriss_ui::TextSize::NORMAL,
             line_wrap: default_true(),
             document_map_visible: default_true(),

@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use dioxus::dioxus_core::ElementId;
 use dioxus::prelude::*;
 use keyboard_types::{Code, Modifiers};
-use omriss_ui::TextSize;
 use omriss_ui::i18n::Locale;
+use omriss_ui::{Colors, Palette, TextSize};
 
 use super::{
     Disclosure, LanguageChoice, SettingsDialog, SettingsDone, SettingsEvent, SettingsView,
@@ -26,6 +26,8 @@ fn view() -> SettingsView {
     SettingsView {
         language: LanguageChoice::Computer,
         text_size: omriss_ui::TextSize::NORMAL,
+        colors: omriss_ui::Colors::Computer,
+        system_palette: omriss_ui::Palette::Dark,
         detected: Locale::En,
         wrap: true,
         remember: true,
@@ -172,7 +174,7 @@ fn the_text_size_is_always_visible_each_size_written_at_its_own_size() {
             let text = all_text(&dom);
             for size in TextSize::OFFERED {
                 let words = format!("({}%)", size.percent());
-                let words_ja = format!("（{}%）", size.percent());
+                let words_ja = format!("({}%)", size.percent());
                 assert!(
                     text.contains(&words) || text.contains(&words_ja),
                     "{} names {}%: {text}",
@@ -191,7 +193,7 @@ fn the_sizes_are_named_in_the_language() {
         assert!(en.contains(name), "{en}");
     }
     let ja = all_text(&mounted(Locale::Ja, view()));
-    for name in ["標準（100%）", "大きい（125%）", "とても大きい（150%）"] {
+    for name in ["標準(100%)", "大きい(125%)", "とても大きい(150%)"] {
         assert!(ja.contains(name), "{ja}");
     }
 }
@@ -678,4 +680,114 @@ fn the_close_button_closes() {
     let mut dom = mounted(Locale::En, view());
     click_on(&mut dom, "Close");
     assert_eq!(closed(), 1);
+}
+
+fn colors_radios(dom: &VirtualDom) -> Vec<Rendered> {
+    elements_in(dom)
+        .into_iter()
+        .filter(|e| e.attr("type") == Some("radio") && e.attr("name") == Some("settings-colors"))
+        .collect()
+}
+
+/// RFC-080 §11.2: Colors are always visible, one choice for each, each as a sample in its own palette.
+#[test]
+fn the_colors_are_always_visible_each_choice_a_sample_in_its_own_palette() {
+    for locale in Locale::ALL {
+        let dom = mounted(*locale, view());
+        let radios = colors_radios(&dom);
+        assert_eq!(radios.len(), Colors::ALL.len(), "five choices");
+        for (radio, choice) in radios.iter().zip(Colors::ALL) {
+            assert_eq!(radio.attr("value"), Some(choice.attr()));
+            assert_eq!(
+                radio.attr("checked") == Some("true"),
+                choice == Colors::Computer
+            );
+        }
+        let swatches: Vec<_> = elements_in(&dom)
+            .into_iter()
+            .filter(|e| e.attr("class") == Some("settings-swatch"))
+            .collect();
+        assert_eq!(swatches.len(), Colors::ALL.len());
+        for (swatch, choice) in swatches.iter().zip(Colors::ALL) {
+            assert_eq!(swatch.attr("data-colors"), Some(choice.attr()));
+        }
+    }
+}
+
+#[test]
+fn the_computers_choice_says_which_palette_it_is_now_in_the_language() {
+    for (palette, en, ja) in [
+        (
+            Palette::Dark,
+            "Same as my computer (currently: Dark)",
+            "コンピューターの設定に合わせる(現在: ダーク)",
+        ),
+        (
+            Palette::Light,
+            "Same as my computer (currently: Light)",
+            "コンピューターの設定に合わせる(現在: ライト)",
+        ),
+        (
+            Palette::DarkHigh,
+            "Same as my computer (currently: Dark, high contrast)",
+            "コンピューターの設定に合わせる(現在: ダーク(ハイコントラスト))",
+        ),
+        (
+            Palette::LightHigh,
+            "Same as my computer (currently: Light, high contrast)",
+            "コンピューターの設定に合わせる(現在: ライト(ハイコントラスト))",
+        ),
+    ] {
+        let v = SettingsView {
+            system_palette: palette,
+            ..view()
+        };
+        assert!(
+            all_text(&mounted(Locale::En, v.clone())).contains(en),
+            "{en}"
+        );
+        assert!(all_text(&mounted(Locale::Ja, v)).contains(ja), "{ja}");
+    }
+    let named = all_text(&mounted(Locale::En, view()));
+    for name in [
+        "Light",
+        "Dark",
+        "Light, high contrast",
+        "Dark, high contrast",
+    ] {
+        assert!(named.contains(name), "{named}");
+    }
+}
+
+#[test]
+fn choosing_other_colors_says_so_and_clicking_the_chosen_ones_says_nothing() {
+    let v = SettingsView {
+        colors: Colors::Chosen(Palette::Dark),
+        ..view()
+    };
+    let mut dom = mounted(Locale::En, v);
+    let radios = colors_radios(&dom);
+    click(&mut dom, id_of(&radios[2]));
+    assert_eq!(sent(), []);
+    click(&mut dom, id_of(&radios[4]));
+    assert_eq!(
+        sent(),
+        [SettingsEvent::Colors(Colors::Chosen(Palette::DarkHigh))]
+    );
+}
+
+#[test]
+fn chosen_colors_are_something_reset_would_change_and_says_so() {
+    let v = SettingsView {
+        colors: Colors::Chosen(Palette::Light),
+        ..view()
+    };
+    assert_eq!(v.reset_would_change(), ["settings.reset.colors"]);
+    let mut dom = mounted(Locale::En, v);
+    click_on(&mut dom, "Reset to defaults");
+    assert!(
+        all_text(&dom).contains("Colors: the same as my computer"),
+        "{}",
+        all_text(&dom)
+    );
 }

@@ -28,11 +28,21 @@ pub(super) struct Report {
 /// The desktop's page around the rendered markup, with `css` as its style sheet. The `<style>` the
 /// app renders is taken out, so that a run can give the page another one.
 pub(super) fn page(markup: &str, locale: Locale, css: &str) -> String {
+    page_in_colors(markup, locale, css, None)
+}
+
+/// The same page with `data-colors` on its root, as the application names the palette in use.
+pub(super) fn page_in_colors(
+    markup: &str,
+    locale: Locale,
+    css: &str,
+    colors: Option<&str>,
+) -> String {
     let from = markup.find("<style>").expect("the app's style sheet");
     let to = markup.find("</style>").expect("its end") + "</style>".len();
     let body = fields_with_their_text(&format!("{}{}", &markup[..from], &markup[to..]));
     format!(
-        "<!DOCTYPE html><html lang=\"{}\" dir=\"{}\"><head><meta charset=\"utf-8\">\
+        "<!DOCTYPE html><html lang=\"{}\" dir=\"{}\"{}><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\
          <style>{css}</style></head><body><div id=\"main\">{body}</div><script>\
          const found = {MEASURE};\
@@ -40,6 +50,7 @@ pub(super) fn page(markup: &str, locale: Locale, css: &str) -> String {
          pre.textContent = found; document.body.appendChild(pre);</script></body></html>",
         locale.tag(),
         locale.direction(),
+        colors.map_or(String::new(), |c| format!(" data-colors=\"{c}\"")),
     )
 }
 

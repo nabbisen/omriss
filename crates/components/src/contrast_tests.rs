@@ -1,18 +1,18 @@
-//! RFC-030 acceptance, "text contrast meets target tokens" (WCAG AA, 4.5:1),
-//! as a property of the stylesheet's token values.
+//! RFC-030 acceptance, "text contrast meets target tokens", and RFC-080 §11.1.5: **palettes as data**.
 //!
-//! Contrast needs no renderer: it is arithmetic on the colours `style.css`
-//! declares. This reads the stylesheet (it lives in `crates/app`, which is not
-//! a default member; this crate is, so the guard runs in plain `cargo test`) and
-//! fails when
+//! Contrast needs no renderer: it is arithmetic on the colors `style.css` declares. This reads the style
+//! sheet (it lives in `crates/app`, which is not a default member; this crate is, so the guard runs in plain
+//! `cargo test`), reads each of its four palettes as a set of tokens, and fails when
 //!
-//! * a `color:` declaration is anything but `var(--…)` — a text colour written
-//!   as a literal on a background that is a theme token is right for one theme
-//!   and wrong for the other, which is how the welcome screen's *Open…* button
-//!   came to be 3.71:1; or
-//! * a declared text/background pair falls below 4.5:1 in either theme,
-//!   hover states included (`filter: brightness(1.1)` scales the whole element,
-//!   text and background alike).
+//! * a `color:` declaration is anything but `var(--…)`: a text color written as a literal on a background
+//!   that is a palette token is right for one palette and wrong for another, which is how the welcome
+//!   screen's *Open…* button came to be 3.71:1; or
+//! * a declared text/background pair falls below its palette's tier: **4.5:1** for Dark and Light
+//!   (WCAG 1.4.3), **7:1** for the two high-contrast palettes (1.4.6), hover states included
+//!   (`filter: brightness(1.1)` scales the whole element, text and background alike); or
+//! * the focus ring, a field's edge or an icon falls below **3:1** (1.4.11), in any palette; or
+//! * a palette that "the same as my computer" can be differs from the palette of that name; or
+//! * the forced-colors block draws a color of its own.
 //!
 //! Run with `--nocapture` to see the table of every pair.
 
@@ -20,6 +20,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const AA: f64 = 4.5;
+/// WCAG 1.4.6, the high-contrast palettes' tier.
+const AAA: f64 = 7.0;
+/// WCAG 1.4.11: the focus ring, a field's edge and an icon.
+const NON_TEXT: f64 = 3.0;
 
 /// A `color:` that is not a plain token, allowed with its reason. A disabled
 /// control is exempt from WCAG 1.4.3 ("inactive user interface component").
@@ -103,21 +107,80 @@ fn custom_properties(block: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// `(dark tokens, light tokens)`; light is dark overridden by the
-/// `prefers-color-scheme: light` block.
-fn themes(css: &str) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
-    let dark_start = css.find(":root {").expect("a dark :root block") + ":root {".len();
-    let dark_end = dark_start + css[dark_start..].find('}').unwrap();
-    let dark = custom_properties(&css[dark_start..dark_end]);
+/// The four palettes, by the name the style sheet knows them by, each as its tokens.
+type Palettes = BTreeMap<&'static str, BTreeMap<String, String>>;
 
-    let media = css
-        .find("@media (prefers-color-scheme: light)")
-        .expect("a light-theme block");
-    let light_start = media + css[media..].find(":root {").unwrap() + ":root {".len();
-    let light_end = light_start + css[light_start..].find('}').unwrap();
-    let mut light = dark.clone();
-    light.extend(custom_properties(&css[light_start..light_end]));
-    (dark, light)
+/// The block that follows `marker`: from its `{` to the matching `}`.
+fn block_after<'a>(css: &'a str, marker: &str) -> &'a str {
+    let at = css
+        .find(marker)
+        .unwrap_or_else(|| panic!("the style sheet has no {marker:?}"))
+        + marker.len();
+    // A marker that ends at the block's `{` names that block.
+    let open = if marker.ends_with('{') {
+        at - 1
+    } else {
+        at + css[at..].find('{').expect("a block")
+    };
+    let mut depth = 0;
+    for (i, c) in css[open..].char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &css[open + 1..open + i];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("a block that does not end after {marker:?}");
+}
+
+/// Each palette, written by name: `[data-colors="…"] { … }` (Dark is also the root's).
+fn palettes(css: &str) -> Palettes {
+    let mut found = Palettes::new();
+    found.insert(
+        "dark",
+        custom_properties(block_after(css, ":root, [data-colors=\"dark\"]")),
+    );
+    for name in ["light", "dark-high", "light-high"] {
+        found.insert(
+            match name {
+                "light" => "light",
+                "dark-high" => "dark-high",
+                _ => "light-high",
+            },
+            custom_properties(block_after(css, &format!("\n[data-colors=\"{name}\"]"))),
+        );
+    }
+    found
+}
+
+/// The same three palettes as "the same as my computer" writes them under a media query.
+fn computer_copies(css: &str) -> Palettes {
+    let mut found = Palettes::new();
+    for (name, media) in [
+        ("light", "@media (prefers-color-scheme: light)"),
+        ("dark-high", "@media (prefers-contrast: more) {"),
+        (
+            "light-high",
+            "@media (prefers-contrast: more) and (prefers-color-scheme: light)",
+        ),
+    ] {
+        let inside = block_after(css, media);
+        found.insert(
+            name,
+            custom_properties(block_after(inside, "[data-colors=\"computer\"]")),
+        );
+    }
+    found
+}
+
+/// Dark and Light are today's looks (4.5:1); the others are the high-contrast palettes (7:1).
+fn tier(palette: &str) -> f64 {
+    if palette.ends_with("-high") { AAA } else { AA }
 }
 
 fn token(theme: &BTreeMap<String, String>, name: &str) -> Rgb {
@@ -181,79 +244,115 @@ fn every_text_colour_is_a_theme_token() {
     );
 }
 
-/// One declared pair: text token on background token, with `brightness(1.1)`
-/// applied when it is a hover state.
+/// What a text sits on: a palette token, or the tint of a selected row over one (`--accent-soft` is
+/// translucent: the page's color under it counts).
+#[derive(Clone, Copy)]
+enum On {
+    Token(&'static str),
+    Tint(&'static str),
+}
+
+impl On {
+    fn name(self) -> String {
+        match self {
+            On::Token(name) => name.to_string(),
+            On::Tint(under) => format!("--accent-soft over {under}"),
+        }
+    }
+}
+
+/// One declared pair: text token on a background, with `brightness(1.1)` applied when it is a hover state.
 struct Pair {
     text: &'static str,
-    background: &'static str,
+    background: On,
     hover: bool,
 }
 
+const fn pair(text: &'static str, background: On, hover: bool) -> Pair {
+    Pair {
+        text,
+        background,
+        hover,
+    }
+}
+
 const PAIRS: &[Pair] = &[
-    Pair {
-        text: "--text",
-        background: "--bg",
-        hover: false,
-    },
-    Pair {
-        text: "--text",
-        background: "--panel",
-        hover: false,
-    },
-    Pair {
-        text: "--muted",
-        background: "--bg",
-        hover: false,
-    },
-    Pair {
-        text: "--muted",
-        background: "--panel",
-        hover: false,
-    },
-    Pair {
-        text: "--accent",
-        background: "--bg",
-        hover: false,
-    },
-    Pair {
-        text: "--accent",
-        background: "--panel",
-        hover: false,
-    },
-    Pair {
-        text: "--danger",
-        background: "--bg",
-        hover: false,
-    },
-    Pair {
-        text: "--danger",
-        background: "--panel",
-        hover: false,
-    },
-    Pair {
-        text: "--on-accent",
-        background: "--accent",
-        hover: false,
-    },
-    Pair {
-        text: "--on-accent",
-        background: "--accent",
-        hover: true,
-    },
-    Pair {
-        text: "--on-danger",
-        background: "--danger",
-        hover: false,
-    },
-    Pair {
-        text: "--on-danger",
-        background: "--danger",
-        hover: true,
-    },
+    pair("--text", On::Token("--bg"), false),
+    pair("--text", On::Token("--panel"), false),
+    pair("--muted", On::Token("--bg"), false),
+    pair("--muted", On::Token("--panel"), false),
+    pair("--accent", On::Token("--bg"), false),
+    pair("--accent", On::Token("--panel"), false),
+    pair("--danger", On::Token("--bg"), false),
+    pair("--danger", On::Token("--panel"), false),
+    pair("--on-accent", On::Token("--accent"), false),
+    pair("--on-accent", On::Token("--accent"), true),
+    pair("--on-danger", On::Token("--danger"), false),
+    pair("--on-danger", On::Token("--danger"), true),
+    // The selected row, the notice and the hovered row are tinted: what is written on them.
+    pair("--text", On::Tint("--bg"), false),
+    pair("--text", On::Tint("--panel"), false),
+    pair("--muted", On::Tint("--bg"), false),
+    pair("--muted", On::Tint("--panel"), false),
+    pair("--accent", On::Tint("--bg"), false),
+    pair("--accent", On::Tint("--panel"), false),
 ];
 
+/// Pairs that are below their palette's tier **today**, each with its reason. The test holds this list to what
+/// is measured, both ways: a pair that is fixed must leave it, and a new one cannot join it unseen. The
+/// high-contrast palettes have none.
+const BELOW_ITS_TIER: &[(&str, &str, &str)] = &[
+    (
+        "dark",
+        "--muted on --accent-soft over --panel",
+        "the grey audit (RFC-080 §5.4.5, 0.19.0 item 10 PR 5): a selected row's count is --muted on the tint",
+    ),
+    ("dark", "--muted on --accent-soft over --bg", "the same"),
+    (
+        "dark",
+        "--accent on --accent-soft over --panel",
+        "the same: a selected row's icon is --accent on the tint",
+    ),
+    ("light", "--muted on --accent-soft over --panel", "the same"),
+    (
+        "light",
+        "--accent on --accent-soft over --panel",
+        "the same",
+    ),
+    ("light", "--accent on --accent-soft over --bg", "the same"),
+];
+
+/// The color of what is under `on`, in `theme`.
+fn under(theme: &BTreeMap<String, String>, on: On) -> Rgb {
+    match on {
+        On::Token(name) => token(theme, name),
+        On::Tint(base) => {
+            let (r, g, b, a) = parse_rgba(&theme["--accent-soft"]);
+            let page = token(theme, base);
+            [
+                r * a + page[0] * (1.0 - a),
+                g * a + page[1] * (1.0 - a),
+                b * a + page[2] * (1.0 - a),
+            ]
+        }
+    }
+}
+
+fn parse_rgba(value: &str) -> (f64, f64, f64, f64) {
+    let inner = value
+        .trim()
+        .strip_prefix("rgba(")
+        .and_then(|v| v.strip_suffix(')'))
+        .unwrap_or_else(|| panic!("an rgba() token: {value:?}"));
+    let n: Vec<f64> = inner
+        .split(',')
+        .map(|p| p.trim().parse().unwrap())
+        .collect();
+    (n[0], n[1], n[2], n[3])
+}
+
 fn ratio(theme: &BTreeMap<String, String>, pair: &Pair) -> f64 {
-    let (mut text, mut background) = (token(theme, pair.text), token(theme, pair.background));
+    let (mut text, mut background) = (token(theme, pair.text), under(theme, pair.background));
     if pair.hover {
         text = brighten(text);
         background = brighten(background);
@@ -261,40 +360,177 @@ fn ratio(theme: &BTreeMap<String, String>, pair: &Pair) -> f64 {
     contrast(text, background)
 }
 
-#[test]
-fn every_declared_pair_meets_aa_in_both_themes() {
-    let (dark, light) = themes(&stylesheet());
-    println!(
-        "\n{:<14} on {:<9} {:<6} {:>6} {:>6}",
-        "text", "background", "hover", "dark", "light"
-    );
-    let mut failures = Vec::new();
-    for pair in PAIRS {
-        let (d, l) = (ratio(&dark, pair), ratio(&light, pair));
-        println!(
-            "{:<14} on {:<10} {:<6} {:>6.2} {:>6.2}",
-            pair.text,
-            pair.background,
-            if pair.hover { "yes" } else { "no" },
-            d,
-            l
-        );
-        for (name, r) in [("dark", d), ("light", l)] {
-            if r < AA {
-                failures.push(format!(
-                    "{} on {}{} in the {name} theme: {r:.2}:1 (< {AA})",
-                    pair.text,
-                    pair.background,
-                    if pair.hover { " (hover)" } else { "" }
+fn name_of(pair: &Pair) -> String {
+    format!("{} on {}", pair.text, pair.background.name())
+}
+
+/// What is below its tier, as `(palette, pair)`.
+fn below(palettes: &Palettes) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for (palette, theme) in palettes {
+        for pair in PAIRS {
+            if ratio(theme, pair) < tier(palette) {
+                found.push((
+                    palette.to_string(),
+                    format!(
+                        "{}{}",
+                        name_of(pair),
+                        if pair.hover { " (hover)" } else { "" }
+                    ),
                 ));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_declared_pair_meets_its_palettes_tier() {
+    let palettes = palettes(&stylesheet());
+    println!(
+        "\n{:<40} {:>8} {:>8} {:>9} {:>11}",
+        "pair", "dark", "light", "dark-high", "light-high"
+    );
+    for pair in PAIRS {
+        println!(
+            "{:<40} {:>8.2} {:>8.2} {:>9.2} {:>11.2}",
+            format!(
+                "{}{}",
+                name_of(pair),
+                if pair.hover { " (hover)" } else { "" }
+            ),
+            ratio(&palettes["dark"], pair),
+            ratio(&palettes["light"], pair),
+            ratio(&palettes["dark-high"], pair),
+            ratio(&palettes["light-high"], pair),
+        );
+    }
+    let mut measured = below(&palettes);
+    measured.sort();
+    let mut known: Vec<(String, String)> = BELOW_ITS_TIER
+        .iter()
+        .map(|(p, pair, _)| (p.to_string(), pair.to_string()))
+        .collect();
+    known.sort();
+    assert_eq!(
+        measured, known,
+        "a pair is below its tier (4.5:1; 7:1 in the high-contrast palettes) and is not in BELOW_ITS_TIER, or is \
+         in it and is not below any more"
+    );
+    assert!(
+        BELOW_ITS_TIER.iter().all(|(p, _, _)| !p.ends_with("-high")),
+        "the high-contrast palettes have no exception"
+    );
+}
+
+#[test]
+fn the_focus_ring_a_fields_edge_and_an_icon_are_three_to_one_in_every_palette() {
+    let palettes = palettes(&stylesheet());
+    let mut failures = Vec::new();
+    for (name, theme) in &palettes {
+        let mut check = |what: &str, a: &str, b: &str| {
+            let r = contrast(token(theme, a), token(theme, b));
+            if r < NON_TEXT {
+                failures.push(format!("{name}: {what} ({a} on {b}): {r:.2}:1"));
+            }
+        };
+        for page in ["--bg", "--panel"] {
+            check("a field's edge", "--edge", page);
+            check("the focus ring", "--focus", page);
+            check("an icon", "--accent", page);
+        }
+        // The second line, in the gap, shows the ring on any background.
+        check("the line inside the focus ring", "--focus-edge", "--focus");
+        if name.ends_with("-high") {
+            for page in ["--bg", "--panel"] {
+                check("the edge between areas", "--panel-edge", page);
             }
         }
     }
     assert!(
         failures.is_empty(),
-        "below WCAG AA:\n{}",
+        "below 3:1 (WCAG 1.4.11):\n{}",
         failures.join("\n")
     );
+}
+
+#[test]
+fn each_palette_has_every_token_and_only_those() {
+    let palettes = palettes(&stylesheet());
+    let want: Vec<&String> = palettes["dark"].keys().collect();
+    assert!(want.len() >= 13, "{want:?}");
+    for (name, theme) in &palettes {
+        assert_eq!(theme.keys().collect::<Vec<_>>(), want, "{name}");
+    }
+}
+
+/// "The same as my computer" writes each palette it can be a second time, under a media query. Two copies
+/// that drift apart would make the choice look different from the palette it says it is.
+#[test]
+fn a_palette_is_the_same_wherever_it_is_written() {
+    let css = stylesheet();
+    let named = palettes(&css);
+    let copies = computer_copies(&css);
+    assert_eq!(copies.len(), 3);
+    for (name, copy) in &copies {
+        assert_eq!(
+            copy, &named[name],
+            "{name}: the copy under its media query differs from the palette"
+        );
+    }
+}
+
+/// Under a contrast theme the page draws no colors of its own (RFC-080 §11.1.6): what the forced-colors block
+/// says is in system colors, and nothing else.
+#[test]
+fn the_forced_colors_block_names_only_system_colors() {
+    const SYSTEM: &[&str] = &[
+        "Canvas",
+        "CanvasText",
+        "ButtonFace",
+        "ButtonText",
+        "ButtonBorder",
+        "Highlight",
+        "HighlightText",
+        "LinkText",
+        "GrayText",
+        "Field",
+        "FieldText",
+        "Mark",
+        "MarkText",
+    ];
+    let css = stylesheet();
+    let block = block_after(&css, "@media (forced-colors: active)");
+    assert!(
+        block.contains("Highlight") && block.contains("ButtonText"),
+        "{block}"
+    );
+    assert!(
+        !block.contains("var(--") && !block.contains('#') && !block.contains("rgb"),
+        "{block}"
+    );
+    for decl in block.split(';') {
+        let Some((_, value)) = decl.split_once(':') else {
+            continue;
+        };
+        for word in value.split_whitespace() {
+            let word = word.trim_end_matches('}').trim_start_matches('{');
+            let is_color_word = word.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+            if is_color_word {
+                assert!(SYSTEM.contains(&word), "{word:?} is not a system color");
+            }
+        }
+    }
+}
+
+/// The tiers themselves: a test that held every palette to 4.5:1 would pass the high-contrast ones too easily.
+#[test]
+fn the_high_contrast_palettes_are_held_to_seven_to_one_and_the_others_to_four_and_a_half() {
+    assert_eq!(tier("dark-high"), 7.0);
+    assert_eq!(tier("light-high"), 7.0);
+    assert_eq!(tier("dark"), 4.5);
+    assert_eq!(tier("light"), 4.5);
+    assert_eq!(NON_TEXT, 3.0);
 }
 
 #[test]
@@ -308,15 +544,41 @@ fn the_contrast_arithmetic_matches_known_values() {
 }
 
 #[test]
-fn the_scanner_reads_both_themes_and_skips_border_colours() {
+fn the_scanner_reads_the_palettes_and_skips_border_colours() {
     let css =
         ".a { border-color: #fff; color: var(--x); }\n.b { background-color: red; color: #fff }";
     let found = color_declarations(css);
     assert_eq!(found.len(), 2);
     assert_eq!(found[0], (".a".to_string(), "var(--x)".to_string()));
     assert_eq!(found[1], (".b".to_string(), "#fff".to_string()));
-    let (dark, light) = themes(&stylesheet());
-    assert_ne!(dark["--accent"], light["--accent"], "the themes differ");
-    assert_eq!(dark["--on-accent"], "#0b1320");
-    assert_eq!(light["--on-accent"], "#ffffff");
+    let palettes = palettes(&stylesheet());
+    assert_eq!(palettes.len(), 4);
+    assert_ne!(
+        palettes["dark"]["--accent"], palettes["light"]["--accent"],
+        "the palettes differ"
+    );
+    assert_eq!(palettes["dark"]["--on-accent"], "#0b1320");
+    assert_eq!(palettes["light"]["--on-accent"], "#ffffff");
+    assert_eq!(palettes["dark-high"]["--bg"], "#000000");
+    assert_eq!(palettes["light-high"]["--bg"], "#ffffff");
+}
+
+/// The tint is the page's color with the accent over it, not the accent alone.
+#[test]
+fn a_tint_is_the_page_color_with_the_translucent_accent_over_it() {
+    let palettes = palettes(&stylesheet());
+    let dark = &palettes["dark"];
+    let tinted = under(dark, On::Tint("--bg"));
+    let page = token(dark, "--bg");
+    assert_ne!(tinted, page);
+    let accent = token(dark, "--accent");
+    // Between the page and the accent, channel by channel, and nearer the page (it is 14 % of the accent).
+    for c in 0..3 {
+        let (lo, hi) = (page[c].min(accent[c]), page[c].max(accent[c]));
+        assert!(tinted[c] >= lo && tinted[c] <= hi, "{tinted:?}");
+        assert!(
+            (tinted[c] - page[c]).abs() < (tinted[c] - accent[c]).abs(),
+            "{tinted:?}"
+        );
+    }
 }

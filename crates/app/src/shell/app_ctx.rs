@@ -86,6 +86,10 @@ pub(crate) struct AppCtx {
     pub wrap: Signal<bool>,
     /// The size of the text (RFC-080 §11.1.2). Read from the settings at start and changed only by the dialog.
     pub text_size: Signal<omriss_ui::TextSize>,
+    /// The colors (RFC-080 §11.1.4). Read from the settings at start and changed only by the dialog.
+    pub colors: Signal<omriss_ui::Colors>,
+    /// The palette the computer asks for now, as the page tells it: what "the same as my computer" is.
+    pub system_palette: Signal<omriss_ui::Palette>,
     /// What the Settings dialog's Undo would put back; empty when it is closed (RFC-083 §15 items 2, 5).
     pub settings_undo: Signal<Option<crate::shell::settings_dialog::SettingsUndo>>,
 }

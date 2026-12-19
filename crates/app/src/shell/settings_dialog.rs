@@ -7,8 +7,8 @@
 
 use dioxus::prelude::*;
 use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
-use omriss_ui::TextSize;
 use omriss_ui::i18n::Locale;
+use omriss_ui::{Colors, TextSize};
 
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
 use crate::storage::settings::SettingChange;
@@ -24,6 +24,7 @@ pub(crate) enum SettingsUndo {
     Reset {
         language: Option<String>,
         text_size: TextSize,
+        colors: Colors,
         wrap: bool,
         remember: bool,
     },
@@ -66,6 +67,8 @@ pub(crate) fn settings_view(ctx: AppCtx) -> SettingsView {
         language,
         // What is on the screen, which is what the user sees change.
         text_size: *ctx.text_size.read(),
+        colors: *ctx.colors.read(),
+        system_palette: *ctx.system_palette.read(),
         detected: crate::locale::detect_locale(),
         // What is on the screen, which is what the user sees change.
         wrap: *ctx.wrap.read(),
@@ -100,6 +103,12 @@ fn set_text_size(mut ctx: AppCtx, size: TextSize) {
     change_settings(ctx, SettingChange::TextSize(size));
 }
 
+/// The colors: used now (the page follows the signal), and remembered.
+fn set_colors(mut ctx: AppCtx, colors: Colors) {
+    ctx.colors.set(colors);
+    change_settings(ctx, SettingChange::Colors(colors));
+}
+
 /// Keeps the list the Welcome screen shows in step with the settings (it shows none while remembering is off).
 fn refresh_recent(mut ctx: AppCtx) {
     let list = ctx.settings.read().settings().valid_recent_files();
@@ -115,6 +124,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
     }
     let wrap_before = *ctx.wrap.peek();
     let text_size_before = *ctx.text_size.peek();
+    let colors_before = *ctx.colors.peek();
     let (list_before, language_before, remember_before) = {
         let store = ctx.settings.read();
         let s = store.settings();
@@ -127,6 +137,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
     match event {
         SettingsEvent::Language(choice) => set_language(ctx, choice),
         SettingsEvent::TextSize(size) => set_text_size(ctx, size),
+        SettingsEvent::Colors(colors) => set_colors(ctx, colors),
         SettingsEvent::Wrap(on) => {
             ctx.wrap.set(on);
             change_settings(ctx, SettingChange::LineWrap(on));
@@ -157,6 +168,9 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
             if text_size_before != TextSize::NORMAL {
                 set_text_size(ctx, TextSize::NORMAL);
             }
+            if colors_before != Colors::Computer {
+                set_colors(ctx, Colors::Computer);
+            }
             if !wrap_before {
                 ctx.wrap.set(true);
                 change_settings(ctx, SettingChange::LineWrap(true));
@@ -167,6 +181,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
             ctx.settings_undo.set(Some(SettingsUndo::Reset {
                 language: language_before,
                 text_size: text_size_before,
+                colors: colors_before,
                 wrap: wrap_before,
                 remember: remember_before,
             }));
@@ -186,6 +201,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                 Some(SettingsUndo::Reset {
                     language,
                     text_size,
+                    colors,
                     wrap,
                     remember,
                 }) => {
@@ -194,6 +210,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                         None => set_language(ctx, LanguageChoice::Computer),
                     }
                     set_text_size(ctx, text_size);
+                    set_colors(ctx, colors);
                     ctx.wrap.set(wrap);
                     change_settings(ctx, SettingChange::LineWrap(wrap));
                     change_settings(ctx, SettingChange::RememberRecent(remember));

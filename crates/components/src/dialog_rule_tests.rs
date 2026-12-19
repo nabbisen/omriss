@@ -107,6 +107,8 @@ fn host() -> Element {
                 view: SettingsView {
                     language: LanguageChoice::Computer,
                     text_size: omriss_ui::TextSize::NORMAL,
+                    colors: omriss_ui::Colors::Computer,
+                    system_palette: omriss_ui::Palette::Dark,
                     detected: Locale::En,
                     wrap: true,
                     remember: true,

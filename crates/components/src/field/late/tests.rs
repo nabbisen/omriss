@@ -755,6 +755,13 @@ fn a_script_stays_until_its_answer_is_read() {
     ));
 }
 
+/// Files that tell the application something that is not the answer to a field, each with its reason. The
+/// guard below is about a field's answers (RFC-090); these are other channels, one script each.
+const NOT_A_FIELDS_ANSWER: &[(&str, &str)] = &[(
+    "document_colors.rs",
+    "the page tells the application which palette the computer asks for (RFC-080 §11.1.4): one watch, started with the window",
+)];
+
 /// One mechanism: no script written in the UI layer's sources sends for itself, and no
 /// answer is received but in `answer_of`, so a new script cannot answer another way.
 #[test]
@@ -763,6 +770,12 @@ fn every_answer_is_sent_and_read_one_way() {
     let files = crate::source_scan::ui_layer_files();
     assert!(files.len() > 30, "scan looks wrong: {} files", files.len());
     for path in files {
+        if NOT_A_FIELDS_ANSWER
+            .iter()
+            .any(|(name, _)| path.ends_with(name))
+        {
+            continue;
+        }
         let text = crate::source_scan::read_source(&path);
         for (line, code) in crate::source_scan::production_code(&text) {
             let at = format!("{}:{line}", path.display());

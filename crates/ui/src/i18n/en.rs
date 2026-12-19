@@ -442,9 +442,23 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.changed", "{count} changed"),
     ("settings.changed.label", "{count} changed from the default"),
     (
+        "settings.colors.computer",
+        "Same as my computer (currently: {palette})",
+    ),
+    ("settings.colors.dark", "Dark"),
+    ("settings.colors.dark_high", "Dark, high contrast"),
+    (
+        "settings.colors.help",
+        "Each choice is shown in its own colors. High contrast uses stronger colors and edges.",
+    ),
+    ("settings.colors.light", "Light"),
+    ("settings.colors.light_high", "Light, high contrast"),
+    ("settings.colors.title", "Colors"),
+    (
         "settings.language.computer",
         "Same as my computer (currently: {language})",
     ),
+    ("settings.name.colors", "colors"),
     (
         "settings.name.disclosures",
         "which parts of the Settings window are open",
@@ -548,6 +562,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("settings.reset", "Reset to defaults"),
     ("settings.reset.ask", "These settings will change:"),
+    ("settings.reset.colors", "Colors: the same as my computer"),
     ("settings.reset.done", "The settings were reset."),
     (
         "settings.reset.language",

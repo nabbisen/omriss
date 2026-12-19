@@ -53,6 +53,12 @@ is used and saved at once; there is no Apply. Esc closes it.
   buttons and the spaces between them grow together, and you stay at the same place in what you are reading.
   Larger sizes are not offered yet (*Known Limitations*). omriss also follows your operating system's own text
   size, and the two multiply.
+- **Colors**: "Same as my computer" (the default: it follows your computer's light or dark setting and its
+  "more contrast" setting, and says which it is now), **Light**, **Dark**, **Light, high contrast** and **Dark,
+  high contrast**. Each is shown in its own colors, so you see it before you choose it. The two high-contrast
+  choices use stronger colors and edges (text is at least 7:1 against its background, where Light and Dark are
+  at least 4.5:1). When Windows is in one of its contrast themes, those colors are used and omriss's own give
+  way. The keyboard focus is always shown by a thick line with a second line inside it, in every choice.
 - **Line wrapping**: on by default, a long line continues on the next line. Off, a long line stays on one
   line and you scroll sideways to read it. This applies to the Writing Area, the plain file text and the
   value fields of a JSON or TOML document.

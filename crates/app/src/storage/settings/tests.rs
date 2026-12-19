@@ -1809,7 +1809,7 @@ mod round_four {
             // A change of one setting that is none of the wrong ones.
             let update = store.update(SettingChange::DocumentMap(false));
             assert!(update.saved, "{label}: {update:?}");
-            assert_eq!(update.written.len(), 9, "{label}: {:?}", update.written);
+            assert_eq!(update.written.len(), 10, "{label}: {:?}", update.written);
             apply_update(&mut notices, update);
             assert!(
                 !notices
@@ -2057,13 +2057,13 @@ mod round_four {
         let count = |code: &str| code.matches(".settings()").count();
         assert_eq!(
             count(&main),
-            3,
-            "the language, the window's size and the text size, at start"
+            4,
+            "the language, the window's size, the text size and the colors, at start"
         );
         assert_eq!(
             count(&app),
-            5,
-            "the map, the recent list, line wrapping, the text size and the window's size, at start"
+            6,
+            "the map, the recent list, line wrapping, the text size, the colors and the window's size, at start"
         );
         assert_eq!(count(&actions), 1, "the recent list, after an open");
         assert_eq!(count(&dispatch), 0);
@@ -2451,6 +2451,100 @@ mod window_settings {
             fs::read_to_string(&path)
                 .unwrap()
                 .contains("window_size = [900, 600]")
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+// ── RFC-080 §11.1.4: the colors ─────────────────────────────────────────────
+
+mod colors_settings {
+    use super::durable::scratch;
+    use super::*;
+    use omriss_ui::{Colors, Palette};
+    use std::fs;
+
+    fn file(label: &str, text: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = scratch(label);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        fs::write(&path, text).unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn each_choice_is_kept_by_its_name_and_read_back() {
+        for choice in Colors::ALL {
+            let (dir, path) = file("colors-each", "# mine\nfuture = 1\n");
+            let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+            assert!(store.update(SettingChange::Colors(choice)).saved);
+            let loaded = load_settings_file(&path, false);
+            assert_eq!(loaded.settings.colors, choice);
+            let text = fs::read_to_string(&path).unwrap();
+            assert!(
+                text.contains("# mine") && text.contains("future = 1"),
+                "{text}"
+            );
+            if choice == Colors::Computer {
+                assert!(!text.contains("colors"), "no choice is no key: {text}");
+            } else {
+                assert!(
+                    text.contains(&format!("colors = \"{}\"", choice.attr())),
+                    "{text}"
+                );
+            }
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn going_back_to_the_computers_takes_the_key_away() {
+        let (dir, path) = file("colors-back", "colors = \"dark-high\"\nlanguage = \"ja\"\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        assert_eq!(store.settings().colors, Colors::Chosen(Palette::DarkHigh));
+        assert!(store.update(SettingChange::Colors(Colors::Computer)).saved);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("colors") && text.contains("language = \"ja\""),
+            "{text}"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_name_this_build_does_not_have_is_a_wrong_value_named_and_kept() {
+        for wrong in ["\"sepia\"", "\"Light\"", "3", "true", "[\"dark\"]"] {
+            let (dir, path) = file(
+                "colors-wrong",
+                &format!("colors = {wrong}\nline_wrap = false\n"),
+            );
+            let loaded = load_settings_file(&path, false);
+            assert_eq!(loaded.settings.colors, Colors::Computer, "{wrong}");
+            assert!(!loaded.settings.line_wrap, "the others are read: {wrong}");
+            match &loaded.outcome {
+                Outcome::Repaired { reset } => {
+                    assert_eq!(reset, &vec![SettingValue::Colors], "{wrong}")
+                }
+                other => panic!("{wrong}: {other:?}"),
+            }
+            assert!(
+                fs::read_to_string(&path)
+                    .unwrap()
+                    .contains(&format!("colors = {wrong}"))
+            );
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn a_change_to_one_setting_does_not_touch_the_colors() {
+        let (dir, path) = file("colors-alone", "colors = \"light-high\"\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        assert!(store.update(SettingChange::LineWrap(false)).saved);
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .contains("colors = \"light-high\"")
         );
         let _ = fs::remove_dir_all(dir);
     }

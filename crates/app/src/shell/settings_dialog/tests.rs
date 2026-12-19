@@ -11,8 +11,8 @@ use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
 use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
 use omriss_ui::EditorSession;
-use omriss_ui::TextSize;
 use omriss_ui::i18n::Locale;
+use omriss_ui::{Colors, Palette, TextSize};
 
 use super::{close_settings, handle_settings_event, open_settings, settings_view};
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
@@ -53,6 +53,8 @@ fn host() -> Element {
         notices: use_signal(Vec::new),
         wrap: use_signal(|| wrap),
         text_size: use_signal(omriss_ui::TextSize::default),
+        colors: use_signal(omriss_ui::Colors::default),
+        system_palette: use_signal(|| omriss_ui::Palette::Dark),
         settings_undo: use_signal(|| None),
     };
     CTX.with(|c| c.set(Some(ctx)));
@@ -294,6 +296,52 @@ fn a_reset_with_the_size_already_normal_does_not_write_it() {
         handle_settings_event(SettingsEvent::Reset, ctx);
         assert_eq!(ctx.settings.peek().settings().text_size, before);
         assert_eq!(*ctx.text_size.peek(), TextSize::NORMAL);
+    });
+}
+
+#[test]
+fn colors_are_used_at_once_and_saved_and_the_view_says_them() {
+    with_ctx(Locale::En, true, |ctx| {
+        assert_eq!(view(ctx).colors, Colors::Computer);
+        for choice in Colors::ALL {
+            handle_settings_event(SettingsEvent::Colors(choice), ctx);
+            assert_eq!(*ctx.colors.peek(), choice, "used at once");
+            assert_eq!(ctx.settings.peek().settings().colors, choice, "kept");
+            assert_eq!(view(ctx).colors, choice);
+        }
+    });
+}
+
+#[test]
+fn the_view_says_which_palette_the_computer_asks_for_as_the_page_told_it() {
+    with_ctx(Locale::En, true, |ctx| {
+        assert_eq!(view(ctx).system_palette, Palette::Dark);
+        let mut system = ctx.system_palette;
+        system.set(Palette::LightHigh);
+        assert_eq!(view(ctx).system_palette, Palette::LightHigh);
+    });
+}
+
+#[test]
+fn a_reset_puts_the_colors_back_to_the_computers_and_undo_to_what_they_were() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(
+            SettingsEvent::Colors(Colors::Chosen(Palette::DarkHigh)),
+            ctx,
+        );
+        assert_eq!(
+            view(ctx).reset_would_change(),
+            vec!["settings.reset.colors"]
+        );
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        assert_eq!(*ctx.colors.peek(), Colors::Computer);
+        assert_eq!(ctx.settings.peek().settings().colors, Colors::Computer);
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(*ctx.colors.peek(), Colors::Chosen(Palette::DarkHigh));
+        assert_eq!(
+            ctx.settings.peek().settings().colors,
+            Colors::Chosen(Palette::DarkHigh)
+        );
     });
 }
 
