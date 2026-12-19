@@ -212,6 +212,10 @@ licence metadata; RFC-072's assets already exist. It is stretch, not core,
 because Flathub's review is an external queue that the release must not wait
 on.
 
+**Taken as item 12, 2026-12-19** (the owner's draft manifest; RFC-074 §15).
+It is built in 0.19.0 but does not hold the tag. The first Flathub version is
+the first tag on which G1–G5 pass in CI.
+
 ### Moved out: large structures and the cheap editor (owner, 2026-12-04)
 
 Planned for 0.19.0 on 2026-11-26 and 2026-11-29. Moved by the owner to its own

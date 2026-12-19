@@ -79,7 +79,13 @@ Do §11.1.5–7 and §3.3, §3.3a.
 
 ### PR 3 — moving between areas and the study's keys
 
-Do §11.1.4, 8, 9, 10, and §3.4, with the keys the architect decided from PR 1.
+Do §11.1.4, 8, 9, 10, and §3.4, with the keys the architect decided from PR 1: **RFC-081 §12.1, §12.2
+and §12.4.** Ctrl+, binds once item 9's dialog exists. The text-size keys follow the set-or-none rule in
+§12.1, and need item 10's sizes.
+
+### Before PR 2 — the GUI harness on Xwayland 26 (§12.5)
+
+A small PR of its own, first. Report: `.git-exclude/review-request/081-harness/README.md`.
 
 Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its
 counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency

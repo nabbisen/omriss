@@ -335,3 +335,34 @@ the interface says "Colors" (owner, 2026-12-19), in the dialog and everywhere.
 
 Each PR has the layout check over its new axis, the Windows checks with a red proof on the build before,
 and its words in both languages. RFC-083's dialog (item 9) comes first, because PRs 2–4 add to it.
+
+## 12. GNOME's text size, measured (PR 1, 2026-12-19)
+
+The dev team measured WebKitGTK in a private X11 session. Nothing in the repository was changed.
+
+| | 100 % | factor 1.25 ("Large Text") | factor 2 |
+|---|---|---|---|
+| `devicePixelRatio` | 1 | 1.25 | 2 |
+| CSS viewport of a 1000×720 window | 1000×720 | 800×576 | 500×360 |
+| computed sizes (root, body, section text, heading) | 16, 14, 13, 12 | the same | the same |
+
+- **It is Windows' pattern (§10): the OS factor scales the whole page, and the text sizes do not
+  change.** It reaches WebKitGTK through `Xft/DPI`, which GNOME's settings daemon sets from
+  `text-scaling-factor`. The key alone, with no daemon, does nothing.
+- **Not measured:** GNOME on Wayland with omriss on the Wayland backend.
+
+**Ruling: the layout check covers the OS factor as a CSS viewport, so no further measurement is needed.**
+Whatever a platform does with its factor, the page either gets a smaller CSS viewport or it does not:
+- a smaller viewport is measured as one;
+- no change is the unscaled case.
+
+So §11.1.1 reads: a text size is offered only if the layout check passes at it at **1080×720 and
+720×480**, the default window at 100 % and at 150 %. 864×576 (1.25) lies between them, and is in the
+matrix too.
+
+**Found by the measurement:** at factor 2, the default window is 540×360 in CSS. There, at omriss's own
+100 %, the toolbar wraps onto two rows, the breadcrumb is cut, and the editor runs off the bottom. This is
+the case today, before any text size. It is §5.6's (0.20.0). Until then PR 2 records it in
+`known-limitations.md`, with the window size that works at factor 2.
+
+**Keys for text size** are RFC-081 §12.1's: Ctrl++, Ctrl+- and Ctrl+0, as a set or not at all.

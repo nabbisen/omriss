@@ -446,3 +446,64 @@ mutter's, which XKB-set modifiers do not pass; also not measured.
 
 Raw records: the Windows checks' `keys:` lines (run 50457874655 on `wip/081-study`) and the Linux logs, in
 the PR's report.
+
+## 12. The study decided (2026-12-19)
+
+PR 1 (`a56865d`) is accepted. Its table (§11.3) is the evidence, and each "Open" there is decided here.
+The layouts and WebViews columns were measured. The conventions and readers columns were read from
+published lists, and are weaker evidence.
+
+### 12.1 Keys
+
+| Key | Command | Decision and reason |
+|---|---|---|
+| **F1** | Help: Quick Actions, opened at "Keys here" | **Yes.** It is the convention on Windows and GNOME, it reaches the page the same on all five layouts, no WebView acts on it, and no screen reader takes it without its own key. The toolbar's Quick Actions button remains for a keyboard without an F-row |
+| **F6**, **Shift+F6** | Next area, previous area: toolbar → Document Map (if shown) → Writing Area → Preview (if open), and round | **Yes.** It is Microsoft's "next pane", and the same on all five layouts. "Go to toolbar", "Go to Document Map" and "Go to Writing Area" stay in Quick Actions without keys |
+| **F9** | Show or hide the Document Map (RFC-087) | **Yes.** It is GNOME's key for a side pane, and the same on all five layouts. Hiding the map while focus is in it moves focus to the Writing Area; otherwise focus stays where it is |
+| **Ctrl+,** | Settings (after item 9) | **Yes.** It is the convention on GNOME and macOS, and reaches on all five layouts, with the matching rule of §12.2 |
+| **Ctrl++** (also **Ctrl+=**), **Ctrl+-**, **Ctrl+0** | Larger text, smaller text, normal text size (RFC-080) | **Yes, as a set or not at all.** Text size is the most common need of the readers RFC-080 serves, and these are the keys every browser taught them. Without §12.2, Ctrl+= fails on German and Ctrl+0 on French. With §12.2, the `+` and `-` keys work on all five layouts, and Ctrl+0 is the physical 0 key on French (Ctrl+à). **PR 3 measures all three on the five layouts. If any of them fails on any layout, none of the three is bound**: a set without "back to normal" misleads (the dev team's argument, accepted). The steps are the sizes RFC-080 offers, each press says the new size in the status bar, and past either end it says it is the largest or smallest offered. The commands' names never say "zoom" (RFC-080 §5.4.10) |
+| Ctrl+/, Ctrl+? | — | **No.** F1 is help; Ctrl+? needs Shift everywhere, and Arabic has no key for it |
+| Ctrl+\\, Ctrl+B | — | **No.** On German and French Ctrl+\\ is AltGr and reaches the page as a plain `\`. Ctrl+B means Bold everywhere |
+| Ctrl+P, Ctrl+Shift+P, Ctrl+` | as today | **Kept.** No measured failure. For Ctrl+`, the keyboard reference says which key it is on German, French and JIS (the key left of 1), and that the plain file text is always in Quick Actions |
+
+### 12.2 Matching a key that prints a character other than a letter
+
+§8.5 left this to the study, and the study shows the rule:
+- A binding to a **printable ASCII character that is not a letter** matches `KeyboardEvent.key` equal
+  to that character, **with Shift ignored**: the layout decides whether Shift is needed to print it
+  (Arabic's `,`, US's `+`).
+- If the printed key is not ASCII (a dead key, or a non-Latin character), it falls back to the
+  physical code, with Shift matched as written.
+- Letters keep §8.5's rule, in which Shift is part of the chord (Ctrl+P is not Ctrl+Shift+P).
+
+Unit tests cover the five layouts' events for every bound key.
+
+### 12.3 Not measured, and recorded
+
+- **Sticky Keys:** the runner does not latch an injected modifier, so a machine cannot show the real
+  path. Windows documents that a latched modifier is delivered as held for the next key, so a chord
+  reaches the page with `ctrlKey` set. This is **recorded as unverified**, and there is no further route
+  without a virtual input device. Every bound chord has at most two modifiers. F1, F6 and F9 have none,
+  and every action is in Quick Actions.
+- Linux layouts (this machine's Xwayland cannot change its keymap), KDE's current defaults, and JAWS's
+  current list. The decisions above do not depend on them: each rests on measured Windows layouts.
+
+### 12.4 What PR 3 also does
+
+- **The key study leaves the default Windows run.** It added 12 minutes to every run, for a record that
+  is now taken. `keystudy` stays as an item that runs only when the workflow is started with it. The
+  decided keys become **judged** rows of the existing layouts step, each with a red proof.
+- The reference page states §12.1's keys for users, and §12.2's rule in words, without the rule's
+  terms ("the key that prints +").
+
+### 12.5 The GUI harness on Xwayland 26 (before PR 2)
+
+Since `xorg-xwayland` 26.1.0 (2026-12-18), a Ctrl press injected through XTEST does not register, so
+every `scripts/gui/` script that sends a Ctrl chord fails. The cause is outside the repository, but the
+harness is a release gate:
+- `scripts/gui/` sends modifiers with `XkbLockModifiers` around the key, as the study's `xkey.c` did,
+  and unlocks them after.
+- Before a run, a **self-check** sends Ctrl+P and requires Quick Actions to open. If it does not, the run
+  fails at once with "the harness cannot send Ctrl on this display", never as a failure of omriss.
+- `regress-commands.sh` passes again. The self-check's red proof is the plain XTEST path on this
+  Xwayland.

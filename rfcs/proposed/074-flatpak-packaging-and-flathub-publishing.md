@@ -529,3 +529,78 @@ it as an owner decision rather than resolving it here.
 3. **Screenshots** — §6 requires at least one hosted at an HTTPS URL. The
    repository has none today; they are also what a prospective user looks at
    first.
+
+## 15. The owner's draft, and the plan to publish (2026-12-19)
+
+The owner drafted a manifest (`.git-exclude/tasks/owner/flathub-draft/io.github.nabbisen.omriss.yml`)
+and asked for publication "on 0.18.1 or later". The design is this RFC's. The draft is the starting
+point of the manifest, corrected as follows.
+
+### 15.1 What the draft gets right, and what must change
+
+**Right:**
+- the application ID;
+- the rust-stable extension;
+- an offline, locked build from a generated `cargo-sources.json`;
+- `CARGO_HOME` under the build directory;
+- the source pinned by tag and commit (0.18.1 is `9dc38fd`, verified);
+- Wayland with X11 as a fallback, `ipc`, `dri`;
+- **no network and no filesystem permission**, as §4.2 and §5.3 recommend. The draft is read as the
+  owner's decision on §14.1: **no network**.
+
+**Must change:**
+1. **The runtime.** `org.freedesktop.Platform` has no WebKitGTK, so the build fails at
+   `webkit2gtk-sys`. It must be `org.gnome.Platform` and `org.gnome.Sdk`, at the newest version that
+   provides `webkit2gtk-4.1` (G4).
+2. **`libxdo`.** `tao` links it (`Cargo.lock`: `libxdo`, `libxdo-sys`), and the GNOME SDK is not known to
+   ship it. G4 also checks for it. If it is absent, the manifest builds it as a module of its own, from a
+   pinned source with its checksum.
+3. **The comment on `finish-args`** says "iced, wgpu". omriss draws with WebKitGTK; each permission gets
+   §5.3's reason.
+4. **The icon.** The draft installs `packaging/linux/icons/hicolor/512x512/…`, which does not exist. The
+   tree has one 256×256 PNG, `packaging/linux/io.github.nabbisen.omriss.png`. It goes to
+   `/app/share/icons/hicolor/256x256/apps/`.
+5. **Missing:**
+   - the licence at `/app/share/licenses/io.github.nabbisen.omriss/LICENSE` (§5.4);
+   - the `Exec=omriss @@u %u` patch (G3);
+   - `CARGO_NET_OFFLINE` (§5.2).
+6. `cargo-sources.json` is a placeholder. It is generated from the tag's `Cargo.lock` at each release
+   (§10.2), never edited by hand.
+7. The manifest lives upstream, at `packaging/flatpak/io.github.nabbisen.omriss.yaml` (§5).
+
+### 15.2 Which version goes first: the first tag that passes, not 0.18.1
+
+0.18.1 cannot be published honestly as it is:
+- §8's behaviours would be discovered by users:
+  - the recent list empties itself without a word;
+  - the footer shows a portal path;
+  - a remote image does nothing, while `PRIVACY.md` says it may load.
+- G1, G2, G3 and G5 have never been run.
+
+So the first Flathub version is **the first tag on which G1–G5 pass in CI and §8 is built**. The target
+is 0.19.0, as a new item 12, which **does not hold the 0.19.0 tag**: if a gate fails, Flathub waits for
+the next tag that passes. Flathub's own review is an external queue, and no release waits for it (§1).
+
+### 15.3 Rulings on §14
+
+- **§14.1 network: no** (above). In the Flatpak build, RFC-064's "load remote images" control says, in
+  words, that this version of omriss cannot load images from the internet. It never waits for nothing.
+  `PRIVACY.md` says which channel does what (§8.3).
+- **§14.3 screenshots:** made by `scripts/gui/` from a sample document, in English, at 1080×720. They are
+  committed under `packaging/linux/screenshots/`, and the MetaInfo links them at the tag, so a listing
+  never shows a newer build than the one it installs.
+- **§14.2 publication** is decided after the first acceptance. The first submission is a pull request to
+  `flathub/flathub`, which only the owner's account can open, unless the owner authorizes the
+  architect to open it with `gh`. The package for it (manifest, sources, MetaInfo) is prepared by the dev
+  team, so that **the owner's part is one action or none**.
+
+### 15.4 Order: three PRs
+
+| PR | What |
+|---|---|
+| 1 | The manifest (§15.1), and a CI job `flatpak`: build with `flatpak-builder`, `flatpak-builder-lint` on the manifest and the MetaInfo, `desktop-file-validate`. It runs on `packaging/**`, `Cargo.lock`, tags and by hand (§10.1). G4 recorded here |
+| 2 | G1, G2, G3 and G5 proven inside the sandbox, by machine in CI, with the document portal running. §8's three behaviours built, each with a level-2 test, in both languages |
+| 3 | The release side (§10.2): `cargo-sources.json` generated from the tag; the screenshots; the MetaInfo's release entry; the submission package in `.git-exclude/release/<version>/flathub/` |
+
+**Nothing is given to the owner to test.** G5 (assistive technology) is AT-SPI read by machine, as RFC-079
+PR 1 did.

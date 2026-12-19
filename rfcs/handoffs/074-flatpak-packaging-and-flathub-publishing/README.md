@@ -1,0 +1,48 @@
+# Handoff: RFC-074 — Flatpak packaging and Flathub publishing (0.19.0 item 12)
+
+Related RFC: `../../proposed/074-flatpak-packaging-and-flathub-publishing.md`. Read it whole: §5
+(manifest), §7 (G1–G5), §8 (behaviour under the sandbox), §10 (CI), and **§15** (the owner's draft, the
+corrections, the rulings and the order).
+
+Lifecycle status: inherited from RFC-074.
+
+**The starting point** is the owner's draft:
+`.git-exclude/tasks/owner/flathub-draft/io.github.nabbisen.omriss.yml`. Apply §15.1's corrections. Do not
+edit the owner's file; the manifest's home is `packaging/flatpak/`.
+
+**It does not hold the 0.19.0 tag** (§15.2).
+
+## Three PRs, in order (§15.4)
+
+Each one's report is `.git-exclude/review-request/074-prN/README.md` (N = 1 … 3).
+
+### PR 1 — the manifest and its CI job
+
+- `packaging/flatpak/io.github.nabbisen.omriss.yaml`, every permission with its reason.
+- G4: the GNOME runtime version that provides `webkit2gtk-4.1`, and whether its SDK has `libxdo`, with
+  the command output. If `libxdo` is absent, build it as a module from a pinned source with its checksum.
+- The CI job `flatpak`: build, `flatpak-builder-lint` (manifest and MetaInfo), `desktop-file-validate`.
+  Every action pinned to a commit. It runs on `packaging/**`, `Cargo.lock`, tags, and by hand. Show it
+  failing on a broken manifest (red proof).
+- `flatpak` and `flatpak-builder` exist on this machine. Install runtimes with `--user`; **never sudo**.
+
+### PR 2 — the gates inside the sandbox, and §8
+
+- G1, G2, G3 and G5 run by machine in CI, inside the sandbox, with the document portal running. G2 is
+  the save path against a portal path, with byte equality and undo. G5 is AT-SPI.
+- §8.1, §8.2 and §8.3 (with §15.3's words for remote images) built, with level-2 tests, in both
+  languages. `PRIVACY.md` says which channel does what.
+
+### PR 3 — the release side
+
+- `cargo-sources.json` generated from the tag's `Cargo.lock` by the release workflow.
+- Screenshots by `scripts/gui/` (§15.3), under `packaging/linux/screenshots/`, linked at the tag.
+- The MetaInfo's release entry.
+- The submission package in `.git-exclude/release/<version>/flathub/`, so that the owner's part is one
+  action or none.
+
+## Gates for each PR
+
+fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its counts, a CRLF clone,
+`check-rfcs`, `check-workflows`, the dependency and notices checks, and the `flatpak` job green. Nothing is
+given to the owner to test.
