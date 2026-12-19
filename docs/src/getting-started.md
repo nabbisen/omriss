@@ -35,6 +35,14 @@ cargo run -p omriss -- notes.md
 3. Click a section to focus it. Refine its text in the Writing Area, then move on.
 4. **Save** writes your original file back with only your edits applied.
 
+## Open recent
+
+**Open recent** on the toolbar (or *Open recent…* in Quick Actions) lists the files you opened last, newest
+first, each with its name and the folder it is in. It is there while a document is open too, not only on the
+start screen. Choosing a file opens it the way **Open** does: if you have unsaved changes, omriss asks first.
+If recent files are not remembered (see Settings below), the list says so and takes you to the switch. The
+size of the window, and whether it was maximized, are remembered too; its position is not.
+
 ## Settings
 
 The **Settings** button on the toolbar (or *Settings* in Quick Actions) opens a dialog. What you choose there

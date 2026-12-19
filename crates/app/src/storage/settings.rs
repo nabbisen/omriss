@@ -60,6 +60,43 @@ pub struct AppSettings {
     /// The disclosures of the Settings dialog the user left open, by name (§4.3: left open, it stays
     /// open). Names this build does not know are kept: they are a newer omriss's.
     pub open_disclosures: Vec<String>,
+
+    /// The window's size when it was last closed or resized, in logical pixels, **when it was not
+    /// maximised** (RFC-083 §15 item 7): the size it comes back to. Not shown as a setting. The window's
+    /// position is not kept (§3): it breaks when a monitor is disconnected.
+    pub window_size: Option<WindowSize>,
+
+    /// Whether the window was maximised when it was last closed.
+    pub window_maximized: bool,
+}
+
+/// A window size in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+impl WindowSize {
+    /// The smallest window omriss is laid out for (the layout check's narrow window): a size read from a
+    /// file is never smaller, whatever it says.
+    pub const SMALLEST: WindowSize = WindowSize {
+        width: 640,
+        height: 480,
+    };
+    /// The largest a file may say: beyond any screen, so a value no one wrote by hand is not used.
+    pub const LARGEST: u32 = 16_384;
+
+    /// This size, held to `SMALLEST` below and to `most` (the monitor's size) above. The smallest wins
+    /// where a monitor is smaller than the smallest window.
+    pub fn limited_to(self, most: Option<WindowSize>) -> WindowSize {
+        let width = most.map_or(self.width, |m| self.width.min(m.width));
+        let height = most.map_or(self.height, |m| self.height.min(m.height));
+        WindowSize {
+            width: width.max(Self::SMALLEST.width),
+            height: height.max(Self::SMALLEST.height),
+        }
+    }
 }
 
 fn default_font_size() -> u8 {
@@ -79,6 +116,8 @@ impl Default for AppSettings {
             language: None,
             remember_recent: default_true(),
             open_disclosures: Vec::new(),
+            window_size: None,
+            window_maximized: false,
         }
     }
 }

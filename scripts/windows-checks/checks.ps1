@@ -16,6 +16,8 @@
 #             user's own text carries lang="" (unknown).
 #   settingsdialog  RFC-083 section 15 (0.19.0 item 9): the Settings dialog, opened by its button and by Quick
 #             Actions; the language, line wrapping and recent files changed in it, saved, and kept after a restart.
+#   openrecent  RFC-083 section 15, items 6 and 7: Open recent, from its button and from Quick Actions, with the
+#             words for an empty list and for remembering off; and the window's size, kept and used at the next start.
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
@@ -26,7 +28,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -901,6 +903,92 @@ function Run-SettingsDialog {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-083 section 15, items 6 and 7: Open recent, and the window's size, in the real WebView2, with real clicks.
+# A build without them has no #toolbar-open-recent-btn, and fails at the first step.
+function Run-OpenRecent {
+    $label = 'open recent'
+    $dir = Join-Path $work 'openrecent'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $files = @{}
+    foreach ($n in 'alpha', 'beta', 'gamma') {
+        $files[$n] = Join-Path $dir ($n + '.md')
+        Write-Bytes $files[$n] ('# ' + $n + "`n`n" + $n + " file text`n")
+    }
+    $file = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+    $modal = 'document.querySelector(".open-recent-modal")'
+    $row = { param($name) 'Array.from(document.querySelectorAll(".open-recent-modal .recent-item")).filter(function(e){return e.innerText.indexOf("' + $name + '.md")>=0;})[0]' }
+    try {
+        $start = $script:Utf8.GetBytes("language = `"en`"`nrecent_files = [ '" + $files['beta'] + "', '" + $files['gamma'] + "' ]`n")
+        Start-Omriss $Exe $files['alpha'] $Out -SettingsBytes $start
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        # 1. The button; the list; Escape; the focus goes back.
+        Click-Js '(document.querySelector("#toolbar-open-recent-btn"))' 20 'the Open recent button'
+        if (-not (Wait-Js $modal 15)) { throw 'the Open recent button did not open the list' }
+        $rows = [int](Invoke-Cdp 'document.querySelectorAll(".open-recent-modal .recent-item").length')
+        if ($rows -ne 3) { throw ('the list has ' + $rows + ' files, not the 3 (the open one and the two kept): ' + (Invoke-Cdp 'document.querySelector(".open-recent-modal").innerText')) }
+        if (-not (Invoke-Cdp ('document.querySelector(".open-recent-modal").innerText.indexOf("' + ($dir -replace '\\', '\\') + '") >= 0'))) { throw 'the folder is not written out' }
+        Save-Shot $Out 'openrecent-list'
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".open-recent-modal")' 15)) { throw 'Escape did not close the list' }
+        if (-not (Wait-Js 'document.activeElement && document.activeElement.id === "toolbar-open-recent-btn"' 10)) { throw 'the focus did not go back to the button' }
+        # 2. Quick Actions.
+        Send-Chord @('Ctrl', 'P')
+        if (-not (Wait-Js 'document.querySelector(".palette-list")' 15)) { throw 'no quick actions' }
+        Send-Text 'Open recent' 40
+        Start-Sleep -Milliseconds 400
+        Send-Chord @('Enter')
+        if (-not (Wait-Js $modal 15)) { throw 'Quick Actions did not open the list' }
+        # 3. Choosing a file opens it.
+        Click-Js ('(' + (& $row 'beta') + ')') 20 'the row of beta.md'
+        if (-not (Wait-Js '!document.querySelector(".open-recent-modal")' 15)) { throw 'the list stayed after a file was chosen' }
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor") && document.querySelector("textarea.body-editor").value.indexOf("beta file text") >= 0' 20)) { throw ('beta.md did not open: ' + (Invoke-Cdp 'document.title')) }
+        Add-Result ($label + ': the list') 'pass' 'the button and Quick Actions open one list of 3 files with their folders; Escape closes it and the focus returns; choosing beta.md opens it'
+        Stop-Omriss
+
+        # 4. Nothing to show, and remembering off: said in words, never gone.
+        Start-Omriss $Exe '' $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`n"))
+        if (-not (Wait-Js 'document.querySelector("#toolbar-open-recent-btn")' 60)) { throw 'no toolbar on the welcome page' }
+        Click-Js '(document.querySelector("#toolbar-open-recent-btn"))' 20 'the Open recent button'
+        if (-not (Wait-Js $modal 15)) { throw 'no list on the welcome page' }
+        if (-not (Invoke-Cdp 'document.querySelector(".open-recent-modal").innerText.indexOf("No recent files.") >= 0')) { throw ('an empty list does not say so: ' + (Invoke-Cdp 'document.querySelector(".open-recent-modal").innerText')) }
+        Stop-Omriss
+        $off = $script:Utf8.GetBytes("language = `"en`"`nremember_recent = false`nrecent_files = [ '" + $files['beta'] + "' ]`n")
+        Start-Omriss $Exe $files['alpha'] $Out -SettingsBytes $off
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        Click-Js '(document.querySelector("#toolbar-open-recent-btn"))' 20 'the Open recent button'
+        if (-not (Wait-Js $modal 15)) { throw 'no list' }
+        $said = [string](Invoke-Cdp 'document.querySelector(".open-recent-modal").innerText')
+        if ($said -notmatch 'Recent files are not remembered' -or $said -match 'beta') { throw ('remembering off is not said, or a kept list is shown: ' + $said) }
+        Click-Js (Js-ByExactText 'button' 'Open Settings') 20 'the way to Settings'
+        if (-not (Wait-Js 'document.querySelector(".settings-modal") && document.querySelector("#settings-remember")' 15)) { throw 'the way to Settings did not show its switch' }
+        if (-not (Invoke-Cdp 'document.querySelector("#settings-remember").getAttribute("aria-checked") === "false"')) { throw 'the switch does not say off' }
+        Add-Result ($label + ': nothing to show') 'pass' 'an empty list says "No recent files."; with remembering off it says so, does not show the list the file holds, and leads to Settings with its switch'
+        Stop-Omriss
+
+        # 5. The window's size: resized, closed with WM_CLOSE (as the close button), and the next start opens at it.
+        Start-Omriss $Exe $files['alpha'] $Out -KeepWindow
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        $r = New-Object Win+RECT
+        [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+        [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, 980, 660, $true)
+        Start-Sleep -Seconds 2
+        $now = [string](Invoke-Cdp 'innerWidth + "x" + innerHeight')
+        Stop-Omriss
+        if (-not (Test-Path $file)) { throw 'no settings file after the window was resized and closed' }
+        $text = Read-Text $file
+        if ($text -notmatch 'window_size = \[(\d+), (\d+)\]') { throw ('the settings do not hold the window size: ' + $text) }
+        $w = [int]$Matches[1]; $h = [int]$Matches[2]
+        if ("$w" + 'x' + "$h" -ne $now) { throw ('the size kept (' + $w + 'x' + $h + ') is not the size the page had (' + $now + ')') }
+        Start-Omriss $Exe $files['alpha'] $Out -KeepSettings -KeepWindow
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor after the restart' }
+        $again = [string](Invoke-Cdp 'innerWidth + "x" + innerHeight')
+        if ($again -ne $now) { throw ('the next start opens at ' + $again + ', not at ' + $now) }
+        Add-Result ($label + ': the window size') 'pass' ('resized (the page ' + $now + '), closed, kept as window_size = [' + $w + ', ' + $h + '], and the next start opens at ' + $again)
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 function Run-Settings {
     $label = 'settings'
     $dir = Join-Path $work 'settings'
@@ -1442,6 +1530,7 @@ try {
             'remote' { Run-Remote }
             'settings' { Run-Settings }
             'settingsdialog' { Run-SettingsDialog }
+            'openrecent' { Run-OpenRecent }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

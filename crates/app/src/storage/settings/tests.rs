@@ -1788,7 +1788,7 @@ mod round_four {
             // A change of one setting that is none of the wrong ones.
             let update = store.update(SettingChange::DocumentMap(false));
             assert!(update.saved, "{label}: {update:?}");
-            assert_eq!(update.written.len(), 7, "{label}: {:?}", update.written);
+            assert_eq!(update.written.len(), 9, "{label}: {:?}", update.written);
             apply_update(&mut notices, update);
             assert!(
                 !notices
@@ -2034,11 +2034,15 @@ mod round_four {
         let dispatch = read(include_str!("../../shell/dispatch.rs"));
         let ctx = read(include_str!("../../shell/app_ctx.rs"));
         let count = |code: &str| code.matches(".settings()").count();
-        assert_eq!(count(&main), 1, "the language, at start");
+        assert_eq!(
+            count(&main),
+            2,
+            "the language and the window's size, at start"
+        );
         assert_eq!(
             count(&app),
-            3,
-            "the map, the recent list and line wrapping, at start"
+            4,
+            "the map, the recent list, line wrapping and the window's size, at start"
         );
         assert_eq!(count(&actions), 1, "the recent list, after an open");
         assert_eq!(count(&dispatch), 0);
@@ -2315,5 +2319,118 @@ mod dialog_settings {
             };
             change.apply(&mut s);
         }
+    }
+}
+
+// ── RFC-083 §15 item 7: the window's size and maximized state ──────────────
+
+mod window_settings {
+    use super::durable::scratch;
+    use super::*;
+    use crate::storage::settings::WindowSize;
+    use std::fs;
+
+    fn file(label: &str, text: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = scratch(label);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        fs::write(&path, text).unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn the_size_and_the_maximized_state_survive_a_restart_and_nothing_else_changes() {
+        let (dir, path) = file("window", "# mine\nlanguage = \"ja\"\nfuture = 1\n");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        for change in [
+            SettingChange::WindowSize(WindowSize {
+                width: 900,
+                height: 600,
+            }),
+            SettingChange::WindowMaximized(true),
+        ] {
+            assert!(store.update(change).saved);
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("window_size = [900, 600]"), "{text}");
+        assert!(text.contains("window_maximized = true"), "{text}");
+        assert!(
+            text.contains("# mine") && text.contains("future = 1"),
+            "{text}"
+        );
+        let (again, notices) = SettingsStore::load_at(Some(path));
+        assert!(notices.is_empty(), "{notices:?}");
+        assert_eq!(
+            again.settings().window_size,
+            Some(WindowSize {
+                width: 900,
+                height: 600
+            })
+        );
+        assert!(again.settings().window_maximized);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_size_that_cannot_be_a_window_is_named_and_the_window_opens_at_its_default() {
+        for wrong in [
+            "window_size = [900]",
+            "window_size = [900, 600, 3]",
+            "window_size = [\"a\", 600]",
+            "window_size = [0, 600]",
+            "window_size = [-5, 600]",
+            "window_size = [99999999, 600]",
+            "window_size = 900",
+            "window_maximized = \"yes\"",
+        ] {
+            let (dir, path) = file("window-wrong", &format!("language = \"ja\"\n{wrong}\n"));
+            let loaded = load_settings_file(&path, false);
+            let which = if wrong.starts_with("window_size") {
+                SettingValue::WindowSize
+            } else {
+                SettingValue::WindowMaximized
+            };
+            assert_eq!(
+                loaded.outcome,
+                Outcome::Repaired { reset: vec![which] },
+                "{wrong}"
+            );
+            assert_eq!(loaded.settings.window_size, None, "{wrong}");
+            assert!(!loaded.settings.window_maximized, "{wrong}");
+            assert_eq!(loaded.settings.language.as_deref(), Some("ja"), "{wrong}");
+            assert!(
+                fs::read_to_string(&path).unwrap().contains(wrong),
+                "{wrong}"
+            );
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn a_size_smaller_than_the_smallest_window_is_used_as_the_smallest() {
+        let (dir, path) = file("window-small", "window_size = [100, 100]\n");
+        let loaded = load_settings_file(&path, false);
+        assert_eq!(loaded.outcome, Outcome::Read);
+        assert_eq!(loaded.settings.window_size, Some(WindowSize::SMALLEST));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_last_size_is_the_one_that_waits_when_the_file_cannot_be_written() {
+        let (dir, path) = file("window-pending", "");
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        store.fail_writes();
+        for width in [800, 850, 900] {
+            store.update(SettingChange::WindowSize(WindowSize { width, height: 600 }));
+        }
+        assert_eq!(store.pending_len(), 1, "one size waits, the last");
+        store.writes_work_again();
+        assert!(store.update(SettingChange::WindowMaximized(false)).saved);
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .contains("window_size = [900, 600]")
+        );
+        let _ = fs::remove_dir_all(dir);
     }
 }

@@ -25,6 +25,13 @@ pub(crate) enum Modal {
     /// Unsaved-changes guard — pending action runs after the user decides.
     UnsavedBeforeOpen,
     UnsavedBeforeNew,
+    /// A recent file was chosen while there are unsaved changes: the same question as before Open, and the
+    /// file waits for the answer (RFC-083 §15 item 6).
+    UnsavedBeforeOpenRecent {
+        path: String,
+    },
+    /// The Open recent list (RFC-083 §15 item 6).
+    OpenRecent,
     /// External file modification detected before overwriting the disk file.
     ExternalModified,
     /// Confirm deletion of a section and its subtree (RFC-025).

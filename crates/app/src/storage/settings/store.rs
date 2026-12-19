@@ -12,7 +12,9 @@ use std::path::PathBuf;
 
 use toml_edit::{Document, Item, Value};
 
-use super::{AppSettings, Loaded, Outcome, SettingValue, UnreadableWhy, load_settings_file};
+use super::{
+    AppSettings, Loaded, Outcome, SettingValue, UnreadableWhy, WindowSize, load_settings_file,
+};
 
 /// Why settings could not be saved, in the words the notice has for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +137,11 @@ pub(crate) enum SettingChange {
         name: String,
         open: bool,
     },
+    /// The window's size, when it is not maximised: where it is closed, and after a resize settles
+    /// (§15 item 7).
+    WindowSize(WindowSize),
+    /// The window is maximised, or is not.
+    WindowMaximized(bool),
 }
 
 impl SettingChange {
@@ -160,6 +167,8 @@ impl SettingChange {
                 SettingValue::RecentFiles
             }
             SettingChange::Disclosure { .. } => SettingValue::Disclosures,
+            SettingChange::WindowSize(_) => SettingValue::WindowSize,
+            SettingChange::WindowMaximized(_) => SettingValue::WindowMaximized,
         }
     }
 
@@ -189,6 +198,8 @@ impl SettingChange {
                     settings.open_disclosures.push(name.clone());
                 }
             }
+            SettingChange::WindowSize(size) => settings.window_size = Some(*size),
+            SettingChange::WindowMaximized(on) => settings.window_maximized = *on,
         }
         debug_assert!(
             only_differs_in(&before, settings, self.touches()),
@@ -516,6 +527,8 @@ fn copy_value(to: &mut AppSettings, from: &AppSettings, which: SettingValue) {
         SettingValue::Language => to.language = from.language.clone(),
         SettingValue::RememberRecent => to.remember_recent = from.remember_recent,
         SettingValue::Disclosures => to.open_disclosures = from.open_disclosures.clone(),
+        SettingValue::WindowSize => to.window_size = from.window_size,
+        SettingValue::WindowMaximized => to.window_maximized = from.window_maximized,
     }
 }
 
@@ -545,6 +558,16 @@ fn toml_value(settings: &AppSettings, which: SettingValue) -> Option<Value> {
                 .map(String::as_str)
                 .collect(),
         ),
+        // No size chosen: no key (the window opens at its default size).
+        SettingValue::WindowSize => {
+            let size = settings.window_size?;
+            Value::Array(
+                [i64::from(size.width), i64::from(size.height)]
+                    .into_iter()
+                    .collect(),
+            )
+        }
+        SettingValue::WindowMaximized => Value::from(settings.window_maximized),
     })
 }
 
@@ -598,7 +621,7 @@ fn restore_style(original: &str, mut edited: String) -> String {
 }
 
 /// Every setting this version has: what a new file holds.
-const EVERY: [SettingValue; 7] = [
+const EVERY: [SettingValue; 9] = [
     SettingValue::RecentFiles,
     SettingValue::FontSize,
     SettingValue::LineWrap,
@@ -606,6 +629,8 @@ const EVERY: [SettingValue; 7] = [
     SettingValue::Language,
     SettingValue::RememberRecent,
     SettingValue::Disclosures,
+    SettingValue::WindowSize,
+    SettingValue::WindowMaximized,
 ];
 
 /// The text of a new settings file: every setting this version has.

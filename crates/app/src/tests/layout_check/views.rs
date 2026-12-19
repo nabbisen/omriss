@@ -109,6 +109,8 @@ pub(super) struct View {
     notice: bool,
     /// The settings the app starts with; the defaults when absent.
     settings: Option<AppSettings>,
+    /// Recent files that exist, with long names in a long folder: the list the Open recent dialog can show.
+    recent_on_disk: bool,
 }
 
 fn view(name: &'static str, marker: &'static str, file: File) -> View {
@@ -120,7 +122,25 @@ fn view(name: &'static str, marker: &'static str, file: File) -> View {
         menu: Menu::None,
         notice: false,
         settings: None,
+        recent_on_disk: false,
     }
+}
+
+/// Six files that exist, with long names, in a folder with a long name: the longest rows the list has.
+fn recent_on_disk(dir: &Path) -> Vec<String> {
+    let folder = dir
+        .join("a-folder-with-a-rather-long-name")
+        .join("and-another-one-inside-it");
+    std::fs::create_dir_all(&folder).expect("the recent files' folder");
+    (0..6)
+        .map(|n| {
+            let file = folder.join(format!(
+                "a-file-with-a-long-name-to-open-again-number-{n}.md"
+            ));
+            std::fs::write(&file, "# Recent\n").expect("a recent file");
+            file.to_string_lossy().into_owned()
+        })
+        .collect()
 }
 
 /// Ten recent files with long names: the longest list the dialog can say it will forget.
@@ -249,6 +269,37 @@ pub(super) fn views() -> Vec<View> {
             ],
             ..view("settings-done", "settings-done", Markdown)
         },
+        // The Open recent list (RFC-083 §15 item 6): with long names, with nothing, and with remembering off.
+        View {
+            recent_on_disk: true,
+            ..run(
+                "open-recent",
+                "open-recent-modal",
+                Markdown,
+                Command::OpenRecent,
+            )
+        },
+        // Nothing in the list: the file the view opens is forgotten first.
+        View {
+            steps: vec![
+                Step::Settings(SettingsEvent::ClearRecent),
+                Step::Run(Command::OpenRecent),
+            ],
+            ..view("open-recent-empty", "open-recent-none", Markdown)
+        },
+        View {
+            settings: Some(AppSettings {
+                remember_recent: false,
+                recent_files: long_recent_list(),
+                ..AppSettings::default()
+            }),
+            ..run(
+                "open-recent-off",
+                "open-recent-none",
+                Markdown,
+                Command::OpenRecent,
+            )
+        },
         // "Wrap long lines" off: the fields scroll sideways, and the page never does.
         View {
             settings: no_wrap(),
@@ -322,11 +373,14 @@ pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
     } else {
         StartupNotices::default()
     };
-    let store = view
-        .settings
-        .clone()
-        .map(SettingsStore::holding)
-        .unwrap_or_default();
+    let mut settings = view.settings.clone();
+    if view.recent_on_disk {
+        settings = Some(AppSettings {
+            recent_files: recent_on_disk(dir),
+            ..settings.unwrap_or_default()
+        });
+    }
+    let store = settings.map(SettingsStore::holding).unwrap_or_default();
     let mut dom = VirtualDom::new(App)
         .with_root_context(start)
         .with_root_context(store)

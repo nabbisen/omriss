@@ -149,6 +149,7 @@ fn page() -> Element {
                     search_available: true,
                     on_search: move |()| {},
                     on_settings: move |()| {},
+                    on_open_recent: move |()| {},
                 }
                 DocumentSurfaces {
                     class: "body", session, draft, status,

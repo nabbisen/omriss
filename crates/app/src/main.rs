@@ -30,9 +30,16 @@ fn main() {
     // to open at startup, if any.
     let startup_arg = cli::interpret(std::env::args_os().skip(1));
 
+    // RFC-083 §15 item 7: the size the window had when it was last closed, and maximized if it was. The
+    // shell holds it to the monitor it opens on (`shell::window_state`).
+    let (size, maximized) = shell::window_state::start_window(settings.settings());
     let window = WindowBuilder::new()
         .with_title(PRODUCT_NAME)
-        .with_inner_size(dioxus::desktop::LogicalSize::new(1080.0, 720.0));
+        .with_inner_size(dioxus::desktop::LogicalSize::new(
+            f64::from(size.width),
+            f64::from(size.height),
+        ))
+        .with_maximized(maximized);
     // RFC-064 §4.3's CSP is deliberately not wired here: as specified it
     // blocks the framework's UI events (`connect-src`) and `document::eval`
     // (`script-src` without `'unsafe-eval'`). See `shell::csp` for the

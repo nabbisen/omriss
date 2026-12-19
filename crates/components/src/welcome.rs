@@ -42,7 +42,7 @@ pub fn WelcomeScreen(
 
                 if !recents.is_empty() {
                     section { class: "recent-files",
-                        h2 { class: "recent-title", "Recent Files" }
+                        h2 { class: "recent-title", {t(lang, "dialog.open_recent.list")} }
                         for path in recents.iter() {
                             {
                                 let p = path.clone();
@@ -75,3 +75,6 @@ pub fn WelcomeScreen(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

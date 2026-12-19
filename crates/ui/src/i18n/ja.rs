@@ -78,6 +78,17 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("dialog.ext_modified.save_as", "名前を付けて保存…"),
     ("dialog.ext_modified.title", "ディスク上のファイル変更"),
     ("dialog.filter.all_supported", "すべての対応形式"),
+    (
+        "dialog.open_recent.empty",
+        "最近使ったファイルはありません。",
+    ),
+    ("dialog.open_recent.list", "最近使ったファイル"),
+    (
+        "dialog.open_recent.off",
+        "最近使ったファイルは記憶されていません。設定の「最近使ったファイル」でオンにできます。",
+    ),
+    ("dialog.open_recent.settings", "設定を開く"),
+    ("dialog.open_recent.title", "最近使ったファイルを開く"),
     ("dialog.section_title.add.confirm", "追加"),
     (
         "dialog.section_title.add_after.title",
@@ -356,6 +367,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("menu.file.new", "新規作成"),
     ("menu.file.open", "開く…"),
+    ("menu.file.open_recent", "最近使ったファイルを開く…"),
     ("menu.file.save", "保存"),
     ("menu.file.save_as", "名前を付けて保存…"),
     ("menu.help", "ヘルプ"),
@@ -457,6 +469,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "settings.name.some_recent_files",
         "最近使ったファイルの一覧（一部の項目）",
     ),
+    (
+        "settings.name.window_maximized",
+        "ウィンドウを最大化するかどうか",
+    ),
+    ("settings.name.window_size", "ウィンドウの大きさ"),
     (
         "settings.notice.cannot_save",
         "設定を保存できませんでした（{why}）。今の変更は、omriss を閉じるまで有効です。次に設定を変えたとき、もう一度保存を試みます。",

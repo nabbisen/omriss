@@ -73,6 +73,7 @@ mod focused_content_pane;
 mod history_keys;
 mod navigation;
 mod notice_banner;
+mod open_recent_dialog;
 mod overview_keys;
 mod overview_pane;
 mod preview_pane;
@@ -106,6 +107,7 @@ pub use history_keys::{
 };
 pub use navigation::{Direction, go};
 pub use notice_banner::{NoticeBanner, NoticeLine};
+pub use open_recent_dialog::{OpenRecentDialog, OpenRecentEvent, RecentList};
 pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;
 pub use preview_pane::PreviewPane;

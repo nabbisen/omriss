@@ -137,6 +137,15 @@ fn every_command_changes_something_you_can_see() {
         ran_it(Command::QuickActions);
         assert!(!*ctx.palette_open.peek(), "and closes");
 
+        // Open recent (RFC-083 §15 item 6): the list opens, and closing it is Esc's.
+        ran_it(Command::OpenRecent);
+        assert!(
+            matches!(*ctx.modal.peek(), Modal::OpenRecent),
+            "the list of recent files opens"
+        );
+        let mut modal = ctx.modal;
+        modal.set(Modal::None);
+
         // The Settings dialog (RFC-083 §15): a command, in Quick Actions and on the toolbar.
         ran_it(Command::Settings);
         assert!(

@@ -15,6 +15,8 @@ pub fn Toolbar(
     draft: Signal<String>,
     status: Signal<String>,
     on_open: EventHandler<()>,
+    // Opens the list of recent files (RFC-083 §15 item 6): beside Open, with its word.
+    on_open_recent: EventHandler<()>,
     on_save: EventHandler<()>,
     on_save_as: EventHandler<()>,
     search_available: bool,
@@ -47,6 +49,7 @@ pub fn Toolbar(
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),
             button { onclick: move |_| on_open.call(()), {t(lang, "menu.file.open")} }
+            button { id: "toolbar-open-recent-btn", "data-focus-return": "toolbar-open-recent-btn", onclick: move |_| on_open_recent.call(()), {t(lang, "menu.file.open_recent")} }
             button { onclick: move |_| on_save.call(()), {t(lang, "menu.file.save")} }
             button { onclick: move |_| on_save_as.call(()), {t(lang, "menu.file.save_as")} }
             div { class: "toolbar-sep" }

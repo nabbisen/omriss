@@ -153,6 +153,7 @@ pub(crate) fn host() -> Element {
                 search_available: !is_welcome,
                 on_search: move |()| {},
                 on_settings: move |()| {},
+                on_open_recent: move |()| {},
             }
             if is_welcome {
                 WelcomeScreen {

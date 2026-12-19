@@ -345,7 +345,7 @@ function Reset-Profile([byte[]]$SettingsBytes = $null, [bool]$KeepSettings = $fa
     $env:WEBVIEW2_USER_DATA_FOLDER = $script:WebViewData
 }
 
-function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp, [byte[]]$SettingsBytes = $null, [switch]$KeepSettings) {
+function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp, [byte[]]$SettingsBytes = $null, [switch]$KeepSettings, [switch]$KeepWindow) {
     if ($script:App) { throw 'an omriss is already running' }
     Reset-Profile $SettingsBytes ([bool]$KeepSettings)
     if ($File) { $script:App = Start-Process -FilePath $Exe -ArgumentList ('"' + $File + '"') -PassThru }
@@ -374,8 +374,9 @@ function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp,
         throw ('no omriss window within 90 s; windows of the process: ' + $all)
     }
     # The window at the top left, as large as the runner's display lets it be (up to 1280 x 800).
+    # -KeepWindow leaves it as omriss made it (the check of the window's remembered size is about that size).
     $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    [void][Win]::MoveWindow($script:Hwnd, 0, 0, [Math]::Min(1280, $area.Width), [Math]::Min(800, $area.Height), $true)
+    if (-not $KeepWindow) { [void][Win]::MoveWindow($script:Hwnd, 0, 0, [Math]::Min(1280, $area.Width), [Math]::Min(800, $area.Height), $true) }
     Write-Log ('display {0} x {1}' -f $area.Width, $area.Height)
     Set-Foreground
     Write-Log ("launched {0} (pid {1}, window {2:X}), file {3}" -f (Split-Path $Exe -Leaf), $script:App.Id, $script:Hwnd.ToInt64(), $File)

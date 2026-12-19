@@ -192,6 +192,10 @@ pub(crate) fn handle_unsaved_choice(choice: UnsavedChoice, mut ctx: AppCtx) {
                         handle_load(file_dialog::open_markdown(&ctx.dialog_labels()), ctx);
                     }
                     Modal::UnsavedBeforeNew => handle_new(ctx),
+                    Modal::UnsavedBeforeOpenRecent { path } => handle_load(
+                        file_dialog::open_markdown_path(std::path::Path::new(&path)),
+                        ctx,
+                    ),
                     _ => {}
                 }
             }
@@ -203,6 +207,10 @@ pub(crate) fn handle_unsaved_choice(choice: UnsavedChoice, mut ctx: AppCtx) {
                     handle_load(file_dialog::open_markdown(&ctx.dialog_labels()), ctx)
                 }
                 Modal::UnsavedBeforeNew => handle_new(ctx),
+                Modal::UnsavedBeforeOpenRecent { path } => handle_load(
+                    file_dialog::open_markdown_path(std::path::Path::new(&path)),
+                    ctx,
+                ),
                 _ => {}
             }
         }

@@ -23,7 +23,8 @@ omriss stores two things locally, and only locally:
 
 - **Your preferences** — font size, line wrap, whether the Document Map is
   shown, the language you chose (if you did), whether recently opened files are
-  remembered, and which parts of the Settings dialog you left open.
+  remembered, which parts of the Settings dialog you left open, and the size of
+  the window and whether it was maximized (not where it is on the screen).
 - **Your recently opened files** — their full paths, so the list can be shown
   when you reopen the app. These paths may include your user name and your
   document names. **You can turn this off:** in Settings, under Recent files,

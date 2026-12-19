@@ -57,6 +57,8 @@ macro_rules! commands {
 commands! {
     /// Open a Markdown or JSON file.
     Open => ("file.open", "menu.file.open", true);
+    /// Choose a file from the recent list (RFC-083 §15 item 6). It has no key.
+    OpenRecent => ("file.open_recent", "menu.file.open_recent", true);
     /// Start a new, empty document.
     New => ("file.new", "menu.file.new", true);
     /// Commit what is being typed and save.

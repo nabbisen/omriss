@@ -22,6 +22,8 @@ pub(crate) enum SettingValue {
     Language,
     RememberRecent,
     Disclosures,
+    WindowSize,
+    WindowMaximized,
 }
 
 impl SettingValue {
@@ -35,6 +37,8 @@ impl SettingValue {
             SettingValue::Language => "language",
             SettingValue::RememberRecent => "remember_recent",
             SettingValue::Disclosures => "open_disclosures",
+            SettingValue::WindowSize => "window_size",
+            SettingValue::WindowMaximized => "window_maximized",
         }
     }
 
@@ -49,12 +53,14 @@ impl SettingValue {
             SettingValue::Language => "settings.name.language",
             SettingValue::RememberRecent => "settings.name.remember_recent",
             SettingValue::Disclosures => "settings.name.disclosures",
+            SettingValue::WindowSize => "settings.name.window_size",
+            SettingValue::WindowMaximized => "settings.name.window_maximized",
         }
     }
 
     /// Every setting, for the tests that check each one has words.
     #[cfg(test)]
-    pub(crate) const ALL: [SettingValue; 8] = [
+    pub(crate) const ALL: [SettingValue; 10] = [
         SettingValue::RecentFiles,
         SettingValue::SomeRecentFiles,
         SettingValue::FontSize,
@@ -63,6 +69,8 @@ impl SettingValue {
         SettingValue::Language,
         SettingValue::RememberRecent,
         SettingValue::Disclosures,
+        SettingValue::WindowSize,
+        SettingValue::WindowMaximized,
     ];
 }
 
@@ -152,6 +160,36 @@ impl AppSettings {
                 }
             }
             Some(_) => reset.push(SettingValue::Disclosures),
+        }
+
+        match table.remove(SettingValue::WindowSize.key()) {
+            None => {}
+            // Two whole numbers, each a size a window can have. Anything else is wrong (§11.2): this
+            // session opens at the default size, and the file keeps what it said.
+            Some(toml::Value::Array(items)) => {
+                let number = |v: &toml::Value| {
+                    v.as_integer()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .filter(|n| (1..=super::WindowSize::LARGEST).contains(n))
+                };
+                match items.as_slice() {
+                    [w, h] => match (number(w), number(h)) {
+                        (Some(width), Some(height)) => {
+                            settings.window_size =
+                                Some(super::WindowSize { width, height }.limited_to(None))
+                        }
+                        _ => reset.push(SettingValue::WindowSize),
+                    },
+                    _ => reset.push(SettingValue::WindowSize),
+                }
+            }
+            Some(_) => reset.push(SettingValue::WindowSize),
+        }
+
+        match table.remove(SettingValue::WindowMaximized.key()) {
+            None => {}
+            Some(toml::Value::Boolean(b)) => settings.window_maximized = b,
+            Some(_) => reset.push(SettingValue::WindowMaximized),
         }
 
         // What is left is not ours, and is not read into anything: the file keeps it.

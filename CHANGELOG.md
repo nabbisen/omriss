@@ -8,6 +8,16 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Open recent** (RFC-083 §15 item 6, 0.19.0 item 9). A toolbar button beside Open, and *Open recent…* in
+  Quick Actions, open one list of the recent files, newest first, each with its name and its folder, while a
+  document is open too (the start screen's list is as it was). Choosing a file opens it the way Open does,
+  after asking about unsaved changes; a file that is gone gives the ordinary open failure. With nothing in
+  the list it says "No recent files."; with remembering off it says recent files are not remembered and
+  leads to the switch in Settings. The start screen's "Recent Files" title is now in both languages (it was
+  English only).
+- **The window's size and whether it is maximized are remembered** (RFC-083 §15 item 7; GitHub #10). Written
+  when the window is closed and after a resize settles, never for a window left as it was, and held to the
+  monitor it opens on. Its position is not kept.
 - **Settings is a dialog** (RFC-083 §15, 0.19.0 item 9). The gear and its popover are gone. A **Settings**
   button on the toolbar, and *Settings* in Quick Actions, open a dialog where each choice is used and
   saved at once, Esc closes it, and the focus goes back to what opened it.

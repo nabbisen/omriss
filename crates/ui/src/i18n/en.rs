@@ -77,6 +77,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("dialog.ext_modified.save_as", "Save As\u{2026}"),
     ("dialog.ext_modified.title", "File Changed on Disk"),
     ("dialog.filter.all_supported", "All supported"),
+    ("dialog.open_recent.empty", "No recent files."),
+    ("dialog.open_recent.list", "Recent files"),
+    (
+        "dialog.open_recent.off",
+        "Recent files are not remembered. You can turn this on in Settings, Recent files.",
+    ),
+    ("dialog.open_recent.settings", "Open Settings"),
+    ("dialog.open_recent.title", "Open recent"),
     ("dialog.section_title.add.confirm", "Add"),
     ("dialog.section_title.add_after.title", "Add Section After"),
     (
@@ -352,6 +360,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("menu.file.new", "New"),
     ("menu.file.open", "Open\u{2026}"),
+    ("menu.file.open_recent", "Open recent…"),
     ("menu.file.save", "Save"),
     ("menu.file.save_as", "Save As\u{2026}"),
     ("menu.help", "Help"),
@@ -456,6 +465,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "settings.name.some_recent_files",
         "some entries of the recent files list",
     ),
+    (
+        "settings.name.window_maximized",
+        "whether the window is maximized",
+    ),
+    ("settings.name.window_size", "the window size"),
     (
         "settings.notice.cannot_save",
         "Your settings could not be saved: {why}. What you change now is used until you close omriss, and omriss will try again the next time a setting changes.",

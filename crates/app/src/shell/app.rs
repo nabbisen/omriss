@@ -17,6 +17,7 @@ use crate::shell::actions::{
 use crate::shell::app_ctx::{AppCtx, Modal, dismiss_notice};
 use crate::shell::dispatch::{command_for_key, dispatch};
 use crate::shell::open_error::OpenErrorDialog;
+use crate::shell::open_recent::{close_recent, handle_open_recent_event, recent_list};
 use crate::shell::settings_dialog::{close_settings, handle_settings_event, settings_view};
 use crate::shell::settings_notice::{StartupNotices, settings_notice_text};
 use crate::storage::settings::SettingsStore;
@@ -24,10 +25,11 @@ use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentLanguage, DocumentMapPane,
     DocumentSurfaces, DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane,
-    NoticeBanner, NoticeLine, OverviewPane, RawSourceView, RootKeysEndHere, SearchPanel,
-    SectionTitleAction, SectionTitleChoice, SectionTitleDialog, SettingsDialog, StatusBar,
-    StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice, UnsavedDialog,
-    WelcomeScreen, is_history_key, use_field_script, use_focus_script, use_structure_requests,
+    NoticeBanner, NoticeLine, OpenRecentDialog, OverviewPane, RawSourceView, RootKeysEndHere,
+    SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog, SettingsDialog,
+    StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice,
+    UnsavedDialog, WelcomeScreen, is_history_key, use_field_script, use_focus_script,
+    use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -97,6 +99,11 @@ pub fn App() -> Element {
         settings_undo: use_signal(|| None),
     };
 
+    // RFC-083 §15 item 7: the window's size and maximized state are kept, and held to the monitor.
+    let (window_started, window_maximized) =
+        crate::shell::window_state::start_window(ctx.settings.peek().settings());
+    crate::shell::window_state::use_window_state(ctx, window_started, window_maximized);
+
     // ── callbacks — thin wrappers around free functions ───────────────────────
 
     let do_load = use_callback(move |outcome| handle_load(outcome, ctx));
@@ -164,7 +171,9 @@ pub fn App() -> Element {
                 event.stop_propagation();
                 event.prevent_default();
                 match active_modal {
-                    Modal::UnsavedBeforeOpen | Modal::UnsavedBeforeNew => {
+                    Modal::UnsavedBeforeOpen
+                    | Modal::UnsavedBeforeNew
+                    | Modal::UnsavedBeforeOpenRecent { .. } => {
                         on_unsaved_choice.call(UnsavedChoice::Cancel);
                     }
                     Modal::ExternalModified => {
@@ -181,6 +190,7 @@ pub fn App() -> Element {
                         modal.set(Modal::None);
                     }
                     Modal::Settings => close_settings(ctx),
+                    Modal::OpenRecent => close_recent(ctx),
                     Modal::None => {}
                 }
             }
@@ -275,6 +285,7 @@ pub fn App() -> Element {
                     search_available: !is_welcome,
                     on_search: move |()| run.call(Command::Search),
                     on_settings: move |()| run.call(Command::Settings),
+                    on_open_recent: move |()| run.call(Command::OpenRecent),
                 }
                 // RFC-083 §10.6: told once, in words, until dismissed.
                 NoticeBanner {
@@ -372,7 +383,9 @@ pub fn App() -> Element {
 
                 match *modal.read() {
                     Modal::None => rsx! {},
-                    Modal::UnsavedBeforeOpen | Modal::UnsavedBeforeNew => rsx! {
+                    Modal::UnsavedBeforeOpen
+                    | Modal::UnsavedBeforeNew
+                    | Modal::UnsavedBeforeOpenRecent { .. } => rsx! {
                         UnsavedDialog {
                             locale,
                             on_choice: move |choice| on_unsaved_choice.call(choice),
@@ -406,6 +419,14 @@ pub fn App() -> Element {
                             view: settings_view(ctx),
                             on_event: move |event| handle_settings_event(event, ctx),
                             on_close: move |()| close_settings(ctx),
+                        }
+                    },
+                    Modal::OpenRecent => rsx! {
+                        OpenRecentDialog {
+                            locale,
+                            list: recent_list(ctx),
+                            on_event: move |event| handle_open_recent_event(event, ctx),
+                            on_close: move |()| close_recent(ctx),
                         }
                     },
                     Modal::OpenError { ref failure } => rsx! {
