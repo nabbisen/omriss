@@ -19,7 +19,7 @@ mod rename;
 
 use crate::Document;
 use crate::doc::edit::EditResult;
-use crate::doc::history::{EditRecord, SectionMoved};
+use crate::doc::history::{Carried, EditRecord, SectionMoved};
 use crate::range::ByteRange;
 
 pub use error::StructuralEditError;
@@ -43,6 +43,9 @@ struct Rewritten {
     section_start: usize,
     /// Where it started in the text before.
     section_from: usize,
+    /// What of `span` the change kept, byte for byte, and where it is now (RFC-090 §19): the sections in the
+    /// span that it moved or left, so that a view on one of them is found again.
+    carried: Vec<Carried>,
 }
 
 fn apply_rewritten(
@@ -54,6 +57,7 @@ fn apply_rewritten(
         span,
         section_start,
         section_from,
+        carried,
     } = rewritten;
     let source = doc.source();
     let after = source.len() - span.end;
@@ -65,6 +69,7 @@ fn apply_rewritten(
     let old_text = source[span.as_range()].to_string();
     let new_text = new_source[span.start..new_source.len() - after].to_string();
     let result = doc.apply_replacement(span, &new_text)?;
+    doc.note_carried(carried.clone());
     doc.record_history(EditRecord {
         replaced_range: result.replaced_range,
         old_text,
@@ -75,6 +80,7 @@ fn apply_rewritten(
         section: Some(SectionMoved {
             before: section_from,
             after: section_start,
+            carried,
         }),
     });
     Ok(EditResult {

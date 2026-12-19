@@ -84,11 +84,13 @@ impl EditorSession {
                 // A section is known by its heading's first byte, which an edit of the section leaves
                 // alone. A JSON value is replaced whole when it is edited, so the new text that begins
                 // where it began is that value (RFC-090 §16.3).
-                let start = if self.format == DocumentFormat::Json {
-                    self.document.map_start_since(revision, start)?
-                } else {
-                    self.document.map_offset_since(revision, start)?
-                };
+                // A move and a level change rewrite a span and keep most of it: what they kept is followed
+                // (RFC-090 §19), so only a section whose heading the change removed is lost.
+                let start = self.document.map_heading_since(
+                    revision,
+                    start,
+                    self.format == DocumentFormat::Json,
+                )?;
                 self.node_starting_at(start)
             }
         }

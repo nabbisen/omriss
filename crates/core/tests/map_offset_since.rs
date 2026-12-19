@@ -219,3 +219,133 @@ fn a_structural_edit_says_where_its_section_went() {
         );
     }
 }
+
+// RFC-090 §19: a move and a level change rewrite a span and keep most of it. `map_heading_since` follows what
+// they kept, and its undo and its redo; `map_offset_since` still says nothing about a byte they rewrote.
+
+/// The headings of `FOUR`, where each is now, by title.
+fn all(doc: &Document, titles: [&str; 4]) -> [usize; 4] {
+    titles.map(|t| heading_of(doc, t))
+}
+
+#[test]
+fn a_move_keeps_every_section_it_went_past_and_every_one_it_moved_through_its_undo_and_redo() {
+    let mut doc = Document::parse(FOUR.to_string()).unwrap();
+    let rev = doc.revision();
+    let before = all(&doc, ["A", "B", "C", "D"]);
+    let id = |doc: &Document, t: &str| doc.outline().iter().find(|n| n.title == t).unwrap().id;
+    let (moving, over) = (id(&doc, "C"), id(&doc, "B"));
+    doc.move_section(moving, omriss_core::MoveTarget::Before(over), rev)
+        .unwrap(); // A, C, B, D
+    let after = all(&doc, ["A", "B", "C", "D"]);
+    for (i, now) in after.iter().enumerate() {
+        assert_eq!(
+            doc.map_heading_since(rev, before[i], false),
+            Some(*now),
+            "heading {i}"
+        );
+    }
+    // Back: the undone text is the original, and the headings of the moved text map to the originals.
+    let moved = doc.revision();
+    doc.undo().unwrap();
+    assert_eq!(doc.source(), FOUR);
+    for (i, was) in before.iter().enumerate() {
+        assert_eq!(
+            doc.map_heading_since(moved, after[i], false),
+            Some(*was),
+            "undo, heading {i}"
+        );
+        assert_eq!(
+            doc.map_heading_since(rev, before[i], false),
+            Some(*was),
+            "both, heading {i}"
+        );
+    }
+    let undone = doc.revision();
+    doc.redo().unwrap();
+    for (i, now) in after.iter().enumerate() {
+        assert_eq!(
+            doc.map_heading_since(undone, before[i], false),
+            Some(*now),
+            "redo, heading {i}"
+        );
+    }
+    // The plain mapping is as it was: the rewritten places are not carried.
+    assert_eq!(doc.map_offset_since(rev, before[1]), None);
+    assert_eq!(doc.map_offset_since(rev, before[2]), None);
+}
+
+#[test]
+fn a_move_down_keeps_the_sections_it_went_past_too() {
+    let mut doc = Document::parse(FOUR.to_string()).unwrap();
+    let rev = doc.revision();
+    let before = all(&doc, ["A", "B", "C", "D"]);
+    let id = |doc: &Document, t: &str| doc.outline().iter().find(|n| n.title == t).unwrap().id;
+    let (moving, past) = (id(&doc, "B"), id(&doc, "C"));
+    doc.move_section(moving, omriss_core::MoveTarget::After(past), rev)
+        .unwrap(); // A, C, B, D
+    let after = all(&doc, ["A", "B", "C", "D"]);
+    for (i, now) in after.iter().enumerate() {
+        assert_eq!(
+            doc.map_heading_since(rev, before[i], false),
+            Some(*now),
+            "heading {i}"
+        );
+    }
+}
+
+#[test]
+fn a_level_change_keeps_the_headings_of_its_section_and_its_children() {
+    let src = "# P\n\n## C\n\n1\n\n### G\n\n2\n\n## D\n\n3\n\n# Q\n\n4\n";
+    let id = |doc: &Document, t: &str| doc.outline().iter().find(|n| n.title == t).unwrap().id;
+    for (title, delta_up) in [("C", true), ("D", true), ("C", false)] {
+        let mut doc = Document::parse(src.to_string()).unwrap();
+        let rev = doc.revision();
+        let titles = ["P", "C", "G", "D", "Q"];
+        let before = titles.map(|t| heading_of(&doc, t));
+        let at = id(&doc, title);
+        if delta_up {
+            doc.promote_section(at, rev).unwrap();
+        } else {
+            doc.demote_section(at, rev)
+                .unwrap_or_else(|_| panic!("demote {title}"));
+        }
+        let after = titles.map(|t| heading_of(&doc, t));
+        for (i, t) in titles.iter().enumerate() {
+            assert_eq!(
+                doc.map_heading_since(rev, before[i], false),
+                Some(after[i]),
+                "{title} {}: heading {t}",
+                if delta_up { "promoted" } else { "demoted" }
+            );
+        }
+        let changed = doc.revision();
+        doc.undo().unwrap();
+        for (i, t) in titles.iter().enumerate() {
+            assert_eq!(
+                doc.map_heading_since(changed, after[i], false),
+                Some(before[i]),
+                "undo, heading {t}"
+            );
+        }
+    }
+}
+
+/// A heading the change removed cannot be said, move or no move.
+#[test]
+fn a_heading_a_delete_removed_is_not_found_and_the_ones_after_it_are() {
+    let mut doc = Document::parse(FOUR.to_string()).unwrap();
+    let rev = doc.revision();
+    let [_, b, c, d] = ["A", "B", "C", "D"].map(|t| heading_of(&doc, t));
+    let id = doc.outline().iter().find(|n| n.title == "B").unwrap().id;
+    doc.delete_section(id, rev).unwrap();
+    assert_eq!(doc.map_heading_since(rev, b, false), None);
+    assert_eq!(
+        doc.map_heading_since(rev, c, false),
+        Some(heading_of(&doc, "C"))
+    );
+    assert_eq!(
+        doc.map_heading_since(rev, d, false),
+        Some(heading_of(&doc, "D"))
+    );
+}

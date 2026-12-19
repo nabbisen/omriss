@@ -113,15 +113,15 @@ fn a_section_edited_many_times_is_still_found_after_it_is_left() {
     assert_eq!(title(session.back()), "Two");
 }
 
-/// A move rewrites both sections, so an entry for the other one cannot be found: it is dropped, and
-/// never turns into the section that now stands where it stood.
+/// A move keeps the sections it went past (RFC-090 §19), so an entry for the other one is found where it
+/// went, and never turns into the section that now stands where it stood.
 #[test]
-fn back_after_a_move_does_not_open_the_section_that_took_the_others_place() {
+fn back_after_a_move_opens_the_section_that_was_passed_and_not_the_one_that_took_its_place() {
     let mut session = open(DOC);
     go(&mut session, "One");
     go(&mut session, "Two");
     session.move_focused_up().unwrap();
-    assert_eq!(title(session.back()), "");
+    assert_eq!(title(session.back()), "One");
 }
 
 /// An action that is taken back (late typing, RFC-090 §8.1.2) leaves the history as it was, also

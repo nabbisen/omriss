@@ -199,8 +199,34 @@ impl ViewState {
             });
             dropped
         });
-        self.retain_current(is_alive);
+        self.carry_current(&mut find, &mut is_alive);
         dropped_next
+    }
+
+    /// The current view, **found again like the history's** (RFC-090 §19): it names a node by an id, which is
+    /// an ordinal path and may name another section after the change; `here` says where its heading was, and
+    /// that is followed. A view that cannot be found goes to the Outline. A view with no place is kept while
+    /// its node exists, as before.
+    fn carry_current(
+        &mut self,
+        find: &mut impl FnMut(NodeId, NodeTrack) -> Option<(NodeId, NodeTrack)>,
+        is_alive: &mut impl FnMut(NodeId) -> bool,
+    ) {
+        let effective = self.pre_raw.unwrap_or(self.mode);
+        if let (ViewMode::Focus(id), Some(place)) = (effective, self.here) {
+            let found = find(id, place);
+            let now = match found {
+                Some((now, place)) => {
+                    self.here = Some(place);
+                    ViewMode::Focus(now)
+                }
+                None => ViewMode::Outline,
+            };
+            // Under the overlay of the raw source it is the view the overlay will give back that is carried.
+            *self.pre_raw.as_mut().unwrap_or(&mut self.mode) = now;
+            return;
+        }
+        self.retain_current(|id| is_alive(id));
     }
 
     /// Drops history entries (and the focus itself) that reference nodes no

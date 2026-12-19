@@ -10,6 +10,7 @@ use super::definitions::keeps_link_destinations;
 use super::error::StructuralEditError;
 use super::preflight::{check_revision, document_newline, is_descendant, joining_separator};
 use super::{Rewritten, apply_rewritten};
+use crate::doc::history::Carried;
 
 /// Where to place a moved section relative to another node (RFC-024).
 ///
@@ -73,6 +74,9 @@ fn moved_text(
     // it used to occupy) that the move removes, so each is checked with
     // `joining_separator` rather than assumed safe.
     let section_start;
+    // What the move leaves as it was, and where that stands now (RFC-090 §19): the section moved, and the
+    // sections it went past.
+    let mut carried: Vec<Carried> = Vec::with_capacity(2);
     let new_source = if insert_pos <= src_range.start {
         // Inserting before the source range: A | moved | C | D.
         let a = &source[..insert_pos];
@@ -86,8 +90,18 @@ fn moved_text(
         s.push_str(a);
         s.push_str(sep_ab);
         section_start = s.len();
+        carried.push(Carried {
+            from: src_range.start,
+            len: moved.len(),
+            to: section_start,
+        });
         s.push_str(&moved);
         s.push_str(sep_bc);
+        carried.push(Carried {
+            from: insert_pos,
+            len: c.len(),
+            to: s.len(),
+        });
         s.push_str(c);
         s.push_str(sep_cd);
         s.push_str(d);
@@ -104,9 +118,19 @@ fn moved_text(
             String::with_capacity(source.len() + sep_ab.len() + sep_bc.len() + sep_cd.len());
         s.push_str(a);
         s.push_str(sep_ab);
+        carried.push(Carried {
+            from: src_range.end,
+            len: b.len(),
+            to: s.len(),
+        });
         s.push_str(b);
         s.push_str(sep_bc);
         section_start = s.len();
+        carried.push(Carried {
+            from: src_range.start,
+            len: moved.len(),
+            to: section_start,
+        });
         s.push_str(&moved);
         s.push_str(sep_cd);
         s.push_str(d);
@@ -130,6 +154,7 @@ fn moved_text(
             start: src_range.start.min(insert_pos),
             end: src_range.end.max(insert_pos),
         },
+        carried,
     })
 }
 

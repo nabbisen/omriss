@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use crate::doc::edit::EditResult;
+use crate::doc::history::Carried;
 use crate::doc::revision::DocumentRevision;
 use crate::index::builder::build_outline;
 use crate::index::outline::SectionNode;
@@ -240,6 +241,7 @@ fn level_change_text(
     }
 
     let mut section_start = node.full_range.start;
+    let mut carried = Vec::new();
     let new_source = if relocate {
         let parent_id = node.parent_id.ok_or(StructuralEditError::InvalidLevel)?;
         let parent = outline
@@ -266,6 +268,12 @@ fn level_change_text(
         );
         s.push_str(a);
         s.push_str(sep_ab);
+        // What follows the section in its parent stays as it was, and moves up by the section's length.
+        carried.push(Carried {
+            from: range.end,
+            len: b.len(),
+            to: s.len(),
+        });
         s.push_str(b);
         s.push_str(sep_bc);
         section_start = s.len();
@@ -281,6 +289,13 @@ fn level_change_text(
         s.push_str(&source[range.end..]);
         s
     };
+
+    // What the markers' edits left of the section's text: its headings' first bytes among it (RFC-090 §19).
+    carried.extend(carried_between_marker_edits(
+        node.full_range,
+        section_start,
+        &plan.marker_edits,
+    ));
 
     // The postcondition is asked of the text this would produce, before anything is changed, so that a
     // refusal leaves the text, the revision and the history as they are (RFC-078 §7.1).
@@ -302,7 +317,37 @@ fn level_change_text(
             start: node.full_range.start,
             end,
         },
+        carried,
     })
+}
+
+/// The runs of `old` (a section's text) that a level change leaves as they were, as they stand from
+/// `new_start`: the text between the edited markers, and of each marker the bytes both the old and the new one
+/// have, which includes the byte a heading starts at (RFC-090 §19). `edits` are in the order of the text.
+fn carried_between_marker_edits(
+    old: ByteRange,
+    new_start: usize,
+    edits: &[(usize, usize, String)],
+) -> Vec<Carried> {
+    let mut carried = Vec::with_capacity(edits.len() + 1);
+    let (mut from, mut to) = (old.start, new_start);
+    for (start, old_len, new_marker) in edits {
+        let kept = (*old_len).min(new_marker.len());
+        let run = start - from + kept;
+        if run > 0 {
+            carried.push(Carried { from, len: run, to });
+        }
+        to += start - from + new_marker.len();
+        from = start + old_len;
+    }
+    if old.end > from {
+        carried.push(Carried {
+            from,
+            len: old.end - from,
+            to,
+        });
+    }
+    carried
 }
 
 /// Why a promote or a demote of this section would be refused **by the whole operation**, the

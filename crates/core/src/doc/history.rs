@@ -32,10 +32,34 @@ pub struct EditRecord {
 
 /// Where the heading of a section started, before an edit and after it, each in the coordinates of
 /// its own text (RFC-090 §18).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionMoved {
     pub before: usize,
     pub after: usize,
+    /// What the edit carried over unchanged, so that **any** section whose heading it did not remove can be
+    /// found after it, and after its undo and redo (RFC-090 §19).
+    pub carried: Vec<Carried>,
+}
+
+/// A run of `len` bytes that an edit moved without changing: from `from` in the text before it to `to` in
+/// the text after it (both whole-text offsets). An edit that rewrites a span of the text (a move, a level
+/// change) lists what it kept of the span, so that the sections in it are not lost with it (RFC-090 §19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Carried {
+    pub from: usize,
+    pub len: usize,
+    pub to: usize,
+}
+
+impl Carried {
+    /// The same run, seen from the text after the edit: what undoing the edit carries back.
+    pub const fn inverse(self) -> Self {
+        Self {
+            from: self.to,
+            len: self.len,
+            to: self.from,
+        }
+    }
 }
 
 /// Undo/redo stacks over [`EditRecord`]s.

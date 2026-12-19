@@ -143,20 +143,16 @@ fn undo_and_redo_under_the_plain_file_text_are_followed_too() {
     assert_eq!(shown(&session).as_deref(), Some("Beta"));
 }
 
-/// A view on another section is not taken to the moved one: the rule is "stays on it", not "goes to it".
+/// A view on another section is not taken to the moved one: the rule is "stays on it", not "goes to it". The
+/// section is one whose id **does** change (RFC-090 §19): Alpha is the first before the move, the second after.
 #[test]
 fn undo_of_a_move_does_not_take_a_view_on_another_section_to_it() {
     let mut session = EditorSession::open(DOC.into(), None).unwrap();
     on(&mut session, DOC, "Beta");
     session.move_focused_up().unwrap(); // Beta, Alpha, Gamma
     let after_move = session.source().to_string();
-    on(&mut session, &after_move, "Gamma");
-    let before = session.view_mode();
-    session.undo().unwrap(); // Alpha, Beta, Gamma: Gamma is where it was
-    assert_eq!(
-        session.view_mode(),
-        before,
-        "the view's own id is left alone"
-    );
-    assert_eq!(shown(&session).as_deref(), Some("Gamma"));
+    on(&mut session, &after_move, "Alpha");
+    session.undo().unwrap(); // Alpha, Beta, Gamma: Alpha's id is what Beta's was
+    assert_eq!(shown(&session).as_deref(), Some("Alpha"));
+    assert_ne!(shown(&session).as_deref(), Some("Beta"));
 }

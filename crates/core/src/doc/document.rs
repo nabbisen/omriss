@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 
 use crate::doc::edit::{EditResult, ReplaceSectionBody};
-use crate::doc::history::{DEFAULT_HISTORY_CAPACITY, EditHistory, EditRecord};
+use crate::doc::history::{Carried, DEFAULT_HISTORY_CAPACITY, EditHistory, EditRecord};
 use crate::doc::revision::DocumentRevision;
 use crate::error::{DocumentError, EditError};
 use crate::index::builder::build_outline;
@@ -92,11 +92,13 @@ pub struct Document {
 }
 
 /// One change of the text: the revision it was made to, the range it replaced and the length it put there.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Replaced {
     from: DocumentRevision,
     range: ByteRange,
     new_len: usize,
+    /// What the change kept of `range`, moved (RFC-090 §19). Empty for a change that kept nothing of it.
+    carried: Vec<Carried>,
 }
 
 impl Document {
@@ -276,10 +278,14 @@ impl Document {
         let record = self.history.pop_undo().ok_or(EditError::NothingToUndo)?;
         match self.apply_replacement(record.new_range, &record.old_text) {
             Ok(result) => {
-                // What the edit moved is where it started before it (RFC-090 §18).
+                // What the edit moved is where it started before it (RFC-090 §18), and what it carried over
+                // is carried back (§19).
+                if let Some(section) = &record.section {
+                    self.note_carried(section.carried.iter().map(|c| c.inverse()).collect());
+                }
                 let result = EditResult {
-                    section_start: record.section.map(|s| s.before),
-                    section_from: record.section.map(|s| s.after),
+                    section_start: record.section.as_ref().map(|s| s.before),
+                    section_from: record.section.as_ref().map(|s| s.after),
                     ..result
                 };
                 self.history.push_redo(record);
@@ -297,9 +303,12 @@ impl Document {
         let record = self.history.pop_redo().ok_or(EditError::NothingToRedo)?;
         match self.apply_replacement(record.replaced_range, &record.new_text) {
             Ok(result) => {
+                if let Some(section) = &record.section {
+                    self.note_carried(section.carried.clone());
+                }
                 let result = EditResult {
-                    section_start: record.section.map(|s| s.after),
-                    section_from: record.section.map(|s| s.before),
+                    section_start: record.section.as_ref().map(|s| s.after),
+                    section_from: record.section.as_ref().map(|s| s.before),
                     ..result
                 };
                 self.history.push_undo(record);
@@ -323,7 +332,7 @@ impl Document {
     /// An offset at or after the end of what a change replaced moves with it, including a change that
     /// only inserted text at the offset: what is *at* that byte is now after the inserted text.
     pub fn map_offset_since(&self, from: DocumentRevision, offset: usize) -> Option<usize> {
-        self.map_since(from, offset, false)
+        self.map_since(from, offset, false, false)
     }
 
     /// Where the thing that started at `offset` of revision `from` starts now: like
@@ -333,7 +342,29 @@ impl Document {
     /// moves it, and an edit that only removes from there, or that replaced the byte from before
     /// it, still cannot say.
     pub fn map_start_since(&self, from: DocumentRevision, offset: usize) -> Option<usize> {
-        self.map_since(from, offset, true)
+        self.map_since(from, offset, true, false)
+    }
+
+    /// Where the heading that started at `offset` of revision `from` starts now, **a rewritten span
+    /// included** (RFC-090 §19): a move and a level change rewrite the span from the first of the places they
+    /// touch to the last, and keep most of it (the sections between, the section moved); what they kept is
+    /// followed, and so is its undo and its redo. Only a heading the change removed, or one it rewrote, cannot
+    /// be said. `a_replaced_start_stays` is [`map_start_since`](Self::map_start_since)'s rule, for a value
+    /// edited whole.
+    pub fn map_heading_since(
+        &self,
+        from: DocumentRevision,
+        offset: usize,
+        a_replaced_start_stays: bool,
+    ) -> Option<usize> {
+        self.map_since(from, offset, a_replaced_start_stays, true)
+    }
+
+    /// The change just made kept `carried` of what it replaced (RFC-090 §19).
+    pub(crate) fn note_carried(&mut self, carried: Vec<Carried>) {
+        if let Some(last) = self.journal.back_mut() {
+            last.carried = carried;
+        }
     }
 
     fn map_since(
@@ -341,6 +372,7 @@ impl Document {
         from: DocumentRevision,
         offset: usize,
         a_replaced_start_stays: bool,
+        through_rewrites: bool,
     ) -> Option<usize> {
         if from == self.revision {
             return Some(offset);
@@ -348,6 +380,17 @@ impl Document {
         let first = self.journal.iter().position(|change| change.from == from)?;
         let mut at = offset;
         for change in self.journal.range(first..) {
+            if through_rewrites
+                && at >= change.range.start
+                && at < change.range.end
+                && let Some(kept) = change
+                    .carried
+                    .iter()
+                    .find(|c| at >= c.from && at - c.from < c.len)
+            {
+                at = kept.to + (at - kept.from);
+                continue;
+            }
             if at >= change.range.end {
                 at = at - change.range.len() + change.new_len;
             } else if at >= change.range.start
@@ -389,6 +432,7 @@ impl Document {
                     from: old_revision,
                     range,
                     new_len: replacement.len(),
+                    carried: Vec::new(),
                 });
                 if self.journal.len() > DEFAULT_HISTORY_CAPACITY {
                     self.journal.pop_front();
