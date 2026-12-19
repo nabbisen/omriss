@@ -1626,7 +1626,7 @@ function Run-Colors {
                 Send-Chord @('Tab')
                 Start-Sleep -Milliseconds 400
                 $ring = (Invoke-Cdp '(function(){var e=document.activeElement;if(!e||e===document.body)return JSON.stringify({none:true});var s=getComputedStyle(e);var p=document.createElement("span");document.body.appendChild(p);p.style.color="Highlight";var h=getComputedStyle(p).color;p.remove();return JSON.stringify({tag:e.tagName+"#"+e.id,style:s.outlineStyle,width:parseFloat(s.outlineWidth),color:s.outlineColor,highlight:h});})()') | ConvertFrom-Json
-                if ($ring.none) { throw 'a key did not move the focus to a control' }
+                if ($ring.PSObject.Properties['none']) { throw 'a key did not move the focus to a control' }
                 if ($ring.style -eq 'none' -or $ring.width -lt 2) { throw ('the focus is not seen on ' + $ring.tag + ': outline ' + $ring.style + ' ' + $ring.width + ' px') }
                 if ($ring.color -ne $ring.highlight) { throw ('the focus ring on ' + $ring.tag + ' is ' + $ring.color + ', not the theme''s Highlight ' + $ring.highlight) }
                 Add-Result ($tl + ': ' + $settings[0] + ' chosen') 'pass' ('forced colors active; ' + $a.seen + ' elements, every computed color a system color; the focus on ' + $ring.tag + ' is a ' + $ring.width + ' px ' + $ring.style + ' ' + $ring.color + ' (Highlight)')
