@@ -1122,7 +1122,7 @@ function Run-Settings {
         Add-Result ($label + ': a file that is not TOML') 'pass' 'the notice names the kept file; settings.toml.bak holds the damaged bytes exactly; the new settings.toml is whole TOML'
 
         # Hiding the map is the other write that used to destroy it.
-        Click-Js (Js-ByExactText 'button' '\u00ab Hide') 20 'the Hide button'
+        Click-Js (Js-ByExactText 'button' 'Hide') 20 'the Hide button'
         if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
         Start-Sleep -Seconds 1
         if (-not (Same-Bytes ([IO.File]::ReadAllBytes($bak)) $damaged)) { throw '.bak changed after the document was opened and the map hidden' }
@@ -1148,7 +1148,7 @@ function Run-Settings {
         # names the text size in it (U+6587 U+5B57 U+306E U+5927 U+304D U+3055).
         if (-not (Invoke-Cdp 'document.querySelector(".settings-notice").innerText.indexOf("\u6587\u5b57\u306e\u5927\u304d\u3055")>=0')) { throw ('the notice does not name the text size in Japanese: ' + (Invoke-Cdp 'document.querySelector(".settings-notice").innerText')) }
         Save-Shot $Out 'settings-repaired-notice'
-        Click-Js (Js-ByExactText 'button' '\u00ab \u96a0\u3059') 20 'the Hide button (in Japanese)'
+        Click-Js (Js-ByExactText 'button' '\u96a0\u3059') 20 'the Hide button (in Japanese)'
         if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
         Start-Sleep -Seconds 1
         $after = Read-Text $file
@@ -1178,7 +1178,7 @@ function Run-Settings {
             if ($page -match 'this session') { throw 'the notice says that nothing is saved in this session' }
             # The document is on the page: its open has been made, and the file is still held.
             if (-not (Wait-Js 'document.querySelector(".body-editor")' 30)) { throw 'the document did not open while the file could not be read' }
-            Click-Js (Js-ByExactText 'button' '\u00ab Hide') 20 'the Hide button'
+            Click-Js (Js-ByExactText 'button' 'Hide') 20 'the Hide button'
             if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide while the file could not be read' }
         }
         finally { $lock.Dispose() }
@@ -1197,7 +1197,7 @@ function Run-Settings {
         $page = Page-Text
         if ($page -notmatch 'The other settings in it are kept and are used the next time omriss starts') { throw ('the notice does not say when the other settings are used: ' + ($page -replace '\s+', ' ')) }
         if ($page -match 'could not be read') { throw 'the notice that the file could not be read stayed after it was read' }
-        if (-not (Invoke-Cdp ('!!' + (Js-ByExactText 'button' '\u00ab Hide')))) { throw 'the screen changed language without being asked' }
+        if (-not (Invoke-Cdp ('!!' + (Js-ByExactText 'button' 'Hide')))) { throw 'the screen changed language without being asked' }
         Add-Result ($label + ': a file held open') 'pass' 'with settings.toml held open (FileShare.None) the notice says the file was left; the document opens and the map hides; once the lock is gone the next change writes the file with that open in its recent list and the values it held, the notice becomes the one about the next start, and the screen stays English'
     }
     catch { Add-Result $label 'FAIL' ($_.Exception.Message); try { Save-Shot $Out 'settings-failed' } catch { } }
