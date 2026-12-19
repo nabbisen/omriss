@@ -127,14 +127,15 @@ pub(crate) enum SettingChange {
     Language(String),
     /// "Same as my computer": no language is chosen, and the one detected at start is used (§10.7).
     FollowComputer,
-    /// Remember recently opened files, or not (RFC-083 §15 item 2). It changes this one setting; the
-    /// list is cleared by [`SettingChange::ClearRecent`], which the dialog makes with it when the
-    /// user turns remembering off (the confirmation says so).
+    /// Remember recently opened files, or not (RFC-083 §15 item 2). **Turning it off clears the list in the
+    /// same write** (§16 item 1): there is no moment between two writes with a list in a file that says off.
     RememberRecent(bool),
     /// Forget the recent files: the list is empty.
     ClearRecent,
-    /// Put this list back (Undo of a clear, from the dialog the clear was made in). The one change
-    /// that sets the whole list: it is the user's own list, kept in this session until the dialog closes.
+    /// Put these entries back (Undo of a clear, from the dialog the clear was made in), **as a change, not a
+    /// value** (§16 item 1): they are added after any file opened since, newest first, with no repeats, and
+    /// when the file says remembering is off nothing is added. They are the user's own list, kept in this
+    /// session until the dialog closes.
     RestoreRecent(Vec<String>),
     /// A disclosure of the Settings dialog is left open or closed. By its name, so that a name this
     /// build does not know, and one another omriss window opened, are kept.
@@ -180,6 +181,11 @@ impl SettingChange {
         }
     }
 
+    /// The other setting it changes with that one, if any: turning remembering off empties the list.
+    pub(crate) fn also_touches(&self) -> Option<SettingValue> {
+        matches!(self, SettingChange::RememberRecent(false)).then_some(SettingValue::RecentFiles)
+    }
+
     pub(crate) fn apply(&self, settings: &mut AppSettings) {
         let before = settings.clone();
         match self {
@@ -197,11 +203,27 @@ impl SettingChange {
             SettingChange::DocumentMap(visible) => settings.document_map_visible = *visible,
             SettingChange::Language(tag) => settings.language = Some(tag.clone()),
             SettingChange::FollowComputer => settings.language = None,
-            SettingChange::RememberRecent(on) => settings.remember_recent = *on,
+            SettingChange::RememberRecent(on) => {
+                settings.remember_recent = *on;
+                // Off and a list never meet, in any file this writes (§16 item 1).
+                if !*on {
+                    settings.recent_files.clear();
+                }
+            }
             SettingChange::ClearRecent => settings.recent_files.clear(),
+            // The files opened since come first: they are the newer ones. What was cleared follows them,
+            // and nothing is added to a file that says off.
             SettingChange::RestoreRecent(list) => {
-                settings.recent_files = list.clone();
-                settings.recent_files.truncate(super::MAX_RECENT);
+                if settings.remember_recent {
+                    let mut merged = settings.recent_files.clone();
+                    for path in list {
+                        if !merged.contains(path) {
+                            merged.push(path.clone());
+                        }
+                    }
+                    merged.truncate(super::MAX_RECENT);
+                    settings.recent_files = merged;
+                }
             }
             SettingChange::Disclosure { name, open } => {
                 settings.open_disclosures.retain(|n| n != name);
@@ -213,7 +235,7 @@ impl SettingChange {
             SettingChange::WindowMaximized(on) => settings.window_maximized = *on,
         }
         debug_assert!(
-            only_differs_in(&before, settings, self.touches()),
+            only_differs_in(&before, settings, self.touches(), self.also_touches()),
             "{self:?} changed another setting"
         );
     }
@@ -393,11 +415,13 @@ impl SettingsStore {
         // the next time it is left it is told again.
         self.told
             .retain(|key| !key.starts_with("unreadable:") || is_set_aside_key(key));
-        let keys: Vec<SettingValue> = {
+        let mut keys: Vec<SettingValue> = {
             let mut keys: Vec<SettingValue> = Vec::new();
             for one in &self.pending {
-                if !keys.contains(&one.touches()) {
-                    keys.push(one.touches());
+                for key in std::iter::once(one.touches()).chain(one.also_touches()) {
+                    if !keys.contains(&key) {
+                        keys.push(key);
+                    }
                 }
             }
             keys
@@ -408,6 +432,14 @@ impl SettingsStore {
                 for one in &self.pending {
                     one.apply(&mut current);
                 }
+                // Every write that leaves remembering off leaves no list (§16 item 1): a list a file still
+                // holds with it off is gone in this very write, whatever the write is for.
+                if !current.remember_recent && !current.recent_files.is_empty() {
+                    current.recent_files.clear();
+                    if !keys.contains(&SettingValue::RecentFiles) {
+                        keys.push(SettingValue::RecentFiles);
+                    }
+                }
                 edited_text(&text, &current, &keys)
                     .and_then(|out| (self.writer)(&path, &out))
                     .map(|()| (current, keys))
@@ -415,7 +447,10 @@ impl SettingsStore {
             // Missing, or set aside just now: the session's settings are the user's settings, and
             // every one of them is what the new file holds.
             None => {
-                let whole = self.settings.clone();
+                let mut whole = self.settings.clone();
+                if !whole.remember_recent {
+                    whole.recent_files.clear();
+                }
                 (self.writer)(&path, &new_file_text(&whole)).map(|()| (whole, EVERY.to_vec()))
             }
         };
@@ -460,9 +495,8 @@ impl SettingsStore {
                     |c| !matches!(c, SettingChange::Disclosure { name: n, .. } if n == name),
                 );
             }
-            // A clear, or a list put back, makes what was listed before it no longer matter; the
-            // changes in order do the rest.
-            SettingChange::ClearRecent | SettingChange::RestoreRecent(_) => {
+            // A clear makes what was listed before it no longer matter; the changes in order do the rest.
+            SettingChange::ClearRecent => {
                 self.pending.retain(|c| {
                     !matches!(
                         c,
@@ -472,6 +506,9 @@ impl SettingsStore {
                     )
                 });
             }
+            // Entries put back are a change that adds to what is there, so what was opened before it, and
+            // a clear before it, still matter, in order (§16 item 1).
+            SettingChange::RestoreRecent(_) => {}
             // Turned off: what was waiting to be listed is not to be (nothing is recorded while it is
             // off). Turned on again, the files opened in between are not listed either.
             SettingChange::RememberRecent(on) => {
@@ -548,9 +585,17 @@ fn copy_value(to: &mut AppSettings, from: &AppSettings, which: SettingValue) {
 
 /// Whether `a` and `b` agree on every setting but `which` (the store's check that a change touches the
 /// one setting it says it does).
-fn only_differs_in(a: &AppSettings, b: &AppSettings, which: SettingValue) -> bool {
+fn only_differs_in(
+    a: &AppSettings,
+    b: &AppSettings,
+    which: SettingValue,
+    and: Option<SettingValue>,
+) -> bool {
     let mut b = b.clone();
     copy_value(&mut b, a, which);
+    if let Some(and) = and {
+        copy_value(&mut b, a, and);
+    }
     &b == a
 }
 

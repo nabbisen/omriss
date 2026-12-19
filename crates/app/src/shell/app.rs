@@ -54,6 +54,16 @@ pub fn App() -> Element {
 
     let session: Signal<EditorSession> = use_signal(EditorSession::new_empty);
     let locale = use_signal(move || initial_locale);
+    let language_at_start = initial_store
+        .settings()
+        .language
+        .as_deref()
+        .and_then(Locale::from_tag)
+        .map_or(
+            omriss_components::LanguageChoice::Computer,
+            omriss_components::LanguageChoice::Chosen,
+        );
+    let language_choice = use_signal(move || language_at_start);
     let draft = use_signal(String::new);
     let status = use_signal(|| "status.ready".to_string());
     let selected_card = use_signal(|| 0usize);
@@ -101,6 +111,7 @@ pub fn App() -> Element {
         modal,
         recent_files,
         locale,
+        language_choice,
         map_visible,
         search_open,
         search_epoch,

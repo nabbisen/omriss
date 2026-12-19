@@ -360,7 +360,7 @@ function Reset-Profile([byte[]]$SettingsBytes = $null, [bool]$KeepSettings = $fa
     $env:WEBVIEW2_USER_DATA_FOLDER = $script:WebViewData
 }
 
-function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp, [byte[]]$SettingsBytes = $null, [switch]$KeepSettings, [switch]$KeepWindow) {
+function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp, [byte[]]$SettingsBytes = $null, [switch]$KeepSettings, [switch]$KeepWindow, [switch]$KeepShown) {
     if ($script:App) { throw 'an omriss is already running' }
     Reset-Profile $SettingsBytes ([bool]$KeepSettings)
     if ($File) { $script:App = Start-Process -FilePath $Exe -ArgumentList ('"' + $File + '"') -PassThru }
@@ -393,7 +393,8 @@ function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp,
     $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     if (-not $KeepWindow) { [void][Win]::MoveWindow($script:Hwnd, 0, 0, [Math]::Min(1280, $area.Width), [Math]::Min(800, $area.Height), $true) }
     Write-Log ('display {0} x {1}' -f $area.Width, $area.Height)
-    Set-Foreground
+    # -KeepShown does not restore the window first (Set-Foreground does): a window that started maximized stays so.
+    Set-Foreground -KeepShown:$KeepShown
     Write-Log ("launched {0} (pid {1}, window {2:X}), file {3}" -f (Split-Path $Exe -Leaf), $script:App.Id, $script:Hwnd.ToInt64(), $File)
     if (-not $NoCdp) {
         # The DevTools port answers only once the page has had a real click (round 2: idle for 90 s it
@@ -411,8 +412,8 @@ function Start-Omriss([string]$Exe, [string]$File, [string]$Out, [switch]$NoCdp,
     }
 }
 
-function Set-Foreground {
-    [void][Win]::ShowWindow($script:Hwnd, 9)
+function Set-Foreground([switch]$KeepShown) {
+    if (-not $KeepShown) { [void][Win]::ShowWindow($script:Hwnd, 9) }
     # A tap of Alt lets this process take the foreground from the one that has it.
     [Win]::Key(0x12, $false); [Win]::Key(0x12, $true)
     [void][Win]::SetForegroundWindow($script:Hwnd)

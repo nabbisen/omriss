@@ -60,7 +60,8 @@ pub struct AppSettings {
     pub language: Option<String>,
 
     /// Whether the recent-files list is kept (RFC-083 §15 item 2, the owner's Privacy note). On unless
-    /// the user turned it off; while it is off nothing is recorded and no list is written.
+    /// the user turned it off; while it is off nothing is recorded and the list in the file is empty
+    /// (RFC-083 §16 item 1: every write that leaves it off leaves no list).
     pub remember_recent: bool,
 
     /// The disclosures of the Settings dialog the user left open, by name (§4.3: left open, it stays

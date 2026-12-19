@@ -66,6 +66,9 @@ pub(crate) struct AppCtx {
     pub modal: Signal<Modal>,
     pub recent_files: Signal<Vec<String>>,
     pub locale: Signal<Locale>,
+    /// What this window's user chose for the language: a language, or "the same as my computer". It is the
+    /// choice the dialog shows and Reset lists (RFC-083 §16 item 2); the file may hold another window's.
+    pub language_choice: Signal<omriss_components::LanguageChoice>,
     /// Whether the Document Map is shown (RFC-087).
     pub map_visible: Signal<bool>,
     /// Whether the search panel is open: it closes when the document is replaced.

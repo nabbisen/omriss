@@ -1091,6 +1091,42 @@ function Run-OpenRecent {
         $again = [string](Invoke-Cdp 'innerWidth + "x" + innerHeight')
         if ($again -ne $now) { throw ('the next start opens at ' + $again + ', not at ' + $now) }
         Add-Result ($label + ': the window size') 'pass' ('resized (the page ' + $now + '), closed, kept as window_size = [' + $w + ', ' + $h + '], and the next start opens at ' + $again)
+        Stop-Omriss
+
+        # 6. The window held to the monitor, maximized or not, and minimized (RFC-083 section 16, items 3 to 5): a kept
+        #    size far larger than any monitor is held, and **nothing is written** for the window as it was started,
+        #    held or minimized. The settings file is byte for byte what it was.
+        $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $cases = @(
+            @{ name = 'held to the monitor'; toml = "window_size = [4000, 3000]`n"; act = 'none' },
+            @{ name = 'maximized and held'; toml = "window_size = [4000, 3000]`nwindow_maximized = true`n"; act = 'none' },
+            @{ name = 'minimized'; toml = "window_size = [900, 600]`nwindow_maximized = true`n"; act = 'minimize' }
+        )
+        foreach ($case in $cases) {
+            $bytes = $script:Utf8.GetBytes("language = `"en`"`n" + $case.toml)
+            Start-Omriss $Exe '' $Out -SettingsBytes $bytes -KeepWindow -KeepShown
+            if (-not (Wait-Js 'document.querySelector("#toolbar-open-recent-btn")' 60)) { throw ($case.name + ': no toolbar on the welcome page') }
+            Start-Sleep -Seconds 3
+            $page = [string](Invoke-Cdp 'innerWidth + "x" + innerHeight')
+            $pw, $ph = $page.Split('x') | ForEach-Object { [int]$_ }
+            if ($case.act -eq 'minimize') { [void][Win]::ShowWindow($script:Hwnd, 6); Start-Sleep -Seconds 3 }
+            elseif ($case.name -eq 'held to the monitor' -and ($pw -gt $screen.Width -or $ph -gt $screen.Height)) { throw ('held to the monitor: the page is ' + $page + ' on a monitor of ' + $screen.Width + 'x' + $screen.Height) }
+            Stop-Omriss
+            if (-not (Same-Bytes ([IO.File]::ReadAllBytes($file)) $bytes)) { throw ($case.name + ': the settings file was written: ' + (Read-Text $file)) }
+            Add-Result ($label + ': ' + $case.name) 'pass' ('the page was ' + $page + ' on a monitor of ' + $screen.Width + 'x' + $screen.Height + '; closed; the settings file is byte for byte what it was')
+        }
+        # A maximized window that was kept larger than the monitor comes back, un-maximized, no larger than the monitor.
+        $bytes = $script:Utf8.GetBytes("language = `"en`"`nwindow_size = [4000, 3000]`nwindow_maximized = true`n")
+        Start-Omriss $Exe '' $Out -SettingsBytes $bytes -KeepWindow -KeepShown
+        if (-not (Wait-Js 'document.querySelector("#toolbar-open-recent-btn")' 60)) { throw 'no toolbar on the welcome page (restore)' }
+        Start-Sleep -Seconds 3
+        [void][Win]::ShowWindow($script:Hwnd, 9)
+        Start-Sleep -Seconds 2
+        $r2 = New-Object Win+RECT
+        [void][Win]::GetWindowRect($script:Hwnd, [ref]$r2)
+        $ow = $r2.Right - $r2.Left; $oh = $r2.Bottom - $r2.Top
+        if ($ow -gt ($screen.Width + 40) -or $oh -gt ($screen.Height + 40)) { throw ('the window came back from maximized at ' + $ow + 'x' + $oh + ', larger than the monitor ' + $screen.Width + 'x' + $screen.Height) }
+        Add-Result ($label + ': the size a maximized window comes back to') 'pass' ('un-maximized at ' + $ow + 'x' + $oh + ' (the window, with its frame) on a monitor of ' + $screen.Width + 'x' + $screen.Height)
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }

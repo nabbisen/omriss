@@ -62,7 +62,7 @@ user's config folder can read both.
 
 **The user can stop the list being kept.** In Settings, *Recent files*, "Remember recently opened files"
 turns it off. Turning it off also clears the list (omriss asks first and says how many files it will
-forget), and while it is off omriss records no path and writes no list: the file says `recent_files = []`.
+forget), and while it is off omriss records no path and the list in the file is empty: the file says `recent_files = []`.
 "Clear the list" empties it and keeps remembering. Clearing empties the list **in the settings file**;
 copies of that file that omriss set aside earlier as `settings.toml.bak` are not touched and still hold
 the old paths, so those are to be deleted by hand (the notice that set one aside names it). The files

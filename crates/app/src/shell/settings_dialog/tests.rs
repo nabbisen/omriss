@@ -14,7 +14,7 @@ use omriss_ui::EditorSession;
 use omriss_ui::i18n::Locale;
 use omriss_ui::{Colors, LineSpacing, Palette, TextSize, WritingFont};
 
-use super::{close_settings, handle_settings_event, open_settings, settings_view};
+use super::{SettingsUndo, close_settings, handle_settings_event, open_settings, settings_view};
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
 use crate::storage::settings::{AppSettings, SettingChange, SettingsStore};
 
@@ -23,8 +23,15 @@ thread_local! {
     static START: Cell<Option<(Locale, bool)>> = const { Cell::new(None) };
 }
 
+/// Files that exist: the list the screen shows leaves out those that do not, so a test of what Undo shows
+/// needs files that are there (RFC-083 §16 item 7). A test that put back paths that are gone would pass
+/// whether or not the screen's list were refreshed.
 fn recent() -> Vec<String> {
-    vec!["/a.md".into(), "/b.md".into(), "/c.md".into()]
+    let here = env!("CARGO_MANIFEST_DIR");
+    ["Cargo.toml", "src/main.rs", "src/shell.rs"]
+        .iter()
+        .map(|file| format!("{here}/{file}"))
+        .collect()
 }
 
 fn host() -> Element {
@@ -44,6 +51,13 @@ fn host() -> Element {
         modal: use_signal(Modal::default),
         recent_files: use_signal(recent),
         locale: use_signal(|| locale),
+        language_choice: use_signal(|| {
+            if locale == Locale::Ja {
+                omriss_components::LanguageChoice::Chosen(Locale::Ja)
+            } else {
+                omriss_components::LanguageChoice::Computer
+            }
+        }),
         map_visible: use_signal(|| true),
         search_open: use_signal(|| false),
         search_epoch: use_signal(|| 0),
@@ -186,6 +200,11 @@ fn clearing_the_list_forgets_the_files_and_undo_puts_them_back() {
         assert_eq!(view(ctx).done, Some(SettingsDone::Cleared));
         handle_settings_event(SettingsEvent::Undo, ctx);
         assert_eq!(list(ctx), recent());
+        assert_eq!(
+            *ctx.recent_files.peek(),
+            recent(),
+            "the Welcome list follows the Undo (the files exist, so they are shown)"
+        );
         assert_eq!(view(ctx).done, None, "undone once");
         handle_settings_event(SettingsEvent::Undo, ctx);
         assert_eq!(list(ctx), recent(), "nothing more to undo");
@@ -209,8 +228,8 @@ fn turning_remembering_off_clears_the_list_with_it_and_undo_brings_both_back() {
         assert_eq!(list(ctx), recent());
         assert_eq!(
             *ctx.recent_files.peek(),
-            Vec::<String>::new(),
-            "files that do not exist are not shown"
+            recent(),
+            "the Welcome list shows what Undo brought back"
         );
     });
 }
@@ -452,5 +471,54 @@ fn a_disclosure_left_open_is_remembered_by_name_and_shown_open() {
             ctx,
         );
         assert!(view(ctx).open.is_empty());
+    });
+}
+
+/// §16 item 2: the dialog shows the language on the screen, never what another window wrote to the file.
+#[test]
+fn the_dialog_shows_the_language_on_the_screen_and_not_another_windows_choice_in_the_file() {
+    with_ctx(Locale::Ja, true, |ctx| {
+        assert_eq!(
+            view(ctx).language,
+            LanguageChoice::Chosen(Locale::Ja),
+            "this window's"
+        );
+        // Another window chose English, and its write is what the file holds now.
+        change_settings(ctx, SettingChange::Language("en".into()));
+        assert_eq!(*ctx.locale.peek(), Locale::Ja, "the screen did not move");
+        assert_eq!(
+            view(ctx).language,
+            LanguageChoice::Chosen(Locale::Ja),
+            "the dialog says what the screen is"
+        );
+        // This window's own choice is what it shows after.
+        handle_settings_event(SettingsEvent::Language(LanguageChoice::Computer), ctx);
+        assert_eq!(view(ctx).language, LanguageChoice::Computer);
+        handle_settings_event(
+            SettingsEvent::Language(LanguageChoice::Chosen(Locale::En)),
+            ctx,
+        );
+        assert_eq!(view(ctx).language, LanguageChoice::Chosen(Locale::En));
+    });
+}
+
+/// Reset lists the language on the screen by the same rule, and Undo puts that one back.
+#[test]
+fn a_reset_lists_and_undo_restores_the_language_on_the_screen_not_the_one_in_the_file() {
+    with_ctx(Locale::Ja, true, |ctx| {
+        change_settings(ctx, SettingChange::Language("en".into()));
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        assert_eq!(view(ctx).language, LanguageChoice::Computer);
+        assert!(
+            matches!(
+                ctx.settings_undo.peek().as_ref(),
+                Some(SettingsUndo::Reset { language: Some(tag), .. }) if tag == "ja"
+            ),
+            "the reset lists the window's language: {:?}",
+            ctx.settings_undo.peek()
+        );
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(view(ctx).language, LanguageChoice::Chosen(Locale::Ja));
+        assert_eq!(*ctx.locale.peek(), Locale::Ja);
     });
 }

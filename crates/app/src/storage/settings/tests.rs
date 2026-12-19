@@ -2062,8 +2062,8 @@ mod round_four {
         );
         assert_eq!(
             count(&app),
-            8,
-            "the map, the recent list, line wrapping, the text size, the colors, the font, the spacing and the window's size, at start"
+            9,
+            "the map, the recent list, the language choice, line wrapping, the text size, the colors, the font, the spacing and the window's size, at start"
         );
         assert_eq!(count(&actions), 1, "the recent list, after an open");
         assert_eq!(count(&dispatch), 0);
@@ -2185,6 +2185,141 @@ mod dialog_settings {
         let long: Vec<String> = (0..MAX_RECENT + 4).map(|n| format!("/f{n}.md")).collect();
         update(&mut store, SettingChange::RestoreRecent(long));
         assert_eq!(store.settings().recent_files.len(), MAX_RECENT);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    // ── RFC-083 §16 item 1: while remembering is off, no list is in the file, by construction ──
+
+    fn files_that(dir: &std::path::Path, names: &[&str]) -> Vec<String> {
+        names
+            .iter()
+            .map(|n| {
+                let p = dir.join(n);
+                fs::write(&p, "x").unwrap();
+                p.to_str().unwrap().to_string()
+            })
+            .collect()
+    }
+
+    /// Another window turned remembering off, and this one (which still says on) puts back what it cleared:
+    /// nothing is listed in a file that says off.
+    #[test]
+    fn undo_of_a_clear_adds_nothing_to_a_file_another_window_turned_off() {
+        let (dir, path) = file("restore-off", "recent_files = [\"/a.md\", \"/b.md\"]\n");
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        let (mut b, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut a, SettingChange::ClearRecent);
+        update(&mut b, SettingChange::RememberRecent(false));
+        update(
+            &mut a,
+            SettingChange::RestoreRecent(vec!["/a.md".into(), "/b.md".into()]),
+        );
+        let text = read(&path);
+        assert!(text.contains("remember_recent = false"), "{text}");
+        assert!(
+            !text.contains(".md"),
+            "no list in a file that says off: {text}"
+        );
+        assert!(a.settings().recent_files.is_empty(), "nor in the window");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// The same, for a file opened: the window still says on, and the file says off.
+    #[test]
+    fn an_opened_file_adds_nothing_to_a_file_another_window_turned_off() {
+        let (dir, path) = file("opened-off", "");
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        let (mut b, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut b, SettingChange::RememberRecent(false));
+        update(&mut a, SettingChange::Opened("/new.md".into()));
+        let text = read(&path);
+        assert!(!text.contains("new.md"), "{text}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Turning remembering off empties the list in the very write that turns it off: there is no state of
+    /// the file with off and a list, and a file another window added to is emptied too.
+    #[test]
+    fn turning_remembering_off_empties_the_list_in_the_same_write() {
+        let (dir, path) = file("off-same-write", "recent_files = [\"/a.md\"]\n");
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        let (mut b, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut b, SettingChange::Opened("/from-b.md".into()));
+        // `a` does not know of /from-b.md; its one write is the turning off.
+        update(&mut a, SettingChange::RememberRecent(false));
+        let text = read(&path);
+        assert!(text.contains("remember_recent = false"), "{text}");
+        assert!(text.contains("recent_files = []"), "{text}");
+        assert!(a.settings().recent_files.is_empty());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Whatever the write is for: a list left in a file that says off is gone in it.
+    #[test]
+    fn any_write_to_a_file_that_says_off_leaves_no_list() {
+        let (dir, path) = file(
+            "off-any-write",
+            "remember_recent = false\nrecent_files = [\"/left.md\"]\n",
+        );
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        update(&mut a, SettingChange::LineWrap(false));
+        let text = read(&path);
+        assert!(text.contains("recent_files = []"), "{text}");
+        assert!(!text.contains("left.md"), "{text}");
+        assert!(a.settings().recent_files.is_empty());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Undo of a Clear is a change: what was opened since comes first, then what was cleared, with no repeats.
+    #[test]
+    fn undo_of_a_clear_is_merged_with_what_was_opened_since_newest_first() {
+        let (dir, path) = file("restore-merge", "");
+        let was = files_that(&dir, &["a.md", "b.md", "c.md"]);
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        for p in was.iter().rev() {
+            update(&mut a, SettingChange::Opened(p.clone()));
+        }
+        assert_eq!(a.settings().recent_files, was);
+        update(&mut a, SettingChange::ClearRecent);
+        // Another window opens two files meanwhile, one of them one that was cleared.
+        let (mut b, _) = SettingsStore::load_at(Some(path.clone()));
+        let new = files_that(&dir, &["n.md"]);
+        update(&mut b, SettingChange::Opened(new[0].clone()));
+        update(&mut b, SettingChange::Opened(was[1].clone()));
+        update(&mut a, SettingChange::RestoreRecent(was.clone()));
+        let (again, _) = SettingsStore::load_at(Some(path));
+        assert_eq!(
+            again.settings().recent_files,
+            vec![
+                was[1].clone(),
+                new[0].clone(),
+                was[0].clone(),
+                was[2].clone()
+            ],
+            "the newer files first, then the cleared ones that are not listed already"
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// An Undo does not copy an old list over a newer one, and does not make the list longer than it may be.
+    #[test]
+    fn undo_of_a_clear_never_makes_the_list_longer_than_it_may_be() {
+        let (dir, path) = file("restore-long", "");
+        let (mut a, _) = SettingsStore::load_at(Some(path.clone()));
+        for n in 0..MAX_RECENT {
+            update(&mut a, SettingChange::Opened(format!("/new{n}.md")));
+        }
+        let old: Vec<String> = (0..4).map(|n| format!("/old{n}.md")).collect();
+        update(&mut a, SettingChange::RestoreRecent(old));
+        assert_eq!(a.settings().recent_files.len(), MAX_RECENT);
+        assert!(
+            a.settings()
+                .recent_files
+                .iter()
+                .all(|p| p.starts_with("/new")),
+            "the newer ones win: {:?}",
+            a.settings().recent_files
+        );
         let _ = fs::remove_dir_all(dir);
     }
 

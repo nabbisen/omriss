@@ -33,6 +33,7 @@ fn host() -> Element {
         modal: use_signal(Modal::default),
         recent_files: use_signal(Vec::new),
         locale: use_signal(|| Locale::En),
+        language_choice: use_signal(|| omriss_components::LanguageChoice::Computer),
         map_visible: use_signal(|| true),
         search_open: use_signal(|| false),
         search_epoch: use_signal(|| 0),

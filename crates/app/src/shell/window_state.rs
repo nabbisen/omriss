@@ -4,11 +4,11 @@
 //!   monitor it opened on**, so a smaller monitor never gets a window larger than itself.
 //! * The size is written when the window is closed, and **after a resize settles** (not on every step of a
 //!   drag), so a crash does not lose it. While the window is maximized only that is written: the size it
-//!   comes back to is kept.
+//!   comes back to is kept. A minimized window writes nothing (§16 item 5).
 //! * The window's position is **not** kept (§3): it breaks when a monitor is disconnected.
 //!
-//! Nothing is written for a window that is as it was started: a user who never resizes it has no new
-//! settings file for it.
+//! Nothing is written for a window that is as it was started, **held to the monitor or not**: the kept size
+//! changes only when the user resizes the window (§16 items 3 to 5).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -38,74 +38,121 @@ pub(crate) fn start_window(settings: &AppSettings) -> (WindowSize, bool) {
     )
 }
 
-/// What to write for a window of `size`, `maximized`, given `kept` (what the settings hold now) and
-/// `started` (what the window was asked to start as): nothing, when it is as it was.
+/// The window as it is now, as `changes_for` reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Now {
+    /// Minimized: the window's size is not a size the user chose, and its maximized state may be what it
+    /// was before. **Nothing is written** (RFC-083 §16 item 5).
+    Minimized,
+    /// Shown: its size in logical pixels (`None` while too small to be real), and whether it is maximized.
+    Shown {
+        size: Option<WindowSize>,
+        maximized: bool,
+    },
+}
+
+/// What to write for the window as it is `now`, given what the settings hold and `monitor` (the size of
+/// the monitor it was opened on): **nothing, when it is as it was started.**
+///
+/// A window that opened held to the monitor is smaller than the size kept, and that is not a resize
+/// (§16 item 4): the kept size is compared as it was held (`kept` limited to `monitor`, which is what the
+/// window was asked to be), so the kept size changes only when the user resizes the window.
 pub(crate) fn changes_for(
     settings: &AppSettings,
-    started: WindowSize,
-    size: Option<WindowSize>,
-    maximized: bool,
+    monitor: Option<WindowSize>,
+    now: Now,
 ) -> Vec<SettingChange> {
+    let Now::Shown { size, maximized } = now else {
+        return Vec::new();
+    };
     let mut changes = Vec::new();
     if maximized != settings.window_maximized {
         changes.push(SettingChange::WindowMaximized(maximized));
     }
     // While maximized the size of the window is the screen's, not the one it comes back to.
     if let (false, Some(size)) = (maximized, size) {
-        let kept = settings.window_size.unwrap_or(started);
-        if size != kept {
+        let as_started = settings
+            .window_size
+            .unwrap_or(DEFAULT_SIZE)
+            .limited_to(monitor);
+        if size != as_started {
             changes.push(SettingChange::WindowSize(size));
         }
     }
     changes
 }
 
-/// The window as it is now: its size in logical pixels (None while minimized or too small to be real) and
-/// whether it is maximized.
-fn current() -> (Option<WindowSize>, bool) {
+/// The window as it is now.
+fn current() -> Now {
     let w = window();
-    let maximized = w.is_maximized();
     if w.is_minimized() {
-        return (None, maximized);
+        return Now::Minimized;
     }
+    let maximized = w.is_maximized();
     let logical: LogicalSize<f64> = w.inner_size().to_logical(w.scale_factor());
     let size = (logical.width >= 1.0 && logical.height >= 1.0).then(|| WindowSize {
         width: logical.width.round() as u32,
         height: logical.height.round() as u32,
     });
-    (size.map(|s| s.limited_to(None)), maximized)
+    Now::Shown {
+        size: size.map(|s| s.limited_to(None)),
+        maximized,
+    }
 }
 
-fn save(ctx: AppCtx, started: WindowSize) {
-    let (size, maximized) = current();
-    let changes = changes_for(ctx.settings.read().settings(), started, size, maximized);
+/// Writes what the user changed. `closing`: the window is being closed, so it is what it is.
+fn save(ctx: AppCtx, monitor: Option<WindowSize>, holding: &Cell<bool>, closing: bool) {
+    let now = current();
+    // Still being put as it was kept (maximized again after its size was held): not a change the user made.
+    if holding.replace(false)
+        && !closing
+        && !matches!(
+            now,
+            Now::Shown {
+                maximized: true,
+                ..
+            }
+        )
+    {
+        holding.set(true);
+        return;
+    }
+    let changes = changes_for(ctx.settings.read().settings(), monitor, now);
     for change in changes {
         change_settings(ctx, change);
     }
 }
 
-/// Holds the window to the monitor it is on, at start. A window that is maximized is the monitor's already.
-fn hold_to_monitor(started: WindowSize, maximized: bool) {
-    if maximized {
-        return;
-    }
-    let w = window();
-    let Some(monitor) = w.current_monitor() else {
-        return;
-    };
-    let physical = monitor.size();
-    let logical: LogicalSize<f64> = physical.to_logical(monitor.scale_factor());
-    let monitor_size = WindowSize {
+/// The size of the monitor the window is on, in logical pixels.
+fn monitor_size() -> Option<WindowSize> {
+    let monitor = window().current_monitor()?;
+    let logical: LogicalSize<f64> = monitor.size().to_logical(monitor.scale_factor());
+    Some(WindowSize {
         width: logical.width.floor() as u32,
         height: logical.height.floor() as u32,
-    };
-    let held = started.limited_to(Some(monitor_size));
-    if held != started {
-        w.set_inner_size(LogicalSize::new(
-            f64::from(held.width),
-            f64::from(held.height),
-        ));
+    })
+}
+
+/// Holds the window to the monitor it is on, at start, **maximized or not** (§16 item 3): a maximized
+/// window comes back, when it is un-maximized, to the size it was kept at, and that is held too. Returns
+/// the monitor's size, and whether the window is being put back to maximized (so that what the window
+/// reports in between is not taken for the user's).
+fn hold_to_monitor(started: WindowSize, maximized: bool) -> (Option<WindowSize>, bool) {
+    let monitor = monitor_size();
+    let held = started.limited_to(monitor);
+    if held == started {
+        return (monitor, false);
     }
+    let w = window();
+    // Setting a size un-maximizes the window (tao does it on Windows), so it is maximized again after.
+    w.set_inner_size(LogicalSize::new(
+        f64::from(held.width),
+        f64::from(held.height),
+    ));
+    if maximized {
+        w.set_maximized(true);
+    }
+    (monitor, maximized)
 }
 
 /// Remembers the window. Called once, from `App`.
@@ -115,7 +162,8 @@ pub(crate) fn use_window_state(ctx: AppCtx, started: WindowSize, maximized_at_st
     if try_consume_context::<std::rc::Rc<dioxus::desktop::DesktopService>>().is_none() {
         return;
     }
-    use_hook(move || hold_to_monitor(started, maximized_at_start));
+    let (monitor, put_back) = use_hook(move || hold_to_monitor(started, maximized_at_start));
+    let holding = use_hook(move || Rc::new(Cell::new(put_back)));
     let generation = use_hook(|| Rc::new(Cell::new(0u64)));
     use_wry_event_handler(move |event, _| {
         let Event::WindowEvent { event, .. } = event else {
@@ -126,16 +174,17 @@ pub(crate) fn use_window_state(ctx: AppCtx, started: WindowSize, maximized_at_st
                 let now = generation.get() + 1;
                 generation.set(now);
                 let generation = generation.clone();
+                let holding = holding.clone();
                 spawn(async move {
                     // Still: nothing resized it again while this waited.
                     let _ = document::eval(SETTLE_SCRIPT).await;
                     if generation.get() == now {
-                        save(ctx, started);
+                        save(ctx, monitor, &holding, false);
                     }
                 });
             }
             // The last chance: the window is still there to be asked.
-            WindowEvent::CloseRequested => save(ctx, started),
+            WindowEvent::CloseRequested => save(ctx, monitor, &holding, true),
             _ => {}
         }
     });

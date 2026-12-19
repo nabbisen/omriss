@@ -60,13 +60,10 @@ pub(crate) fn close_settings(mut ctx: AppCtx) {
 pub(crate) fn settings_view(ctx: AppCtx) -> SettingsView {
     let store = ctx.settings.read();
     let settings = store.settings();
-    let language = settings
-        .language
-        .as_deref()
-        .and_then(Locale::from_tag)
-        .map_or(LanguageChoice::Computer, LanguageChoice::Chosen);
     SettingsView {
-        language,
+        // The language on the screen, which is what this window's user chose; never what another window wrote
+        // to the file since (RFC-083 §16 item 2).
+        language: *ctx.language_choice.read(),
         // What is on the screen, which is what the user sees change.
         text_size: *ctx.text_size.read(),
         colors: *ctx.colors.read(),
@@ -89,6 +86,7 @@ pub(crate) fn settings_view(ctx: AppCtx) -> SettingsView {
 
 /// What the language is set to: the choice, used now, and remembered.
 fn set_language(mut ctx: AppCtx, choice: LanguageChoice) {
+    ctx.language_choice.set(choice);
     match choice {
         LanguageChoice::Chosen(language) => {
             ctx.locale.set(language);
@@ -143,14 +141,15 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
     let colors_before = *ctx.colors.peek();
     let font_before = *ctx.writing_font.peek();
     let spacing_before = *ctx.line_spacing.peek();
-    let (list_before, language_before, remember_before) = {
+    let (list_before, remember_before) = {
         let store = ctx.settings.read();
         let s = store.settings();
-        (
-            s.recent_files.clone(),
-            s.language.clone(),
-            s.remember_recent,
-        )
+        (s.recent_files.clone(), s.remember_recent)
+    };
+    // What Reset lists and Undo puts back is the language on the screen, by the same rule as the dialog.
+    let language_before = match *ctx.language_choice.peek() {
+        LanguageChoice::Chosen(l) => Some(l.tag().to_string()),
+        LanguageChoice::Computer => None,
     };
     match event {
         SettingsEvent::Language(choice) => set_language(ctx, choice),
@@ -167,9 +166,9 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
             refresh_recent(ctx);
         }
         SettingsEvent::RememberOff => {
-            // Off clears the list with it: what the question said. Nothing is recorded while it is off.
+            // Off clears the list with it, **in the same write** (RFC-083 §16 item 1): what the question said.
+            // Nothing is recorded while it is off.
             change_settings(ctx, SettingChange::RememberRecent(false));
-            change_settings(ctx, SettingChange::ClearRecent);
             ctx.settings_undo
                 .set(Some(SettingsUndo::TurnedOff(list_before)));
             refresh_recent(ctx);

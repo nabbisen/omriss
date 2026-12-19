@@ -30,8 +30,15 @@ omriss stores two things locally, and only locally:
   document names. **You can turn this off:** in Settings, under Recent files,
   switch "Remember recently opened files" off. omriss then clears the list
   (it asks first, and says how many files it will forget), records no path from
-  then on, and writes no list. "Clear the list" there empties the list and keeps
-  remembering.
+  then on, and the list in the settings file is empty. "Clear the list" there
+  empties the list and keeps remembering.
+- **What your system keeps itself.** The window you choose a file in (Open, Save as) is your
+  system's own, and your system may keep its own list of recent files, whatever omriss's
+  setting says. omriss does not control it and cannot clear it. On Windows, that is
+  Recent items (`%APPDATA%\Microsoft\Windows\Recent`) and the list in the file window itself;
+  on macOS, Recents in the file window and in the Apple menu; on Linux, the desktop's recent
+  files (for GTK and GNOME, `~/.local/share/recently-used.xbel`). Clear them with the system's
+  own settings.
 
 Both live in a single plain-text file on your own device:
 
