@@ -1,0 +1,58 @@
+name: Flatpak
+
+# RFC-074 §10.1: the Flatpak manifest builds, and what it builds passes Flathub's linter. It runs on a change to
+# packaging/**, to Cargo.lock, to this file or to the two scripts it uses, on a tag, and by hand. It publishes nothing
+# and holds no credentials.
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+    paths:
+      - 'packaging/**'
+      - 'Cargo.lock'
+      - '.github/workflows/flatpak.yml'
+      - 'scripts/flatpak-sources.sh'
+      - 'scripts/check-flatpak.sh'
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - 'Cargo.lock'
+      - '.github/workflows/flatpak.yml'
+      - 'scripts/flatpak-sources.sh'
+      - 'scripts/check-flatpak.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Install flatpak, flatpak-builder and desktop-file-validate
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder desktop-file-utils
+          # The runner's kernel policy refuses the user namespaces that bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Flathub, the GNOME runtime and the linter
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder org.gnome.Platform//51 org.gnome.Sdk//51
+
+      - name: cargo-sources.json, from Cargo.lock
+        run: bash scripts/flatpak-sources.sh
+
+      - name: Build the manifest
+        run: |
+          cd packaging/flatpak
+          flatpak-builder --user --force-clean --disable-rofiles-fuse --install-deps-from=flathub \
+            --state-dir="$RUNNER_TEMP/flatpak-state" "$RUNNER_TEMP/flatpak-build" io.github.nabbisen.omriss.yaml
+
+      - name: The manifest, the MetaInfo, the desktop file and what was built
+        run: bash scripts/check-flatpak.sh "$RUNNER_TEMP/flatpak-build"

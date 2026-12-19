@@ -1,0 +1,71 @@
+# RFC-074 §5, §15.1: the Flatpak manifest. It lives here and is copied to the Flathub repository by the release
+# (RFC-074 §10.2). `cargo-sources.json` is generated from Cargo.lock, never written by hand (see
+# scripts/flatpak-sources.sh); it is not committed.
+app-id: io.github.nabbisen.omriss
+# G4 (RFC-074 §7): GNOME 51 is the newest runtime on Flathub and provides webkit2gtk-4.1 (2.54.4 on 2026-12-20).
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: omriss
+
+# The whole list (RFC-074 §5.3); each permission has its reason, and what is absent is a decision.
+finish-args:
+  - --socket=wayland        # show a window
+  - --socket=fallback-x11   # show a window where Wayland is absent
+  - --share=ipc             # required alongside X11
+  - --device=dri            # WebKitGTK renders with the GPU (G1)
+  # Absent on purpose: --share=network (RFC-074 §4.2, §15.3: no network; remote images say so in words),
+  # --filesystem=* (the document portal covers every file omriss opens), --talk-name=* (portals need none).
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/omriss/cargo
+    CARGO_NET_OFFLINE: 'true'
+    # libxdo is in /app/lib, which the linker does not search by itself.
+    LIBRARY_PATH: /app/lib
+
+modules:
+  # G4 (RFC-074 §15.1.2): the GNOME SDK does not ship libxdo, which `tao` links. Built from the upstream release,
+  # pinned by checksum. Only the library is installed.
+  - name: libxdo
+    buildsystem: simple
+    build-commands:
+      - make PREFIX=/app libxdo.so
+      - make PREFIX=/app installlib installheader
+      - install -Dm644 COPYRIGHT /app/share/licenses/libxdo/COPYRIGHT
+    cleanup:
+      - /include
+    sources:
+      - type: archive
+        url: https://github.com/jordansissel/xdotool/releases/download/v3.20211022.1/xdotool-3.20211022.1.tar.gz
+        sha256: 96f0facfde6d78eacad35b91b0f46fecd0b35e474c03e00e30da3fdd345f9ada
+
+  - name: omriss
+    buildsystem: simple
+    build-commands:
+      # The crates come from cargo-sources.json (generated from Cargo.lock); there is no network at build time.
+      - cargo --offline build --release --locked -p omriss
+      - install -Dm755 target/release/omriss -t /app/bin
+      # G3 (RFC-074 §7): a file handed to the application from outside the sandbox arrives through the document
+      # portal. One substitution on the Exec line, asserted by the CI job.
+      - sed -i 's|^Exec=omriss %f$|Exec=omriss @@u %u @@|' packaging/linux/io.github.nabbisen.omriss.desktop
+      - grep -qx 'Exec=omriss @@u %u @@' packaging/linux/io.github.nabbisen.omriss.desktop
+      - install -Dm644 packaging/linux/io.github.nabbisen.omriss.desktop -t /app/share/applications
+      - install -Dm644 packaging/linux/io.github.nabbisen.omriss.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 packaging/linux/io.github.nabbisen.omriss.png /app/share/icons/hicolor/256x256/apps/io.github.nabbisen.omriss.png
+      - install -Dm644 LICENSE /app/share/licenses/io.github.nabbisen.omriss/LICENSE
+    sources:
+      # The tree this manifest is in (CI and local builds). The release replaces this entry by the tag and its
+      # commit (RFC-074 §10.2, PR 3).
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .git-exclude
+          - target
+          - .flatpak-builder
+          - flatpak-build
+      - cargo-sources.json

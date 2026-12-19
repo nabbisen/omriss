@@ -20,3 +20,8 @@ docs/book/
 # custom
 /.git-exclude/
 *.local.json
+
+# Flatpak (RFC-074): generated, never committed
+/packaging/flatpak/cargo-sources.json
+/.flatpak-builder/
+/flatpak-build/
