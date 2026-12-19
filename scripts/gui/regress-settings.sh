@@ -83,7 +83,7 @@ dialog_case() {
   [ "$(line_width)" -lt 200 ] || fail "$c" "the long line wraps at the start" "its visual line is $(line_width) characters"
   # 1. By its button: the dialog, the three choices of language, the focus inside it; Escape closes it.
   open_settings
-  [ "$(gui_tree | grep -c "\[radio button\]")" = 3 ] || fail "$c" "English, Japanese and the computer's" "$(gui_tree | grep -c 'radio button') radio buttons"
+  [ "$(gui_tree | grep -c "\[radio button\]")" = 6 ] || fail "$c" "English, Japanese and the computer's, and the three text sizes" "$(gui_tree | grep -c 'radio button') radio buttons"
   gui_focused_within dialog 'Settings' || fail "$c" "the focus is inside the dialog" "$(gui_focused)"
   gui_key Escape
   gui_wait_until "the dialog is closed" settings_closed
@@ -154,11 +154,11 @@ for c in "${cases[@]}"; do
       cp "$SETTINGS" "$W/damaged.bytes"
       ;;
     repaired)
-      printf 'font_size = "huge"\nline_wrap = false\nlanguage = "en"\nfuture_key = "from a newer omriss"\n' > "$SETTINGS"
+      printf 'text_size = "huge"\nline_wrap = false\nlanguage = "en"\nfuture_key = "from a newer omriss"\n' > "$SETTINGS"
       export OMRISS_GUI_LANG=ja_JP.UTF-8   # the computer says Japanese; the file says English, and wins
       ;;
     unreadable)
-      printf 'font_size = 30\nrecent_files = [ "/mine.md" ]\n' > "$SETTINGS"
+      printf 'text_size = 125\nrecent_files = [ "/mine.md" ]\n' > "$SETTINGS"
       cp "$SETTINGS" "$W/unreadable.bytes"
       chmod 000 "$SETTINGS"
       if cat "$SETTINGS" >/dev/null 2>&1; then result "$c" "skipped" "this user can read a mode 000 file"; chmod_back; continue; fi
@@ -201,7 +201,7 @@ for c in "${cases[@]}"; do
       [ "$(toml_get "$SETTINGS" line_wrap)" = false ] || fail "$c" "line_wrap kept" "$(cat "$SETTINGS")"
       [ "$(toml_get "$SETTINGS" language)" = en ] || fail "$c" "language kept" "$(cat "$SETTINGS")"
       [ "$(toml_get "$SETTINGS" future_key)" = "from a newer omriss" ] || fail "$c" "the unknown key kept" "$(cat "$SETTINGS")"
-      [ "$(toml_get "$SETTINGS" font_size)" = huge ] || fail "$c" "the wrong value stays as written" "$(cat "$SETTINGS")"
+      [ "$(toml_get "$SETTINGS" text_size)" = huge ] || fail "$c" "the wrong value stays as written" "$(cat "$SETTINGS")"
       result "$c" "other values, the unknown key and the wrong value kept" "pass"
       gui_press button 'Dismiss'
       gui_quit
@@ -225,7 +225,7 @@ for c in "${cases[@]}"; do
       gui_press button 'Show Document Map'
       gui_wait_until "the map is shown" gui_tree_has "Hide Document Map"
       gui_wait_until "the file was written" grep -q 'document_map_visible' "$SETTINGS"
-      [ "$(toml_get "$SETTINGS" font_size)" = 30 ] || fail "$c" "what the file held is kept" "$(cat "$SETTINGS")"
+      [ "$(toml_get "$SETTINGS" text_size)" = 125 ] || fail "$c" "what the file held is kept" "$(cat "$SETTINGS")"
       grep -q '/mine.md' "$SETTINGS" || fail "$c" "the recent file the file held is kept" "$(cat "$SETTINGS")"
       grep -q 'doc.md' "$SETTINGS" || fail "$c" "the document opened while the file could not be read is in its recent list" "$(cat "$SETTINGS")"
       gui_wait_until "the notice about the next start" page_has "omriss can read your settings file again and saved your change to it"

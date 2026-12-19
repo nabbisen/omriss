@@ -8,6 +8,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Text size** (RFC-080 §11, 0.19.0 item 10, PR 2). Settings has a **Text size** choice, always visible: Normal
+  (100%), Large (125%) and Extra large (150%), each written at its own size. It scales the root, so text,
+  buttons and the spaces between them grow together, and a scrolled pane stays at the same place in its text.
+  It is in the page's head, so a window never shows 100% before the size it was left at. Only sizes the layout
+  check passes at are offered: **175% and 200% are held back** (the two-pane layout at those sizes is
+  RFC-080 §5.6, 0.20.0) and are in the Known Limitations. **Fixed in passing:** a button had a size of its own
+  from the browser, which no text size moved; it is said in `rem` now (the same 13.3 px at 100%). `font_size`,
+  which nothing read, is no longer a setting; an old file keeps it as an unknown key. A Reset puts the size
+  back to normal and its Undo brings it back.
 - **Open recent** (RFC-083 §15 item 6, 0.19.0 item 9). A toolbar button beside Open, and *Open recent…* in
   Quick Actions, open one list of the recent files, newest first, each with its name and its folder, while a
   document is open too (the start screen's list is as it was). Choosing a file opens it the way Open does,

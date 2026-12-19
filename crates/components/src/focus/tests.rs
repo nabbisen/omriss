@@ -200,6 +200,7 @@ fn the_settings_dialog_is_drawn_over_the_page_so_it_contains_focus() {
                 locale: use_signal(Locale::default),
                 view: SettingsView {
                     language: LanguageChoice::Computer,
+                    text_size: omriss_ui::TextSize::NORMAL,
                     detected: Locale::En,
                     wrap: true,
                     remember: true,

@@ -225,6 +225,30 @@ fn the_root_is_the_readers_size() {
     assert!(css.contains("\nbody, #main { font-size: 0.875rem; }\n"));
 }
 
+/// RFC-080 §11.1.2: "text, controls and spacing scale together". A button has a size of its own from the
+/// browser (13.333px), which no text size moves: said in `rem` in the sheet, it follows. Found by the GUI check
+/// of the text size (a button did not grow), which the layout check cannot see: a button that does not grow
+/// still fits.
+#[test]
+fn a_button_says_its_size_in_rem_so_that_it_follows_the_text_size() {
+    let css = CSS.replace("\r\n", "\n");
+    let rule = css
+        .split("\nbutton {")
+        .nth(1)
+        .and_then(|rest| rest.split_once('}'))
+        .map(|(rule, _)| rule)
+        .expect("the base rule for a button");
+    let size = declarations(rule)
+        .into_iter()
+        .find(|(property, _)| property == "font-size")
+        .expect("a button has no font-size of its own, and so has the browser's (13.333px)")
+        .1;
+    assert!(size.ends_with("rem"), "{size}");
+    // The browser's own, so that the look at 100 % is what it was in WebView2 and in the layout check.
+    let rem: f64 = size.trim_end_matches("rem").parse().expect("a number");
+    assert!((rem * 16.0 - 40.0 / 3.0).abs() < 0.001, "{size}");
+}
+
 /// Styles written in the code, such as the Map's indentation, follow the same rule for sides.
 #[test]
 fn no_style_in_the_code_names_a_physical_side() {

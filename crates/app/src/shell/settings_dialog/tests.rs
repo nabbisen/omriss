@@ -11,6 +11,7 @@ use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
 use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
 use omriss_ui::EditorSession;
+use omriss_ui::TextSize;
 use omriss_ui::i18n::Locale;
 
 use super::{close_settings, handle_settings_event, open_settings, settings_view};
@@ -51,6 +52,7 @@ fn host() -> Element {
         settings: use_signal(|| store),
         notices: use_signal(Vec::new),
         wrap: use_signal(|| wrap),
+        text_size: use_signal(omriss_ui::TextSize::default),
         settings_undo: use_signal(|| None),
     };
     CTX.with(|c| c.set(Some(ctx)));
@@ -249,6 +251,49 @@ fn a_reset_changes_what_differs_names_nothing_else_and_never_clears_the_list() {
         );
         assert!(view(ctx).reset_would_change().is_empty());
         assert_eq!(view(ctx).done, Some(SettingsDone::Reset));
+    });
+}
+
+#[test]
+fn a_text_size_is_used_at_once_and_saved_and_the_view_says_it() {
+    with_ctx(Locale::En, true, |ctx| {
+        assert_eq!(view(ctx).text_size, TextSize::NORMAL);
+        for size in TextSize::OFFERED {
+            handle_settings_event(SettingsEvent::TextSize(size), ctx);
+            assert_eq!(*ctx.text_size.peek(), size, "used at once");
+            assert_eq!(ctx.settings.peek().settings().text_size, size, "kept");
+            assert_eq!(view(ctx).text_size, size);
+        }
+    });
+}
+
+#[test]
+fn a_reset_puts_the_text_size_back_to_normal_and_undo_to_what_it_was() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::TextSize(TextSize::OFFERED[2]), ctx);
+        assert_eq!(
+            view(ctx).reset_would_change(),
+            vec!["settings.reset.text_size"]
+        );
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        assert_eq!(*ctx.text_size.peek(), TextSize::NORMAL);
+        assert_eq!(ctx.settings.peek().settings().text_size, TextSize::NORMAL);
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(*ctx.text_size.peek(), TextSize::OFFERED[2]);
+        assert_eq!(
+            ctx.settings.peek().settings().text_size,
+            TextSize::OFFERED[2]
+        );
+    });
+}
+
+#[test]
+fn a_reset_with_the_size_already_normal_does_not_write_it() {
+    with_ctx(Locale::Ja, true, |ctx| {
+        let before = ctx.settings.peek().settings().text_size;
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        assert_eq!(ctx.settings.peek().settings().text_size, before);
+        assert_eq!(*ctx.text_size.peek(), TextSize::NORMAL);
     });
 }
 

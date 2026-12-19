@@ -227,6 +227,19 @@ pub(super) fn views() -> Vec<View> {
                 Command::Settings,
             )
         },
+        // At the largest size offered, where each sample is a part of the page's own size.
+        View {
+            settings: Some(all_open(AppSettings {
+                text_size: omriss_ui::TextSize::OFFERED[2],
+                ..AppSettings::default()
+            })),
+            ..run(
+                "settings-largest",
+                "settings-modal",
+                Markdown,
+                Command::Settings,
+            )
+        },
         View {
             settings: Some(all_open(AppSettings::default())),
             menu: Menu::Press("settings-clear"),
@@ -250,6 +263,7 @@ pub(super) fn views() -> Vec<View> {
         View {
             settings: Some(all_open(AppSettings {
                 language: Some("ja".into()),
+                text_size: omriss_ui::TextSize::OFFERED[2],
                 ..AppSettings::default()
             })),
             menu: Menu::Press("settings-reset"),

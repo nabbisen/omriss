@@ -75,3 +75,38 @@ fn the_window_says_its_language_when_it_opens() {
         assert_eq!(said, [json!([tag, "ltr"])]);
     }
 }
+
+/// RFC-080 §11.1.2: the window that opens tells its page the text size it was left at, and the page is
+/// not left at 100 % with the size only in the settings.
+#[test]
+fn the_window_says_its_text_size_when_it_opens() {
+    use crate::storage::settings::{AppSettings, SettingsStore};
+    use omriss_ui::TextSize;
+    for size in TextSize::OFFERED {
+        let told = Told::default();
+        let page: Rc<dyn Document> = Rc::new(Page {
+            told: told.clone(),
+            owner: UnsyncStorage::owner(),
+        });
+        let store = SettingsStore::holding(AppSettings {
+            text_size: size,
+            ..AppSettings::default()
+        });
+        let mut dom = VirtualDom::new(App)
+            .with_root_context(page)
+            .with_root_context(StartupArg::None)
+            .with_root_context(Locale::En)
+            .with_root_context(store);
+        dom.rebuild_in_place();
+        for _ in 0..5 {
+            dom.render_immediate(&mut NoOpMutations);
+        }
+        let said: Vec<Value> = told
+            .borrow()
+            .iter()
+            .filter(|(js, _)| js.contains("root.style.fontSize"))
+            .map(|(_, data)| data.clone())
+            .collect();
+        assert_eq!(said, [json!(size.percent())]);
+    }
+}

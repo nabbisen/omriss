@@ -7,6 +7,7 @@
 
 use dioxus::prelude::*;
 use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
+use omriss_ui::TextSize;
 use omriss_ui::i18n::Locale;
 
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
@@ -19,9 +20,10 @@ pub(crate) enum SettingsUndo {
     Cleared(Vec<String>),
     /// Remembering turned off, which cleared the list: both come back.
     TurnedOff(Vec<String>),
-    /// A reset: the three settings it changed, as they were.
+    /// A reset: the settings it changed, as they were.
     Reset {
         language: Option<String>,
+        text_size: TextSize,
         wrap: bool,
         remember: bool,
     },
@@ -62,6 +64,8 @@ pub(crate) fn settings_view(ctx: AppCtx) -> SettingsView {
         .map_or(LanguageChoice::Computer, LanguageChoice::Chosen);
     SettingsView {
         language,
+        // What is on the screen, which is what the user sees change.
+        text_size: *ctx.text_size.read(),
         detected: crate::locale::detect_locale(),
         // What is on the screen, which is what the user sees change.
         wrap: *ctx.wrap.read(),
@@ -90,6 +94,12 @@ fn set_language(mut ctx: AppCtx, choice: LanguageChoice) {
     }
 }
 
+/// The size of the text: used now (the page follows the signal), and remembered.
+fn set_text_size(mut ctx: AppCtx, size: TextSize) {
+    ctx.text_size.set(size);
+    change_settings(ctx, SettingChange::TextSize(size));
+}
+
 /// Keeps the list the Welcome screen shows in step with the settings (it shows none while remembering is off).
 fn refresh_recent(mut ctx: AppCtx) {
     let list = ctx.settings.read().settings().valid_recent_files();
@@ -104,6 +114,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
         ctx.settings_undo.set(None);
     }
     let wrap_before = *ctx.wrap.peek();
+    let text_size_before = *ctx.text_size.peek();
     let (list_before, language_before, remember_before) = {
         let store = ctx.settings.read();
         let s = store.settings();
@@ -115,6 +126,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
     };
     match event {
         SettingsEvent::Language(choice) => set_language(ctx, choice),
+        SettingsEvent::TextSize(size) => set_text_size(ctx, size),
         SettingsEvent::Wrap(on) => {
             ctx.wrap.set(on);
             change_settings(ctx, SettingChange::LineWrap(on));
@@ -142,6 +154,9 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
             if language_before.is_some() {
                 set_language(ctx, LanguageChoice::Computer);
             }
+            if text_size_before != TextSize::NORMAL {
+                set_text_size(ctx, TextSize::NORMAL);
+            }
             if !wrap_before {
                 ctx.wrap.set(true);
                 change_settings(ctx, SettingChange::LineWrap(true));
@@ -151,6 +166,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
             }
             ctx.settings_undo.set(Some(SettingsUndo::Reset {
                 language: language_before,
+                text_size: text_size_before,
                 wrap: wrap_before,
                 remember: remember_before,
             }));
@@ -169,6 +185,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                 }
                 Some(SettingsUndo::Reset {
                     language,
+                    text_size,
                     wrap,
                     remember,
                 }) => {
@@ -176,6 +193,7 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                         Some(l) => set_language(ctx, LanguageChoice::Chosen(l)),
                         None => set_language(ctx, LanguageChoice::Computer),
                     }
+                    set_text_size(ctx, text_size);
                     ctx.wrap.set(wrap);
                     change_settings(ctx, SettingChange::LineWrap(wrap));
                     change_settings(ctx, SettingChange::RememberRecent(remember));

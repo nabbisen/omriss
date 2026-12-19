@@ -84,6 +84,8 @@ pub(crate) struct AppCtx {
     /// Whether long lines wrap (RFC-083 §15 item 2). Read from the settings at start and changed only by the
     /// dialog, like the map's state: the screen does not follow a file read later (§13.2).
     pub wrap: Signal<bool>,
+    /// The size of the text (RFC-080 §11.1.2). Read from the settings at start and changed only by the dialog.
+    pub text_size: Signal<omriss_ui::TextSize>,
     /// What the Settings dialog's Undo would put back; empty when it is closed (RFC-083 §15 items 2, 5).
     pub settings_undo: Signal<Option<crate::shell::settings_dialog::SettingsUndo>>,
 }

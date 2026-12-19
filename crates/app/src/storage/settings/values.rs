@@ -16,7 +16,7 @@ pub(crate) enum SettingValue {
     /// A recent list with some entries that are not text: the others are used (§11.2). Named as
     /// "some entries of the recent files list". Written as `recent_files`, like the whole list.
     SomeRecentFiles,
-    FontSize,
+    TextSize,
     LineWrap,
     DocumentMap,
     Language,
@@ -31,7 +31,7 @@ impl SettingValue {
     pub(crate) fn key(self) -> &'static str {
         match self {
             SettingValue::RecentFiles | SettingValue::SomeRecentFiles => "recent_files",
-            SettingValue::FontSize => "font_size",
+            SettingValue::TextSize => "text_size",
             SettingValue::LineWrap => "line_wrap",
             SettingValue::DocumentMap => "document_map_visible",
             SettingValue::Language => "language",
@@ -47,7 +47,7 @@ impl SettingValue {
         match self {
             SettingValue::RecentFiles => "settings.name.recent_files",
             SettingValue::SomeRecentFiles => "settings.name.some_recent_files",
-            SettingValue::FontSize => "settings.name.font_size",
+            SettingValue::TextSize => "settings.name.text_size",
             SettingValue::LineWrap => "settings.name.line_wrap",
             SettingValue::DocumentMap => "settings.name.document_map",
             SettingValue::Language => "settings.name.language",
@@ -63,7 +63,7 @@ impl SettingValue {
     pub(crate) const ALL: [SettingValue; 10] = [
         SettingValue::RecentFiles,
         SettingValue::SomeRecentFiles,
-        SettingValue::FontSize,
+        SettingValue::TextSize,
         SettingValue::LineWrap,
         SettingValue::DocumentMap,
         SettingValue::Language,
@@ -107,13 +107,14 @@ impl AppSettings {
             Some(_) => reset.push(SettingValue::RecentFiles),
         }
 
-        match table.remove(SettingValue::FontSize.key()) {
+        // Only a size that is offered is a size (RFC-080 §11.1.1): 175 is as wrong as "big", and is named.
+        match table.remove(SettingValue::TextSize.key()) {
             None => {}
-            Some(toml::Value::Integer(n)) => match u8::try_from(n) {
-                Ok(size) => settings.font_size = size,
-                Err(_) => reset.push(SettingValue::FontSize),
+            Some(toml::Value::Integer(n)) => match omriss_ui::TextSize::from_percent(n) {
+                Some(size) => settings.text_size = size,
+                None => reset.push(SettingValue::TextSize),
             },
-            Some(_) => reset.push(SettingValue::FontSize),
+            Some(_) => reset.push(SettingValue::TextSize),
         }
 
         match table.remove(SettingValue::LineWrap.key()) {

@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use dioxus::dioxus_core::ElementId;
 use dioxus::prelude::*;
 use keyboard_types::{Code, Modifiers};
+use omriss_ui::TextSize;
 use omriss_ui::i18n::Locale;
 
 use super::{
@@ -24,6 +25,7 @@ thread_local! {
 fn view() -> SettingsView {
     SettingsView {
         language: LanguageChoice::Computer,
+        text_size: omriss_ui::TextSize::NORMAL,
         detected: Locale::En,
         wrap: true,
         remember: true,
@@ -113,6 +115,114 @@ fn all_text(dom: &VirtualDom) -> String {
         .join(" | ")
 }
 
+fn size_radios(dom: &VirtualDom) -> Vec<Rendered> {
+    elements_in(dom)
+        .into_iter()
+        .filter(|e| e.attr("type") == Some("radio") && e.attr("name") == Some("settings-text-size"))
+        .collect()
+}
+
+/// RFC-080 §11.2: the text size is always visible, one choice for each size offered, each written at its
+/// own size whatever the page is at now.
+#[test]
+fn the_text_size_is_always_visible_each_size_written_at_its_own_size() {
+    for locale in Locale::ALL {
+        for current in TextSize::OFFERED {
+            let dom = mounted(
+                *locale,
+                SettingsView {
+                    text_size: current,
+                    ..view()
+                },
+            );
+            let radios = size_radios(&dom);
+            assert_eq!(
+                radios.len(),
+                TextSize::OFFERED.len(),
+                "a choice for each size offered"
+            );
+            for (radio, size) in radios.iter().zip(TextSize::OFFERED) {
+                assert_eq!(
+                    radio.attr("value"),
+                    Some(size.percent().to_string().as_str())
+                );
+                assert_eq!(
+                    radio.attr("checked") == Some("true"),
+                    size == current,
+                    "only the size it is at is chosen"
+                );
+            }
+            // Each sample is `size / current` of what is around it, so that it is `size` on the screen.
+            let samples: Vec<_> = elements_in(&dom)
+                .into_iter()
+                .filter(|e| e.attr("class") == Some("settings-size-sample"))
+                .collect();
+            assert_eq!(samples.len(), TextSize::OFFERED.len());
+            for (sample, size) in samples.iter().zip(TextSize::OFFERED) {
+                let want = format!(
+                    "font-size: {:.4}em",
+                    f64::from(size.percent()) / f64::from(current.percent())
+                );
+                assert!(
+                    sample.attr("style").is_some_and(|s| s.contains(&want)),
+                    "{:?} should say {want}",
+                    sample.attr("style")
+                );
+            }
+            let text = all_text(&dom);
+            for size in TextSize::OFFERED {
+                let words = format!("({}%)", size.percent());
+                let words_ja = format!("（{}%）", size.percent());
+                assert!(
+                    text.contains(&words) || text.contains(&words_ja),
+                    "{} names {}%: {text}",
+                    locale.tag(),
+                    size.percent()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_sizes_are_named_in_the_language() {
+    let en = all_text(&mounted(Locale::En, view()));
+    for name in ["Normal (100%)", "Large (125%)", "Extra large (150%)"] {
+        assert!(en.contains(name), "{en}");
+    }
+    let ja = all_text(&mounted(Locale::Ja, view()));
+    for name in ["標準（100%）", "大きい（125%）", "とても大きい（150%）"] {
+        assert!(ja.contains(name), "{ja}");
+    }
+}
+
+#[test]
+fn choosing_another_size_says_so_and_clicking_the_chosen_one_says_nothing() {
+    let mut dom = mounted(Locale::En, view());
+    let radios = size_radios(&dom);
+    click(&mut dom, id_of(&radios[0]));
+    assert_eq!(sent(), []);
+    click(&mut dom, id_of(&radios[2]));
+    assert_eq!(sent(), [SettingsEvent::TextSize(TextSize::OFFERED[2])]);
+}
+
+#[test]
+fn a_size_other_than_normal_is_something_reset_would_change_and_says_so() {
+    assert!(view().reset_would_change().is_empty());
+    let large = SettingsView {
+        text_size: TextSize::OFFERED[1],
+        ..view()
+    };
+    assert_eq!(large.reset_would_change(), ["settings.reset.text_size"]);
+    let mut dom = mounted(Locale::En, large);
+    click_on(&mut dom, "Reset to defaults");
+    assert!(
+        all_text(&dom).contains("Text size: normal"),
+        "{}",
+        all_text(&dom)
+    );
+}
+
 #[test]
 fn language_is_always_visible_each_in_its_own_words_and_the_computers_says_which_it_is_now() {
     for locale in Locale::ALL {
@@ -120,7 +230,9 @@ fn language_is_always_visible_each_in_its_own_words_and_the_computers_says_which
         let all = elements_in(&dom);
         let radios: Vec<_> = all
             .iter()
-            .filter(|e| e.attr("type") == Some("radio"))
+            .filter(|e| {
+                e.attr("type") == Some("radio") && e.attr("name") == Some("settings-language")
+            })
             .collect();
         assert_eq!(
             radios.len(),

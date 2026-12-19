@@ -8,10 +8,12 @@
 //! (a clear, a turn-off that clears, a reset) is asked here, once, inside the dialog, and what was done can
 //! be undone from the same place until the dialog closes (§4.6, §15 items 2 and 5).
 //!
-//! Item 9 shows: the language (always visible), and two disclosures, **Line wrapping** and **Recent
-//! files**. The Display group is item 10's (RFC-080); a control that changes nothing is never shown.
+//! It shows: the language and the **text size** (both always visible, RFC-083 §4.2, RFC-080 §11.2), and two
+//! disclosures, **Line wrapping** and **Recent files**. Colors, the font and the line spacing are the next
+//! pieces of item 10 (RFC-080); a control that changes nothing is never shown.
 
 use dioxus::prelude::*;
+use omriss_ui::TextSize;
 use omriss_ui::i18n::{Locale, t, t_args};
 
 /// Which language the user has chosen: one of the shipped ones, or "the same as my computer".
@@ -67,6 +69,8 @@ pub enum SettingsDone {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsView {
     pub language: LanguageChoice,
+    /// The size of the text now.
+    pub text_size: TextSize,
     /// The language the computer asks for: what "the same as my computer" is now.
     pub detected: Locale,
     /// Whether long lines wrap.
@@ -97,6 +101,9 @@ impl SettingsView {
         if self.language != LanguageChoice::Computer {
             names.push("settings.reset.language");
         }
+        if self.text_size != TextSize::NORMAL {
+            names.push("settings.reset.text_size");
+        }
         if !self.wrap {
             names.push("settings.reset.wrap");
         }
@@ -111,6 +118,8 @@ impl SettingsView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsEvent {
     Language(LanguageChoice),
+    /// A size of the text, one of those offered.
+    TextSize(TextSize),
     Wrap(bool),
     /// Turn remembering on.
     RememberOn,
@@ -232,6 +241,34 @@ pub fn SettingsDialog(
                         }
                         span { "{computer_label}" }
                     }
+                }
+
+                // ── Text size: always visible, each size written at its own size (RFC-080 §11.2) ──
+                fieldset { class: "settings-group",
+                    legend { {t(lang, "settings.text_size.title")} }
+                    for size in TextSize::OFFERED {
+                        label { class: "settings-choice",
+                            input {
+                                r#type: "radio",
+                                name: "settings-text-size",
+                                checked: view.text_size == size,
+                                value: "{size.percent()}",
+                                onclick: move |_| {
+                                    if view.text_size != size {
+                                        emit(SettingsEvent::TextSize(size));
+                                    }
+                                },
+                            }
+                            // At the size it names, whatever the text is at now: the page is `current`, the
+                            // sample is `size`, so it is `size / current` of what is around it.
+                            span {
+                                class: "settings-size-sample",
+                                style: "font-size: {sample_scale(size, view.text_size)}em",
+                                {size_words(lang, size)}
+                            }
+                        }
+                    }
+                    p { class: "hint-text", {t(lang, "settings.text_size.help")} }
                 }
 
                 // ── The disclosures (§4.3) ──────────────────────────────────────
@@ -411,6 +448,27 @@ fn Question(
             }
         }
     }
+}
+
+/// How big a size's sample is, in `em`, next to the text around it: the sample is at its own size, and the
+/// page is at `current`.
+pub(crate) fn sample_scale(size: TextSize, current: TextSize) -> String {
+    format!(
+        "{:.4}",
+        f64::from(size.percent()) / f64::from(current.percent())
+    )
+}
+
+/// "Large (125%)": the name and the percent, in the language.
+fn size_words(lang: Locale, size: TextSize) -> String {
+    t_args(
+        lang,
+        "settings.text_size.option",
+        &[
+            ("name", t(lang, size.name_key())),
+            ("percent", &size.percent().to_string()),
+        ],
+    )
 }
 
 fn count_words(lang: Locale, count: usize) -> String {

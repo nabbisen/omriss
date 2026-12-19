@@ -49,6 +49,10 @@ The **Settings** button on the toolbar (or *Settings* in Quick Actions) opens a 
 is used and saved at once; there is no Apply. Esc closes it.
 
 - **Language**: English, 日本語, or "Same as my computer".
+- **Text size**: Normal (100%), Large (125%) or Extra large (150%), each shown at its own size. The text, the
+  buttons and the spaces between them grow together, and you stay at the same place in what you are reading.
+  Larger sizes are not offered yet (*Known Limitations*). omriss also follows your operating system's own text
+  size, and the two multiply.
 - **Line wrapping**: on by default, a long line continues on the next line. Off, a long line stays on one
   line and you scroll sideways to read it. This applies to the Writing Area, the plain file text and the
   value fields of a JSON or TOML document.

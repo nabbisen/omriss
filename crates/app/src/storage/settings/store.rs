@@ -114,9 +114,8 @@ impl SettingsNotice {
 pub(crate) enum SettingChange {
     /// A file was opened: it goes to the front of the recent files list, unless remembering is off.
     Opened(String),
-    // Text size is item 10's (RFC-080); until it exists only the tests change it.
-    #[allow(dead_code)]
-    FontSize(u8),
+    /// The text size chosen in Settings (RFC-080 §11.1.2).
+    TextSize(omriss_ui::TextSize),
     LineWrap(bool),
     DocumentMap(bool),
     Language(String),
@@ -158,7 +157,7 @@ impl SettingChange {
     pub(crate) fn touches(&self) -> SettingValue {
         match self {
             SettingChange::Opened(_) => SettingValue::RecentFiles,
-            SettingChange::FontSize(_) => SettingValue::FontSize,
+            SettingChange::TextSize(_) => SettingValue::TextSize,
             SettingChange::LineWrap(_) => SettingValue::LineWrap,
             SettingChange::DocumentMap(_) => SettingValue::DocumentMap,
             SettingChange::Language(_) | SettingChange::FollowComputer => SettingValue::Language,
@@ -181,7 +180,7 @@ impl SettingChange {
                     settings.push_recent(path);
                 }
             }
-            SettingChange::FontSize(size) => settings.font_size = *size,
+            SettingChange::TextSize(size) => settings.text_size = *size,
             SettingChange::LineWrap(wrap) => settings.line_wrap = *wrap,
             SettingChange::DocumentMap(visible) => settings.document_map_visible = *visible,
             SettingChange::Language(tag) => settings.language = Some(tag.clone()),
@@ -521,7 +520,7 @@ fn copy_value(to: &mut AppSettings, from: &AppSettings, which: SettingValue) {
         SettingValue::RecentFiles | SettingValue::SomeRecentFiles => {
             to.recent_files = from.recent_files.clone()
         }
-        SettingValue::FontSize => to.font_size = from.font_size,
+        SettingValue::TextSize => to.text_size = from.text_size,
         SettingValue::LineWrap => to.line_wrap = from.line_wrap,
         SettingValue::DocumentMap => to.document_map_visible = from.document_map_visible,
         SettingValue::Language => to.language = from.language.clone(),
@@ -546,7 +545,7 @@ fn toml_value(settings: &AppSettings, which: SettingValue) -> Option<Value> {
         SettingValue::RecentFiles | SettingValue::SomeRecentFiles => {
             Value::Array(settings.recent_files.iter().map(String::as_str).collect())
         }
-        SettingValue::FontSize => Value::from(i64::from(settings.font_size)),
+        SettingValue::TextSize => Value::from(i64::from(settings.text_size.percent())),
         SettingValue::LineWrap => Value::from(settings.line_wrap),
         SettingValue::DocumentMap => Value::from(settings.document_map_visible),
         SettingValue::Language => Value::from(settings.language.as_deref()?),
@@ -623,7 +622,7 @@ fn restore_style(original: &str, mut edited: String) -> String {
 /// Every setting this version has: what a new file holds.
 const EVERY: [SettingValue; 9] = [
     SettingValue::RecentFiles,
-    SettingValue::FontSize,
+    SettingValue::TextSize,
     SettingValue::LineWrap,
     SettingValue::DocumentMap,
     SettingValue::Language,

@@ -189,6 +189,7 @@ fn page() -> Element {
                     locale,
                     view: SettingsView {
                         language: LanguageChoice::Computer,
+                        text_size: omriss_ui::TextSize::NORMAL,
                         detected: Locale::En,
                         wrap: true,
                         remember: true,

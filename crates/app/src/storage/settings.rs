@@ -39,8 +39,8 @@ pub struct AppSettings {
     /// Ordered list of recently opened file paths (most recent first).
     pub recent_files: Vec<String>,
 
-    /// Editor font size in points.
-    pub font_size: u8,
+    /// The size of the text, as a percent of the system's (RFC-080 §11.1.2): one of the sizes offered.
+    pub text_size: omriss_ui::TextSize,
 
     /// Whether long lines wrap in the body editor.
     pub line_wrap: bool,
@@ -99,9 +99,6 @@ impl WindowSize {
     }
 }
 
-fn default_font_size() -> u8 {
-    14
-}
 fn default_true() -> bool {
     true
 }
@@ -110,7 +107,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             recent_files: Vec::new(),
-            font_size: default_font_size(),
+            text_size: omriss_ui::TextSize::NORMAL,
             line_wrap: default_true(),
             document_map_visible: default_true(),
             language: None,

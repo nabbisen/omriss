@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_head_turns_dns_prefetching_off_and_keeps_what_it_had() {
-    let head = page_head();
+    let head = page_head(omriss_ui::TextSize::NORMAL);
     assert!(head.contains(r#"<meta http-equiv="x-dns-prefetch-control" content="off">"#));
     assert!(head.contains(omriss_components::STARTUP_HEAD));
     assert!(head.contains(omriss_components::NO_ENGINE_HISTORY_HEAD));
@@ -22,10 +22,27 @@ fn the_tag_is_one_meta_element_with_no_script() {
 #[test]
 fn the_window_is_given_the_head_from_this_module() {
     let main = omriss_source_text::without_test_modules(include_str!("../../main.rs"));
-    assert!(main.contains(".with_custom_head(shell::page_head::page_head())"));
+    assert!(
+        main.contains(
+            ".with_custom_head(shell::page_head::page_head(settings.settings().text_size))"
+        ),
+        "the window opens at the size that was kept"
+    );
     assert!(
         !main.contains("NO_ENGINE_HISTORY_HEAD"),
         "the pieces are joined in page_head.rs"
     );
     assert_eq!(main.matches("with_custom_head(").count(), 1);
+}
+
+/// RFC-080 §11.1.2: the window opens at the text size it was left at, from the head.
+#[test]
+fn the_head_gives_each_size_the_window_opens_at() {
+    for size in omriss_ui::TextSize::OFFERED {
+        let head = page_head(size);
+        assert!(
+            head.contains(&format!("font-size: {}%", size.percent())),
+            "{head}"
+        );
+    }
 }

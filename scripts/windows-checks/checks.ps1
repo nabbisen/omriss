@@ -16,6 +16,8 @@
 #             user's own text carries lang="" (unknown).
 #   settingsdialog  RFC-083 section 15 (0.19.0 item 9): the Settings dialog, opened by its button and by Quick
 #             Actions; the language, line wrapping and recent files changed in it, saved, and kept after a restart.
+#   textsize  RFC-080 section 11.1.2, 11.2: the text size chosen in Settings: the root and a button grow together,
+#             the place in a long text is kept, the next start opens at the size, and what fits at 125 and 150 %.
 #   openrecent  RFC-083 section 15, items 6 and 7: Open recent, from its button and from Quick Actions, with the
 #             words for an empty list and for remembering off; and the window's size, kept and used at the next start.
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
@@ -28,7 +30,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -903,6 +905,105 @@ function Run-SettingsDialog {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-080 section 11.1.2, 11.2 (0.19.0 item 10, PR 2): the text size, in the real WebView2, with real clicks.
+# The size scales the root, so a button (which has a size of its own from the browser unless the sheet says it
+# in rem) grows with it; the place in a long text is kept; the next start opens at the size kept, from the page's
+# head; a size that is not offered is a wrong value. A build without the size fails at the first step.
+function Run-TextSize {
+    $label = 'text size'
+    $dir = Join-Path $work 'textsize'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'long.md'
+    $lines = (1..400 | ForEach-Object { 'Line ' + $_ + ' of a long section, so that the plain file text scrolls.' }) -join "`n"
+    Write-Bytes $md ("# Long`n`n" + $lines + "`n")
+    $file = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+    $root = 'parseFloat(getComputedStyle(document.documentElement).fontSize)'
+    $button = 'parseFloat(getComputedStyle(document.querySelector("#toolbar-settings-btn")).fontSize)'
+    $scroller = 'Array.from(document.querySelectorAll(".raw-source,.raw-pre")).find(function(e){return e.scrollHeight>e.clientHeight+50;})'
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    try {
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        $base = [double](Invoke-Cdp $root)
+        $btn0 = [double](Invoke-Cdp $button)
+        # The place in a long text, in the plain file text.
+        Send-Chord @('Ctrl', 'Backtick')
+        if (-not (Wait-Js 'document.querySelector(".raw-pre")' 15)) { throw 'no plain file text' }
+        if (-not (Wait-Js $scroller 15)) { throw 'the long text does not scroll' }
+        $before = [double](Invoke-Cdp ('(function(){var e=' + $scroller + ';e.scrollTop=600;return e.scrollTop;})()'))
+        if ($before -lt 100) { throw ('the text could not be scrolled: ' + $before) }
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+        $radios = [int](Invoke-Cdp 'document.querySelectorAll("input[name=settings-text-size]").length')
+        if ($radios -ne 3) { throw ('the dialog offers ' + $radios + ' text sizes, not 3') }
+        Click-Js '(document.querySelector("input[name=settings-text-size][value=\"150\"]"))' 20 'the 150 % choice'
+        if (-not (Wait-Js ($root + ' > ' + ($base * 1.49)) 15)) { throw ('the page did not grow: the root is still ' + (Invoke-Cdp $root) + ' px') }
+        $big = [double](Invoke-Cdp $root)
+        if ([Math]::Abs($big - $base * 1.5) -gt 0.2) { throw ('the root is ' + $big + ' px, not 1.5 times ' + $base) }
+        $btn1 = [double](Invoke-Cdp $button)
+        if ([Math]::Abs($btn1 - $btn0 * 1.5) -gt 0.2) { throw ('a button is ' + $btn1 + ' px, not 1.5 times ' + $btn0 + ': a control keeps a size of its own') }
+        $after = [double](Invoke-Cdp ('(function(){return ' + $scroller + '.scrollTop;})()'))
+        if ([Math]::Abs($after - $before * 1.5) -gt 3) { throw ('the place in the text was not kept: scrolled ' + $before + ' px, now ' + $after + ' px (about ' + ($before * 1.5) + ' wanted)') }
+        $deadline = (Get-Date).AddSeconds(15); $kept = ''
+        while ((Get-Date) -lt $deadline) { if (Test-Path $file) { $kept = Read-Text $file; if ($kept -match 'text_size = 150') { break } }; Start-Sleep -Milliseconds 300 }
+        if ($kept -notmatch 'text_size = 150') { throw ('the file does not say 150: ' + $kept) }
+        Add-Result ($label + ': chosen') 'pass' ('150 %: the root ' + $base + ' -> ' + $big + ' px, a button ' + $btn0 + ' -> ' + $btn1 + ' px, the place in the text ' + $before + ' -> ' + $after + ' px, and the file says text_size = 150')
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+        Send-Chord @('Ctrl', 'Backtick')
+        Stop-Omriss
+
+        # The next start opens at the size kept, from the page's head (no frame at 100 % first).
+        Start-Omriss $Exe $md $Out -KeepSettings
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor after the restart' }
+        $head = [string](Invoke-Cdp '(document.getElementById("text-size")||{}).textContent||""')
+        if ($head -notmatch '150%') { throw ('the head does not set the size: ' + $head) }
+        $again = [double](Invoke-Cdp $root)
+        if ([Math]::Abs($again - $base * 1.5) -gt 0.2) { throw ('the next start opens at ' + $again + ' px, not ' + ($base * 1.5)) }
+        Add-Result ($label + ': next start') 'pass' ('opens at the kept size: the root ' + $again + ' px, set in the head: ' + $head)
+
+        # What fits at 125 and 150 %, in the default window (1080 x 720) and where an operating system factor of
+        # 1.5 puts it (720 x 480), in the page the user looks at and in the dialog.
+        foreach ($pct in 125, 150) {
+            Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+            if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+            Click-Js ('(document.querySelector("input[name=settings-text-size][value=\"' + $pct + '\"]"))') 20 ('the ' + $pct + ' % choice')
+            if (-not (Wait-Js ($root + ' > ' + ($base * $pct / 100 - 0.2)) 15)) { throw ('the page is not at ' + $pct + ' %') }
+            foreach ($win in @(1080, 720), @(720, 480)) {
+                $r = New-Object Win+RECT
+                [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+                [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $win[0], $win[1], $true)
+                Start-Sleep -Seconds 2
+                Test-Fits ('settings-' + $pct + '-' + $win[0] + 'x' + $win[1])
+            }
+            Send-Chord @('Escape')
+            if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+            foreach ($win in @(1080, 720), @(720, 480)) {
+                $r = New-Object Win+RECT
+                [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+                [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $win[0], $win[1], $true)
+                Start-Sleep -Seconds 2
+                Test-Fits ('writing-' + $pct + '-' + $win[0] + 'x' + $win[1])
+            }
+        }
+        Stop-Omriss
+
+        # A size that is not offered is a wrong value: the page is at 100 %, the notice names it, the file keeps it.
+        Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`ntext_size = 175`n"))
+        if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no notice for a size that is not offered' }
+        $said = [string](Invoke-Cdp 'document.querySelector(".settings-notice").innerText')
+        if ($said -notmatch 'text size') { throw ('the notice does not name the text size: ' + $said) }
+        $wrong = [double](Invoke-Cdp $root)
+        if ([Math]::Abs($wrong - $base) -gt 0.2) { throw ('a size that is not offered was used: the root is ' + $wrong + ' px, 100 % is ' + $base) }
+        Stop-Omriss
+        $kept = Read-Text $file
+        if ($kept -notmatch 'text_size = 175') { throw ('the file does not keep what it said: ' + $kept) }
+        Add-Result ($label + ': not offered') 'pass' ('175 %: the page is at 100 % (' + $wrong + ' px), the notice names the text size, the file keeps text_size = 175')
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # RFC-083 section 15, items 6 and 7: Open recent, and the window's size, in the real WebView2, with real clicks.
 # A build without them has no #toolbar-open-recent-btn, and fails at the first step.
 function Run-OpenRecent {
@@ -1034,7 +1135,7 @@ function Run-Settings {
         Stop-Omriss
 
         # 2. TOML with a wrong value, a language the user chose, and a key from a newer omriss.
-        $repaired = $script:Utf8.GetBytes("font_size = `"huge`"`nline_wrap = false`nlanguage = `"ja`"`nfuture_key = `"from a newer omriss`"`n")
+        $repaired = $script:Utf8.GetBytes("text_size = `"huge`"`nline_wrap = false`nlanguage = `"ja`"`nfuture_key = `"from a newer omriss`"`n")
         Start-Omriss $Exe $doc $Out -SettingsBytes $repaired
         if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no notice for a wrong value' }
         # The language the file chose (Japanese) is the one in use, whatever the computer's is; the notice
@@ -1046,7 +1147,7 @@ function Run-Settings {
         Start-Sleep -Seconds 1
         $after = Read-Text $file
         # The wrong value stays in the file as written (RFC-083 11.2): a newer omriss may have written it.
-        foreach ($kept in 'line_wrap = false', 'language = "ja"', 'future_key = "from a newer omriss"', 'font_size = "huge"') {
+        foreach ($kept in 'line_wrap = false', 'language = "ja"', 'future_key = "from a newer omriss"', 'text_size = "huge"') {
             if ($after.IndexOf($kept) -lt 0) { throw ('after the two actions the file lacks "' + $kept + '": ' + $after) }
         }
         Add-Result ($label + ': one wrong value') 'pass' 'the notice names the text size in the language the file chose; every other value and the unknown key are kept; the wrong one stays in the file as written'
@@ -1057,7 +1158,7 @@ function Run-Settings {
         # that the notice becomes the one about the next start; and that the screen does not switch to the file's language. Not checked here:
         # that nothing was written or moved while locked (the lock makes the system refuse that, whatever omriss tries; unit tests hold it).
         Stop-Omriss
-        $mine = $script:Utf8.GetBytes("font_size = 21`nrecent_files = [ `"/mine.md`" ]`nlanguage = `"ja`"`n")
+        $mine = $script:Utf8.GetBytes("text_size = 125`nrecent_files = [ `"/mine.md`" ]`nlanguage = `"ja`"`n")
         Reset-Profile $mine $false
         $lock = [IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         try {
@@ -1083,7 +1184,7 @@ function Run-Settings {
         if (-not $written) { throw ('the change after the lock was not written: ' + (Read-Text $file)) }
         $now = Read-Text $file
         # doc.md was opened while the file was held, and nothing after it opens a file.
-        foreach ($kept in 'font_size = 21', '/mine.md', 'language = "ja"', 'doc.md') {
+        foreach ($kept in 'text_size = 125', '/mine.md', 'language = "ja"', 'doc.md') {
             if ($now.IndexOf($kept) -lt 0) { throw ('after the write the file lacks "' + $kept + '": ' + $now) }
         }
         if (-not (Wait-Js 'document.body.innerText.indexOf("omriss can read your settings file again and saved your change to it") >= 0' 15)) { throw ('the notice does not say the file is read again: ' + ((Page-Text) -replace '\s+', ' ')) }
@@ -1531,6 +1632,7 @@ try {
             'settings' { Run-Settings }
             'settingsdialog' { Run-SettingsDialog }
             'openrecent' { Run-OpenRecent }
+            'textsize' { Run-TextSize }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

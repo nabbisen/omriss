@@ -220,6 +220,28 @@ These features are intentionally absent in this release:
 
 ---
 
+## Text Size Limitations
+
+Settings offers three text sizes: **Normal (100%)**, **Large (125%)** and **Extra large (150%)**. Each is
+offered because omriss's layout check passes at it, in the default window and in a window that is two thirds
+as large (what the screen shows when the operating system's own text size is 150%).
+
+**175% and 200% are not offered yet.** At those sizes the two panes (the Document Map and the Writing Area)
+do not fit side by side in a small window: the breadcrumb is cut off, and a pane runs past the bottom. Rather
+than offer a size at which the application is hard to use, omriss does not offer it. A layout for large sizes
+is planned for 0.20.0 (RFC-080 §5.6). A settings file that asks for one of them is read as a wrong value: the
+page is shown at the normal size, you are told, and the file keeps what it said.
+
+If you need larger text than 150% now, use the operating system's own text size: omriss follows it (on Windows,
+Settings, Accessibility, Text size; on GNOME, Large Text), and the same limit applies when the two are
+combined.
+
+**Below about 540 by 360 at the normal size** (an operating system text size of 200%) the toolbar takes two
+rows, the breadcrumb is cut and the editor runs past the bottom. That is the case today, with no text size
+chosen; the same layout work in 0.20.0 covers it.
+
+---
+
 ## Platform Limitations
 
 See `PLATFORMS.md` for the full platform support matrix. Key notes:

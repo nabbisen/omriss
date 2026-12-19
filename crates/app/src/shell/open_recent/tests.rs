@@ -41,6 +41,7 @@ fn host() -> Element {
         settings: use_signal(|| store),
         notices: use_signal(Vec::new),
         wrap: use_signal(|| true),
+        text_size: use_signal(omriss_ui::TextSize::default),
         settings_undo: use_signal(|| None),
     };
     CTX.with(|c| c.set(Some(ctx)));

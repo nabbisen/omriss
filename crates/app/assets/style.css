@@ -62,6 +62,10 @@ button {
   border-radius: 6px;
   padding: 0.3125rem 0.75rem;
   cursor: pointer;
+  /* A button has its own size from the browser, 13.333px, which no text size moves (RFC-080 §11.1.2:
+     "text, controls and spacing scale together"). Said in `rem`, it is the same 13.333px at 100 % and follows
+     the text size. */
+  font-size: 0.83333333rem;
 }
 button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 button:disabled { opacity: 0.4; cursor: default; }

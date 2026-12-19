@@ -64,6 +64,8 @@ pub fn App() -> Element {
     // does not move the screen (§13.2).
     let wrap_at_start = initial_store.settings().line_wrap;
     let wrap = use_signal(move || wrap_at_start);
+    let text_size_at_start = initial_store.settings().text_size;
+    let text_size = use_signal(move || text_size_at_start);
     // RFC-087 §8.5: set by the map's strip, read by the map.
     let map_focus_claim = use_signal(|| false);
     let modal: Signal<Modal> = use_signal(Modal::default);
@@ -96,6 +98,7 @@ pub fn App() -> Element {
         settings,
         notices,
         wrap,
+        text_size,
         settings_undo: use_signal(|| None),
     };
 
@@ -266,6 +269,7 @@ pub fn App() -> Element {
     rsx! {
         DocumentTitle { session }
         DocumentLanguage { locale }
+        omriss_components::DocumentTextSize { size: text_size }
         omriss_components::input_ledger::InputReportSink { draft, status }
         style { {STYLE} }
         div {

@@ -80,11 +80,16 @@ fn a_cut_off_card_says_all_of_its_name() {
 
 /// The findings of every view, in each language and window, with `css`.
 fn findings(css: &str) -> Vec<String> {
+    findings_in(css, &WINDOWS)
+}
+
+/// The same, in the windows given.
+fn findings_in(css: &str, windows: &[(u32, u32)]) -> Vec<String> {
     let work = Work::new();
     let mut found = Vec::new();
     let mut small = std::collections::BTreeSet::new();
     each_view(&work, |view, locale, markup| {
-        for size in WINDOWS {
+        for &size in windows {
             let report = measure(work.path(), &page(markup, locale, css), size);
             assert!(
                 !report.boxes.is_empty(),
@@ -112,6 +117,90 @@ fn findings(css: &str) -> Vec<String> {
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
 fn assert_every_view_fits() {
     assert_eq!(findings(CSS), Vec::<String>::new());
+}
+
+/// RFC-080 §11.1.1, §12: the windows a text size is judged in. The default window (1080 x 720) at an OS
+/// factor of 1, 1.25 and 1.5 is a CSS viewport of 1080 x 720, 864 x 576 and 720 x 480.
+const TEXT_SIZE_WINDOWS: [(u32, u32); 3] = [(1080, 720), (864, 576), (720, 480)];
+
+/// Prints, for each text size, how many findings each window has and in which views. Not a test of anything:
+/// it is how PR 2 found which sizes pass (`--nocapture`).
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand"]
+fn report_every_text_size() {
+    for percent in [100, 125, 150, 175, 200] {
+        let css = format!("{CSS}\nhtml{{font-size:{percent}%}}");
+        let found = findings_in(&css, &TEXT_SIZE_WINDOWS);
+        let mut by_window = std::collections::BTreeMap::<String, usize>::new();
+        let mut by_view = std::collections::BTreeMap::<String, usize>::new();
+        for f in &found {
+            let mut words = f.split_whitespace();
+            let (view, _, window) = (words.next(), words.next(), words.next());
+            *by_window
+                .entry(window.unwrap_or("?").to_string())
+                .or_default() += 1;
+            *by_view.entry(view.unwrap_or("?").to_string()).or_default() += 1;
+        }
+        println!(
+            "TEXTSIZE {percent}%: {} findings; by window {by_window:?}; by view {by_view:?}",
+            found.len()
+        );
+        for f in found.iter().take(12) {
+            println!("TEXTSIZE   {percent}% {f}");
+        }
+    }
+}
+
+/// The style a text size adds: the root's size, as the page's head and the shell set it.
+fn at_text_size(percent: u16) -> String {
+    format!("{CSS}\nhtml{{font-size:{percent}%}}")
+}
+
+/// RFC-080 §11.1.1: **a text size is offered only if the layout check passes at it**, in the default window at
+/// an operating system factor of 1, 1.25 and 1.5. This is that rule: every size the dialog offers, in every
+/// view and both languages. A size that is added to `TextSize::OFFERED` without fitting fails here.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_every_offered_text_size_fits() {
+    for size in omriss_ui::TextSize::OFFERED {
+        assert_eq!(
+            findings_in(&at_text_size(size.percent()), &TEXT_SIZE_WINDOWS),
+            Vec::<String>::new(),
+            "at {}%",
+            size.percent()
+        );
+    }
+}
+
+/// …and the other way: the sizes that are held back (§5.6, 0.20.0) really do not fit, so that the list is
+/// what was measured and not a guess. When the two-pane layout makes one of them fit, this fails, and the
+/// size is to be offered (and `known-limitations.md` changed).
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_held_back_text_sizes_do_not_fit() {
+    for percent in [175u16, 200] {
+        assert!(
+            omriss_ui::TextSize::from_percent(i64::from(percent)).is_none(),
+            "{percent}% is offered"
+        );
+        let found = findings_in(&at_text_size(percent), &TEXT_SIZE_WINDOWS);
+        assert!(
+            !found.is_empty(),
+            "{percent}% fits in every view and window: offer it (RFC-080 §11.1.1)"
+        );
+    }
+}
+
+/// The rule can fail: a size that is too much for the default window is seen, in the window that shows it.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_text_size_that_does_not_fit_is_seen_where_it_does_not() {
+    let found = findings_in(&at_text_size(200), &[TEXT_SIZE_WINDOWS[2]]);
+    assert!(
+        found.iter().any(|f| f.contains(" 720x480: ")),
+        "{} findings, none at 720x480",
+        found.len()
+    );
 }
 
 #[test]
