@@ -1912,11 +1912,11 @@ function Run-QuickActions {
         if (-not (Wait-Js 'document.querySelector(".palette-overlay")' 15)) { throw 'the button did not open Quick Actions' }
         $facts = [string](Invoke-Cdp '(function(){ var items = document.querySelectorAll(".palette-item"); var noDesc = [].filter.call(items, function(i){ var d = i.querySelector(".palette-desc"); return !d || !d.innerText.trim(); }).length; var undo = [].find.call(items, function(i){ return /Take back the last change/.test(i.innerText); }); return JSON.stringify({ rows: items.length, noDesc: noDesc, undoOff: undo ? undo.getAttribute("aria-disabled") : "missing", undoWhy: undo ? ((undo.querySelector(".palette-why")||{}).innerText||"") : "", keysHere: !!document.querySelector(".palette-keys-here"), role: document.querySelectorAll(".palette-keys-here [role=option], .palette-keys-here button").length, footer: (document.querySelector(".palette-footer")||{}).innerText||"" }); })()') | ConvertFrom-Json
         if ($facts.rows -lt 17) { throw ('only ' + $facts.rows + ' actions are listed') }
-        if ($facts.noDesc -ne 0) { throw ($facts.noDesc + ' actions have no line saying what they do') }
+        if ($facts.noDesc -ne 0) { throw ([string]$facts.noDesc + ' actions have no line saying what they do') }
         if ($facts.undoOff -ne 'true' -or $facts.undoWhy -notmatch 'nothing to undo') { throw ('Undo is not dimmed with its reason: ' + $facts.undoOff + ' / ' + $facts.undoWhy) }
         if (-not $facts.keysHere -or $facts.role -ne 0) { throw 'Keys here is missing, or it is made of controls' }
         if ($facts.footer -notmatch 'Enter run' -or $facts.footer -notmatch 'Ctrl\+P') { throw ('the footer says: ' + $facts.footer) }
-        Add-Result ($label + ': the list') 'pass' ($facts.rows + ' actions, each with its line; Undo dimmed with: ' + $facts.undoWhy + '; Keys here is information; footer: ' + $facts.footer)
+        Add-Result ($label + ': the list') 'pass' ([string]$facts.rows + ' actions, each with its line; Undo dimmed with: ' + $facts.undoWhy + '; Keys here is information; footer: ' + $facts.footer)
         foreach ($win in @(1080, 720), @(720, 480)) {
             $r = New-Object Win+RECT
             [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
