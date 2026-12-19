@@ -256,40 +256,80 @@ fn every_picture_is_first_in_a_button_and_has_its_word_after_it() {
 /// is followed, within a few lines, by the catalog key of the word beside it, and each pair below is there.
 #[test]
 fn every_button_asks_for_its_own_spot_and_the_word_beside_it_is_its_own() {
-    // (the spot as written, the catalog key of the word beside the picture)
-    const SITES: &[(&str, &str)] = &[
-        ("Command::Open", "menu.file.open"),
-        ("Command::Save", "menu.file.save"),
-        ("Command::Undo", "toolbar.undo"),
-        ("Command::Redo", "toolbar.redo"),
-        ("Command::Search", "search.title"),
-        ("Command::Settings", "menu.settings"),
-        ("Command::UpOneLevel", "nav.up_short"),
-        ("Command::TogglePreview", "editor.preview"),
-        ("Command::ToggleRaw", "document_map.action.show_plain_text"),
-        ("Command::ToggleDocumentMap", "document_map.hide_short"),
-        ("Spot::ShowMap", "document_map.strip"),
-        ("Spot::AddTopLevel", "document_map.add_top_level"),
-        ("Spot::AddInside", "document_map.action.add_inside_short"),
-        ("Spot::AddAfter", "document_map.action.add_after_short"),
-        ("Spot::MoveUp", "document_map.action.move_up"),
-        ("Spot::MoveDown", "document_map.action.move_down"),
+    // (the file, the spot as written, the catalog key of the word beside the picture)
+    const SITES: &[(&str, &str, &str)] = &[
+        ("toolbar.rs", "Command::Open", "menu.file.open"),
+        ("toolbar.rs", "Command::Save", "menu.file.save"),
+        ("toolbar.rs", "Command::Undo", "toolbar.undo"),
+        ("toolbar.rs", "Command::Redo", "toolbar.redo"),
+        ("toolbar.rs", "Command::Search", "search.title"),
+        ("toolbar.rs", "Command::Settings", "menu.settings"),
+        ("breadcrumb.rs", "Command::UpOneLevel", "nav.up_short"),
         (
+            "focused_content_pane.rs",
+            "Command::TogglePreview",
+            "editor.preview",
+        ),
+        (
+            "document_map_pane.rs",
+            "Command::ToggleRaw",
+            "document_map.action.show_plain_text",
+        ),
+        (
+            "unreadable.rs",
+            "Command::ToggleRaw",
+            "document_map.action.show_plain_text",
+        ),
+        (
+            "document_map_pane.rs",
+            "Command::ToggleDocumentMap",
+            "document_map.hide_short",
+        ),
+        (
+            "document_map_pane.rs",
+            "Spot::ShowMap",
+            "document_map.strip",
+        ),
+        (
+            "document_map_pane.rs",
+            "Spot::AddTopLevel",
+            "document_map.add_top_level",
+        ),
+        (
+            "create_buttons.rs",
+            "Spot::AddInside",
+            "document_map.action.add_inside_short",
+        ),
+        (
+            "create_buttons.rs",
+            "Spot::AddAfter",
+            "document_map.action.add_after_short",
+        ),
+        ("row_menu.rs", "Spot::MoveUp", "document_map.action.move_up"),
+        (
+            "row_menu.rs",
+            "Spot::MoveDown",
+            "document_map.action.move_down",
+        ),
+        (
+            "row_menu.rs",
             "Spot::MoveInsidePrevious",
             "document_map.action.move_inside_previous",
         ),
         (
+            "row_menu.rs",
             "Spot::MoveOutOneLevel",
             "document_map.action.move_out_one_level",
         ),
-        ("Spot::Rename", "document_map.action.rename"),
+        ("row_menu.rs", "Spot::Rename", "document_map.action.rename"),
         (
+            "row_menu.rs",
             "Spot::JoinWithPrevious",
             "document_map.action.join_with_previous",
         ),
-        ("Spot::Delete", "document_map.action.delete"),
+        ("row_menu.rs", "Spot::Delete", "document_map.action.delete"),
     ];
-    let mut found: Vec<(String, String)> = Vec::new();
+    let mut found: Vec<(String, String, String)> = Vec::new();
     let mut wrong = Vec::new();
     for path in ui_layer_files() {
         if path.file_name().is_some_and(|n| n == "icon.rs") {
@@ -321,11 +361,12 @@ fn every_button_asks_for_its_own_spot_and_the_word_beside_it_is_its_own() {
                 .map(|(_, l)| l.as_str())
                 .collect::<Vec<_>>()
                 .join("\n");
-            match SITES.iter().find(|(s, _)| *s == spot) {
-                Some((_, key)) if window.contains(&format!("\"{key}\"")) => {
-                    found.push((spot, key.to_string()))
+            let file = path.file_name().unwrap().to_string_lossy().into_owned();
+            match SITES.iter().find(|(f, s, _)| *f == file && *s == spot) {
+                Some((_, _, key)) if window.contains(&format!("\"{key}\"")) => {
+                    found.push((file, spot, key.to_string()))
                 }
-                Some((_, key)) => wrong.push(format!(
+                Some((_, _, key)) => wrong.push(format!(
                     "{}:{number}: {spot}: the word beside it is not {key}",
                     path.display()
                 )),
@@ -337,10 +378,12 @@ fn every_button_asks_for_its_own_spot_and_the_word_beside_it_is_its_own() {
         }
     }
     // The toolbar asks through a closure (`icon(Command::Open)`) and its words are in the same lines.
-    for (spot, key) in SITES {
+    for (file, spot, key) in SITES {
         assert!(
-            found.iter().any(|(s, k)| s == spot && k == key),
-            "{spot} has no button with {key} beside it"
+            found
+                .iter()
+                .any(|(f, s, k)| f == file && s == spot && k == key),
+            "{file}: {spot} has no button with {key} beside it"
         );
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

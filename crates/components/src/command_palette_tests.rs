@@ -22,6 +22,7 @@ thread_local! {
     static CHOSEN: RefCell<Vec<Command>> = const { RefCell::new(Vec::new()) };
     static SITUATION: std::cell::Cell<Situation> = const { std::cell::Cell::new(EVERYTHING_CAN_RUN) };
     static START: std::cell::Cell<PaletteStart> = const { std::cell::Cell::new(PaletteStart::Actions) };
+    static MAP_VISIBLE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
 /// A situation in which every command can run: a section is open, and every step has somewhere to go.
@@ -56,7 +57,7 @@ fn palette() -> Element {
     rsx! {
         CommandPalette {
             locale: use_signal(|| Locale::En),
-            map_visible: true,
+            map_visible: MAP_VISIBLE.with(std::cell::Cell::get),
             situation: SITUATION.with(std::cell::Cell::get),
             search_open: false,
             start: START.with(std::cell::Cell::get),
@@ -153,6 +154,31 @@ fn each_row_has_the_picture_of_its_button_or_the_room_for_one() {
     assert_eq!(
         with_a_picture, 10,
         "Open, Save, Undo, Redo, Up, Plain File Text, Preview, the Document Map, Search and Settings"
+    );
+}
+
+/// The Document Map's row says what it will do (Show, when the map is hidden), and its picture says the same: the
+/// strip's, not the hide button's.
+#[test]
+fn the_document_maps_row_has_the_picture_of_what_it_will_do() {
+    MAP_VISIBLE.with(|m| m.set(false));
+    let dom = mounted();
+    MAP_VISIBLE.with(|m| m.set(true));
+    let all = elements_in(&dom);
+    let at = rows(&dom)
+        .iter()
+        .zip(listed_commands())
+        .find(|(_, spec)| spec.command == Command::ToggleDocumentMap)
+        .map(|(row, _)| {
+            all.iter()
+                .position(|e| e.id.is_some() && e.id == row.id)
+                .unwrap()
+        })
+        .expect("the row");
+    assert_eq!(all[at + 2].tag, "svg");
+    assert_eq!(
+        all[at + 3].attr("d"),
+        Some(omriss_ui::Icon::PanelLeftExpand.path_data())
     );
 }
 
