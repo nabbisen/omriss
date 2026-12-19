@@ -315,3 +315,74 @@ Handoff: `rfcs/handoffs/081-keyboard-compatibility-and-quick-actions-utility/tas
 **§9.5, decided: nothing is prevented.** On `windows-latest`, Ctrl+F and Ctrl+P open no find bar and no
 print dialog, and no new window. Each opens omriss's own Search or Quick Actions. A default that does nothing
 is not taken away. If a later WebView2 shows one, the Windows step `keydefaults` sees the new window and fails.
+
+## 11. The rest: 0.19.0 item 11 (designed 2026-12-19)
+
+§3.3–§3.6 hold. The first slice (§8–§10) built the table that this section's keys land in. This section
+rules on what §3–§5 left open, and orders the work.
+
+### 11.1 Rulings
+
+1. **Nothing is given to the owner to measure** (owner, 2026-12-05). §3.5's "owner on Windows and JIS"
+   and §5's "Sticky Keys — owner on Windows" are withdrawn:
+   - **Windows layouts, JIS included,** are measured by the Windows checks, with the layout installed and
+     confirmed on the window that takes the keys, as §10 did for German. The owner's 2026-11-26 Ctrl+`
+     check on a physical JIS keyboard stays recorded as a data point.
+   - **Sticky Keys** is turned on by the Windows checks (`SPI_SETSTICKYKEYS`), and every shortcut is sent
+     with its modifiers pressed in sequence. On GNOME it is the same with `slowkeys`/`stickykeys` on a
+     private session.
+   - **Screen readers' reserved keys** (NVDA, JAWS, Narrator, Orca) are read from their own key lists, with
+     the source and its date in the study's row. They are not measured, because a key a reader takes never
+     reaches omriss.
+2. **The study is a table in this RFC**, §11.3, filled by PR 1 before any key is assigned. Each candidate
+   row has its evidence for each of §3.5's six questions, and the decision with its reason. **"No key"
+   is a valid decision**, and the default (§3.5: fewer is better).
+3. **The candidates:**
+   - help (Quick Actions opened at "Keys here");
+   - text size (larger, smaller, as at start);
+   - moving between areas (§3.4);
+   - show and hide the Document Map (RFC-087);
+   - Settings.
+
+   **Existing keys** are rows too: Ctrl+P (Print by convention), Ctrl+Shift+P, and Ctrl+` (a dead key on
+   several layouts). They change only for a measured reason, with a CHANGELOG note to users (§3.5).
+4. **"Go to Document Map" shows a hidden map**, then puts focus on the active row (RFC-087 §2). It does
+   not hide it again. "Go to Writing Area" and "Go to toolbar" are listed always, and work from anywhere,
+   dialogs excepted.
+5. **Quick Actions' name** stays "Quick Actions" in this item. RFC-080's vocabulary audit (item 10,
+   PR 5) decides whether a plainer word serves better. A rename is a catalog change only, because every
+   place derives the name from one key.
+6. **Disabled entries say why, in a sentence the user can act on.** The reason comes from the same check
+   that refuses the command, so the two cannot disagree. For the Map's row operations it is
+   `menu_capabilities` (RFC-090), whose reasons the row menu already shows. A test runs every command in
+   every state and checks: enabled ⇔ it would act, and every disabled one has its reason.
+7. **"Keys here" is information, not actions**: a list under a heading, announced as a list, with no
+   option role. Its contents come from the area focus was in before Quick Actions opened. It includes the
+   contract of Undo with typing not yet applied (§3.6, RFC-059 §6.3).
+8. **The Map's double-handled keys** (§3.6): a key the tree handles stops there, by one rule in one
+   place. A test sends each tree key and checks that no application command also ran.
+9. **The overview** (RFC-087 §10): after Up or Down, focus moves with the highlight. Space on a card does
+   what Enter does, as on a button.
+10. **The keyboard reference page** gains "Keys here" for each area, the Undo contract, and every key
+    the study adds. The agreement test (§8.9) holds it to the table.
+
+### 11.2 Order: one PR each
+
+| PR | What | RFC |
+|---|---|---|
+| 1 | The key study, §11.3's table filled, with the Windows layouts and Sticky Keys measured. No key changes | §3.5, 11.1.1–3 |
+| 2 | Quick Actions as the help utility: descriptions, disabled with reasons, search by keys, "Keys here", its footer; the button with its word in the toolbar; the welcome line; `aria-keyshortcuts` from the table; "All keyboard shortcuts" | §3.3, §3.3a, 11.1.5–7 |
+| 3 | Moving between areas, "Go to Document Map" showing a hidden map, the keys the study decided, the Map's double-handled keys, the overview's focus and Space | §3.4, §3.6, RFC-087, 11.1.4, 8, 9 |
+
+PR 2 and PR 3 add their words in both languages, and add to the layout check (Quick Actions with
+"Keys here" in each area, at both window sizes). The Windows checks run each PR's keys on the layouts
+of §3.5, with a red proof on the build before. **When PR 3 is accepted, RFC-087 moves to `done/`** (its
+layout check over the hidden map is RFC-079's, already in).
+
+### 11.3 The key study
+
+Filled by PR 1; the architect decides each row from its evidence.
+
+| Candidate | Conventions | WebViews | Input methods | Screen readers | Layouts | Reach, Sticky Keys | Decision |
+|---|---|---|---|---|---|---|---|
+| (PR 1) | | | | | | | |

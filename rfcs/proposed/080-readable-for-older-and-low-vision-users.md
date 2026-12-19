@@ -286,3 +286,52 @@ Run `47723367318`, on `windows-latest` (Windows Server 2025):
     white-on-black controls, bordered buttons.
   - Windows 11's four themes (Aquatic, Desert, Dusk, Night sky) are not on
     the runner, and are not checked.
+
+## 11. Item 10 for 0.19.0: what is built, in what order (designed 2026-12-19)
+
+§4–§5.5 hold as designed. This section rules on what they left open, and orders the work. **Wording:**
+the interface says "Colors" (owner, 2026-12-19), in the dialog and everywhere.
+
+### 11.1 Rulings
+
+1. **A text size is offered only if the layout check passes at it** in the default window (1080 × 720),
+   in both languages, with Windows at 100 % and 150 % (§10).
+   - The two-pane layout at large sizes is §5.6, in 0.20.0. Until then, a size that does not fit is not
+     offered, and is not half-offered either: principle 4 says no setting may make the app unusable.
+   - Which of 125–200 % pass is measured in PR 2. The sizes offered, and those held for §5.6, are
+     recorded here and in `known-limitations.md`.
+   - Smaller windows at large sizes are §5.6's, and recorded likewise.
+2. **The text size scales the root.** With every length in `rem` (RFC-079 §8.2), the text size is
+   `html { font-size: <size>% }`, and the body keeps `0.875rem`. One rule, so text, controls and spacing
+   scale together.
+3. **GNOME's text size is measured first, as Windows' was** (§5.2, §10). PR 1 measures what WebKitGTK does
+   with GNOME's "Large Text" (`text-scaling-factor` 1.25), on a private session, and records it here. If it
+   multiplies, the layout check's matrix includes it, as Windows' 150 % is included.
+4. **"Same as my computer"** follows `prefers-color-scheme` and `prefers-contrast: more`, and says what it
+   is now ("currently: Dark"). **Light and Dark are today's two looks**, so today's look stays the default
+   (§4.3). The two high-contrast palettes are new, at 7:1.
+5. **The contrast test checks palettes as data** (`contrast_tests.rs`): every token pair a palette uses,
+   at its tier, and 3:1 for focus rings, icons and control edges (WCAG 1.4.11).
+6. **Windows' four classic contrast themes are checked by machine** (§7's "owner" is withdrawn, owner
+   2026-12-05). In each theme, the Windows checks read that the page draws no colors of its own: every
+   computed color is a system color, and focus and edges are visible. A build that draws its own colors
+   fails. Windows 11's four themes are not on the runner and are recorded as unchecked.
+7. **Storage:** `text_size`, `colors`, `writing_font` and `line_spacing` are new keys, under RFC-083
+   §10–§13's rules. **`font_size` is read by nothing**, so it leaves `AppSettings`. An old file keeps it as
+   an unknown key, which is kept and never read.
+8. **Targets become asserted** in the layout check when PR 5 meets §5.4.7 (32 px at 100 %, 44 px from
+   137 %). Until then they are recorded (RFC-079 §7.3).
+
+### 11.2 Order: one PR each
+
+| PR | What | RFC |
+|---|---|---|
+| 1 | Measure GNOME's text size in WebKitGTK (11.1.3) | §5.2 |
+| 2 | Text size: the root rule, the dialog's Display group with text size always visible and each size written at its size, the place kept when it changes (§5.4.9), the layout check's size axis | §5.1, 11.1.1–2 |
+| 3 | Colors: four palettes as data plus "Same as my computer", always visible in the dialog as sample text with its name; `forced-colors`; the focus ring (§5.4.6); the contrast test; the Windows themes check | §5.3, §5.4.6, 11.1.4–6 |
+| 4 | Font for writing and line spacing (the Display disclosure). Plain file text follows text size, font and spacing (§5.5); its wrapping is item 9's | §5.1, §5.5 |
+| 5 | The clarity rules: the unsaved marker in words; labels; nothing behind hover; undecorated text; the grey audit; targets (asserted from here); feedback beside the work; the place kept on leaving a view; "zoom" removed in both languages and the docs; stability | §5.4 |
+| 6 | Icons beside words: Fluent Regular, vendored SVG, one icon table, its test, 3:1 per palette | §5.4a |
+
+Each PR has the layout check over its new axis, the Windows checks with a red proof on the build before,
+and its words in both languages. RFC-083's dialog (item 9) comes first, because PRs 2–4 add to it.

@@ -367,7 +367,7 @@ rule is per session). RFC-083's storage slice (0.19.0 item 5) is done.
        same place until the dialog closes.
      - Turning remembering **off also clears the list**, and the confirmation says so.
      - While it is off, nothing is recorded, and no recent list is written to the file.
-3. **The Display group (text size, colours, font, line spacing) is not shown in item 9.** Item 10 adds it,
+3. **The Display group (text size, colors, font, line spacing) is not shown in item 9.** Item 10 adds it,
    with RFC-080's settings. A control that changes nothing is never shown (§8), and there are no
    placeholders.
 4. **The disclosures follow §4.3:**

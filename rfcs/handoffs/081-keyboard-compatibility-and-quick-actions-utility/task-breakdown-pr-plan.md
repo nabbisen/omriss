@@ -59,3 +59,29 @@ Gates, each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test
 Do RFC-081 §9 items 1–6. Item 5 is measured first on the Windows runner, and the measurement is reported.
 Item 7 is `known-limitations.md` only (Korean).
 Report: `.git-exclude/review-request/081-binding-table-2/README.md`.
+
+## The rest: 0.19.0 item 11 (RFC-081 §11)
+
+Three PRs, in RFC-081 §11.2's order. Each one's report is
+`.git-exclude/review-request/081-restN/README.md` (N = 1 … 3).
+
+### PR 1 — the key study (no key changes)
+
+- Fill §11.3: one row per candidate and existing key in §11.1.3, with evidence for each column.
+- Windows layouts (QWERTY, QWERTZ, AZERTY, JIS, Arabic) and Sticky Keys are measured by the Windows
+  checks. GNOME on a private session.
+- Screen readers' keys are taken from their published lists, with the source and its date.
+- Recommend a decision for each row. The architect decides.
+
+### PR 2 — Quick Actions as the help utility
+
+Do §11.1.5–7 and §3.3, §3.3a.
+
+### PR 3 — moving between areas and the study's keys
+
+Do §11.1.4, 8, 9, 10, and §3.4, with the keys the architect decided from PR 1.
+
+Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its
+counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency
+and notices checks, `scripts/check-layout.sh`, and the Windows checks with red proofs. Nothing is given to
+the owner to run.
