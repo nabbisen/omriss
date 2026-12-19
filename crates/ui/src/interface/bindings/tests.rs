@@ -646,3 +646,63 @@ fn the_printed_keys_are_written_as_they_print() {
         Some("Control+Plus Control+=")
     );
 }
+
+/// §12.2: when the printed key is not ASCII, the physical key decides and Shift counts as the table writes it: the
+/// French 0 key is Ctrl+0, and Ctrl+Shift on that key is not.
+#[test]
+fn a_key_that_prints_no_ascii_is_the_physical_key_with_shift_as_written() {
+    assert_eq!(on(Code::Digit0, "\u{e0}", false), Some(Command::NormalText));
+    assert_eq!(
+        on(Code::Digit0, "\u{e0}", true),
+        None,
+        "Shift is as written: the table has none"
+    );
+    assert_eq!(
+        on(Code::Digit1, "\u{e0}", false),
+        None,
+        "another physical key"
+    );
+    // A dead key prints nothing by itself.
+    assert_eq!(on(Code::Digit0, "Dead", false), Some(Command::NormalText));
+}
+
+/// The keys a WebView would take for itself (F1, F6, a page zoom) are taken from the page; the others are left alone.
+#[test]
+fn the_keys_of_the_study_are_taken_from_the_page_and_the_old_ones_are_not() {
+    use crate::is_taken_from_the_page as taken;
+    for command in [
+        Command::Help,
+        Command::NextArea,
+        Command::PreviousArea,
+        Command::ToggleDocumentMap,
+        Command::Settings,
+        Command::LargerText,
+        Command::SmallerText,
+        Command::NormalText,
+    ] {
+        assert!(taken(command), "{command:?}");
+    }
+    // The keys of before are not changed by this: their defaults were never prevented here.
+    for command in [
+        Command::Open,
+        Command::Save,
+        Command::Undo,
+        Command::Search,
+        Command::QuickActions,
+    ] {
+        assert!(!taken(command), "{command:?}");
+    }
+    // Every command that is on an F key or on the sign keys is one of them, so a new binding cannot be forgotten.
+    for binding in BINDINGS {
+        let on_a_function_key =
+            matches!(binding.key, BoundKey::Named(Code::F1 | Code::F6 | Code::F9));
+        let on_a_sign = matches!(binding.key, BoundKey::Printed(..));
+        if on_a_function_key || on_a_sign {
+            assert!(
+                taken(binding.command),
+                "{:?} is bound to a key the page has its own meaning for",
+                binding.command
+            );
+        }
+    }
+}

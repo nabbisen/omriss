@@ -528,7 +528,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Open the chosen card's section",
     ),
     ("palette.key.overview.select", "Choose a card"),
-    ("palette.key.overview.space", "Open the chosen card, as Enter does"),
+    (
+        "palette.key.overview.space",
+        "Open the chosen card, as Enter does",
+    ),
     (
         "palette.key.search.again",
         "Put the cursor back in the search field",

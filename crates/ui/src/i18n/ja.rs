@@ -526,7 +526,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "選んだカードのセクションを開く",
     ),
     ("palette.key.overview.select", "カードを選ぶ"),
-    ("palette.key.overview.space", "選んだカードを開く(Enter と同じ)"),
+    (
+        "palette.key.overview.space",
+        "選んだカードを開く(Enter と同じ)",
+    ),
     ("palette.key.search.again", "カーソルを検索欄に戻す"),
     ("palette.key.search.close", "検索パネルを閉じる"),
     (

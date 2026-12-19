@@ -554,3 +554,23 @@ fn the_dispatcher_asks_the_one_check_before_anything_else() {
     let first_arm = body.find("match command {").expect("the match");
     assert!(check < first_arm, "the check is after the first arm");
 }
+
+/// The root takes the keys the page has a meaning for away from the page before the dispatcher runs, and F1 inside Quick
+/// Actions shows the keys that work where the user is: both written once, in the root's key handler.
+#[test]
+fn the_roots_handler_takes_the_keys_from_the_page_and_answers_f1_inside_quick_actions() {
+    let app = omriss_source_text::without_test_modules(include_str!("../app.rs"));
+    let at = app
+        .find("if omriss_ui::is_taken_from_the_page(cmd) {")
+        .expect("the root asks whether the page's meaning is to be taken away");
+    let after = &app[at..];
+    let prevented = after
+        .find("event.prevent_default();")
+        .expect("and takes it");
+    let dispatched = after
+        .find("dispatch(cmd, ctx);")
+        .expect("before it dispatches");
+    assert!(prevented < dispatched);
+    assert!(app.contains("keyboard::interpret(&event.data()) == Some(Command::Help)"));
+    assert!(app.contains("dispatch(Command::Help, ctx);"));
+}
