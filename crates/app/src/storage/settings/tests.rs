@@ -2130,8 +2130,10 @@ mod dialog_settings {
         // The settings file is itself a path that exists.
         let (dir, path) = file("hold-and-hide", "");
         let here = path.to_str().unwrap().to_string();
-        let mut s = AppSettings::default();
-        s.recent_files = vec![here.clone()];
+        let mut s = AppSettings {
+            recent_files: vec![here.clone()],
+            ..AppSettings::default()
+        };
         assert_eq!(s.valid_recent_files(), vec![here]);
         s.remember_recent = false;
         assert!(s.valid_recent_files().is_empty());
