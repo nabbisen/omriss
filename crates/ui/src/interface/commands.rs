@@ -180,9 +180,12 @@ pub fn filter_commands(
         return commands.to_vec();
     }
     let as_key = q.split_whitespace().collect::<Vec<_>>().join("+");
-    commands
+    // What a command matched on decides where it stands: by its name first (what the user typed is most likely the
+    // name), then by its id, then by its key, and last by a word of what it does (typing "back" finds Back before it
+    // finds Undo, which "takes back" a change). Within each, the list's own order.
+    let mut ranked: Vec<(u8, CommandSpec)> = commands
         .iter()
-        .filter(|spec| {
+        .filter_map(|spec| {
             let title = t_fn(spec.title_key).to_lowercase();
             let description = if spec.description_key.is_empty() {
                 String::new()
@@ -191,13 +194,22 @@ pub fn filter_commands(
             };
             let id = spec.id.to_lowercase();
             let keys = keys_of(spec.command).to_lowercase();
-            title.contains(&q)
-                || description.contains(&q)
-                || id.contains(&q)
-                || keys.contains(&as_key)
+            let rank = if title.contains(&q) {
+                0
+            } else if id.contains(&q) {
+                1
+            } else if keys.contains(&as_key) {
+                2
+            } else if description.contains(&q) {
+                3
+            } else {
+                return None;
+            };
+            Some((rank, *spec))
         })
-        .copied()
-        .collect()
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().map(|(_, spec)| spec).collect()
 }
 
 #[cfg(test)]
@@ -292,6 +304,34 @@ mod tests {
         let found = filter_commands(&listed_commands(), "go_map", &t_fn, &no_keys);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].command, Command::GoToMap);
+    }
+
+    /// What was typed is most likely a name: a match on the name stands before a match on what a command does, so Enter
+    /// on the first row does what the user typed ("back" is Back, not Undo, whose line says it takes a change back).
+    #[test]
+    fn a_match_on_the_name_stands_before_a_match_on_what_it_does() {
+        use crate::i18n::{Locale, t};
+        use crate::interface::bindings::{Platform, all_labels};
+        let t_fn = |key: &'static str| t(Locale::En, key).to_string();
+        let keys = |c: Command| all_labels(c, Platform::Other).join(" ");
+        let found = filter_commands(&listed_commands(), "back", &t_fn, &keys);
+        assert_eq!(
+            found.first().map(|s| s.command),
+            Some(Command::Back),
+            "{found:?}"
+        );
+        assert!(
+            found.iter().any(|s| s.command == Command::Undo),
+            "Undo is still found, by what it does"
+        );
+        let undo = found
+            .iter()
+            .position(|s| s.command == Command::Undo)
+            .unwrap();
+        assert!(undo > 0);
+        // The order within what matched on the name is the list's own.
+        let all = filter_commands(&listed_commands(), "", &t_fn, &keys);
+        assert_eq!(all, listed_commands());
     }
 
     /// Each command says what it does in words of its own: two commands with the one line say nothing of either.

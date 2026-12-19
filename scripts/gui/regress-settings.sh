@@ -83,7 +83,7 @@ dialog_case() {
   [ "$(line_width)" -lt 200 ] || fail "$c" "the long line wraps at the start" "its visual line is $(line_width) characters"
   # 1. By its button: the dialog, the three choices of language, the focus inside it; Escape closes it.
   open_settings
-  [ "$(gui_tree | grep -c "\[radio button\]")" = 6 ] || fail "$c" "English, Japanese and the computer's, and the three text sizes" "$(gui_tree | grep -c 'radio button') radio buttons"
+  [ "$(gui_tree | grep -c "\[radio button\]")" = 11 ] || fail "$c" "English, Japanese and the computer's, the three text sizes and the five colors (the font and the line spacing are in the closed Display disclosure)" "$(gui_tree | grep -c 'radio button') radio buttons"
   gui_focused_within dialog 'Settings' || fail "$c" "the focus is inside the dialog" "$(gui_focused)"
   gui_key Escape
   gui_wait_until "the dialog is closed" settings_closed

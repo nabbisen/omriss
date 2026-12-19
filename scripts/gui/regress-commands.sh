@@ -15,7 +15,7 @@
 #   6. Search from Quick Actions opens the panel and never closes it (RFC-081 §9.2): chosen again, the panel
 #      is still there and its field has focus; Esc closes it.
 #   7. "Up one level" that cannot act says why: from the plain file text it leaves it, as Esc does, and
-#      in the overview the status line says there is no level above (§9.4).
+#      in the overview Quick Actions lists it with the reason and Esc says it on the status line (§9.4, §11.1.6).
 #
 # **Every negative check comes after a positive one** that proves the application is there and its page is
 # readable (§9.6): `! gui_tree_has X` is also true when the tree cannot be read at all, so "the palette is
@@ -136,8 +136,17 @@ wait_for tree_lacks "[landmark] 'Search'" && pass "Esc closes it" || fail "Esc c
 fresh
 gui_press button 'Up one level'
 gui_wait_until "the overview is shown" in_overview
-quick "Parent"
-wait_for gui_tree_has "there is no level above the overview" && pass "Parent in the overview says why it cannot" || fail "Parent in the overview" "no sentence in the status bar"
+# Listed, dimmed, with the reason beside it (RFC-081 §11.1.6): choosing it does nothing, so the list stays open.
+gui_key ctrl+p
+gui_wait_until "Quick Actions is open" gui_tree_has "[dialog] 'Quick Actions"
+gui_key --delay 60 $(sed 's/./& /g' <<<"Parent")
+sleep 0.5
+wait_for gui_tree_has "there is no level above the overview" && pass "Parent in the overview is listed with its reason" || fail "Parent in the overview" "no reason beside it"
+gui_key Escape
+gui_wait_until "Quick Actions is closed" palette_closed
+# The key says it on the status line, as it always has.
+gui_key Escape
+wait_for gui_tree_has "there is no level above the overview" && pass "Esc in the overview says why it cannot" || fail "Esc in the overview" "no sentence in the status bar"
 fresh
 gui_key ctrl+grave
 wait_for gui_tree_has "Plain File Text" || fail "the plain file text opens" "no 'Plain File Text' in the tree"
