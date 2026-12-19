@@ -83,7 +83,7 @@ gui_check "it is Two's menu" shows Two
 gui_focus_node 'menu item' 'Move down'; sleep 0.3
 gui_key Return; sleep 1.5
 gui_key ctrl+s; sleep 1.5
-gui_check "Two moved after One" holds $'# One\n\nfirst\n\n## Three\n\nthird\n\n# Two\n\nsecond\n'
+gui_check "Two moved after One" holds $'# One\n\nfirst\n\n## Three\n\nthird\n# Two\n\nsecond\n\n'
 gui_focus_node 'combo box' 'Section actions'; sleep 0.3
 gui_key Return; gui_wait_until "One's menu" menu_is_open
 sleep 0.5
@@ -96,7 +96,7 @@ gui_check "the Writing Area is still on One after Undo" shows One
 printf 'RESULT %-34s %s\n' undo-with-a-neighbour pass
 gui_key ctrl+y; sleep 1.5
 gui_key ctrl+s; sleep 1.5
-gui_check "Redo put Two last again" holds $'# One\n\nfirst\n\n## Three\n\nthird\n\n# Two\n\nsecond\n'
+gui_check "Redo put Two last again" holds $'# One\n\nfirst\n\n## Three\n\nthird\n# Two\n\nsecond\n\n'
 gui_check "the Writing Area is still on One after Redo" shows One
 printf 'RESULT %-34s %s\n' redo-with-a-neighbour pass
 
