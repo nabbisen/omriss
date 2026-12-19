@@ -46,3 +46,8 @@ Each one's report is `.git-exclude/review-request/074-prN/README.md` (N = 1 … 
 fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its counts, a CRLF clone,
 `check-rfcs`, `check-workflows`, the dependency and notices checks, and the `flatpak` job green. Nothing is
 given to the owner to test.
+
+## PR 1 accepted; then PR 2 and PR 3 (2026-12-20; does not hold the tag)
+
+Do RFC-074 §16 (the Exec line, the hashed generator, the metadata check, §8.1's words), then PR 2 and PR 3 as above.
+Report: `.git-exclude/review-request/074-pr2/README.md`.

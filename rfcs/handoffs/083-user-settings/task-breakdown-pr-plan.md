@@ -83,3 +83,8 @@ Report: `.git-exclude/review-request/083-open-recent/README.md`.
 Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its
 counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency
 and notices checks, `scripts/check-layout.sh`, and the Windows checks on a wip branch, with red proofs.
+
+## Item 9, round 2 (2026-12-20; before the 0.19.0 tag)
+
+Do RFC-083 §16 items 1–7.
+Report: `.git-exclude/review-request/083-round-2/README.md`.

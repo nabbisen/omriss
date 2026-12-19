@@ -37,3 +37,8 @@ under RFC-089 §9.3.1.
 Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --workspace --locked` with its
 counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency
 and notices checks, and `scripts/check-layout.sh`.
+
+## Item 10, round 2 (2026-12-20; before the 0.19.0 tag)
+
+Do RFC-080 §13 items 1–10, and the list of omriss-only terms in both languages (§13, §5.4.10).
+Report: `.git-exclude/review-request/080-round-2/README.md`.

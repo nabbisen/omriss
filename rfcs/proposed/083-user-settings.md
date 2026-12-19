@@ -37,7 +37,7 @@ Approved by the owner on 2026-11-26 (plan:
 | Group | Setting | Visible | Source of the need |
 |---|---|---|---|
 | Display | Text size | **always** | RFC-080 §5.1 |
-| Display | Colours | **always** | RFC-080 §5.1 |
+| Display | Colors | **always** | RFC-080 §5.1 |
 | Display | Font for writing | disclosure | RFC-080 §5.1 |
 | Display | Line spacing | disclosure | RFC-080 §5.1 |
 | Language | Language | **always** | RFC-073 §4.5 |
@@ -56,7 +56,7 @@ user left open.
 1. **Findable from everywhere** [COGA 4.6.1]: a toolbar button with the word
    "Settings" and its icon; a Quick Actions entry. A key only if RFC-081's
    study gives one.
-2. **Always visible:** text size, colours, language — on one screen without
+2. **Always visible:** text size, colors, language — on one screen without
    scrolling even at 200% in the default window (RFC-079's layout check).
    Older users are the least likely to go looking [NNG]; a user stuck in a
    language they cannot read must still find Language. **Each language is
@@ -71,7 +71,7 @@ user left open.
      disclosure** ("2 changed"), so the app never looks different for a
      reason the user cannot see.
 4. **Each choice shows its effect** before and as it is chosen: text sizes
-   written at their size; fonts in their own face [LV 3.3.2]; colours as
+   written at their size; fonts in their own face [LV 3.3.2]; colors as
    sample text on its background **with the name in words**, never a bare
    swatch. "Same as my computer" says what that is now ("currently: Dark").
 5. **Applied and saved at once** — no Apply or OK to forget. The user's place
@@ -79,7 +79,7 @@ user left open.
 6. **Reversible** [COGA 4.5.2, 4.9.4]: "Reset to defaults" says what it will
    change, asks once, covers hidden settings, and can itself be undone from
    the same place.
-7. **Bounded:** no free colour picker, no size beyond 200%; every combination
+7. **Bounded:** no free color picker, no size beyond 200%; every combination
    passes the layout check; the dialog scrolls at any size [LV 3.7.1]. There
    is no state a user cannot get back from, which is why there is no hidden
    recovery switch.
@@ -406,3 +406,35 @@ rule is per session). RFC-083's storage slice (0.19.0 item 5) is done.
      see the field scroll; turn remembering off and see the list cleared and the words; Open recent opens
      a file; the window size survives a restart;
    - each has a red proof on the build before.
+
+## 16. Item 9 accepted; round before the tag (2026-12-20)
+
+**Accepted:** `01c4956`, `de1116d`, `8d99f0c`, `f18b66d`. Answers to the reports' questions:
+- **The plain file text wraps by default** (RFC-080 §5.5).
+- **Undo covers the last choice only.**
+- **The toolbar's two rows at 640 px stay until RFC-080 §5.6** (0.20.0), and with it the toolbar's
+  overflow (RFC-081 §3.3a). Settings never hides behind a menu (§4.1).
+- **The monitor's size, not its work area**, because tao has no work area. It is recorded in
+  `known-limitations.md`.
+- **A file that is gone stays in the list** after a failed open. A removable drive may bring it back.
+
+**Before the tag** (an independent review; 1 and 2 confirmed by the architect in `store.rs`):
+1. **While remembering is off, no list is in the file, by construction.**
+   - Every change is applied to the file as it is now. A change that would add paths (`Opened`,
+     `RestoreRecent`) adds nothing when the file says off.
+   - Every change that leaves remembering off clears the list **in the same write**. That covers
+     turning off and the Undo of a Reset, so there is no gap between two writes.
+   - **Undo of Clear is a change, not a value.** It puts back the cleared entries, merged with any opened
+     since (newest first, no repeats). It never copies an old list over a newer one.
+   - Two-window tests for each case.
+2. **The dialog shows the language that is on screen** (the window's locale), never another window's
+   choice from the file. Reset lists it by the same rule.
+3. **A maximized start is held to the monitor too**: the size it returns to when un-maximized.
+4. **Holding the size to the monitor writes nothing.** The kept size changes only when the user resizes
+   the window.
+5. **A minimized window writes nothing** about its size or maximized state.
+6. **`PRIVACY.md` says only what is true.**
+   - The system's file dialog may keep its own list of recent files. omriss's setting does not control
+     it, and the text says so, with where each system keeps it.
+   - "Writes no list" becomes "the list in the file is empty".
+7. **The Undo test uses files that exist**, so it fails when the list is not refreshed.

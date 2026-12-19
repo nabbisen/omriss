@@ -91,3 +91,8 @@ Gates for each PR: fmt, clippy `-D warnings` with `--locked`, `cargo test --work
 counts, a CRLF clone, `check-rfcs`, `mdbook build docs`, the wasm32 build, Windows clippy, the dependency
 and notices checks, `scripts/check-layout.sh`, and the Windows checks with red proofs. Nothing is given to
 the owner to run.
+
+## Item 11, round 2 (2026-12-20; before the 0.19.0 tag)
+
+Do RFC-081 §13 items 1–9.
+Report: `.git-exclude/review-request/081-round-2/README.md`.

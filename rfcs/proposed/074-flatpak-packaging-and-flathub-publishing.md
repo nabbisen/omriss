@@ -604,3 +604,32 @@ the next tag that passes. Flathub's own review is an external queue, and no rele
 
 **Nothing is given to the owner to test.** G5 (assistive technology) is AT-SPI read by machine, as RFC-079
 PR 1 did.
+
+## 16. PR 1 accepted; corrections; PR 2's decision (2026-12-20)
+
+**Accepted:** `24a7e70`, `e00f48c`. Answers to the report's questions:
+- **The manifest, the CI job and its red proof are right.** Exactly the four permissions, libxdo
+  pinned by checksum, actions by commit, `contents: read`, and no secrets.
+- **The tree as the source in CI, the tag at release:** as §10.2.
+- **The linter unpinned:** accepted. The job holds no secret and no write token.
+- **`sudo sysctl` on the runner:** accepted. It is the runner's own throwaway VM.
+
+**Corrected: G3's Exec line.**
+- `flatpak-run(1)` says arguments between `@@u` and `@@` are passed on **as URIs**. omriss would then
+  receive `file:///run/user/…/doc/…` and try to open a file of that name.
+- **It is `Exec=omriss @@ %f @@`**, which passes paths, so RFC-063's argument handling is unchanged.
+- §7 G3's text (`@@u %u`) is withdrawn. PR 2 proves "Open With" from outside.
+
+**Before PR 3** (an independent review):
+- The generator's Python packages are installed from a lock file with hashes (`--require-hashes`), because
+  PR 3's `cargo-sources.json` is what Flathub builds from.
+- `check-flatpak.sh` compares the built metadata's `[Context]` with exactly the four permissions, so a
+  quoted or unexpected permission (`session-bus`, `system-bus`, `device=all`, `pulseaudio`) fails.
+
+**§8.1 decided: an entry that cannot be reached.**
+- The man page says forwarded files are exported **non-persistently**. So a file opened with "Open With"
+  may not be reachable at the next start, even though it exists.
+- When a recent entry under `/run/user/*/doc/` cannot be opened, the message says:
+  > omriss can no longer reach this file. If it still exists, open it with Open, and omriss can read it again.
+- It is in both languages, and the entry is not dropped.
+- PR 2 measures which entries survive a restart (Open's portal, and "Open With"), and records it here.

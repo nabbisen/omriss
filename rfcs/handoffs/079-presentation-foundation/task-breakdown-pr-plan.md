@@ -58,3 +58,8 @@ and notices checks, and the Windows checks on a wip branch.
 
 Do RFC-079 §8 items 1–3.
 Report: `.git-exclude/review-request/079-pr4/README.md`.
+
+## PR 4, round 2 (2026-12-20; before the 0.19.0 tag)
+
+Do RFC-079 §9 items 1–3.
+Report: `.git-exclude/review-request/079-pr4-2/README.md`.

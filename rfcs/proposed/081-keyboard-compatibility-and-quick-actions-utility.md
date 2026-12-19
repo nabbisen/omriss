@@ -507,3 +507,46 @@ harness is a release gate:
   fails at once with "the harness cannot send Ctrl on this display", never as a failure of omriss.
 - `regress-commands.sh` passes again. The self-check's red proof is the plain XTEST path on this
   Xwayland.
+
+## 13. Item 11 accepted; round before the tag (2026-12-20)
+
+**Accepted:** PR 2 (`9a12351`, `1e479ce`, `55fe06b`, `5989f48`), PR 3 (`e7e4efd`, `b0a1468`, `fe6a60a`), and the
+harness (`9353949`). Answers to the reports' questions:
+- **Accepted as built:**
+  - the toolbar's overflow waits for RFC-080 §5.6 (0.20.0);
+  - the area keys come from a static table, held both ways against the reference page;
+  - the welcome line is always shown;
+  - "All keyboard shortcuts" is a view in Quick Actions;
+  - F6's order follows `data-focus-area`;
+  - Space only on cards;
+  - card focus follows only after the first Up or Down.
+- **German Ctrl+=** is not judged: German prints `+` on its own key, and Ctrl++ is judged on all five.
+- **"Quick Actions" keeps its name** (RFC-080 §13).
+- **When PR 3's round is accepted, RFC-087 moves to `done/`.**
+
+**Before the tag** (an independent review):
+1. **A message that waits for the user is never replaced** (RFC-080 §5.4.8).
+   - Since PR 2, a refused key writes its reason into the one status slot: Alt+Left with nowhere to go,
+     Undo with nothing to undo. So does each text-size step.
+   - A failed save's message then disappears. Routine messages get their own line; the waiting message
+     stays until dismissed.
+   - Test: a failed save, then Alt+Left. The failure is still shown.
+2. **No application key acts while a transient container is open.** That includes the Map's row menu
+   (today F9 hides the map under it, and F1 and Ctrl+, open over it). A test for each key with the menu
+   open.
+3. **The overview's moves restart with each pane.** The script's memory (`taken`) is reset when the pane
+   is built. Today the first Down after returning to the overview does not move focus.
+4. **"Keys here" lists the area focus was in when Quick Actions opened**, recorded at the moment it opens
+   (§11.1.7). Today it follows the view mode, and lists Writing and Map whenever the map is shown.
+5. **`aria-keyshortcuts` on every control that has a key**, not only the toolbar's (the map's Hide button
+   has F9).
+6. **The CHANGELOG says what changed for keys users already had:** the tree no longer takes Alt+arrows,
+   which now go Back and Forward.
+7. **The Undo contract is stated as the code does it** (`history_keys.rs`). Today's sentence leaves out
+   that Redo brings the typing back.
+   - en: "Undo takes back the typing not yet applied, as one step; Redo brings it back."
+   - ja: 「元に戻す」は、まだ反映されていない入力をまとめて取り消します。「やり直し」で、その入力が戻ります。
+8. **The harness:** `action_cost.py` sends its chords through the XKB path too. On Xwayland 26 it types "z"
+   and "y" and times that, and reports numbers with no error.
+9. **Japanese:** `dialog.settings.intro` becomes 「ここで選んだ内容は、すぐに反映され、保存されます。」, in line
+   with the other notices. The Writing Area is 編集エリア (RFC-080 §13).

@@ -40,7 +40,7 @@ Studied from the sources in §9 and approved by the owner on 2026-11-26
 |---|---|
 | Base text 14px; 36 `font-size` declarations at 12px or below; Quick Actions' shortcut hints 11px, grey, italic, monospace | `crates/app/assets/style.css` |
 | No way to enlarge text; the saved `font_size` is read by nothing | `crates/app/src/storage/settings.rs` |
-| No in-app colour choice; no high-contrast palette; nothing for Windows contrast themes (`forced-colors`) | `style.css:604` |
+| No in-app color choice; no high-contrast palette; nothing for Windows contrast themes (`forced-colors`) | `style.css:604` |
 | Icon-only controls: Search `⌕`, Settings `⚙`, breadcrumb `↑`; unsaved changes shown by a red dot alone | `toolbar.rs`, `breadcrumb.rs` |
 | Grey (`--muted`) used 46 times, including for status text, labels and hints | `style.css` |
 | Toolbar icon buttons and row menus 24px | `style.css:217`, `:775` |
@@ -51,7 +51,7 @@ Studied from the sources in §9 and approved by the owner on 2026-11-26
 
 **No look is best for everyone** (owner, 2026-11-26). Therefore:
 
-1. **The person's system comes first** — colour scheme, contrast preference,
+1. **The person's system comes first** — color scheme, contrast preference,
    Windows contrast themes, reduced motion, the OS text size.
 2. **What people need to adjust is adjustable** (§5.1), each choice separate.
 3. **Today's look stays the default.**
@@ -70,7 +70,7 @@ than about five main choices overload [COGA 4.6.3]. Presented by RFC-083.
 | Choice | Values | Why |
 |---|---|---|
 | Text size | 100 / 125 / 150 / 175 / 200% — text, controls and spacing scale together | the most common need [WAI-AGE, NNG]; WCAG 1.4.4 |
-| Colours | Same as my computer / Light / Dark / Light, high contrast / Dark, high contrast | light vs dark is personal; high contrast is not the same as dark [LV, MS] |
+| Colors | Same as my computer / Light / Dark / Light, high contrast / Dark, high contrast | light vs dark is personal; high contrast is not the same as dark [LV, MS] |
 | Font for writing | Sans-serif / Serif / Monospace — system fonts, none bundled | readers need to choose the face [LV 3.3.2] |
 | Line spacing | Normal / Relaxed / Loose | [LV 3.4.1; WAI-AGE G188] |
 | Wrap long lines | on by default | one direction of scrolling [LV 3.2.1; WCAG 1.4.10] — §5.5 |
@@ -86,19 +86,19 @@ than about five main choices overload [COGA 4.6.3]. Presented by RFC-083.
 
 ### 5.3 Palettes and Windows contrast themes
 
-- **Palettes are data**: a set of colour tokens per palette, each checked by
+- **Palettes are data**: a set of color tokens per palette, each checked by
   RFC-030's contrast guard at its tier — 4.5:1 standard, **7:1** high
   contrast (WCAG 1.4.6). Four to start. Another palette later is a reviewed
   data change, added when a finding asks for it.
 - **Windows contrast themes are not a palette.** Under `forced-colors:
-  active`, the app uses the system colours (`Canvas`, `CanvasText`,
+  active`, the app uses the system colors (`Canvas`, `CanvasText`,
   `ButtonFace`, `ButtonText`, `Highlight`, `HighlightText`, `LinkText`;
   `GrayText` for disabled controls only) and stops drawing its own [MS].
   Tested in all four built-in Windows themes.
 
 ### 5.4 Clarity rules — every palette, every size
 
-1. **Nothing by colour alone** [WCAG 1.4.1; GNOME; WAI-AGE G14]. The unsaved
+1. **Nothing by color alone** [WCAG 1.4.1; GNOME; WAI-AGE G14]. The unsaved
    marker carries a word. This also settles RFC-059 §6.4: the draft not yet
    applied and the document not yet saved are named differently.
 2. **Visible labels**; an icon only beside a label and with one meaning
@@ -110,7 +110,7 @@ than about five main choices overload [COGA 4.6.3]. Presented by RFC-083.
    LV 3.3.3–3.3.4]; long text never justified or centred [LV 3.4.4]; nothing
    informational below 0.875 × the base size.
 5. **Grey is for de-emphasis only** [LV 2.4.3; MS]. Every use of `--muted` is
-   reviewed; status text, labels and hints use the full text colour.
+   reviewed; status text, labels and hints use the full text color.
 6. **Focus that cannot be missed and does not depend on blue:** the size WCAG
    2.4.13 describes, offset from the control, with a second contrasting edge.
 7. **Targets** at least 32px at 100% and growing with text size (44px from
@@ -122,7 +122,7 @@ than about five main choices overload [COGA 4.6.3]. Presented by RFC-083.
    **Messages never blame the user** and say how to fix the problem [NNG;
    COGA 4.5.10]. Known cases: a failed save; a save the disk did not confirm
    (RFC-068 §9); a structure-change warning.
-9. **Keep the user's place** when text size, colours or spacing change, and
+9. **Keep the user's place** when text size, colors or spacing change, and
    when a view is left and re-entered (plain file text, preview): the caret
    returns where it was and the focused section stays in view [LV 3.6.1].
    Found on Windows, 2026-11-26: leaving plain file text puts the caret at
@@ -223,7 +223,7 @@ scrolling (WCAG 1.4.10).
 
 ## 6. Non-goals
 
-- A free colour picker, or font sizes beyond 200%: unbounded choices could
+- A free color picker, or font sizes beyond 200%: unbounded choices could
   make the app unusable (§4.4).
 - Bundled fonts.
 - A "simple mode" that hides features [COGA 4.9.3] — not asked for by any
@@ -366,3 +366,63 @@ the case today, before any text size. It is §5.6's (0.20.0). Until then PR 2 re
 `known-limitations.md`, with the window size that works at factor 2.
 
 **Keys for text size** are RFC-081 §12.1's: Ctrl++, Ctrl+- and Ctrl+0, as a set or not at all.
+
+## 13. PR 2–6 accepted; round before the tag (2026-12-20)
+
+**Accepted:** `a965a3f`, `7e0f1be`, `1d0171c`, `74b8351`, `aefa333`, `3fe2b59`, `7dfc308`, and the Windows-check
+commits. Answers to the reports' questions:
+- **Accepted as built:**
+  - 175 % and 200 % held back;
+  - a button's size in `rem`;
+  - `font_size` gone;
+  - the three system font stacks;
+  - spacing as a multiplier;
+  - the Display disclosure closed by default;
+  - the 3 px focus ring and the stronger field edge;
+  - "Same as my computer" reading Light when neither setting is present.
+- **Icons:**
+  - one Add picture for one meaning;
+  - Move inside and Move out side by side with their words;
+  - no picture for Quick Actions or the preview's back button;
+  - the slot kept;
+  - 1.25 em;
+  - the container query.
+- **Recorded as not done, with their reasons in `known-limitations.md`:**
+  - asking people what the pictures mean (§5.4a.8): there are no participants;
+  - Windows 11's own four contrast themes;
+  - Sticky Keys.
+- **§5.4.8's placement:** messages that need action stay until dismissed, and are announced. That they stand
+  *beside the work* rather than in the status bar moves to §5.6 (0.20.0), which changes the layout anyway.
+- **§5.4.10:** the vocabulary audit found "zoom". **"Quick Actions" keeps its name** in both languages
+  (§5.4.11, stability: the name is in two releases and the docs).
+  - **Found by the architect:** the Japanese has three names for the Writing Area (ライティングエリア,
+    書くための領域, 書く場所). **It is 編集エリア, everywhere.**
+  - The report lists the other terms only omriss uses, in both languages, for the architect to decide.
+
+**Before the tag** (an independent review; 1, 3 and 5 confirmed by the architect):
+1. **"Same as my computer" is drawn in the palette it names.** Dark, the computer's palette when no media
+   query matches, is also written under `[data-colors="computer"]`. Today, with the OS dark and Light
+   chosen, the swatch says "currently: Dark" and is drawn Light. A test draws each swatch under both OS
+   schemes.
+2. **The JSON value field follows the font, the line spacing and the text size**, as the other editors do.
+   The style test names every editor.
+3. **No color outside the palettes.** The danger hover tints (`rgba(255,122,122,…)`) are below 4.5:1 in Light
+   (4.22, 4.29), and no test sees them, so they become palette tokens.
+   - A test: no color literal outside a palette block, except in `forced-colors`.
+   - A second test: every `var(--…)` the sheet uses is declared in every palette (`--panel-2` is declared in
+     none).
+4. **The three accent pairs below 4.5:1 in Light and Dark** (4.30, 4.15, 4.47) are fixed, by the smallest
+   change of the accent or the tint that reaches 4.5:1. `BELOW_ITS_TIER` is then empty. §8 asks AA in
+   every combination, including today's look.
+5. **The text size is right at the first paint.** The sheet's `html { font-size: 100% }` comes later than
+   the head's rule and beats it.
+   - The root size is set in one place, a custom property the head sets and the sheet reads.
+   - The Windows next-start check reads the root size before any effect has run.
+6. **The place is kept when line spacing changes**, as for text size (§5.4.9).
+7. **The caret returns where it was** on leaving the plain file text and the Preview (§5.4.9; found by the
+   owner on Windows, 2026-11-26).
+8. **The Windows audits cover more than the editor**: forced colors, undecorated text and targets also run
+   with Settings open, on the Preview and on the overview.
+9. **R3, nothing behind hover:** a source test that no `:hover` rule shows content (`display`,
+   `visibility`, `content`, `opacity` from 0).
+10. "colour" becomes "color" in the test name and the sheet's comments (owner's spelling).

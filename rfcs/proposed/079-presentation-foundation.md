@@ -197,3 +197,32 @@ mode then fails on a real overflow in an engine like WebView2's, which is a sign
    These are named in the source test's allow-list with reasons (§3.2: "type, spacing and control sizes").
 3. **Compare mode renders each side with its own markup and its own sheet** (each at its own commit), as
    PR 3's proof had to by hand. A sheet's meaning depends on its markup.
+
+## 9. PR 4 accepted; round before the tag (2026-12-20)
+
+**Accepted:** `7e89506`, `ed6ed2a`. The user's text says `lang=""`, every length is in `rem` or named, and compare
+mode renders each side with its own markup. Answers to the report's questions:
+- **`em` counts as relative**: it follows the reader's size.
+- **The two 1 px hairlines** stay.
+- **The taller Japanese value field** is the accepted cost of not guessing a language.
+
+**Before the tag:**
+1. **The interface's own words must not inherit `lang=""`.** Today the placeholder and `aria-label` of the
+   writing fields, the plain file text editor, the JSON fields, the search field and the split dialog's
+   title field are announced as "language unknown". That moves §8.1's fault onto the interface.
+   - A field with `lang=""` is named by `aria-labelledby`, pointing at an element in the interface's
+     language. A hint is `aria-describedby`, the same way.
+   - It carries no `placeholder` and no `aria-label`.
+   - A test checks every view: no element with `lang=""` (or under one) has an interface string in an
+     attribute. `title` is allowed only when it holds the user's own text.
+2. **One rule for a sentence that holds the user's text**: the user's part is its own element with
+   `lang=""`.
+   - It covers the open-failure message, so that exception goes.
+   - It covers the settings notices that name the file.
+   - Those notices get a layout view, so the scan sees them.
+3. **The source guard is held tight:**
+   - the value must be exactly `""`;
+   - the attribute must be on the element itself (no "within three lines");
+   - every element with the class is checked, not the first.
+   - `ABSOLUTE_ALLOWED` names its two selectors, not any `width: 1px`;
+   - the `style:` scan reads a style written over several lines.

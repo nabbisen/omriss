@@ -558,3 +558,31 @@ show the moved section.
   both.
 - **One rule for Move, Undo and Redo:** if the view is on that section, it stays on it.
 - The four moves × Undo × Redo are tests, and the dev team's probe table becomes them.
+
+## 19. Round 7 accepted; round 8 before the tag (2026-12-20)
+
+**Accepted:** `fcce4db`, `225d0e7`. A view on the moved section stays on it through Move, Undo and Redo.
+
+**Round 8, before the tag. The view follows its own section through every operation.** An independent
+review found the case §18 left open, and the architect confirmed it in `structural.rs`
+(`stay_on_the_section` returns when the view is not on the moved section). The view on any *other*
+section is kept by its ordinal id, which after the operation may name another section:
+- Alpha, Beta, Gamma: move Beta up, open Alpha, press Undo. The Writing Area silently shows Beta.
+- With the view on Beta's child, Undo drops it to the Outline.
+- The same class holds for the Undo of a delete, a split or a merge.
+
+**Rule:** after every operation (an edit, a move, a level change, a delete, a split, a merge, and the Undo
+and Redo of each), the view's section is found again **by where its heading starts**:
+- the moved section, by the record's two starts (§18);
+- every other section, by mapping its start through the change, as `track_node` does for the editor
+  (`Document::map_offset_since`).
+
+Only a section whose heading the change removed loses the view. It goes to the Outline, as today.
+
+**Tests:**
+- each of the four moves × Undo × Redo, with the view on the moved section, on a neighbour whose id
+  changes, and on a child;
+- the Undo of a delete, a split and a merge with the view on a later section;
+- the test that claims "a view on another section is not touched" uses a section whose id *does* change;
+- the "down, last" case tests what its name says;
+- the GUI script for moves adds the neighbour case.
