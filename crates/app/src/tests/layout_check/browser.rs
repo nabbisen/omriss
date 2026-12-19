@@ -140,8 +140,20 @@ fn chromium() -> &'static str {
     })
 }
 
+/// What the computer asks for: `prefers-color-scheme`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Os {
+    Dark,
+    Light,
+}
+
 /// Loads `html` in a window of `size` and returns what the page holds afterwards.
 fn dump(work: &Path, html: &str, size: (u32, u32)) -> String {
+    dump_as(work, html, size, None)
+}
+
+/// [`dump`], with the computer asking for `os`'s colors when it is given.
+fn dump_as(work: &Path, html: &str, size: (u32, u32), os: Option<Os>) -> String {
     let file = work.join("page.html");
     let out = work.join("page.dom");
     let said = work.join("page.log");
@@ -161,6 +173,13 @@ fn dump(work: &Path, html: &str, size: (u32, u32)) -> String {
             work.join("profile").display()
         ))
         .arg(format!("--window-size={},{}", size.0, size.1))
+        .args(os.map(|os| {
+            // `preferredColorScheme`: 0 is dark, 1 is light.
+            format!(
+                "--blink-settings=preferredColorScheme={}",
+                (os == Os::Light) as u8
+            )
+        }))
         .arg("--dump-dom")
         .arg(format!("file://{}", file.display()))
         .stdout(Stdio::from(fs::File::create(&out).expect("the dump")))
@@ -245,6 +264,53 @@ pub(super) fn measure(work: &Path, html: &str, size: (u32, u32)) -> Report {
         "the viewport asked for"
     );
     found
+}
+
+/// The background and the text color each swatch is drawn in, as `rgb(...)` text, in a page whose root names
+/// `root` (when it does) under a computer that asks for `os`. A swatch is the Settings dialog's own element.
+pub(super) fn swatch_colors(
+    work: &Path,
+    css: &str,
+    root: Option<&str>,
+    os: Os,
+    swatches: &[&str],
+) -> Vec<(String, String)> {
+    let spans: String = swatches
+        .iter()
+        .map(|s| format!("<span class=\"settings-swatch\" data-colors=\"{s}\">x</span>"))
+        .collect();
+    let root = root.map_or(String::new(), |r| format!(" data-colors=\"{r}\""));
+    let html = format!(
+        "<!DOCTYPE html><html{root}><head><meta charset=\"utf-8\"><style>{css}</style></head>\
+         <body><div id=\"main\">{spans}</div><script>\
+         const found = Array.from(document.querySelectorAll('.settings-swatch')).map(function (e) {{\
+           const s = getComputedStyle(e); return [s.backgroundColor, s.color]; }});\
+         const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
+         pre.textContent = JSON.stringify(found); document.body.appendChild(pre);</script></body></html>"
+    );
+    let dom = dump_as(work, &html, (800, 600), Some(os));
+    let at = dom.find(RESULT).expect("the swatches' colors") + RESULT.len();
+    let json = dom[at..at + dom[at..].find("</pre>").expect("their end")].replace("&quot;", "\"");
+    let value: Vec<[String; 2]> = serde_json::from_str(&json).expect("JSON");
+    value.into_iter().map(|[a, b]| (a, b)).collect()
+}
+
+/// The root's font size in px as the page is first drawn: `head` (what `page_head` puts in the head) comes before
+/// the style sheet, as in the application, and **no script runs** to correct it.
+pub(super) fn first_paint_root_size(work: &Path, head: &str, css: &str) -> f64 {
+    let html = format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">{head}<style>{css}</style></head>\
+         <body><div id=\"main\"></div><script>\
+         const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
+         pre.textContent = getComputedStyle(document.documentElement).fontSize; \
+         document.body.appendChild(pre);</script></body></html>"
+    );
+    let dom = dump(work, &html, (800, 600));
+    let at = dom.find(RESULT).expect("the root's size") + RESULT.len();
+    dom[at..at + dom[at..].find("</pre>").expect("its end")]
+        .trim_end_matches("px")
+        .parse()
+        .expect("a size in px")
 }
 
 /// Without Chromium: a field measured empty would let its text overflow unseen.

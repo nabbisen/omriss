@@ -1,6 +1,11 @@
 //! RFC-080 §11.1.2: the text size scales the root. With every length in `rem` (RFC-079 §8.2), `html`'s
 //! `font-size` is the one rule, so that text, controls and spacing grow together.
 //!
+//! The size is **one custom property, `--root-size`**, and the style sheet's one rule reads it
+//! (`html { font-size: var(--root-size, 100%) }`): the head sets it and the script changes it, and neither
+//! writes `font-size` itself, which the sheet (later in the page than the head) would otherwise beat
+//! (RFC-080 §13 item 5).
+//!
 //! * **At the start** the size is in the page's head ([`text_size_head`]), as it is parsed: a window that
 //!   opens at 150 % never shows 100 % first.
 //! * **When it is changed** [`DocumentTextSize`] sets it on the root element, and moves each scrolled
@@ -16,7 +21,7 @@ use omriss_ui::TextSize;
 const TEXT_SIZE_SCRIPT: &str = "const percent = await dioxus.recv(); \
     const root = document.documentElement; \
     const before = parseFloat(getComputedStyle(root).fontSize); \
-    root.style.fontSize = percent + '%'; \
+    root.style.setProperty('--root-size', percent + '%'); \
     const after = parseFloat(getComputedStyle(root).fontSize); \
     if (before > 0 && after > 0 && before !== after) { \
         const factor = after / before; \
@@ -29,7 +34,7 @@ const TEXT_SIZE_SCRIPT: &str = "const percent = await dioxus.recv(); \
 /// Built only from a [`TextSize`], which is a number of the sizes offered.
 pub fn text_size_head(size: TextSize) -> String {
     format!(
-        "<style id=\"text-size\">html {{ font-size: {}%; }}</style>",
+        "<style id=\"text-size\">:root {{ --root-size: {}%; }}</style>",
         size.percent()
     )
 }

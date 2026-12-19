@@ -221,7 +221,7 @@ fn each_kind_of_absolute_length_is_noticed() {
 #[test]
 fn the_root_is_the_readers_size() {
     let css = CSS.replace("\r\n", "\n");
-    assert!(css.contains("\nhtml { font-size: 100%; }\n"));
+    assert!(css.contains("\nhtml { font-size: var(--root-size, 100%); }\n"));
     assert!(css.contains("\nbody, #main { font-size: 0.875rem; }\n"));
 }
 
@@ -311,6 +311,92 @@ fn the_writing_follows_the_font_and_the_line_spacing_the_root_names() {
         value.parse().unwrap()
     };
     assert!(scale("normal") < scale("relaxed") && scale("relaxed") < scale("loose"));
+}
+
+/// RFC-080 §13 item 2: every place where a document's text is written or shown as the document's own takes the
+/// font and the line spacing chosen: the Writing Area, the plain file text, the raw editors, **and the JSON value
+/// field** (its input, the text area that grows with it and the hidden copy that sizes it, and the two read-only
+/// displays). The text size reaches all of them through `rem`. Named one by one, so that a new editor has to be
+/// named here, and a literal `monospace` is found where it is not an interface's own.
+#[test]
+fn every_editor_follows_the_font_the_line_spacing_and_the_text_size() {
+    let css = CSS.replace("\r\n", "\n");
+    let rule_of = |selector: &str| -> String {
+        let at = css
+            .find(&format!("\n{selector} {{"))
+            .unwrap_or_else(|| panic!("no rule for {selector}"));
+        let rest = &css[at..];
+        rest[..rest.find('}').expect("its end")].to_string()
+    };
+    for selector in [
+        "textarea.body-editor",
+        "textarea.raw-editor",
+        ".raw-code",
+        ".structured-raw-editor",
+        ".structured-value-input",
+        ".structured-value-display",
+        ".structured-group-summary",
+    ] {
+        let rule = rule_of(selector);
+        assert!(
+            rule.contains("var(--writing-font)"),
+            "{selector}: the font: {rule}"
+        );
+        assert!(
+            rule.contains("var(--line-scale)"),
+            "{selector}: the line spacing: {rule}"
+        );
+    }
+    // The field that grows: its box, the copy that sizes it and the text area share the one line height.
+    assert!(
+        rule_of(".structured-value-grow").contains("calc(1.4 * var(--line-scale))"),
+        "the grow box's line height"
+    );
+    let both = {
+        let at = css
+            .find("\n.structured-value-grow::after,\n.structured-value-grow > .structured-value-input {")
+            .expect("the copy and the text area share a rule");
+        let rest = &css[at..];
+        rest[..rest.find('}').expect("its end")].to_string()
+    };
+    assert!(both.contains("font-family: var(--writing-font);"), "{both}");
+    assert!(both.contains("line-height: inherit;"), "{both}");
+    // A literal monospace is the interface's own (a shortcut's glyphs), never a place for writing.
+    let literal: Vec<&str> = css
+        .lines()
+        .filter(|l| l.contains("monospace") && !l.contains("--writing-font:"))
+        .map(str::trim)
+        .collect();
+    assert!(
+        literal.iter().all(|l| l.contains("shortcut")
+            || l.contains("remote-image-url")
+            || l.starts_with("flex: 0 0 6rem")
+            || l.starts_with("font-family: ui-monospace, monospace; font-size: 0.88em")),
+        "a font written as monospace where the font is a choice: {literal:?}"
+    );
+}
+
+/// RFC-080 §13 item 5: the root's size is set **in one place**, `--root-size`. The page's head sets it as the page is
+/// parsed and the script changes it; the sheet, which comes later in the page than the head, has one rule for
+/// `html`'s `font-size`, and it reads the property. A rule that wrote a size of its own would beat the head's, and
+/// a window that opens at 150 % would show 100 % until a script ran.
+#[test]
+fn the_root_size_is_one_custom_property_that_the_sheet_reads() {
+    let css = CSS.replace("\r\n", "\n");
+    assert!(css.contains("\nhtml { font-size: var(--root-size, 100%); }"));
+    // No other rule on the root writes a font size.
+    let mut writers = Vec::new();
+    for rule in css.split('}') {
+        let Some((selector, body)) = rule.split_once('{') else {
+            continue;
+        };
+        let selector = selector.trim().rsplit('\n').next().unwrap_or("").trim();
+        if (selector == "html" || selector == ":root") && body.contains("font-size") {
+            writers.push(format!("{selector} {{{body}}}"));
+        }
+    }
+    assert_eq!(writers.len(), 1, "{writers:?}");
+    assert!(writers[0].contains("var(--root-size"), "{writers:?}");
 }
 
 /// Styles written in the code, such as the Map's indentation, follow the same rule for sides.

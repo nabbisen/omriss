@@ -53,7 +53,7 @@ fn the_head_gives_each_size_the_window_opens_at() {
             omriss_ui::LineSpacing::Normal,
         );
         assert!(
-            head.contains(&format!("font-size: {}%", size.percent())),
+            head.contains(&format!("--root-size: {}%", size.percent())),
             "{head}"
         );
     }

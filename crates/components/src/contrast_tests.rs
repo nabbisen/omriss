@@ -53,7 +53,7 @@ fn strip_comments(css: &str) -> String {
     out
 }
 
-// ── colours ─────────────────────────────────────────────────────────────────
+// ── colors ─────────────────────────────────────────────────────────────────
 
 type Rgb = [f64; 3];
 
@@ -216,12 +216,12 @@ fn color_declarations(css: &str) -> Vec<(String, String)> {
 // ── the tests ───────────────────────────────────────────────────────────────
 
 #[test]
-fn every_text_colour_is_a_theme_token() {
+fn every_text_color_is_a_theme_token() {
     let css = stylesheet();
     let decls = color_declarations(&css);
     assert!(
         decls.len() > 50,
-        "the scan looks wrong: {} colours",
+        "the scan looks wrong: {} colors",
         decls.len()
     );
     let offenders: Vec<_> = decls
@@ -238,8 +238,8 @@ fn every_text_colour_is_a_theme_token() {
         .collect();
     assert!(
         offenders.is_empty(),
-        "text colours must be var(--…) so they follow the theme (RFC-030); use --on-accent \
-         / --on-danger on a coloured background:\n{}",
+        "text colors must be var(--…) so they follow the theme (RFC-030); use --on-accent \
+         / --on-danger on a colored background:\n{}",
         offenders.join("\n")
     );
 }
@@ -249,14 +249,15 @@ fn every_text_colour_is_a_theme_token() {
 #[derive(Clone, Copy)]
 enum On {
     Token(&'static str),
-    Tint(&'static str),
+    /// A translucent tint token over a page token: `Tint(tint, under)`.
+    Tint(&'static str, &'static str),
 }
 
 impl On {
     fn name(self) -> String {
         match self {
             On::Token(name) => name.to_string(),
-            On::Tint(under) => format!("--accent-soft over {under}"),
+            On::Tint(tint, under) => format!("{tint} over {under}"),
         }
     }
 }
@@ -290,40 +291,29 @@ const PAIRS: &[Pair] = &[
     pair("--on-danger", On::Token("--danger"), false),
     pair("--on-danger", On::Token("--danger"), true),
     // The selected row, the notice and the hovered row are tinted: what is written on them.
-    pair("--text", On::Tint("--bg"), false),
-    pair("--text", On::Tint("--panel"), false),
-    pair("--accent", On::Tint("--bg"), false),
-    pair("--accent", On::Tint("--panel"), false),
+    pair("--text", On::Tint("--accent-soft", "--bg"), false),
+    pair("--text", On::Tint("--accent-soft", "--panel"), false),
+    pair("--accent", On::Tint("--accent-soft", "--bg"), false),
+    pair("--accent", On::Tint("--accent-soft", "--panel"), false),
+    // The hover of a danger control and of a danger row (RFC-080 §13 item 3): the danger color on its own tint.
+    pair("--danger", On::Tint("--danger-soft", "--bg"), false),
+    pair("--danger", On::Tint("--danger-soft", "--panel"), false),
+    // The hover of a toolbar button, which writes its word in `--text` (an undeclared token was here).
+    pair("--text", On::Token("--panel-2"), false),
 ];
 
-/// Pairs that are below their palette's tier **today**, each with its reason. The test holds this list to what
-/// is measured, both ways: a pair that is fixed must leave it, and a new one cannot join it unseen. The
-/// high-contrast palettes have none. (The grey audit, RFC-080 §5.4.5, took `--muted` off the selected row's tint:
-/// grey is for de-emphasis only now, and none of it is written on a tint.)
-const BELOW_ITS_TIER: &[(&str, &str, &str)] = &[
-    (
-        "dark",
-        "--accent on --accent-soft over --panel",
-        "an accent-colored name or icon on a selected or hovered row (4.30:1): the accent is today's look, which Dark keeps (RFC-080 §11.1.4); the architect decides whether it moves",
-    ),
-    (
-        "light",
-        "--accent on --accent-soft over --panel",
-        "the same (4.15:1)",
-    ),
-    (
-        "light",
-        "--accent on --accent-soft over --bg",
-        "the same (4.47:1)",
-    ),
-];
+/// Pairs that are below their palette's tier **today**, each as `(palette, pair, reason)`. **None** (RFC-080 §13
+/// items 3 and 4: §8 asks AA in every combination, today's look included). The test holds this list to what is
+/// measured, both ways: a pair that is below its tier must be named here with its reason, and one that is fixed
+/// must leave it. The high-contrast palettes may never have one.
+const BELOW_ITS_TIER: &[(&str, &str, &str)] = &[];
 
 /// The color of what is under `on`, in `theme`.
 fn under(theme: &BTreeMap<String, String>, on: On) -> Rgb {
     match on {
         On::Token(name) => token(theme, name),
-        On::Tint(base) => {
-            let (r, g, b, a) = parse_rgba(&theme["--accent-soft"]);
+        On::Tint(tint, base) => {
+            let (r, g, b, a) = parse_rgba(&theme[tint]);
             let page = token(theme, base);
             [
                 r * a + page[0] * (1.0 - a),
@@ -417,6 +407,10 @@ fn every_declared_pair_meets_its_palettes_tier() {
         BELOW_ITS_TIER.iter().all(|(p, _, _)| !p.ends_with("-high")),
         "the high-contrast palettes have no exception"
     );
+    assert!(
+        BELOW_ITS_TIER.is_empty(),
+        "no pair is below its tier any more (RFC-080 §13 item 4)"
+    );
 }
 
 #[test]
@@ -454,7 +448,7 @@ fn the_focus_ring_a_fields_edge_and_an_icon_are_three_to_one_in_every_palette() 
 fn each_palette_has_every_token_and_only_those() {
     let palettes = palettes(&stylesheet());
     let want: Vec<&String> = palettes["dark"].keys().collect();
-    assert!(want.len() >= 13, "{want:?}");
+    assert!(want.len() >= 18, "{want:?}");
     for (name, theme) in &palettes {
         assert_eq!(theme.keys().collect::<Vec<_>>(), want, "{name}");
     }
@@ -540,7 +534,7 @@ fn the_contrast_arithmetic_matches_known_values() {
 }
 
 #[test]
-fn the_scanner_reads_the_palettes_and_skips_border_colours() {
+fn the_scanner_reads_the_palettes_and_skips_border_colors() {
     let css =
         ".a { border-color: #fff; color: var(--x); }\n.b { background-color: red; color: #fff }";
     let found = color_declarations(css);
@@ -564,7 +558,7 @@ fn the_scanner_reads_the_palettes_and_skips_border_colours() {
 fn a_tint_is_the_page_color_with_the_translucent_accent_over_it() {
     let palettes = palettes(&stylesheet());
     let dark = &palettes["dark"];
-    let tinted = under(dark, On::Tint("--bg"));
+    let tinted = under(dark, On::Tint("--accent-soft", "--bg"));
     let page = token(dark, "--bg");
     assert_ne!(tinted, page);
     let accent = token(dark, "--accent");
@@ -641,6 +635,135 @@ fn an_icon_has_no_color_of_its_own() {
         css.contains("fill: currentColor"),
         "the .icon rule draws in currentColor"
     );
+}
+
+/// Whether `value` writes a color of its own: `rgb()`, `hsl()`, a hex, or a color's name. `transparent`,
+/// `currentColor` and a `var(--…)` are not (a `color-mix()` of tokens is made of them).
+fn writes_a_color(value: &str) -> bool {
+    const NAMED: &[&str] = &[
+        "white", "black", "red", "green", "blue", "yellow", "orange", "purple", "gray", "grey",
+        "silver", "navy", "teal", "maroon", "olive", "lime", "aqua", "fuchsia", "pink", "brown",
+        "gold", "cyan", "magenta", "indigo", "violet", "crimson", "coral", "salmon", "tomato",
+    ];
+    value.contains("rgb(")
+        || value.contains("rgba(")
+        || value.contains("hsl(")
+        || value.contains("hsla(")
+        || value
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '#'))
+            .any(|word| {
+                let hex = word.strip_prefix('#');
+                hex.is_some_and(|h| {
+                    matches!(h.len(), 3 | 4 | 6 | 8) && h.chars().all(|c| c.is_ascii_hexdigit())
+                }) || NAMED.contains(&word.to_ascii_lowercase().as_str())
+            })
+}
+
+/// RFC-080 §13 item 3: **no color outside a palette.** A color written in a rule is right for one palette and
+/// wrong for another (the danger hover tints were 4.22:1 in Light, and no pair-test saw them). Every color a rule
+/// uses is a token, and the tokens are the palettes'. What may be a literal: `transparent` and `currentColor`,
+/// and the system colors of the `forced-colors` block.
+#[test]
+fn no_color_is_written_outside_a_palette() {
+    let css = stylesheet();
+    let forced = block_after(&css, "@media (forced-colors: active)").to_string();
+    let rest = css.replace(&forced, "");
+    let mut found = Vec::new();
+    for (selector, body) in rules(&rest) {
+        let palette = selector.contains("[data-colors=")
+            && declarations(&body).iter().all(|(p, _)| p.starts_with("--"));
+        if palette {
+            continue;
+        }
+        for (property, value) in declarations(&body) {
+            if writes_a_color(&value) {
+                found.push(format!("{selector} {{ {property}: {value} }}"));
+            }
+        }
+    }
+    assert_eq!(
+        found,
+        Vec::<String>::new(),
+        "a color outside a palette: make it a token in every palette"
+    );
+}
+
+/// The scan above sees a literal where one is, and none where there is not.
+#[test]
+fn the_scan_for_literal_colors_sees_them() {
+    for literal in [
+        "rgba(255,122,122,.08)",
+        "rgb(1 2 3)",
+        "#fff",
+        "#00000080",
+        "1px solid red",
+        "0 0 4px Black",
+        "hsl(0 0% 0%)",
+    ] {
+        assert!(writes_a_color(literal), "{literal}");
+    }
+    for token in [
+        "var(--danger-soft)",
+        "transparent",
+        "currentColor",
+        "color-mix(in oklab, var(--muted), transparent 45%)",
+        "0 8px 32px var(--shadow-deep)",
+        "nowrap",
+        "1px solid var(--edge)",
+        "#main",
+    ] {
+        assert!(!writes_a_color(token), "{token}");
+    }
+}
+
+/// RFC-080 §13 item 3: **every `var(--…)` the sheet uses is declared** (`--panel-2` was declared in none, so the
+/// rule that used it drew nothing): in every palette when it is a palette's token, or by a rule of its own when it
+/// is the sheet's (`--writing-font`, `--line-scale`).
+#[test]
+fn every_custom_property_the_sheet_uses_is_declared() {
+    let css = stylesheet();
+    let palettes = palettes(&css);
+    // The names declared outside the palettes: any `--name:` in a rule that is not one of them.
+    let mut global: Vec<String> = Vec::new();
+    for (selector, body) in rules(&css) {
+        let palette = selector.contains("[data-colors=")
+            && declarations(&body).iter().all(|(p, _)| p.starts_with("--"));
+        if palette {
+            continue;
+        }
+        for (property, _) in declarations(&body) {
+            if property.starts_with("--") {
+                global.push(property);
+            }
+        }
+    }
+    let mut used: Vec<String> = Vec::new();
+    let mut rest = css.as_str();
+    while let Some(at) = rest.find("var(--") {
+        rest = &rest[at + 4..];
+        let end = rest.find([')', ',']).expect("the end of a var()");
+        used.push(rest[..end].trim().to_string());
+    }
+    assert!(
+        used.len() > 100,
+        "the scan looks wrong: {} uses",
+        used.len()
+    );
+    used.sort();
+    used.dedup();
+    let mut missing = Vec::new();
+    for name in &used {
+        // `--root-size` is the page's head's (`text_size_head`), with the sheet's own default beside it.
+        if global.contains(name) || name == "--root-size" {
+            continue;
+        }
+        for (palette, theme) in &palettes {
+            if !theme.contains_key(name) {
+                missing.push(format!("{name} is not declared in {palette}"));
+            }
+        }
+    }
+    assert_eq!(missing, Vec::<String>::new());
 }
 
 /// `selector { body }` pairs of the stylesheet; the rules inside an `@media` block are read as rules too.

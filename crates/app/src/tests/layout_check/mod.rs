@@ -17,7 +17,7 @@ mod views;
 
 use omriss_ui::i18n::Locale;
 
-use browser::{Work, measure, page, page_with};
+use browser::{Os, Work, first_paint_root_size, measure, page, page_with, swatch_colors};
 pub(crate) use views::use_steps;
 use views::{View, render, views};
 
@@ -192,6 +192,82 @@ fn assert_every_palette_fits() {
         }
     });
     assert_eq!(found, Vec::<String>::new());
+}
+
+/// The `--bg` and `--text` of the palette `name`, as the browser writes a color (`rgb(r, g, b)`).
+fn palette_colors(name: &str) -> (String, String) {
+    let marker = match name {
+        "dark" => ":root, [data-colors=\"dark\"], [data-colors=\"computer\"] {".to_string(),
+        other => format!("\n[data-colors=\"{other}\"] {{"),
+    };
+    let block = &CSS[CSS
+        .find(&marker)
+        .unwrap_or_else(|| panic!("no {name} palette"))
+        + marker.len()..];
+    let block = &block[..block.find('}').expect("its end")];
+    let rgb = |token: &str| {
+        let at = block.find(&format!("{token}: #")).expect("a token") + token.len() + 3;
+        let hex = &block[at..at + 6];
+        let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex");
+        format!("rgb({}, {}, {})", byte(0), byte(2), byte(4))
+    };
+    (rgb("--bg"), rgb("--text"))
+}
+
+/// RFC-080 §13 item 1: each choice in the Colors list is drawn in the palette it names, whatever the root names
+/// and whatever the computer asks for. "The same as my computer" is the palette the computer asks for: Light under
+/// a light computer, Dark otherwise (a root that said Light must not give it its own colors).
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_every_swatch_is_drawn_in_the_palette_it_names_under_both_computers() {
+    let work = Work::new();
+    let names: Vec<&str> = omriss_ui::Colors::ALL.iter().map(|c| c.attr()).collect();
+    assert!(names.contains(&"computer"), "{names:?}");
+    let mut wrong = Vec::new();
+    for os in [Os::Dark, Os::Light] {
+        for root in [
+            None,
+            Some("dark"),
+            Some("light"),
+            Some("dark-high"),
+            Some("light-high"),
+        ] {
+            let drawn = swatch_colors(work.path(), CSS, root, os, &names);
+            for (name, got) in names.iter().zip(drawn) {
+                let expected = match *name {
+                    "computer" => palette_colors(if os == Os::Light { "light" } else { "dark" }),
+                    other => palette_colors(other),
+                };
+                if got != expected {
+                    wrong.push(format!(
+                        "{name} under a root of {root:?} and a {os:?} computer: {got:?}, not {expected:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §13 item 5: the page's first frame is at the text size kept. The head (`text_size_head`) is before the
+/// style sheet, as in the application; nothing runs to correct it; the root's computed size is the kept percent of
+/// the browser's 16 px, at each size offered.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_first_paint_is_at_the_text_size_kept() {
+    let work = Work::new();
+    let mut wrong = Vec::new();
+    for size in omriss_ui::TextSize::OFFERED {
+        let got = first_paint_root_size(work.path(), &omriss_components::text_size_head(size), CSS);
+        let want = 16.0 * f64::from(size.percent()) / 100.0;
+        if (got - want).abs() > 0.01 {
+            wrong.push(format!(
+                "{}%: the first paint is {got} px, not {want} px",
+                size.percent()
+            ));
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
 }
 
 /// RFC-080 §5.1, §5.5 (PR 4): the writing in each font at each line spacing, in both languages, where the

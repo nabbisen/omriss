@@ -12,22 +12,30 @@
    Edges: `--edge` is the boundary of a field (3:1, WCAG 1.4.11); `--panel-edge` is the quiet line between
    areas, and is the same strong edge in the high-contrast palettes. `--focus` is the focus ring and
    `--focus-edge` the contrasting line inside it (§5.4.6). */
-:root, [data-colors="dark"] {
+/* `computer` is written here too: Dark is the computer's palette when no media query below matches (a
+   computer that asks for neither Light nor more contrast), so a swatch that names `computer` is drawn in it
+   under any root, never in the root's own (RFC-080 §13 item 1). */
+:root, [data-colors="dark"], [data-colors="computer"] {
   --bg: #1e2227;
   --panel: #262b32;
   --panel-edge: #343b44;
   --edge: #6b7684;
   --text: #d7dde4;
   --muted: #8b95a1;
-  --accent: #4da3ff;
-  --accent-soft: rgba(77, 163, 255, 0.14);
+  --accent: #58a9ff;
+  --accent-soft: rgba(88, 169, 255, 0.14);
   --danger: #ff7a7a;
-  /* Text on a coloured background: the background token changes with the
-     theme, so the text colour must too (RFC-030). */
+  --danger-soft: rgba(255, 122, 122, 0.12);
+  /* Text on a colored background: the background token changes with the
+     theme, so the text color must too (RFC-030). */
   --on-accent: #0b1320;
   --on-danger: #0b1320;
   --focus: #4da3ff;
   --focus-edge: #1e2227;
+  --panel-2: #2d343c;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-deep: rgba(0, 0, 0, 0.4);
 }
 [data-colors="light"] {
   --bg: #f5f6f8;
@@ -36,13 +44,18 @@
   --edge: #7d8590;
   --text: #1e2227;
   --muted: #5f6670;
-  --accent: #1866bd;
-  --accent-soft: rgba(24, 102, 189, 0.12);
-  --danger: #c0392b;
+  --accent: #165fb1;
+  --accent-soft: rgba(22, 95, 177, 0.12);
+  --danger: #b53629;
+  --danger-soft: rgba(181, 54, 41, 0.08);
   --on-accent: #ffffff;
   --on-danger: #ffffff;
   --focus: #1866bd;
   --focus-edge: #f5f6f8;
+  --panel-2: #e0e3e8;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-deep: rgba(0, 0, 0, 0.4);
 }
 [data-colors="dark-high"] {
   --bg: #000000;
@@ -54,10 +67,15 @@
   --accent: #8fd6ff;
   --accent-soft: rgba(143, 214, 255, 0.16);
   --danger: #ff9d9d;
+  --danger-soft: rgba(255, 157, 157, 0.12);
   --on-accent: #000000;
   --on-danger: #000000;
   --focus: #ffe14d;
   --focus-edge: #000000;
+  --panel-2: #262626;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-deep: rgba(0, 0, 0, 0.4);
 }
 [data-colors="light-high"] {
   --bg: #ffffff;
@@ -69,10 +87,15 @@
   --accent: #00378a;
   --accent-soft: rgba(0, 55, 138, 0.16);
   --danger: #9a0000;
+  --danger-soft: rgba(154, 0, 0, 0.04);
   --on-accent: #ffffff;
   --on-danger: #ffffff;
   --focus: #00378a;
   --focus-edge: #ffffff;
+  --panel-2: #dcdcdc;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-deep: rgba(0, 0, 0, 0.4);
 }
 /* "The same as my computer" (RFC-030, RFC-080 §11.1.4): before the app has named a palette, and when it says
    `computer`. */
@@ -84,13 +107,18 @@
     --edge: #7d8590;
     --text: #1e2227;
     --muted: #5f6670;
-    --accent: #1866bd;
-    --accent-soft: rgba(24, 102, 189, 0.12);
-    --danger: #c0392b;
+    --accent: #165fb1;
+    --accent-soft: rgba(22, 95, 177, 0.12);
+    --danger: #b53629;
+    --danger-soft: rgba(181, 54, 41, 0.08);
     --on-accent: #ffffff;
     --on-danger: #ffffff;
     --focus: #1866bd;
     --focus-edge: #f5f6f8;
+    --panel-2: #e0e3e8;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --shadow: rgba(0, 0, 0, 0.3);
+    --shadow-deep: rgba(0, 0, 0, 0.4);
   }
 }
 @media (prefers-contrast: more) {
@@ -104,10 +132,15 @@
     --accent: #8fd6ff;
     --accent-soft: rgba(143, 214, 255, 0.16);
     --danger: #ff9d9d;
+    --danger-soft: rgba(255, 157, 157, 0.12);
     --on-accent: #000000;
     --on-danger: #000000;
     --focus: #ffe14d;
     --focus-edge: #000000;
+    --panel-2: #262626;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --shadow: rgba(0, 0, 0, 0.3);
+    --shadow-deep: rgba(0, 0, 0, 0.4);
   }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: light) {
@@ -121,10 +154,15 @@
     --accent: #00378a;
     --accent-soft: rgba(0, 55, 138, 0.16);
     --danger: #9a0000;
+    --danger-soft: rgba(154, 0, 0, 0.04);
     --on-accent: #ffffff;
     --on-danger: #ffffff;
     --focus: #00378a;
     --focus-edge: #ffffff;
+    --panel-2: #dcdcdc;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --shadow: rgba(0, 0, 0, 0.3);
+    --shadow-deep: rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -142,8 +180,11 @@ html, body, #main {
   font-family: system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
   line-height: 1.55;
 }
-/* The root is the reader's own size, and the interface is 0.875 of it: 14 px at the default. */
-html { font-size: 100%; }
+/* The root is the reader's own size, and the interface is 0.875 of it: 14 px at the default. `--root-size` is
+   the one place the text size is set (the page's head sets it as the page is parsed, and the script changes it
+   when the choice does): this rule is later than the head, so it must read it and not write a size of its own
+   (RFC-080 §13 item 5). */
+html { font-size: var(--root-size, 100%); }
 body, #main { font-size: 0.875rem; }
 
 .app { display: flex; flex-direction: column; height: 100vh; }
@@ -262,7 +303,7 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
 .main-pane { flex: 1; overflow-y: auto; padding: 1.125rem 1.375rem; }
 
 /* A file whose structure cannot be shown (RFC-085 §7): the map's sentence, in the
-   reading colour, and the one button to the text. */
+   reading color, and the one button to the text. */
 .unreadable-sentence { max-width: 60ch; line-height: 1.5; margin: 0 0 0.75rem; }
 /* The same sentence in plain file text while the map is hidden (RFC-087 §7): the column
    there is a flex one, so it does not shrink away above the text. */
@@ -351,7 +392,7 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .child-delete:hover {
   color: var(--danger);
   border-color: var(--danger);
-  background: rgba(255,122,122,.08);
+  background: var(--danger-soft);
 }
 
 /* Always-visible + Add section button at the bottom of the children area */
@@ -582,7 +623,7 @@ line-height: 1.4; }
 /* Modal overlay and dialog */
 .modal-overlay {
   position: fixed; inset: 0;
-  background: rgba(0,0,0,.55);
+  background: var(--scrim);
   display: flex; align-items: center; justify-content: center;
   z-index: 1000;
 }
@@ -670,7 +711,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
   display: flex; flex-direction: column;
   padding: 1rem;
   z-index: 900;
-  box-shadow: -4px 0 16px rgba(0,0,0,.3);
+  box-shadow: -4px 0 16px var(--shadow);
 }
 .search-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
 .search-header h2 { margin: 0; font-size: 1rem; flex: 1; }
@@ -697,7 +738,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 }
 .search-result:hover { border-color: var(--accent); }
 .result-path { font-size: 0.8125rem; }
-/* The word for what a title result matched ("Heading", "Key"): a word in a box, not colour alone. */
+/* The word for what a title result matched ("Heading", "Key"): a word in a box, not color alone. */
 .result-kind {
   font-weight: 600; color: var(--text);
   border: 1px solid var(--panel-edge); border-radius: 4px;
@@ -708,7 +749,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 /* Command palette */
 .palette-overlay {
   position: fixed; inset: 0;
-  background: rgba(0,0,0,.55);
+  background: var(--scrim);
   display: flex; align-items: flex-start; justify-content: center;
   padding-top: 5rem;
   z-index: 1100;
@@ -721,7 +762,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
   max-height: 70vh;
   display: flex; flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0,0,0,.4);
+  box-shadow: 0 8px 32px var(--shadow-deep);
 }
 .palette-input {
   width: 100%;
@@ -797,7 +838,7 @@ textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .struct-btn--add { color: var(--accent); border-color: var(--accent); }
 .struct-btn--danger { color: var(--danger); border-color: var(--danger); }
 .struct-btn--add:hover:not(:disabled) { background: var(--accent-soft); }
-.struct-btn--danger:hover:not(:disabled) { background: rgba(255,122,122,.12); }
+.struct-btn--danger:hover:not(:disabled) { background: var(--danger-soft); }
 .btn-danger {
   background: var(--danger); color: var(--on-danger); border-color: var(--danger);
   border-radius: 6px; padding: 0.3125rem 0.875rem; cursor: pointer;
@@ -818,7 +859,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   border: 1px solid var(--danger); border-radius: 4px;
   color: var(--danger); background: transparent; cursor: pointer;
 }
-.status-action:hover { background: rgba(255,122,122,.12); }
+.status-action:hover { background: var(--danger-soft); }
 
 /* RFC-030: respect reduced-motion — disable any transition/animation */
 @media (prefers-reduced-motion: reduce) {
@@ -857,9 +898,9 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 
 /* Error dialog title */
 .error-title { color: var(--danger); }
-/* The message under it is body text — normal size, the full text colour — not a code
+/* The message under it is body text — normal size, the full text color — not a code
    excerpt: it is a sentence the application says to a person (RFC-073 §9). */
-/* `.modal .error-message` outranks `.modal p`, which mutes a paragraph's colour. */
+/* `.modal .error-message` outranks `.modal p`, which mutes a paragraph's color. */
 .modal .error-message { color: var(--text); line-height: 1.5; margin: 0.5rem 0 0.875rem; }
 
 /* ── RFC-045: Markdown Preview Pane ─────────────────────────────────────── */
@@ -1067,7 +1108,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   border: 1px solid var(--panel-edge);
   border-radius: 8px;
   padding: 0.25rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 16px var(--shadow);
 }
 .row-menu-item {
   /* The picture's room is kept in every item (an item with none, Join, has its word where the others do). */
@@ -1094,7 +1135,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 }
 .row-menu-item--danger { color: var(--danger); }
 .row-menu-item--danger:hover:not(:disabled) {
-  background: rgba(255, 122, 122, 0.10);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 .row-menu-sep {
@@ -1149,7 +1190,8 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--panel-edge);
   border-radius: 6px;
-  font-family: monospace;
+  font-family: var(--writing-font);
+  line-height: calc(1.5 * var(--line-scale));
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1162,8 +1204,9 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--panel-edge);
   border-radius: 6px;
-  font-family: monospace;
+  font-family: var(--writing-font);
   font-size: 0.8125rem;
+  line-height: calc(1.5 * var(--line-scale));
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--text);
@@ -1175,15 +1218,16 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   border-radius: 6px;
   background: var(--panel);
   color: var(--text);
-  font-family: monospace;
+  font-family: var(--writing-font);
   font-size: 0.875rem;
+  line-height: calc(1.4 * var(--line-scale));
 }
 .structured-value-input:focus { outline: none; border-color: var(--accent); }
 /* A string value is a text area that starts one line high and grows with its
    text (RFC-084 §10.2): a hidden copy of the text in the same grid cell sets the
    cell's height, so wrapping and line breaks count and no script is needed. */
 /* The one column is never wider than the pane: a long unbroken value wraps inside it. */
-.structured-value-grow { display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.4; }
+.structured-value-grow { display: grid; grid-template-columns: minmax(0, 1fr); line-height: calc(1.4 * var(--line-scale)); }
 .structured-value-grow::after,
 .structured-value-grow > .structured-value-input {
   grid-area: 1 / 1;
@@ -1192,7 +1236,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   margin: 0;
   padding: 0.625rem 0.75rem;
   border: 1px solid transparent;
-  font-family: monospace;
+  font-family: var(--writing-font);
   font-size: 0.875rem;
   /* From the box around them, so that the copy and the text area keep one line height whatever a
      reader's own style sets (WCAG 1.4.12): the copy is a pseudo-element, which `*` does not reach. */
@@ -1254,7 +1298,7 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 }
 
 /* Selected row: high-contrast accent highlight matching the app theme.
-   The widget's default rgba(66,133,244,0.18) is too faint on our dark panel. */
+   The widget's own default highlight is too faint on our dark panel. */
 .dx-swdir-row--selected {
   background: var(--accent-soft);
   outline: 1px solid var(--accent);

@@ -113,7 +113,7 @@ fn a_window_that_opens_large_says_so_at_once() {
 #[test]
 fn the_script_sets_the_root_from_what_it_is_sent_and_keeps_the_place() {
     assert!(TEXT_SIZE_SCRIPT.contains("await dioxus.recv()"));
-    assert!(TEXT_SIZE_SCRIPT.contains("root.style.fontSize = percent + '%';"));
+    assert!(TEXT_SIZE_SCRIPT.contains("root.style.setProperty('--root-size', percent + '%');"));
     // The factor is what the computed size did, and it multiplies each scrolled container.
     assert!(TEXT_SIZE_SCRIPT.contains("const factor = after / before;"));
     assert!(TEXT_SIZE_SCRIPT.contains("el.scrollTop = el.scrollTop * factor;"));
@@ -126,9 +126,9 @@ fn the_head_sets_the_size_as_a_style_and_each_size_has_its_own() {
     let heads: Vec<String> = TextSize::OFFERED.into_iter().map(text_size_head).collect();
     assert_eq!(
         heads[0],
-        "<style id=\"text-size\">html { font-size: 100%; }</style>"
+        "<style id=\"text-size\">:root { --root-size: 100%; }</style>"
     );
-    assert!(heads[1].contains("font-size: 125%;"));
-    assert!(heads[2].contains("font-size: 150%;"));
+    assert!(heads[1].contains("--root-size: 125%;"));
+    assert!(heads[2].contains("--root-size: 150%;"));
     assert!(heads.iter().all(|h| !h.contains("<script")));
 }

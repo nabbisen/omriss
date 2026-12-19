@@ -104,7 +104,7 @@ fn the_window_says_its_text_size_when_it_opens() {
         let said: Vec<Value> = told
             .borrow()
             .iter()
-            .filter(|(js, _)| js.contains("root.style.fontSize"))
+            .filter(|(js, _)| js.contains("--root-size"))
             .map(|(_, data)| data.clone())
             .collect();
         assert_eq!(said, [json!(size.percent())]);
