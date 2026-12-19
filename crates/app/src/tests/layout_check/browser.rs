@@ -149,11 +149,12 @@ pub(super) enum Os {
 
 /// Loads `html` in a window of `size` and returns what the page holds afterwards.
 fn dump(work: &Path, html: &str, size: (u32, u32)) -> String {
-    dump_as(work, html, size, None)
+    dump_as(work, html, size, None, false)
 }
 
 /// [`dump`], with the computer asking for `os`'s colors when it is given.
-fn dump_as(work: &Path, html: &str, size: (u32, u32), os: Option<Os>) -> String {
+/// `timers`: the page's timers are let run (a script that waits) before the page is dumped.
+fn dump_as(work: &Path, html: &str, size: (u32, u32), os: Option<Os>, timers: bool) -> String {
     let file = work.join("page.html");
     let out = work.join("page.dom");
     let said = work.join("page.log");
@@ -180,6 +181,7 @@ fn dump_as(work: &Path, html: &str, size: (u32, u32), os: Option<Os>) -> String 
                 (os == Os::Light) as u8
             )
         }))
+        .args(timers.then_some("--virtual-time-budget=2000"))
         .arg("--dump-dom")
         .arg(format!("file://{}", file.display()))
         .stdout(Stdio::from(fs::File::create(&out).expect("the dump")))
@@ -288,7 +290,7 @@ pub(super) fn swatch_colors(
          const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
          pre.textContent = JSON.stringify(found); document.body.appendChild(pre);</script></body></html>"
     );
-    let dom = dump_as(work, &html, (800, 600), Some(os));
+    let dom = dump_as(work, &html, (800, 600), Some(os), false);
     let at = dom.find(RESULT).expect("the swatches' colors") + RESULT.len();
     let json = dom[at..at + dom[at..].find("</pre>").expect("their end")].replace("&quot;", "\"");
     let value: Vec<[String; 2]> = serde_json::from_str(&json).expect("JSON");
@@ -311,6 +313,34 @@ pub(super) fn first_paint_root_size(work: &Path, head: &str, css: &str) -> f64 {
         .trim_end_matches("px")
         .parse()
         .expect("a size in px")
+}
+
+/// Runs `script` (a page script that starts with `await dioxus.recv()`) on a page that holds `body` under the sheet
+/// `css`, with `message` as what it receives, then returns what `read` (JS giving a JSON value) says. `before` runs
+/// first, on the page as drawn. The page's root names `root`'s attributes.
+pub(super) fn run_script(
+    work: &Path,
+    css: &str,
+    root: &str,
+    body: &str,
+    before: &str,
+    script: &str,
+    message: &str,
+    read: &str,
+) -> String {
+    let html = format!(
+        "<!DOCTYPE html><html{root}><head><meta charset=\"utf-8\"><style>{css}</style></head>\
+         <body><div id=\"main\">{body}</div><script>\
+         (async () => {{ {before}; \
+           const dioxus = {{ recv: async () => {message} }}; \
+           {script}; \
+           const pre = document.createElement('pre'); pre.id = 'omriss-layout'; \
+           pre.textContent = JSON.stringify({read}); document.body.appendChild(pre); }})();\
+         </script></body></html>"
+    );
+    let dom = dump_as(work, &html, (900, 700), None, true);
+    let at = dom.find(RESULT).expect("what the script left") + RESULT.len();
+    dom[at..at + dom[at..].find("</pre>").expect("its end")].to_string()
 }
 
 /// Without Chromium: a field measured empty would let its text overflow unseen.

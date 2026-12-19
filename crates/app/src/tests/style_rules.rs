@@ -399,6 +399,75 @@ fn the_root_size_is_one_custom_property_that_the_sheet_reads() {
     assert!(writers[0].contains("var(--root-size"), "{writers:?}");
 }
 
+/// What a `:hover` rule says that shows something that was not shown: `display`, `visibility`, `content`, or an
+/// `opacity` that is not 0 (the value that hides is not the fault; showing is). The rules named `hover` here are
+/// the ones that give the pointer something to find.
+fn hover_shows(css: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (selector, body) in rules(css) {
+        if !selector.contains(":hover") {
+            continue;
+        }
+        for declaration in body.split(';') {
+            let Some((property, value)) = declaration.split_once(':') else {
+                continue;
+            };
+            let (property, value) = (property.trim(), value.trim());
+            let shows = match property {
+                "display" => value != "none",
+                "visibility" => value != "hidden" && value != "collapse",
+                "content" => value != "none" && value != "normal" && value != "\"\"",
+                "opacity" => value.parse::<f64>().is_ok_and(|n| n > 0.0),
+                _ => false,
+            };
+            if shows {
+                found.push(format!("{selector} {{ {property}: {value} }}"));
+            }
+        }
+    }
+    found
+}
+
+/// RFC-080 R3, §13 item 9: **nothing is behind hover.** What a control or a row shows is shown without the pointer:
+/// a keyboard user, a touch user and a screen reader never hover. A `:hover` rule may change a color, an edge or a
+/// background (the pointer is told it is on something); it never shows content (`display`, `visibility`, `content`,
+/// or an `opacity` that was 0).
+#[test]
+fn no_hover_rule_shows_content() {
+    let css = CSS.replace("\r\n", "\n");
+    assert_eq!(hover_shows(&css), Vec::<String>::new());
+    // The sheet has hover rules, so the scan sees something.
+    assert!(
+        rules(&css)
+            .iter()
+            .filter(|(s, _)| s.contains(":hover"))
+            .count()
+            >= 20,
+        "the scan looks wrong"
+    );
+}
+
+/// The scan sees each way of showing something on hover, and not a change of color.
+#[test]
+fn each_way_of_showing_on_hover_is_noticed() {
+    for (css, hit) in [
+        (".row:hover .tip { display: block; }", true),
+        (".row:hover .tip { visibility: visible; }", true),
+        (".row:hover::after { content: \"x\"; }", true),
+        (".row:hover .tip { opacity: 1; }", true),
+        (".row:hover .tip { opacity: 0.6; }", true),
+        (".row:hover .tip { display: none; }", false),
+        (".row:hover .tip { opacity: 0; }", false),
+        (
+            ".row:hover { background: var(--accent-soft); border-color: var(--edge); }",
+            false,
+        ),
+        (".row:focus .tip { display: block; }", false),
+    ] {
+        assert_eq!(!hover_shows(css).is_empty(), hit, "{css}");
+    }
+}
+
 /// Styles written in the code, such as the Map's indentation, follow the same rule for sides.
 #[test]
 fn no_style_in_the_code_names_a_physical_side() {

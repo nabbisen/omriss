@@ -17,7 +17,9 @@ mod views;
 
 use omriss_ui::i18n::Locale;
 
-use browser::{Os, Work, first_paint_root_size, measure, page, page_with, swatch_colors};
+use browser::{
+    Os, Work, first_paint_root_size, measure, page, page_with, run_script, swatch_colors,
+};
 pub(crate) use views::use_steps;
 use views::{View, render, views};
 
@@ -265,6 +267,129 @@ fn assert_the_first_paint_is_at_the_text_size_kept() {
                 "{}%: the first paint is {got} px, not {want} px",
                 size.percent()
             ));
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §13 item 6: **the place is kept when the line spacing changes** (and the font), as it is for the text
+/// size (§5.4.9). The real script, on a scrolled Writing Area under the real sheet: how far down its text the area
+/// is stays what it was, whichever spacing it is changed to.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_place_is_kept_when_the_line_spacing_changes() {
+    let work = Work::new();
+    let lines: String = (0..400).map(|n| format!("line {n}\n")).collect();
+    let body =
+        format!("<textarea class=\"body-editor\" style=\"height: 20rem\">{lines}</textarea>");
+    let mut wrong = Vec::new();
+    for (from, to) in [
+        ("normal", "loose"),
+        ("loose", "normal"),
+        ("normal", "relaxed"),
+        ("relaxed", "loose"),
+    ] {
+        let root = format!(" data-line-spacing=\"{from}\"");
+        let found = run_script(
+            work.path(),
+            CSS,
+            &root,
+            &body,
+            "const el = document.querySelector('textarea'); el.scrollTop = el.scrollHeight / 2; \
+             window.was = el.scrollTop / el.scrollHeight",
+            omriss_components::WRITING_SCRIPT,
+            &format!("['mono', '{to}']"),
+            "{ was: window.was, now: document.querySelector('textarea').scrollTop / document.querySelector('textarea').scrollHeight, \
+               taller: document.querySelector('textarea').scrollHeight }",
+        );
+        let value: serde_json::Value = serde_json::from_str(&found).expect("JSON");
+        let (was, now) = (
+            value["was"].as_f64().unwrap(),
+            value["now"].as_f64().unwrap(),
+        );
+        // The same place in the text, to a line (1/400 of it), and not still at the same pixels.
+        if (was - now).abs() > 0.005 {
+            wrong.push(format!(
+                "{from} -> {to}: the place was {was:.3} of the text and is {now:.3}"
+            ));
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §13 item 7: **the caret returns where it was** when the Preview or the plain file text is left, and the
+/// Writing Area's field is created again. The real page script, in a real browser: a draft field whose selection
+/// the user moved is taken away and created again with the same text (it has the selection), with another text
+/// (it is at the end, as before), and a field that is not a draft field is not remembered.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_caret_returns_where_it_was() {
+    let work = Work::new();
+    let steps = |first: &str, again: &str, class: &str, draft: bool| {
+        let mark = if draft { "data-draft-field=\"1\"" } else { "" };
+        format!(
+            "{created}; \
+             const settle = () => new Promise((r) => setTimeout(r, 20)); \
+             const make = (text, cls) => {{ const t = document.createElement('textarea'); \
+               t.className = cls; t.value = text; t.setAttribute('data-created-with-text', 'true'); \
+               if ({draft}) t.setAttribute('data-draft-field', '1'); document.getElementById('main').appendChild(t); return t; }}; \
+             const a = make({first:?}, {class:?}); await settle(); \
+             a.focus(); a.setSelectionRange(6, 11, 'forward'); a.dispatchEvent(new Event('keyup', {{ bubbles: true }})); \
+             a.remove(); await settle(); \
+             const b = make({again:?}, {class:?}); await settle(); \
+             window.__found = [b.selectionStart, b.selectionEnd, {mark:?}];",
+            created = omriss_components::CREATED_SCRIPT,
+            draft = draft,
+        )
+    };
+    let mut wrong = Vec::new();
+    for (name, first, again, class, draft, want) in [
+        (
+            "the same text comes back with its selection",
+            "hello brave world",
+            "hello brave world",
+            "body-editor",
+            true,
+            [6, 11],
+        ),
+        (
+            "another text is at the end",
+            "hello brave world",
+            "hello brave world!",
+            "body-editor",
+            true,
+            [18, 18],
+        ),
+        (
+            "the plain file text's field too",
+            "hello brave world",
+            "hello brave world",
+            "raw-editor",
+            true,
+            [6, 11],
+        ),
+        (
+            "a field that is not a draft is not remembered",
+            "hello brave world",
+            "hello brave world",
+            "search-input",
+            false,
+            [17, 17],
+        ),
+    ] {
+        let found = run_script(
+            work.path(),
+            CSS,
+            "",
+            "",
+            "",
+            &steps(first, again, class, draft),
+            "null",
+            "window.__found.slice(0, 2)",
+        );
+        let got: Vec<u64> = serde_json::from_str(&found).expect("two numbers");
+        if got != want.map(|n: u64| n).to_vec() {
+            wrong.push(format!("{name}: {got:?}, not {want:?}"));
         }
     }
     assert_eq!(wrong, Vec::<String>::new());

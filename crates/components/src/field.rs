@@ -257,23 +257,63 @@ return answer('changed', field.value);
 /// A browser leaves the caret of a field created with a text at its start. Writing the
 /// text, as omriss did before RFC-090, left it at the end, and typing must still land
 /// there. Done as the field is inserted, before a key can reach it, once for each field.
-const CREATED_SCRIPT: &str = r#"
+///
+/// **A field that comes back has its caret where it was** (RFC-080 §13 item 7; §5.4.9): the Preview and the plain
+/// file text take the Writing Area's field away, and leaving them creates it again. The page remembers each draft
+/// field's selection (by the kind of field, and the text it held), as the user moves it and as the field leaves,
+/// and a field created with that same text takes it. With another text (the section was changed meanwhile) there
+/// is no place that was, and it is at the end, as before.
+#[doc(hidden)]
+pub const CREATED_SCRIPT: &str = r#"
 (() => {
   if (window.__omrissFields) return;
   window.__omrissFields = true;
   const MARK = '[data-created-with-text]';
+  const DRAFT = 'textarea[data-draft-field]';
+  const memory = new Map();
+  const hash = (s) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return (h >>> 0) + ':' + s.length;
+  };
+  const kind = (field) => field.tagName + '.' + field.className;
+  const remember = (field) => {
+    if (!field.matches(DRAFT)) return;
+    memory.set(kind(field), {
+      text: hash(field.value),
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      direction: field.selectionDirection,
+    });
+  };
   const place = (field) => {
     if (field.__omrissPlaced) return;
     field.__omrissPlaced = true;
     const end = field.value.length;
-    field.setSelectionRange(end, end);
+    const was = field.matches(DRAFT) ? memory.get(kind(field)) : null;
+    if (was && was.text === hash(field.value) && was.end <= end) {
+      field.setSelectionRange(was.start, was.end, was.direction || 'none');
+    } else {
+      field.setSelectionRange(end, end);
+    }
   };
   const within = (node) => {
     if (node.matches(MARK)) place(node);
     node.querySelectorAll(MARK).forEach(place);
   };
+  const leaving = (node) => {
+    if (node.matches(DRAFT)) remember(node);
+    node.querySelectorAll(DRAFT).forEach(remember);
+  };
+  for (const type of ['keyup', 'mouseup', 'input', 'focusin', 'select', 'selectionchange']) {
+    document.addEventListener(type, (e) => {
+      const target = e.target && e.target.matches ? e.target : document.activeElement;
+      if (target && target.matches && target.matches(DRAFT)) remember(target);
+    }, true);
+  }
   new MutationObserver((records) => {
     for (const record of records) {
+      for (const node of record.removedNodes) if (node.nodeType === 1) leaving(node);
       for (const node of record.addedNodes) if (node.nodeType === 1) within(node);
     }
   }).observe(document.body, { childList: true, subtree: true });

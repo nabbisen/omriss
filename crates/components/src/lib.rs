@@ -104,10 +104,10 @@ pub use document_language::DocumentLanguage;
 pub use document_map_pane::DocumentMapPane;
 pub use document_text_size::{DocumentTextSize, text_size_head};
 pub use document_title::{DocumentTitle, STARTUP_HEAD};
-pub use document_writing::{DocumentWriting, writing_head};
+pub use document_writing::{DocumentWriting, WRITING_SCRIPT, writing_head};
 pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
-pub use field::{Caret, use_field_script};
+pub use field::{CREATED_SCRIPT, Caret, use_field_script};
 pub use focus::{AreaRequest, AreaWanted, use_focus_script};
 pub use focused_content_pane::FocusedContentPane;
 pub use history_keys::{

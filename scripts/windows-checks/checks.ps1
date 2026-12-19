@@ -966,7 +966,11 @@ function Run-TextSize {
         if ($head -notmatch '150%') { throw ('the head does not set the size: ' + $head) }
         $again = [double](Invoke-Cdp $root)
         if ([Math]::Abs($again - $base * 1.5) -gt 0.2) { throw ('the next start opens at ' + $again + ' px, not ' + ($base * 1.5)) }
-        Add-Result ($label + ': next start') 'pass' ('opens at the kept size: the root ' + $again + ' px, set in the head: ' + $head)
+        # Before any script has run: the inline size the script sets is taken off for a moment, so that only the head and the sheet
+        # draw the root (RFC-080 section 13 item 5). A sheet that wrote a size of its own after the head would draw 100 % here.
+        $first = [double](Invoke-Cdp '(function(){var r=document.documentElement;var a=r.style.getPropertyValue("--root-size");var b=r.style.fontSize;r.style.removeProperty("--root-size");r.style.fontSize="";var px=parseFloat(getComputedStyle(r).fontSize);if(a)r.style.setProperty("--root-size",a);if(b)r.style.fontSize=b;return px;})()')
+        if ([Math]::Abs($first - $base * 1.5) -gt 0.2) { throw ('the first paint is at ' + $first + ' px (the head and the sheet alone), not ' + ($base * 1.5)) }
+        Add-Result ($label + ': next start') 'pass' ('opens at the kept size: the root ' + $again + ' px, and ' + $first + ' px with no script, set in the head: ' + $head)
 
         # What fits at 125 and 150 %, in the default window (1080 x 720) and where an operating system factor of
         # 1.5 puts it (720 x 480), in the page the user looks at and in the dialog.
@@ -1765,9 +1769,21 @@ function Run-Colors {
                 Start-Omriss $Exe $md $Out -SettingsBytes $settings[1]
                 if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
                 if (-not (Wait-Js 'matchMedia("(forced-colors: active)").matches' 20)) { throw 'the theme did not force colors (forced-colors is not active)' }
-                $a = (Invoke-Cdp $script:AuditColors) | ConvertFrom-Json
-                if ($a.seen -lt 10) { throw ('only ' + $a.seen + ' elements were looked at') }
-                if ($a.count -ne 0) { throw ($settings[0] + ' chosen: ' + $a.count + ' computed colors are not system colors, e.g. ' + ($a.first -join '; ')) }
+                # In every view (RFC-080 section 13 item 8), not the editor only: Settings, the Preview and the overview too.
+                $script:Seen = @()
+                $palette = $settings[0]
+                $theme = $t[0]
+                Each-View {
+                    param($view)
+                    $a = (Invoke-Cdp $script:AuditColors) | ConvertFrom-Json
+                    if ($a.seen -lt 10) { throw ($view + ': only ' + $a.seen + ' elements were looked at') }
+                    if ($a.count -ne 0) { throw ($theme + ', ' + $palette + ' chosen, ' + $view + ': ' + $a.count + ' computed colors are not system colors, e.g. ' + ($a.first -join '; ')) }
+                    $script:Seen += ($view + ' ' + $a.seen)
+                }
+                $a = [pscustomobject]@{ seen = ($script:Seen -join ' / ') }
+                # Back in the Writing Area, for the focus.
+                Click-Js '(document.querySelector(".card-title"))' 20 'a card, back to its section'
+                if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 15)) { throw 'no editor to come back to' }
                 # The focus: a key moves it to a control, which is seen (an outline of 2 px or more, in a system color).
                 Send-Chord @('Tab')
                 Start-Sleep -Milliseconds 400
@@ -1815,6 +1831,11 @@ function Run-Writing {
         if (-not (Wait-Js 'document.querySelectorAll("input[name=settings-font]").length===3&&document.querySelectorAll("input[name=settings-spacing]").length===3' 15)) { throw 'the Display disclosure does not offer 3 fonts and 3 spacings' }
         Click-Js '(document.querySelector("input[name=settings-font][value=\"serif\"]"))' 20 'the serif choice'
         if (-not (Wait-Js ('document.documentElement.dataset.writingFont==="serif"&&/Iowan|Palatino|Georgia|Mincho|serif/.test(' + $family + ')&&!/monospace/.test(' + $family + ')') 15)) { throw ('serif: the writing is in ' + (Invoke-Cdp $family) + ' and the root says ' + (Invoke-Cdp 'document.documentElement.dataset.writingFont')) }
+        # The place in the text is kept when the spacing changes (RFC-080 section 13 item 6): half way down stays half way down.
+        [void](Invoke-Cdp ('(function(){var e=' + $editor + ';e.scrollTop=e.scrollHeight/2;return 1;})()'))
+        Start-Sleep -Milliseconds 400
+        $place0 = [double](Invoke-Cdp ('(function(){var e=' + $editor + ';return e.scrollTop/e.scrollHeight;})()'))
+        if ($place0 -lt 0.05) { throw ('the writing did not scroll (the place is ' + $place0 + ')') }
         Click-Js '(document.querySelector("input[name=settings-spacing][value=\"loose\"]"))' 20 'the loose choice'
         if (-not (Wait-Js ($lineh + ' > ' + ($h0 * 1.4)) 15)) { throw ('loose: the line height is still ' + (Invoke-Cdp $lineh) + ' px') }
         $h1 = [double](Invoke-Cdp $lineh)
@@ -1823,6 +1844,10 @@ function Run-Writing {
         $deadline = (Get-Date).AddSeconds(15); $kept = ''
         while ((Get-Date) -lt $deadline) { if (Test-Path $file) { $kept = Read-Text $file; if ($kept -match 'writing_font = "serif"' -and $kept -match 'line_spacing = "loose"') { break } }; Start-Sleep -Milliseconds 300 }
         if ($kept -notmatch 'writing_font = "serif"' -or $kept -notmatch 'line_spacing = "loose"') { throw ('the file does not say serif and loose: ' + $kept) }
+        Start-Sleep -Milliseconds 500
+        $place1 = [double](Invoke-Cdp ('(function(){var e=' + $editor + ';return e.scrollTop/e.scrollHeight;})()'))
+        if ([Math]::Abs($place1 - $place0) -gt 0.03) { throw ('the place in the text was ' + $place0 + ' of it and is ' + $place1 + ' after the spacing changed') }
+        Add-Result ($label + ': the place') 'pass' ('half way down the text (' + $place0 + ') stays at ' + $place1 + ' when the spacing becomes loose')
         $f1 = [string](Invoke-Cdp $family)
         Add-Result ($label + ': chosen') 'pass' ('serif, loose: the writing ' + $f0 + ' -> ' + $f1 + '; the line height ' + $h0 + ' -> ' + $h1 + ' px (1.5 times); the file says writing_font = "serif" and line_spacing = "loose"')
         # The two fonts and the spacing are in each place the writing is: the plain file text too.
@@ -1837,6 +1862,26 @@ function Run-Writing {
         if ([Math]::Abs($rawLine - $rawSize * 1.65 * 1.5) -gt 0.3) { throw ('the plain file text has a line height of ' + $rawLine + ' px at ' + $rawSize + ' px, not 1.65 * 1.5 times') }
         Add-Result ($label + ': plain file text') 'pass' ('follows the font (' + $rawFamily + ') and the spacing (' + $rawLine + ' px at ' + $rawSize + ' px)')
         Send-Chord @('Ctrl', 'Backtick')
+        # The caret returns where it was (RFC-080 section 13 item 7): after the Preview, and after the plain file text.
+        if (-not (Wait-Js $editor 15)) { throw 'no editor to put the caret in' }
+        [void](Invoke-Cdp ('(function(){var e=' + $editor + ';e.focus();e.setSelectionRange(5, 9);e.dispatchEvent(new Event("keyup", {bubbles:true}));return 1;})()'))
+        Start-Sleep -Milliseconds 300
+        $at = '(function(){var e=document.querySelector("textarea.body-editor");return e.selectionStart + "," + e.selectionEnd;})()'
+        Click-Js '(document.querySelector(".btn-preview"))' 20 'the Preview button'
+        if (-not (Wait-Js 'document.querySelector(".preview-body")' 15)) { throw 'no preview' }
+        Click-Js '(document.querySelector(".preview-back"))' 20 'the button back from the preview'
+        if (-not (Wait-Js $editor 15)) { throw 'the preview stayed' }
+        Start-Sleep -Milliseconds 400
+        $afterPreview = [string](Invoke-Cdp $at)
+        if ($afterPreview -ne '5,9') { throw ('after the Preview the caret is at ' + $afterPreview + ', not 5,9') }
+        Send-Chord @('Ctrl', 'Backtick')
+        if (-not (Wait-Js 'document.querySelector(".raw-code")' 15)) { throw 'no plain file text (caret)' }
+        Send-Chord @('Ctrl', 'Backtick')
+        if (-not (Wait-Js $editor 15)) { throw 'the plain file text stayed' }
+        Start-Sleep -Milliseconds 400
+        $afterRaw = [string](Invoke-Cdp $at)
+        if ($afterRaw -ne '5,9') { throw ('after the plain file text the caret is at ' + $afterRaw + ', not 5,9') }
+        Add-Result ($label + ': the caret') 'pass' 'the selection 5 to 9 is where it was after the Preview and after the plain file text'
         Stop-Omriss
 
         # The next start opens in them, from the page's head.
@@ -1890,6 +1935,32 @@ function Run-Writing {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-080 section 13 item 8: the audits look at more than the editor. Each view is opened, `Body` is run on it (with the
+# view's name), and the view is left again: the Writing Area, Settings open, the Preview, and the overview. A view that
+# cannot be reached is a failure of the check, not a view skipped.
+function Each-View([scriptblock]$Body) {
+    & $Body 'the Writing Area'
+    Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+    if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+    Start-Sleep -Milliseconds 500
+    & $Body 'Settings'
+    Send-Chord @('Escape')
+    if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+    Click-Js '(document.querySelector(".btn-preview"))' 20 'the Preview button'
+    if (-not (Wait-Js 'document.querySelector(".preview-body")' 15)) { throw 'no preview' }
+    Start-Sleep -Milliseconds 500
+    & $Body 'the Preview'
+    Click-Js '(document.querySelector(".preview-back"))' 20 'the button back from the preview'
+    if (-not (Wait-Js 'document.querySelector(".body-editor")' 15)) { throw 'the preview stayed' }
+    for ($i = 0; $i -lt 3 -and -not (Invoke-Cdp '!!document.querySelector(".overview-cards")'); $i++) {
+        Click-Js '(document.querySelector(".breadcrumb-up"))' 20 'Up'
+        Start-Sleep -Milliseconds 700
+    }
+    if (-not (Wait-Js 'document.querySelector(".overview-cards")' 15)) { throw 'no overview' }
+    Start-Sleep -Milliseconds 500
+    & $Body 'the overview'
+}
+
 # RFC-080 section 5.4 (PR 5): the clarity rules, as the page is drawn. Words beside the icons, nothing decorated, nothing small,
 # grey only where it is named, a notice that needs the reader that can be dismissed.
 function Run-Clarity {
@@ -1909,14 +1980,22 @@ function Run-Clarity {
         if ($settings -notmatch 'Settings') { throw ('the settings button says "' + $settings + '"') }
         $up = [string](Invoke-Cdp '(document.querySelector(".breadcrumb-up")||{}).innerText||"none"')
         if ($up -ne 'none' -and $up -notmatch 'Up') { throw ('the up button says "' + $up + '"') }
+        # Rules 4 and 7, in every view (RFC-080 section 13 item 8): the Writing Area, Settings, the Preview and the overview.
         # Rule 4: nothing informational is italic, in capitals or below 0.875 of the base size (the document's own emphasis is its author's).
-        $bad = [string](Invoke-Cdp '(() => { const out = []; const floor = 0.875 * parseFloat(getComputedStyle(document.body).fontSize) - 0.01; for (const el of document.querySelectorAll("#main *, .modal *")) { if (el.closest(".preview-body")) continue; const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim()); if (!own) continue; const cs = getComputedStyle(el); const why = []; if (cs.fontStyle === "italic") why.push("italic"); if (cs.textTransform === "uppercase") why.push("capitals"); if (parseFloat(cs.fontSize) < floor) why.push(cs.fontSize); if (why.length) out.push((el.className || el.tagName) + " " + why.join(" ")); } return out.slice(0, 12).join("; "); })()')
-        if ($bad -ne '') { throw ('decorated or small text: ' + $bad) }
-        # Rule 7: every control is a target of at least 32 px.
+        # Rule 7: every control is a target of at least 32 px (growing with the text size).
         $least = [double](Invoke-Cdp '32 * parseFloat(getComputedStyle(document.documentElement).fontSize) / 16')
-        $few = [string](Invoke-Cdp ('(() => { const out = []; for (const c of document.querySelectorAll("#main button, #main input:not([type=hidden]), #main select")) { const el = c.closest("label") || c; const r = el.getBoundingClientRect(); if (r.width && (r.width < ' + $least + ' - 0.5 || r.height < ' + $least + ' - 0.5)) out.push((el.className || el.tagName) + " " + Math.round(r.width) + "x" + Math.round(r.height)); } return out.slice(0, 12).join("; "); })()'))
-        if ($few -ne '') { throw ('a target under ' + $least + ' px: ' + $few) }
-        Add-Result ($label + ': words, text and targets') 'pass' ('Search says "' + ($search -replace '\s+', ' ') + '", Settings says "' + ($settings -replace '\s+', ' ') + '", Up says "' + ($up -replace '\s+', ' ') + '"; no italic, capitals or small text; every control at least ' + $least + ' px')
+        $script:Viewed = @()
+        Each-View {
+            param($view)
+            $bad = [string](Invoke-Cdp '(() => { const out = []; const floor = 0.875 * parseFloat(getComputedStyle(document.body).fontSize) - 0.01; for (const el of document.querySelectorAll("#main *, .modal-overlay *")) { if (el.closest(".preview-body")) continue; const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim()); if (!own) continue; const cs = getComputedStyle(el); const why = []; if (cs.fontStyle === "italic") why.push("italic"); if (cs.textTransform === "uppercase") why.push("capitals"); if (parseFloat(cs.fontSize) < floor) why.push(cs.fontSize); if (why.length) out.push((el.className || el.tagName) + " " + why.join(" ")); } return out.slice(0, 12).join("; "); })()')
+            if ($bad -ne '') { throw ($view + ': decorated or small text: ' + $bad) }
+            $few = [string](Invoke-Cdp ('(() => { const out = []; for (const c of document.querySelectorAll("#main button, #main input:not([type=hidden]), #main select, .modal-overlay button, .modal-overlay input:not([type=hidden]), .modal-overlay select")) { const el = c.closest("label") || c; const r = el.getBoundingClientRect(); if (r.width && (r.width < ' + $least + ' - 0.5 || r.height < ' + $least + ' - 0.5)) out.push((el.className || el.tagName) + " " + Math.round(r.width) + "x" + Math.round(r.height)); } return out.slice(0, 12).join("; "); })()'))
+            if ($few -ne '') { throw ($view + ': a target under ' + $least + ' px: ' + $few) }
+            $seen = [int](Invoke-Cdp 'document.querySelectorAll("#main button, .modal-overlay button").length')
+            if ($seen -lt 1) { throw ($view + ': no control was looked at') }
+            $script:Viewed += ($view + ' (' + $seen + ' buttons)')
+        }
+        Add-Result ($label + ': words, text and targets') 'pass' ('Search says "' + ($search -replace '\s+', ' ') + '", Settings says "' + ($settings -replace '\s+', ' ') + '", Up says "' + ($up -replace '\s+', ' ') + '"; no italic, capitals or small text; every control at least ' + $least + ' px, in every view: ' + ($script:Viewed -join ', '))
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
