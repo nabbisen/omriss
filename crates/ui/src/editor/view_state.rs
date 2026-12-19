@@ -223,7 +223,7 @@ impl ViewState {
             *self.pre_raw.as_mut().unwrap_or(&mut self.mode) = now;
             return;
         }
-        self.retain_current(|id| is_alive(id));
+        self.retain_current(is_alive);
     }
 
     /// Drops history entries (and the focus itself) that reference nodes no
