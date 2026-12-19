@@ -124,6 +124,7 @@ fn moved_text(
     // What was rewritten: from the first of the two places to the last.
     Ok(Rewritten {
         section_start,
+        section_from: src_range.start,
         new_source,
         span: ByteRange {
             start: src_range.start.min(insert_pos),

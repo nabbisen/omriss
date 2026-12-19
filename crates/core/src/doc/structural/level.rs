@@ -296,6 +296,7 @@ fn level_change_text(
     };
     Ok(Rewritten {
         section_start,
+        section_from: node.full_range.start,
         new_source,
         span: ByteRange {
             start: node.full_range.start,

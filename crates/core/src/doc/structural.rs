@@ -19,7 +19,7 @@ mod rename;
 
 use crate::Document;
 use crate::doc::edit::EditResult;
-use crate::doc::history::EditRecord;
+use crate::doc::history::{EditRecord, SectionMoved};
 use crate::range::ByteRange;
 
 pub use error::StructuralEditError;
@@ -41,6 +41,8 @@ struct Rewritten {
     span: ByteRange,
     /// Where the heading of the section acted on starts in `new_source`.
     section_start: usize,
+    /// Where it started in the text before.
+    section_from: usize,
 }
 
 fn apply_rewritten(
@@ -51,6 +53,7 @@ fn apply_rewritten(
         new_source,
         span,
         section_start,
+        section_from,
     } = rewritten;
     let source = doc.source();
     let after = source.len() - span.end;
@@ -69,9 +72,14 @@ fn apply_rewritten(
         new_text,
         revision_before: result.old_revision,
         revision_after: result.new_revision,
+        section: Some(SectionMoved {
+            before: section_from,
+            after: section_start,
+        }),
     });
     Ok(EditResult {
         section_start: Some(section_start),
+        section_from: Some(section_from),
         ..result
     })
 }

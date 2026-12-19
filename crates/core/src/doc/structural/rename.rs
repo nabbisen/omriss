@@ -55,6 +55,7 @@ pub(crate) fn rename_section(
         new_text: new_title.to_string(),
         revision_before: result.old_revision,
         revision_after: result.new_revision,
+        section: None,
     });
     Ok(result)
 }

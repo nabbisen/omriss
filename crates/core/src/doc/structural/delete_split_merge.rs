@@ -48,6 +48,7 @@ pub(crate) fn delete_section(
         new_text: replacement,
         revision_before: result.old_revision,
         revision_after: result.new_revision,
+        section: None,
     });
     Ok(result)
 }
@@ -134,6 +135,7 @@ pub(crate) fn split_section(
         new_text: heading_text,
         revision_before: result.old_revision,
         revision_after: result.new_revision,
+        section: None,
     });
     Ok(result)
 }
@@ -232,6 +234,7 @@ pub(crate) fn merge_with_prev_sibling(
         new_text: replacement,
         revision_before: result.old_revision,
         revision_after: result.new_revision,
+        section: None,
     });
     Ok(result)
 }

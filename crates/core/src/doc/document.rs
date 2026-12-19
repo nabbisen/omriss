@@ -230,6 +230,7 @@ impl Document {
             new_text: full_replacement,
             revision_before: result.old_revision,
             revision_after: result.new_revision,
+            section: None,
         });
         Ok(result)
     }
@@ -264,6 +265,7 @@ impl Document {
             new_text: text,
             revision_before: result.old_revision,
             revision_after: result.new_revision,
+            section: None,
         });
         Ok(result)
     }
@@ -274,6 +276,12 @@ impl Document {
         let record = self.history.pop_undo().ok_or(EditError::NothingToUndo)?;
         match self.apply_replacement(record.new_range, &record.old_text) {
             Ok(result) => {
+                // What the edit moved is where it started before it (RFC-090 §18).
+                let result = EditResult {
+                    section_start: record.section.map(|s| s.before),
+                    section_from: record.section.map(|s| s.after),
+                    ..result
+                };
                 self.history.push_redo(record);
                 Ok(result)
             }
@@ -289,6 +297,11 @@ impl Document {
         let record = self.history.pop_redo().ok_or(EditError::NothingToRedo)?;
         match self.apply_replacement(record.replaced_range, &record.new_text) {
             Ok(result) => {
+                let result = EditResult {
+                    section_start: record.section.map(|s| s.after),
+                    section_from: record.section.map(|s| s.before),
+                    ..result
+                };
                 self.history.push_undo(record);
                 Ok(result)
             }
@@ -390,6 +403,7 @@ impl Document {
                     },
                     reindexed: true,
                     section_start: None,
+                    section_from: None,
                 })
             }
             Err(error) => {

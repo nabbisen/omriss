@@ -74,3 +74,89 @@ fn a_move_under_the_plain_file_text_is_followed_too() {
     session.leave_raw();
     assert_eq!(shown(&session).as_deref(), Some("Beta"));
 }
+
+// RFC-090 §18: Undo and Redo of a move are moves too, and follow the one rule: a view on the section stays
+// on it. Before this, Undo after "Move up" on Beta showed Alpha, whose id Beta's old id had become.
+
+const MOVES: [(&str, &str, Move); 6] = [
+    ("up", "Beta", |s| s.move_focused_up()),
+    ("down", "Beta", |s| s.move_focused_down()),
+    ("inside", "Beta", |s| s.demote_focused()),
+    ("out", "Inner", |s| s.promote_focused()),
+    ("down, last", "Beta", |s| s.move_focused_down()),
+    ("out, last", "Deep", |s| s.promote_focused()),
+];
+
+#[test]
+fn each_of_the_four_moves_undone_and_redone_keeps_the_moved_section_on_screen() {
+    for (name, title, run) in MOVES {
+        let mut session = EditorSession::open(DOC.into(), None).unwrap();
+        on(&mut session, DOC, title);
+        run(&mut session).expect(name);
+        session.undo().expect(name);
+        assert_eq!(session.source(), DOC, "{name}: undone to the text it was");
+        assert_eq!(
+            shown(&session).as_deref(),
+            Some(title),
+            "{name}: after Undo"
+        );
+        session.redo().expect(name);
+        assert_ne!(session.source(), DOC, "{name}: redone");
+        assert_eq!(
+            shown(&session).as_deref(),
+            Some(title),
+            "{name}: after Redo"
+        );
+        // And again, down the stack and up: the rule does not wear off.
+        session.undo().expect(name);
+        assert_eq!(
+            shown(&session).as_deref(),
+            Some(title),
+            "{name}: Undo twice"
+        );
+    }
+}
+
+#[test]
+fn undo_after_a_move_up_shows_the_moved_section_not_its_neighbor() {
+    let mut session = EditorSession::open(DOC.into(), None).unwrap();
+    on(&mut session, DOC, "Beta");
+    session.move_focused_up().unwrap();
+    session.undo().unwrap();
+    assert_eq!(shown(&session).as_deref(), Some("Beta"));
+}
+
+/// The plain file text underneath: the section to come back to is the moved one.
+#[test]
+fn undo_and_redo_under_the_plain_file_text_are_followed_too() {
+    let mut session = EditorSession::open(DOC.into(), None).unwrap();
+    on(&mut session, DOC, "Beta");
+    session.move_focused_up().unwrap();
+    session.show_raw();
+    session.undo().unwrap();
+    assert_eq!(session.view_mode(), ViewMode::RawSource);
+    session.leave_raw();
+    assert_eq!(shown(&session).as_deref(), Some("Beta"));
+    session.show_raw();
+    session.redo().unwrap();
+    session.leave_raw();
+    assert_eq!(shown(&session).as_deref(), Some("Beta"));
+}
+
+/// A view on another section is not taken to the moved one: the rule is "stays on it", not "goes to it".
+#[test]
+fn undo_of_a_move_does_not_take_a_view_on_another_section_to_it() {
+    let mut session = EditorSession::open(DOC.into(), None).unwrap();
+    on(&mut session, DOC, "Beta");
+    session.move_focused_up().unwrap(); // Beta, Alpha, Gamma
+    let after_move = session.source().to_string();
+    on(&mut session, &after_move, "Gamma");
+    let before = session.view_mode();
+    session.undo().unwrap(); // Alpha, Beta, Gamma: Gamma is where it was
+    assert_eq!(
+        session.view_mode(),
+        before,
+        "the view's own id is left alone"
+    );
+    assert_eq!(shown(&session).as_deref(), Some("Gamma"));
+}

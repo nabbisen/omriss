@@ -24,6 +24,18 @@ pub struct EditRecord {
     pub new_text: String,
     pub revision_before: DocumentRevision,
     pub revision_after: DocumentRevision,
+    /// For a move or a level change: where the heading of the section acted on started before the
+    /// edit and starts after it (RFC-090 §18), so that undoing and redoing it can say where the
+    /// section is. `None` for every other edit.
+    pub section: Option<SectionMoved>,
+}
+
+/// Where the heading of a section started, before an edit and after it, each in the coordinates of
+/// its own text (RFC-090 §18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SectionMoved {
+    pub before: usize,
+    pub after: usize,
 }
 
 /// Undo/redo stacks over [`EditRecord`]s.

@@ -50,7 +50,7 @@ mod tests;
 // ── Public API ──────────────────────────────────────────────────────────────
 pub use doc::document::{Document, FocusSnapshot, OutlineItem};
 pub use doc::edit::{EditResult, ReplaceSectionBody};
-pub use doc::history::{DEFAULT_HISTORY_CAPACITY, EditHistory, EditRecord};
+pub use doc::history::{DEFAULT_HISTORY_CAPACITY, EditHistory, EditRecord, SectionMoved};
 pub use doc::preview::{
     ImageDestination, Preview, RemoteImages, document_html, image_destination, section_html,
     section_preview,
