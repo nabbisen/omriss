@@ -123,7 +123,7 @@ job. A press that succeeded and changed nothing is the failure worth catching.
 | `gui_press ROLE NAME` | invokes a node's default action through AT-SPI |
 | `gui_focus_node ROLE NAME` | moves focus to a node through AT-SPI and asserts it arrived |
 | `gui_type_into ROLE NAME TEXT` | replaces a field's content and asserts the text landed |
-| `gui_key KEYS…` | sends keys to this run's window after verifying it has focus |
+| `gui_key KEYS…` | sends keys to this run's window after verifying it has focus; a modifier (and the Shift a capital needs) is set through XKB, see the first trap below |
 | `gui_focused`, `gui_focused_is ROLE NAME`, `gui_focused_within ROLE NAME`, `gui_focused_none` | which node holds focus: prints `[role] 'name'`, nothing when none; asserts "exactly this one", "exactly one, inside that dialog or menu", and "none" |
 | `gui_tree`, `gui_tree_has TEXT` | the accessible tree, and a fixed-string search in it |
 | `gui_text ROLE NAME`, `gui_text_contains ROLE NAME TEXT` | a node's full text |
@@ -201,6 +201,16 @@ reaches the dialog through the command-line path, the same one RFC-063 added.
 
 ## Known traps
 
+- **Since Xwayland 26.1.0 (2026-12-18) a modifier press injected through XTEST does nothing**: `xdotool key
+  ctrl+p` arrives as a `p`, and `xdotool key A` as an `a`, so every chord failed and every capital came out
+  small. `gui_key` therefore locks the modifiers a chord needs with `XkbLockModifiers` (`xmods.py`),
+  sends the key, and unlocks them. **A script that calls `xdotool key` itself for a chord gets the old
+  failure: use `gui_key`** (or `gui__xkey -` for the window that has the focus, as the file chooser does).
+  The first launch of a run with a document **checks it**: Ctrl+P must open Quick Actions, and if it does
+  not the run stops at once with "the harness cannot send Ctrl on this display", and never as a failure
+  of omriss. **The check's red proof is the plain path: `OMRISS_GUI_MODS=xtest bash scripts/gui/regress-commands.sh`
+  stops with that sentence on an Xwayland that has the fault.** The check is skipped when
+  `OMRISS_GUI_READY` is set (Ctrl+P is then not Quick Actions), and in `session` mode, which uses `wtype`.
 - **`xdotool key` with several keys types at 12 ms between them, faster than the application
   keeps up with, and characters are lost.** Measured on a release build (2026-12-03, 25 bursts of
   `Z Q X` into a section's text area): at the default 12 ms, 3 and 4 of 75 letters were lost;

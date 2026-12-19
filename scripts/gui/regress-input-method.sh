@@ -45,7 +45,7 @@ section() { # a sentence at the start of a section: caret before the text alread
 
 save-composing() { # Ctrl+S while a word is composed, then the word is finished
   start c.md "$BODY"; gui_focus_node entry 'Edit section text'; gui_key ctrl+End; sleep 0.5
-  word nihonn; sleep 0.5; gui_focus_window; DISPLAY=$OMRISS_GUI_DISPLAY xdotool key ctrl+s; sleep 1.5
+  word nihonn; sleep 0.5; gui_focus_window; gui__xkey - ctrl+s; sleep 1.5
   # What Ctrl+S does here is the input method's to decide (Mozc may keep it); either way
   # nothing may be lost or doubled by it. Reported, not asserted.
   gui_log "the file after Ctrl+S, still composing: $(gui_bytes "$file")"

@@ -128,6 +128,7 @@ gui_init() {
   mkdir -p "$OMRISS_GUI_WORK"/xdg/config "$OMRISS_GUI_WORK"/xdg/state \
            "$OMRISS_GUI_WORK"/xdg/cache "$OMRISS_GUI_WORK"/xdg/data "$OMRISS_GUI_EVIDENCE"
   trap 'gui__cleanup' EXIT
+  rm -f "$OMRISS_GUI_WORK/.ctrl-checked"
   if gui__private; then gui__private_start; fi
   # What marks a process as this run's in a core dump's record: it was started with this.
   GUI__STARTED=$(date +%s)
@@ -297,6 +298,7 @@ gui_launch() {
     gui_focus_window
   fi
   gui_log "launched: zero instances before, pid $GUI_PID, window ${GUI_NIRI_ID:-$GUI_X_WINDOW}"
+  [ -z "$file" ] || gui__check_ctrl
 }
 
 gui__stop_ours() {
@@ -408,7 +410,7 @@ gui_choose_file() {
   sleep 1
   if gui__private; then
     DISPLAY=$OMRISS_GUI_DISPLAY xdotool windowfocus --sync "$chooser"
-    DISPLAY=$OMRISS_GUI_DISPLAY xdotool key ctrl+l; sleep 0.7
+    gui__xkey - ctrl+l; sleep 0.7
     DISPLAY=$OMRISS_GUI_DISPLAY xdotool type --delay 40 -- "$path"; sleep 0.7
   else
     wtype -M ctrl l -m ctrl; sleep 0.7
@@ -489,11 +491,78 @@ gui_focus_node() {
   gui_wait_until "$1 '$2' has focus" gui__node_focused "$1" "$2"
 }
 
+# gui__xkey TARGET [OPTIONS] KEY... — xdotool key names to TARGET (a window id, or - for the window that
+# has the focus). A chord with a modifier gets it from XKB, not from the press xdotool injects: since
+# Xwayland 26.1.0 an injected Control press no longer changes the server's modifier state, so Ctrl+P
+# arrived as a P (RFC-081 §12.5). The modifiers are locked around the key and released after it, and a
+# failed key never leaves one locked. OMRISS_GUI_MODS=xtest sends the plain way: the self-check's red proof.
+gui__xkey() {
+  local target=$1; shift
+  local to=()
+  [ "$target" = - ] || to=(--window "$target")
+  if ! gui__private || [ "${OMRISS_GUI_MODS:-xkb}" = xtest ]; then
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool key "${to[@]}" "$@"
+    return
+  fi
+  local opts=() plain=() k mask rc=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --delay|--repeat|--repeat-delay) opts+=("$1" "$2"); shift 2 ;;
+      --*) opts+=("$1"); shift ;;
+      *) break ;;
+    esac
+  done
+  for k in "$@"; do
+    mask=$(DISPLAY=$OMRISS_GUI_DISPLAY python3 -I "$GUI_DIR/xmods.py" mask "$k") || return 1
+    if [ "$mask" = 0 ]; then plain+=("$k"); continue; fi
+    # What is waiting goes first, in order.
+    if [ "${#plain[@]}" -gt 0 ]; then
+      DISPLAY=$OMRISS_GUI_DISPLAY xdotool key "${to[@]}" "${opts[@]}" "${plain[@]}" || rc=$?
+      plain=()
+    fi
+    DISPLAY=$OMRISS_GUI_DISPLAY python3 -I "$GUI_DIR/xmods.py" lock "$mask" || return 1
+    sleep 0.1
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool key "${to[@]}" "${opts[@]}" "$k" || rc=$?
+    sleep 0.1
+    DISPLAY=$OMRISS_GUI_DISPLAY python3 -I "$GUI_DIR/xmods.py" unlock "$mask" || rc=$?
+  done
+  if [ "${#plain[@]}" -gt 0 ]; then
+    DISPLAY=$OMRISS_GUI_DISPLAY xdotool key "${to[@]}" "${opts[@]}" "${plain[@]}" || rc=$?
+  fi
+  return "$rc"
+}
+
 # gui_key KEY... — xdotool key names, e.g. `gui_key ctrl+s`.
 gui_key() {
   gui_require_input
   gui_focus_window
-  DISPLAY=$OMRISS_GUI_DISPLAY xdotool key --window "$GUI_X_WINDOW" "$@"
+  gui__xkey "$GUI_X_WINDOW" "$@"
+}
+
+# The tree was read, it is this application's (the toolbar's Save button is in it), and Quick Actions is not.
+gui__quick_actions_closed() {
+  local t; t=$(gui_tree 2>/dev/null) || return 1
+  grep -qF -- "[button] 'Save" <<<"$t" && ! grep -qF -- "[dialog] 'Quick Actions" <<<"$t"
+}
+
+# The harness can send Ctrl on this display (RFC-081 §12.5): Ctrl+P opens Quick Actions. A run that cannot
+# fails here, at once, with the words below, and never as a failure of omriss. Once a run, after its first
+# launch of a document; not where Ctrl+P is not Quick Actions (a modal dialog at the start).
+gui__check_ctrl() {
+  gui__private || return 0
+  [ -z "${OMRISS_GUI_READY:-}" ] || return 0
+  [ ! -e "$OMRISS_GUI_WORK/.ctrl-checked" ] || return 0
+  : >"$OMRISS_GUI_WORK/.ctrl-checked"
+  gui_key ctrl+p
+  local deadline=$((SECONDS + 4))
+  until gui_tree_has "[dialog] 'Quick Actions"; do
+    [ "$SECONDS" -lt "$deadline" ] \
+      || gui_abort "the harness cannot send Ctrl on this display: Ctrl+P did not open Quick Actions (Xwayland 26.1.0 and later ignore an injected Control press; scripts/gui/xmods.py sets it through XKB, RFC-081 §12.5)"
+    sleep 0.2
+  done
+  gui_key Escape
+  gui_wait_until "Quick Actions is closed again" gui__quick_actions_closed
+  gui_log "ok: the harness sends Ctrl (Ctrl+P opened Quick Actions)"
 }
 
 # gui_type_into ROLE NAME_PREFIX TEXT — replace the field's content with TEXT
@@ -504,7 +573,7 @@ gui_type_into() {
   gui_require_input
   gui_focus_node "$role" "$name"
   gui_focus_window
-  DISPLAY=$OMRISS_GUI_DISPLAY xdotool key --window "$GUI_X_WINDOW" ctrl+a
+  gui__xkey "$GUI_X_WINDOW" ctrl+a
   DISPLAY=$OMRISS_GUI_DISPLAY xdotool type --window "$GUI_X_WINDOW" --delay 40 -- "$text"
   gui_wait_until "typed text reached $role '$name'" gui_text_contains "$role" "$name" "$text"
 }
