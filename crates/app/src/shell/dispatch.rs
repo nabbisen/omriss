@@ -8,8 +8,11 @@
 //! Separated here to keep `app.rs` under the 500-ELOC guideline.
 
 use dioxus::prelude::*;
+use omriss_components::AreaWanted;
 use omriss_ui::i18n::t_args;
-use omriss_ui::{Command, Situation, StatsUnit, ViewMode, refusal};
+use omriss_ui::{Command, Situation, StatsUnit, TextSize, ViewMode, refusal};
+
+use crate::shell::settings_dialog::set_text_size;
 
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
 use crate::shell::app_ctx::{
@@ -69,7 +72,8 @@ pub(crate) fn dispatch(command: Command, mut ctx: AppCtx) {
     let situation = Situation::of(
         &ctx.session.read(),
         draft_sync::is_pending(&ctx.session, &ctx.draft),
-    );
+    )
+    .with_text_size(*ctx.text_size.read());
     if let Some(why) = refusal(command, &situation) {
         ctx.status.set(why.into());
         return;
@@ -102,6 +106,27 @@ pub(crate) fn dispatch(command: Command, mut ctx: AppCtx) {
             }
             palette_open.set(open);
         }
+        // F1: the same list, at the keys that work where the user is (RFC-081 §12.1).
+        Command::Help => {
+            ctx.palette_start.set(PaletteStart::KeysHere);
+            let mut palette_open = ctx.palette_open;
+            palette_open.set(true);
+        }
+        // Moving between the parts of the window. The focus script does it: Rust only says where (§11.1.4).
+        Command::GoToToolbar => go_to(ctx, AreaWanted::Toolbar),
+        Command::GoToWriting => go_to(ctx, AreaWanted::Writing),
+        Command::NextArea => go_to(ctx, AreaWanted::Next),
+        Command::PreviousArea => go_to(ctx, AreaWanted::Previous),
+        // A hidden map is shown first, and stays shown: choosing "Go to" never hides anything.
+        Command::GoToMap => {
+            if !*ctx.map_visible.read() {
+                toggle_document_map(ctx);
+            }
+            go_to(ctx, AreaWanted::Map);
+        }
+        Command::LargerText => step_text_size(ctx, TextSize::larger),
+        Command::SmallerText => step_text_size(ctx, TextSize::smaller),
+        Command::NormalText => step_text_size(ctx, |_| Some(TextSize::NORMAL)),
         // Every key, grouped by where it works: Quick Actions, opened at that list (RFC-081 §3.3a).
         Command::KeyboardShortcuts => {
             ctx.palette_start.set(PaletteStart::AllKeys);
@@ -118,6 +143,29 @@ pub(crate) fn dispatch(command: Command, mut ctx: AppCtx) {
         Command::PreviousCard => overview(ctx, OverviewKey::Previous),
         Command::NextCard => overview(ctx, OverviewKey::Next),
     }
+}
+
+/// Asks the focus script to send the keyboard to a part of the window.
+fn go_to(mut ctx: AppCtx, wanted: AreaWanted) {
+    let request = *ctx.area_request.peek();
+    ctx.area_request.set(request.asking(wanted));
+}
+
+/// One step of the text sizes RFC-080 offers, and the status line says the size now (RFC-081 §12.1). The check
+/// before the dispatcher has already refused a step past either end, with the sentence that says so.
+fn step_text_size(mut ctx: AppCtx, step: fn(TextSize) -> Option<TextSize>) {
+    let Some(size) = step(*ctx.text_size.read()) else {
+        return;
+    };
+    set_text_size(ctx, size);
+    let lang = *ctx.locale.read();
+    let name = t_args(lang, size.name_key(), &[]);
+    let message = t_args(
+        lang,
+        "status.text_size",
+        &[("name", &name), ("percent", &size.percent().to_string())],
+    );
+    ctx.status.set(message);
 }
 
 /// Zooms out one level, from a section. In the plain file text it leaves it, as Esc does, so Quick

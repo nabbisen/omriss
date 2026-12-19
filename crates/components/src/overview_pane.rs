@@ -9,7 +9,7 @@ use omriss_ui::i18n::{Locale, t, t_args};
 
 use crate::draft_sync::open_node;
 use crate::focused_content_pane::structured::kind_label;
-use crate::overview_keys::{act_on_overview, overview_key_of};
+use crate::overview_keys::{OverviewKey, act_on_overview, card_key_of};
 
 #[component]
 pub fn OverviewPane(
@@ -25,9 +25,11 @@ pub fn OverviewPane(
     let lang = *locale.read();
     let items = session.read().current_children();
     let sel = *selected_card.read();
+    // How many times Up or Down moved the highlight from a card: each is one move of the keyboard with it.
+    let mut moves = use_signal(|| 0u32);
 
     rsx! {
-        main { class: "main-pane", "aria-label": t(lang, "focused_content.title"),
+        main { class: "main-pane", "aria-label": t(lang, "focused_content.title"), "data-focus-area": "writing",
             if items.is_empty() {
                 p { class: "outline-empty", {t(lang, "outline.empty")} }
                 p { class: "outline-hint", {t(lang, "outline.no-headings.hint")} }
@@ -37,8 +39,15 @@ pub fn OverviewPane(
                     // The cards' own keys (RFC-087 §9.4). Like all of the overview's keys
                     // they end at `OverviewKeysEndHere`, so the root does not act again.
                     onkeydown: move |event| {
-                        if let Some(key) = overview_key_of(&event.data()) {
+                        if let Some(key) = card_key_of(&event.data()) {
+                            // Space on a card is not the page's to scroll with.
+                            event.prevent_default();
                             act_on_overview(key, session, draft, status, selected_card);
+                            // The keyboard goes with the highlight (RFC-081 §3.6): the card now selected takes it.
+                            if matches!(key, OverviewKey::Previous | OverviewKey::Next) {
+                                let next = *moves.peek() + 1;
+                                moves.set(next);
+                            }
                         }
                     },
                     for (idx , item) in items.iter().enumerate() {
@@ -74,6 +83,10 @@ pub fn OverviewPane(
                                     key: "{id.0}",
                                     role: "button",
                                     tabindex: if is_selected { "0" } else { "-1" },
+                                    // Once for each press of Up or Down, on the card that press selected
+                                    // (`focus.rs`). Not before the first: a card is not given the keyboard
+                                    // for being shown.
+                                    "data-focus-take": if is_selected && *moves.read() > 0 { "card-{moves}" },
                                     class: if is_selected {
                                         "overview-card overview-card--selected"
                                     } else {

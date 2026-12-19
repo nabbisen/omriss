@@ -10,7 +10,8 @@ use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    Command, Platform, Situation, document_map_title_key, listed_commands, shortcut_label,
+    Command, Platform, Situation, all_labels, document_map_title_key, listed_commands,
+    shortcut_label,
 };
 
 use crate::command_palette::{CommandPalette, PaletteStart};
@@ -32,6 +33,9 @@ const EVERYTHING_CAN_RUN: Situation = Situation {
     can_redo: true,
     can_go_back: true,
     can_go_forward: true,
+    can_larger_text: true,
+    can_smaller_text: true,
+    can_normal_text: true,
 };
 
 /// The welcome page: no document is open and nothing has been done.
@@ -43,6 +47,9 @@ const WELCOME: Situation = Situation {
     can_redo: false,
     can_go_back: false,
     can_go_forward: false,
+    can_larger_text: true,
+    can_smaller_text: true,
+    can_normal_text: true,
 };
 
 fn palette() -> Element {
@@ -382,4 +389,41 @@ fn choosing_all_keyboard_shortcuts_shows_the_keys_in_place() {
     );
     assert!(texts(&dom).contains("Everywhere"));
     assert!(rows(&dom).is_empty());
+}
+
+/// A command with two keys shows both (Redo has Ctrl+Y and Ctrl+Shift+Z), each as written in the table.
+#[test]
+fn a_row_shows_every_key_its_command_has() {
+    let dom = mounted();
+    let redo = rows(&dom)
+        .into_iter()
+        .find(|r| r.text.contains("Redo"))
+        .expect("Redo");
+    let labels = all_labels(Command::Redo, Platform::current());
+    assert!(labels.len() >= 2, "{labels:?}");
+    for label in labels {
+        assert!(redo.text.contains(&label), "{}: {label}", redo.text);
+    }
+}
+
+/// "Go to ..." and the text size are always listed, with words, and the steps past the ends are disabled with the
+/// reason (RFC-081 §11.1.4, §12.1).
+#[test]
+fn the_ways_between_the_areas_and_the_text_sizes_are_always_listed() {
+    let dom = mounted();
+    let shown: String = rows(&dom).iter().map(|r| format!("{}\n", r.text)).collect();
+    for want in [
+        "Go to the toolbar",
+        "Go to the Document Map",
+        "Go to the Writing Area",
+        "Next area",
+        "Previous area",
+        "Larger text",
+        "Smaller text",
+        "Normal text size",
+        "F6",
+        "Ctrl++",
+    ] {
+        assert!(shown.contains(want), "{want} in {shown}");
+    }
 }

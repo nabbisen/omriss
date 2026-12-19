@@ -96,6 +96,26 @@ commands! {
     Settings => ("app.settings", "menu.settings", "palette.desc.app.settings", true);
     /// Show every keyboard shortcut, grouped by area (RFC-081 §3.3a, §11.1): a reference inside Quick Actions.
     KeyboardShortcuts => ("help.keys", "palette.keys.title", "palette.desc.help.keys", true);
+    /// Help: Quick Actions, opened at "Keys here" (F1, RFC-081 §12.1).
+    Help => ("help.here", "palette.help.title", "palette.desc.help.here", true);
+    /// The next part of the window: the toolbar, the Document Map (if shown), the Writing Area, the preview (if
+    /// open), and round (F6, RFC-081 §12.1).
+    NextArea => ("nav.next_area", "nav.next_area", "palette.desc.nav.next_area", true);
+    /// The part before it (Shift+F6).
+    PreviousArea => ("nav.previous_area", "nav.previous_area", "palette.desc.nav.previous_area", true);
+    /// Put the keyboard on the toolbar. Works from anywhere but a dialog (RFC-081 §11.1.4).
+    GoToToolbar => ("nav.go_toolbar", "nav.go_toolbar", "palette.desc.nav.go_toolbar", true);
+    /// Put the keyboard on the Document Map's current section. **Shows a hidden map** first, and does not hide it
+    /// again (RFC-081 §11.1.4).
+    GoToMap => ("nav.go_map", "nav.go_map", "palette.desc.nav.go_map", true);
+    /// Put the keyboard in the Writing Area. Works from anywhere but a dialog.
+    GoToWriting => ("nav.go_writing", "nav.go_writing", "palette.desc.nav.go_writing", true);
+    /// One size larger, of the sizes RFC-080 offers (Ctrl++, RFC-081 §12.1).
+    LargerText => ("view.text_larger", "view.text_larger", "palette.desc.view.text_larger", true);
+    /// One size smaller (Ctrl+-).
+    SmallerText => ("view.text_smaller", "view.text_smaller", "palette.desc.view.text_smaller", true);
+    /// The normal size (Ctrl+0).
+    NormalText => ("view.text_normal", "view.text_normal", "palette.desc.view.text_normal", true);
     /// Open or close Quick Actions. Not listed in Quick Actions: choosing it there can
     /// do nothing useful (RFC-081 §8.4). Its key stays.
     QuickActions => ("palette.open", "palette.title", "", false);
@@ -174,7 +194,6 @@ pub fn filter_commands(
             title.contains(&q)
                 || description.contains(&q)
                 || id.contains(&q)
-                || keys.contains(&q)
                 || keys.contains(&as_key)
         })
         .copied()

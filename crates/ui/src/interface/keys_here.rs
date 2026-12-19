@@ -54,6 +54,7 @@ impl Area {
             Area::Overview => &[
                 ("\u{2191} \u{2193}", "palette.key.overview.select"),
                 ("Enter", "palette.key.overview.open"),
+                ("Space", "palette.key.overview.space"),
             ],
             Area::Map => &[
                 ("\u{2191} \u{2193}", "palette.key.map.move"),

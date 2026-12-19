@@ -39,6 +39,7 @@ pub fn PreviewPane(
         div {
             class: "preview-pane",
             "data-focus-scope": "panel",
+            "data-focus-area": "preview",
             role: "region",
             "aria-label": t(lang, "editor.preview"),
             div { class: "preview-header",

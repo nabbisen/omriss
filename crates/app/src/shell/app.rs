@@ -89,6 +89,7 @@ pub fn App() -> Element {
     let palette_open = use_signal(|| false);
     // What Quick Actions opens at: its list, "Keys here", or every key (RFC-081 §3.3, §12.1).
     let palette_start = use_signal(omriss_components::PaletteStart::default);
+    let area_request = use_signal(omriss_components::AreaRequest::default);
     let preview_open = use_signal(|| false);
     let structure_request: Signal<Option<StructureRequest>> = use_signal(|| None);
 
@@ -105,6 +106,7 @@ pub fn App() -> Element {
         search_epoch,
         palette_open,
         palette_start,
+        area_request,
         preview_open,
         settings,
         notices,
@@ -230,12 +232,22 @@ pub fn App() -> Element {
                 po.set(false);
                 return;
             }
+            // F1 inside Quick Actions shows the keys that work where the user is.
+            if keyboard::interpret(&event.data()) == Some(Command::Help) {
+                event.stop_propagation();
+                event.prevent_default();
+                dispatch(Command::Help, ctx);
+            }
             return;
         }
 
         let Some(cmd) = keyboard::interpret(&event.data()) else {
             return;
         };
+        // The browser's own meaning of these keys (help, a page zoom the interface does not have) is not wanted.
+        if omriss_ui::is_taken_from_the_page(cmd) {
+            event.prevent_default();
+        }
         let cmd = command_for_key(cmd, *search_open.read(), session.read().is_raw());
         dispatch(cmd, ctx);
     });
@@ -292,6 +304,8 @@ pub fn App() -> Element {
         div {
             class: if wrap { "app" } else { "app no-wrap" },
             tabindex: 0,
+            // The focus script sends the keyboard where this says, once for each new request.
+            "data-focus-go": area_request.read().attribute(),
             onkeydown: move |event| on_keydown.call(event),
 
             // Everything under the root goes in here: the overview's Enter and arrow keys
@@ -403,7 +417,8 @@ pub fn App() -> Element {
                         situation: Situation::of(
                             &session.read(),
                             draft_sync::is_pending(&session, &draft),
-                        ),
+                        )
+                        .with_text_size(*text_size.read()),
                         search_open: *search_open.read(),
                         start: *palette_start.read(),
                         on_close: move |()| { let mut po = palette_open; po.set(false); },

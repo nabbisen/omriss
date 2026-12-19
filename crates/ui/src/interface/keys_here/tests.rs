@@ -10,6 +10,9 @@ fn situation(document_open: bool, focused: bool, raw: bool) -> Situation {
         can_redo: false,
         can_go_back: false,
         can_go_forward: false,
+        can_larger_text: true,
+        can_smaller_text: true,
+        can_normal_text: true,
     }
 }
 

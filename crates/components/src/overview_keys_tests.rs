@@ -373,3 +373,86 @@ fn the_wrapper_is_an_ordinary_box() {
         .collect();
     assert!(!rules.replace(' ', "").contains("display:contents"));
 }
+
+// ── RFC-081 §3.6: the keyboard goes with the highlight, and Space on a card is Enter ──
+
+/// The card that asks for the keyboard (`data-focus-take`, `focus.rs`), if one does.
+fn card_taking_focus(dom: &VirtualDom) -> Option<(usize, String)> {
+    with_class(dom, "overview-card")
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| c.attr("data-focus-take").map(|n| (i, n.to_string())))
+}
+
+#[test]
+fn after_up_or_down_the_keyboard_goes_to_the_card_now_selected() {
+    let mut dom = mounted();
+    // A card is not given the keyboard for being shown.
+    assert_eq!(card_taking_focus(&dom), None);
+    let mut asked = Vec::new();
+    for (code, now) in [
+        (Code::ArrowDown, 1),
+        (Code::ArrowDown, 2),
+        (Code::ArrowUp, 1),
+        (Code::ArrowDown, 2),
+    ] {
+        let on = cards(&dom)[selected(&mut dom)];
+        press(&mut dom, on, code);
+        assert_eq!(selected(&mut dom), now);
+        let (card, n) = card_taking_focus(&dom).expect("the selected card asks for the keyboard");
+        assert_eq!(
+            card, now,
+            "{code:?}: the card that asks is the selected one"
+        );
+        assert!(
+            !asked.contains(&n),
+            "{code:?}: each move is a new request, {n} was asked"
+        );
+        asked.push(n);
+    }
+    // The page's script gives the keyboard once for each new request, and only to what asks.
+    assert!(include_str!("focus.rs").contains("const take = (el) =>"));
+}
+
+#[test]
+fn space_on_a_card_does_what_enter_does_and_does_not_scroll_the_page() {
+    let mut dom = mounted();
+    let second = cards(&dom)[1];
+    press(&mut dom, second, Code::ArrowDown);
+    let on = cards(&dom)[selected(&mut dom)];
+    let page_may_scroll = press(&mut dom, on, Code::Space);
+    assert!(!page_may_scroll, "the page's own Space is not wanted");
+    assert!(
+        !in_overview(&mut dom),
+        "Space on a card opens it, as Enter does"
+    );
+    assert_eq!(
+        open_title(&dom).as_deref(),
+        Some("Two"),
+        "the card Down selected"
+    );
+}
+
+#[test]
+fn space_with_another_key_held_is_not_enter() {
+    let mut dom = mounted();
+    let card = cards(&dom)[0];
+    for held in [Modifiers::CONTROL, Modifiers::ALT, Modifiers::SHIFT] {
+        send(&mut dom, card, Code::Space, held);
+        assert!(in_overview(&mut dom), "{held:?}+Space opened a card");
+    }
+}
+
+/// Space elsewhere in the overview (a button of the toolbar) is that button's, never a card's: the cards' handler is
+/// the cards', and the root does not take it.
+#[test]
+fn space_on_a_button_opens_no_card() {
+    let mut dom = mounted();
+    let button = with_class(&dom, "toolbar-icon-btn")
+        .first()
+        .and_then(|b| b.id)
+        .expect("a toolbar button");
+    let page_may_act = press(&mut dom, button, Code::Space);
+    assert!(page_may_act, "the button's own Space is left alone");
+    assert!(in_overview(&mut dom));
+}

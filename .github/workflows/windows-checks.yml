@@ -28,6 +28,10 @@ on:
         default: '3'
   workflow_dispatch:
     inputs:
+      key-study:
+        description: 'true: also run the key study (RFC-081 12.4), which takes about 12 minutes and is only a record'
+        type: string
+        default: 'false'
       binary-ref:
         description: 'Git ref whose omriss.exe is built here and checked (e.g. 0.18.0); empty: the ref this runs from'
         type: string
@@ -281,10 +285,12 @@ jobs:
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/quickactions -Items quickactions
 
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
-      # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control.
-      - name: Z undoes and Y redoes on every layout
+      # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control. And the keys
+      # the study decided (§12.1: F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five layouts, each
+      # judged: a layout where one of the text size set fails means none of the three is bound.
+      - name: Z undoes and Y redoes, and the keys the study decided, on every layout
         if: ${{ !cancelled() }}
-        timeout-minutes: 15
+        timeout-minutes: 30
         shell: powershell
         env:
           EXE: ${{ steps.exe.outputs.path }}
@@ -306,7 +312,7 @@ jobs:
       # The key study (RFC-081 §11.3): what the page is told of each candidate and each existing key, in five
       # layouts, with Sticky Keys, and with the Japanese input method idle and composing. Recorded, not judged.
       - name: The key study
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.key-study == 'true' }}
         timeout-minutes: 45
         shell: powershell
         env:

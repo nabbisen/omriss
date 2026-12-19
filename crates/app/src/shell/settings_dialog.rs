@@ -102,7 +102,7 @@ fn set_language(mut ctx: AppCtx, choice: LanguageChoice) {
 }
 
 /// The size of the text: used now (the page follows the signal), and remembered.
-fn set_text_size(mut ctx: AppCtx, size: TextSize) {
+pub(crate) fn set_text_size(mut ctx: AppCtx, size: TextSize) {
     ctx.text_size.set(size);
     change_settings(ctx, SettingChange::TextSize(size));
 }

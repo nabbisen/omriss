@@ -306,6 +306,7 @@ pub fn DocumentMapPane(
         aside {
             class: "document-map-pane",
             "aria-label": t(lang, "aria.document_map"),
+            "data-focus-area": "map",
             // On the pane, not on the tree: the pane is added only when the map is shown,
             // while the tree is also added when an empty map gets its first section, which
             // must not move focus.
@@ -403,6 +404,12 @@ pub fn DocumentMapPane(
                     "data-focus-reveal": ".dx-swdir-row--selected",
                     onkeydown: move |evt| {
                         use dioxus_swdir_tree::TreeKey;
+                        // The tree's keys are the tree's alone (RFC-081 §3.6): a key it acts on stops here, so the
+                        // application's own meaning of it (Esc is "up one level") does not also happen, and a key with
+                        // Alt or Meta held is the application's (Alt+Left is Back), never the tree's.
+                        if evt.modifiers().alt() || evt.modifiers().meta() {
+                            return;
+                        }
                         let tree_key = match evt.key() {
                             Key::ArrowUp => TreeKey::Up,
                             Key::ArrowDown => TreeKey::Down,
@@ -425,6 +432,7 @@ pub fn DocumentMapPane(
                         };
                         if let Some(ev) = event {
                             evt.prevent_default();
+                            evt.stop_propagation();
                             on_event(ev);
                         }
                     },

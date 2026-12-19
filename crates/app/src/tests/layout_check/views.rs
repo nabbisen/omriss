@@ -224,6 +224,13 @@ pub(super) fn views() -> Vec<View> {
             Markdown,
             &[Command::Search, Command::QuickActions],
         ),
+        // The Document Map hidden: Keys here has no map to speak of, and a key that shows it.
+        steps_view(
+            "quick-actions-map-hidden",
+            "palette-list",
+            Markdown,
+            &[Command::ToggleDocumentMap, Command::QuickActions],
+        ),
         steps_view(
             "quick-actions-keys",
             "palette-list",

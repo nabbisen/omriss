@@ -10,12 +10,15 @@ fn situation(bits: u32) -> Situation {
         can_redo: bits & 16 != 0,
         can_go_back: bits & 32 != 0,
         can_go_forward: bits & 64 != 0,
+        can_larger_text: bits & 128 != 0,
+        can_smaller_text: bits & 256 != 0,
+        can_normal_text: bits & 512 != 0,
     }
 }
 
 /// Every situation the fields can make, impossible ones too: the check must have an answer for each.
 fn every_situation() -> impl Iterator<Item = Situation> {
-    (0..128).map(situation)
+    (0..1024).map(situation)
 }
 
 /// Each reason is words in both languages, a sentence the user can act on, and never a blame.
@@ -29,7 +32,7 @@ fn every_reason_is_a_sentence_in_both_languages_and_blames_no_one() {
             }
         }
     }
-    assert_eq!(seen.len(), 7, "{seen:?}");
+    assert_eq!(seen.len(), 10, "{seen:?}");
     for key in seen {
         for locale in [Locale::En, Locale::Ja] {
             let said = t(locale, key);
@@ -55,6 +58,12 @@ fn can_run(command: Command, s: &Situation) -> bool {
         | Command::ToggleDocumentMap
         | Command::DocumentStatistics => s.document_open,
         Command::TogglePreview => s.document_open && s.focused && !s.raw,
+        Command::LargerText => s.can_larger_text,
+        Command::SmallerText => s.can_smaller_text,
+        Command::NormalText => s.can_normal_text,
+        Command::GoToMap | Command::GoToWriting | Command::NextArea | Command::PreviousArea => {
+            s.document_open
+        }
         Command::Open
         | Command::OpenRecent
         | Command::New
@@ -62,6 +71,8 @@ fn can_run(command: Command, s: &Situation) -> bool {
         | Command::SaveAs
         | Command::Settings
         | Command::KeyboardShortcuts
+        | Command::Help
+        | Command::GoToToolbar
         | Command::QuickActions
         | Command::CloseSearch
         | Command::OpenCard
@@ -134,4 +145,70 @@ fn typing_not_yet_applied_is_a_step_undo_can_take_back_and_ends_redo() {
     assert!(!typing.can_redo);
     assert!(refusal(Command::Undo, &idle).is_some());
     assert!(refusal(Command::Undo, &typing).is_none());
+}
+
+/// Typing not yet applied ends the redo history: Redo is refused while it is pending, even with something to redo.
+#[test]
+fn redo_is_refused_while_typing_is_pending_even_with_something_to_redo() {
+    let mut session = crate::EditorSession::open("# One\nbody\n".to_string(), None).unwrap();
+    session.settle_on_open();
+    let one = session.outline_items()[0].id;
+    let snapshot = session.focus(one).unwrap();
+    session
+        .commit_focused_body(&snapshot, "more words\n".to_string())
+        .unwrap();
+    session.undo().unwrap();
+    assert!(session.can_redo());
+    assert!(refusal(Command::Redo, &Situation::of(&session, false)).is_none());
+    assert_eq!(
+        refusal(Command::Redo, &Situation::of(&session, true)),
+        Some("palette.why.nothing_to_redo")
+    );
+}
+
+/// The text size's steps end where the offered sizes end, and the normal size is not offered when it is the one.
+#[test]
+fn the_text_steps_end_where_the_offered_sizes_end() {
+    let session = crate::EditorSession::open("# One\nbody\n".to_string(), None).unwrap();
+    let at = |percent| {
+        Situation::of(&session, false)
+            .with_text_size(crate::TextSize::from_percent(percent).unwrap())
+    };
+    assert_eq!(refusal(Command::LargerText, &at(100)), None);
+    assert_eq!(
+        refusal(Command::SmallerText, &at(100)),
+        Some("palette.why.smallest_text")
+    );
+    assert_eq!(
+        refusal(Command::NormalText, &at(100)),
+        Some("palette.why.normal_text")
+    );
+    assert_eq!(
+        refusal(Command::LargerText, &at(150)),
+        Some("palette.why.largest_text")
+    );
+    assert_eq!(refusal(Command::SmallerText, &at(150)), None);
+    assert_eq!(refusal(Command::NormalText, &at(150)), None);
+    assert_eq!(refusal(Command::LargerText, &at(125)), None);
+    assert_eq!(refusal(Command::SmallerText, &at(125)), None);
+}
+
+/// Moving between the parts of the window needs a document: with none there is only the toolbar.
+#[test]
+fn moving_between_areas_needs_a_document_except_to_the_toolbar() {
+    let welcome = situation(0);
+    for command in [
+        Command::GoToMap,
+        Command::GoToWriting,
+        Command::NextArea,
+        Command::PreviousArea,
+    ] {
+        assert_eq!(
+            refusal(command, &welcome),
+            Some("palette.why.no_document"),
+            "{command:?}"
+        );
+    }
+    assert_eq!(refusal(Command::GoToToolbar, &welcome), None);
+    assert_eq!(refusal(Command::Help, &welcome), None);
 }

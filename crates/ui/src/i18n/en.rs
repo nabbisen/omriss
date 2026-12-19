@@ -372,9 +372,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("nav.back", "Back"),
     ("nav.first_child", "First Child"),
     ("nav.forward", "Forward"),
+    ("nav.go_map", "Go to the Document Map"),
+    ("nav.go_toolbar", "Go to the toolbar"),
+    ("nav.go_writing", "Go to the Writing Area"),
+    ("nav.next_area", "Next area"),
     ("nav.next_sibling", "Next"),
     ("nav.parent", "Parent"),
     ("nav.prev_sibling", "Previous"),
+    ("nav.previous_area", "Previous area"),
     (
         "nav.stale_section",
         "Previous section no longer exists — navigated to nearest ancestor.",
@@ -424,6 +429,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Save the document to a file you choose.",
     ),
     (
+        "palette.desc.help.here",
+        "Open this list at the keys that work where you are.",
+    ),
+    (
         "palette.desc.help.keys",
         "See every keyboard shortcut, grouped by where it works.",
     ),
@@ -436,8 +445,28 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Go on to the section you came back from.",
     ),
     (
+        "palette.desc.nav.go_map",
+        "Show the Document Map if it is hidden, and put the cursor on the current section.",
+    ),
+    (
+        "palette.desc.nav.go_toolbar",
+        "Put the cursor on the toolbar.",
+    ),
+    (
+        "palette.desc.nav.go_writing",
+        "Put the cursor in the text you are writing.",
+    ),
+    (
+        "palette.desc.nav.next_area",
+        "Move to the next part of the window: the toolbar, the Document Map, the Writing Area.",
+    ),
+    (
         "palette.desc.nav.parent",
         "Leave this section for the one that holds it.",
+    ),
+    (
+        "palette.desc.nav.previous_area",
+        "Move to the previous part of the window.",
     ),
     (
         "palette.desc.search.open",
@@ -459,6 +488,18 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "palette.desc.view.stats",
         "Say in the status bar how many words and sections there are.",
     ),
+    (
+        "palette.desc.view.text_larger",
+        "Make the text one size larger.",
+    ),
+    (
+        "palette.desc.view.text_normal",
+        "Put the text back to the normal size.",
+    ),
+    (
+        "palette.desc.view.text_smaller",
+        "Make the text one size smaller.",
+    ),
     ("palette.disabled", "Not available now"),
     (
         "palette.footer",
@@ -470,6 +511,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.group.navigation", "Moving around"),
     ("palette.group.search", "Search"),
     ("palette.group.view", "View"),
+    ("palette.help.title", "Help"),
     ("palette.key.file_text.leave", "Leave the plain file text"),
     (
         "palette.key.map.ends",
@@ -486,6 +528,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Open the chosen card's section",
     ),
     ("palette.key.overview.select", "Choose a card"),
+    ("palette.key.overview.space", "Open the chosen card, as Enter does"),
     (
         "palette.key.search.again",
         "Put the cursor back in the search field",
@@ -507,7 +550,15 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.no_results", "No matching commands."),
     ("palette.placeholder", "Search actions\u{2026}"),
     ("palette.title", "Quick Actions"),
+    (
+        "palette.why.largest_text",
+        "This is already the largest text size.",
+    ),
     ("palette.why.no_document", "Open a file first."),
+    (
+        "palette.why.normal_text",
+        "The text is already at the normal size.",
+    ),
     ("palette.why.nothing_to_redo", "There is nothing to redo."),
     (
         "palette.why.nothing_to_undo",
@@ -524,6 +575,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "palette.why.preview_needs_section",
         "Open a section first: the preview shows one section.",
+    ),
+    (
+        "palette.why.smallest_text",
+        "This is already the smallest text size.",
     ),
     ("preview.remote.label", "Remote image not loaded"),
     ("preview.remote.load", "Load remote images"),
@@ -844,6 +899,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "That change altered this document's structure \u{2014} {count} sections are no longer headings.",
     ),
     ("status.structure_change.undo", "Press Ctrl+Z to undo."),
+    ("status.text_size", "Text size: {name} ({percent}%)"),
     ("status.unsaved", "Unsaved changes"),
     (
         "structure_error.internal_invariant_failed",
@@ -870,6 +926,9 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("view.hide_document_map", "Hide Document Map"),
     ("view.show_document_map", "Show Document Map"),
     ("view.stats", "Show Statistics"),
+    ("view.text_larger", "Larger text"),
+    ("view.text_normal", "Normal text size"),
+    ("view.text_smaller", "Smaller text"),
     (
         "welcome.hint",
         "Open or create a Markdown file to get started.",

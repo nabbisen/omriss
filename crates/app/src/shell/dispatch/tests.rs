@@ -35,6 +35,7 @@ fn host() -> Element {
         search_epoch: use_signal(|| 0),
         palette_open: use_signal(|| false),
         palette_start: use_signal(omriss_components::PaletteStart::default),
+        area_request: use_signal(omriss_components::AreaRequest::default),
         preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
         notices: use_signal(Vec::new),
@@ -161,6 +162,75 @@ fn every_command_changes_something_you_can_see() {
             "the next opening is at the actions again"
         );
         ran_it(Command::QuickActions);
+
+        // F1: Quick Actions, at the keys that work where the user is (RFC-081 §12.1).
+        let mut palette_open = ctx.palette_open;
+        palette_open.set(false);
+        ran_it(Command::Help);
+        assert!(*ctx.palette_open.peek(), "Help opens Quick Actions");
+        assert_eq!(
+            *ctx.palette_start.peek(),
+            omriss_components::PaletteStart::KeysHere
+        );
+        palette_open.set(false);
+
+        // Moving between the parts of the window: the dispatcher says where, once for each request.
+        let asked = |ctx: &AppCtx| ctx.area_request.peek().attribute();
+        assert_eq!(
+            asked(&ctx),
+            None,
+            "nothing is asked before the first request"
+        );
+        ran_it(Command::GoToToolbar);
+        let first = asked(&ctx).expect("a request");
+        assert!(first.starts_with("toolbar:"), "{first}");
+        ran_it(Command::GoToToolbar);
+        assert_ne!(
+            asked(&ctx),
+            Some(first),
+            "the same place asked again is a new request"
+        );
+        ran_it(Command::GoToWriting);
+        assert!(asked(&ctx).unwrap().starts_with("writing:"));
+        ran_it(Command::NextArea);
+        assert!(asked(&ctx).unwrap().starts_with("next:"));
+        ran_it(Command::PreviousArea);
+        assert!(asked(&ctx).unwrap().starts_with("previous:"));
+        // "Go to the Document Map" shows a hidden map, and does not hide a shown one.
+        ran_it(Command::GoToMap);
+        assert!(*ctx.map_visible.peek(), "a shown map stays shown");
+        assert!(asked(&ctx).unwrap().starts_with("map:"));
+        ran_it(Command::ToggleDocumentMap);
+        assert!(!*ctx.map_visible.peek());
+        ran_it(Command::GoToMap);
+        assert!(*ctx.map_visible.peek(), "a hidden map is shown first");
+        assert!(asked(&ctx).unwrap().starts_with("map:"));
+
+        // The text size, a step of the sizes RFC-080 offers; each press says the size now.
+        let percent = |ctx: &AppCtx| ctx.text_size.peek().percent();
+        assert_eq!(percent(&ctx), 100);
+        ran_it(Command::LargerText);
+        assert_eq!(percent(&ctx), 125);
+        assert_eq!(*ctx.status.peek(), "Text size: Large (125%)");
+        ran_it(Command::LargerText);
+        assert_eq!(percent(&ctx), 150);
+        assert_eq!(*ctx.status.peek(), "Text size: Extra large (150%)");
+        // Past the end: it stays, and says so.
+        ran_it(Command::LargerText);
+        assert_eq!(percent(&ctx), 150);
+        assert_eq!(*ctx.status.peek(), "palette.why.largest_text");
+        ran_it(Command::SmallerText);
+        assert_eq!(percent(&ctx), 125);
+        ran_it(Command::NormalText);
+        assert_eq!(percent(&ctx), 100);
+        assert_eq!(*ctx.status.peek(), "Text size: Normal (100%)");
+        ran_it(Command::SmallerText);
+        assert_eq!(percent(&ctx), 100);
+        assert_eq!(*ctx.status.peek(), "palette.why.smallest_text");
+        ran_it(Command::NormalText);
+        assert_eq!(*ctx.status.peek(), "palette.why.normal_text");
+        let mut status = ctx.status;
+        status.set(String::new());
 
         // Open recent (RFC-083 §15 item 6): the list opens, and closing it is Esc's.
         ran_it(Command::OpenRecent);

@@ -6,6 +6,7 @@
 //! refuse it, and each refusal is a sentence the user can act on, never silence (RFC-053).
 
 use super::commands::Command;
+use super::text_size::TextSize;
 use crate::editor::view_state::ViewMode;
 use crate::session::EditorSession;
 
@@ -22,6 +23,12 @@ pub struct Situation {
     pub can_redo: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    /// A larger text size is offered (RFC-081 §12.1).
+    pub can_larger_text: bool,
+    /// A smaller text size is offered.
+    pub can_smaller_text: bool,
+    /// The text size is not the normal one.
+    pub can_normal_text: bool,
 }
 
 impl Situation {
@@ -36,6 +43,21 @@ impl Situation {
             can_redo: session.can_redo() && !pending,
             can_go_back: session.can_go_back(),
             can_go_forward: session.can_go_forward(),
+            // Until the size is said: everything is possible.
+            can_larger_text: true,
+            can_smaller_text: true,
+            can_normal_text: true,
+        }
+    }
+
+    /// The same, at the text size now chosen: past either end of the offered sizes the step is not possible, and
+    /// the normal size is not asked for when it is already the one.
+    pub fn with_text_size(self, size: TextSize) -> Self {
+        Situation {
+            can_larger_text: size.larger().is_some(),
+            can_smaller_text: size.smaller().is_some(),
+            can_normal_text: size != TextSize::NORMAL,
+            ..self
         }
     }
 }
@@ -66,6 +88,15 @@ pub fn refusal(command: Command, situation: &Situation) -> Option<&'static str> 
         }
         Command::TogglePreview if !s.document_open => Some("palette.why.no_document"),
         Command::TogglePreview if !s.focused || s.raw => Some("palette.why.preview_needs_section"),
+        Command::LargerText if !s.can_larger_text => Some("palette.why.largest_text"),
+        Command::SmallerText if !s.can_smaller_text => Some("palette.why.smallest_text"),
+        Command::NormalText if !s.can_normal_text => Some("palette.why.normal_text"),
+        // Moving between areas needs the areas: with no document there is only the toolbar.
+        Command::GoToMap | Command::GoToWriting | Command::NextArea | Command::PreviousArea
+            if !s.document_open =>
+        {
+            Some("palette.why.no_document")
+        }
         _ => None,
     }
 }

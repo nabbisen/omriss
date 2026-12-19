@@ -505,9 +505,9 @@ fn quick_actions_offers_the_command_in_the_same_words() {
         .collect();
     assert_eq!(command.len(), 1);
     assert_eq!(
-        shortcut_label(TOGGLE_DOCUMENT_MAP, Platform::Other),
-        None,
-        "the key is RFC-081's to choose"
+        shortcut_label(TOGGLE_DOCUMENT_MAP, Platform::Other).as_deref(),
+        Some("F9"),
+        "the key RFC-081 §12.1 decided"
     );
 }
 

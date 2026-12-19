@@ -16,6 +16,8 @@
 //! | `data-focus-primary` | at most one per view: the view's primary surface, where focus falls back to |
 //! | `data-focus-claim` | on an element: when it is **added** to the page, focus goes to the `data-focus-claim-target` inside it, if it has one (RFC-087 §8.5) |
 //! | `data-focus-reveal` | on a claim target: a selector inside it, scrolled into view when the target takes focus |
+//! | `data-focus-area="NAME"` | a part of the window the keyboard can be sent to: `toolbar`, `map`, `writing`, `preview` (RFC-081 §11.1.4) |
+//! | `data-focus-go="WHERE:N"` | on the root: send the keyboard to `toolbar`, `map`, `writing`, or to the `next` / `previous` area, once for each new `N` ([`AreaRequest`]) |
 //!
 //! `autofocus` is not honoured by the WebView on its own (Task 019), which is
 //! why the script looks it up and focuses it. Shortcuts stay in Rust on
@@ -171,8 +173,62 @@ const FOCUS_SCRIPT: &str = r#"
     el.focus();
   };
 
+  // `data-focus-go="WHERE:N"` (RFC-081 §11.1.4, §12.1): the keyboard goes to a part of the window. The parts are
+  // the elements that say `data-focus-area`, so the ones not there (a hidden map, a preview not open) are not in
+  // the round. Never while a dialog or Quick Actions is open: they keep the keyboard until they close.
+  const AREAS = ['toolbar', 'map', 'writing', 'preview'];
+  const areaEl = (name) => {
+    const marked = document.querySelector('[data-focus-area="' + name + '"]');
+    if (name === 'writing') return marked || document.querySelector('[data-focus-primary]');
+    return marked;
+  };
+  const areaTarget = (name) => {
+    const el = areaEl(name);
+    if (!el) return null;
+    if (el.matches('[data-focus-primary]')) return el;
+    return el.querySelector('[data-focus-claim-target]') ||
+           el.querySelector('[data-focus-primary]') ||
+           firstControl(el) || el;
+  };
+  const currentArea = () => {
+    const active = document.activeElement;
+    if (!active) return null;
+    for (const name of AREAS) {
+      const el = areaEl(name);
+      if (el && (el === active || el.contains(active))) return name;
+    }
+    return null;
+  };
+  let lastGo = null;
+  const go = (el) => {
+    const request = el.getAttribute('data-focus-go');
+    if (!request || request === lastGo) return;
+    lastGo = request;
+    const where = request.split(':')[0];
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (topmost()) return;
+      let name = where;
+      if (where === 'next' || where === 'previous') {
+        const present = AREAS.filter((a) => areaTarget(a));
+        if (!present.length) return;
+        const at = present.indexOf(currentArea());
+        const step = where === 'next' ? 1 : -1;
+        name = at < 0
+          ? present[where === 'next' ? 0 : present.length - 1]
+          : present[(at + step + present.length) % present.length];
+      }
+      const target = areaTarget(name);
+      if (!target) return;
+      target.focus();
+      const reveal = target.getAttribute('data-focus-reveal');
+      const current = reveal && target.querySelector(reveal);
+      if (current) current.scrollIntoView({ block: 'nearest' });
+    }));
+  };
+
   new MutationObserver((records) => {
     for (const record of records) {
+      if (record.attributeName === 'data-focus-go') go(record.target);
       if (record.attributeName === 'data-focus-take') take(record.target);
       for (const node of record.addedNodes) {
         if (node.nodeType !== 1) continue;
@@ -180,6 +236,7 @@ const FOCUS_SCRIPT: &str = r#"
         node.querySelectorAll('[data-focus-scope]').forEach(adopt);
         if (node.matches('[data-focus-claim]')) claim(node);
         node.querySelectorAll('[data-focus-claim]').forEach(claim);
+        if (node.matches('[data-focus-go]')) go(node);
         if (node.matches('[data-focus-take]')) take(node);
         node.querySelectorAll('[data-focus-take]').forEach(take);
       }
@@ -188,7 +245,7 @@ const FOCUS_SCRIPT: &str = r#"
     scheduleCheck();
   }).observe(document.body, {
     childList: true, subtree: true, attributes: true,
-    attributeFilter: ['disabled', 'data-focus-take'],
+    attributeFilter: ['disabled', 'data-focus-take', 'data-focus-go'],
   });
 
   // The script is installed after the first render, so a scope that is already
@@ -251,6 +308,51 @@ const FOCUS_SCRIPT: &str = r#"
   }, true);
 })()
 "#;
+
+/// Where to send the keyboard, and which request it is: the host puts [`AreaRequest::attribute`] on its root as
+/// `data-focus-go`, and the focus script acts once for each new request (RFC-081 §12.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AreaRequest {
+    wanted: Option<AreaWanted>,
+    count: u32,
+}
+
+/// What an [`AreaRequest`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AreaWanted {
+    /// The toolbar.
+    Toolbar,
+    /// The Document Map, at its current section.
+    Map,
+    /// The Writing Area.
+    Writing,
+    /// The next part of the window, in the order the toolbar, the map, the Writing Area, the preview; and round.
+    Next,
+    /// The part before it.
+    Previous,
+}
+
+impl AreaRequest {
+    /// The same request, asked again: a new request, so the script acts even if it is the same place.
+    pub fn asking(self, wanted: AreaWanted) -> Self {
+        AreaRequest {
+            wanted: Some(wanted),
+            count: self.count.wrapping_add(1),
+        }
+    }
+
+    /// The value of `data-focus-go`; nothing before the first request.
+    pub fn attribute(self) -> Option<String> {
+        let wanted = match self.wanted? {
+            AreaWanted::Toolbar => "toolbar",
+            AreaWanted::Map => "map",
+            AreaWanted::Writing => "writing",
+            AreaWanted::Next => "next",
+            AreaWanted::Previous => "previous",
+        };
+        Some(format!("{wanted}:{}", self.count))
+    }
+}
 
 /// Installs the focus script, once, when the calling component first renders.
 /// The host calls it from its root component.

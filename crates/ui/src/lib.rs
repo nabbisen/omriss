@@ -46,7 +46,7 @@ pub use file::file_profile::{FileTextProfile, NewlinePolicy};
 pub use interface::availability::{Situation, refusal};
 pub use interface::bindings::{
     BINDINGS, Binding, BoundKey, Chord, Platform, all_labels, aria_keyshortcuts, binding_label,
-    command_for, letter_code, shortcut_label,
+    command_for, is_taken_from_the_page, letter_code, shortcut_label,
 };
 pub use interface::colors::{Colors, Palette};
 pub use interface::commands::{

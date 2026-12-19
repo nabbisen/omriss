@@ -379,9 +379,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("nav.back", "戻る"),
     ("nav.first_child", "最初の子セクション"),
     ("nav.forward", "進む"),
+    ("nav.go_map", "ドキュメントマップへ移る"),
+    ("nav.go_toolbar", "ツールバーへ移る"),
+    ("nav.go_writing", "書くための領域へ移る"),
+    ("nav.next_area", "次の領域へ"),
     ("nav.next_sibling", "次へ"),
     ("nav.parent", "親セクション"),
     ("nav.prev_sibling", "前へ"),
+    ("nav.previous_area", "前の領域へ"),
     (
         "nav.stale_section",
         "前のセクションは存在しなくなりました。最も近い祖先に移動しました。",
@@ -431,6 +436,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "文書を、選んだファイルに保存します。",
     ),
     (
+        "palette.desc.help.here",
+        "いまの場所で使えるキーを先頭にして、この一覧を開きます。",
+    ),
+    (
         "palette.desc.help.keys",
         "すべてのキーボードショートカットを、使う場所ごとに表示します。",
     ),
@@ -440,8 +449,28 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "戻ってきたセクションへ進みます。",
     ),
     (
+        "palette.desc.nav.go_map",
+        "ドキュメントマップが隠れていれば表示し、いまのセクションにカーソルを置きます。",
+    ),
+    (
+        "palette.desc.nav.go_toolbar",
+        "カーソルをツールバーに置きます。",
+    ),
+    (
+        "palette.desc.nav.go_writing",
+        "カーソルを書いているテキストに置きます。",
+    ),
+    (
+        "palette.desc.nav.next_area",
+        "ウィンドウの次の部分(ツールバー、ドキュメントマップ、書くための領域)へ移ります。",
+    ),
+    (
         "palette.desc.nav.parent",
         "このセクションを出て、それを含むセクションへ移ります。",
+    ),
+    (
+        "palette.desc.nav.previous_area",
+        "ウィンドウの前の部分へ移ります。",
     ),
     (
         "palette.desc.search.open",
@@ -463,6 +492,18 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "palette.desc.view.stats",
         "語数とセクション数をステータスバーに表示します。",
     ),
+    (
+        "palette.desc.view.text_larger",
+        "文字を 1 段階大きくします。",
+    ),
+    (
+        "palette.desc.view.text_normal",
+        "文字を標準の大きさに戻します。",
+    ),
+    (
+        "palette.desc.view.text_smaller",
+        "文字を 1 段階小さくします。",
+    ),
     ("palette.disabled", "いまは使えません"),
     (
         "palette.footer",
@@ -474,6 +515,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.group.navigation", "移動"),
     ("palette.group.search", "検索"),
     ("palette.group.view", "表示"),
+    ("palette.help.title", "ヘルプ"),
     ("palette.key.file_text.leave", "ファイルのテキストを閉じる"),
     ("palette.key.map.ends", "最初または最後のセクションへ移る"),
     ("palette.key.map.fold", "サブセクションを閉じる、または開く"),
@@ -484,6 +526,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "選んだカードのセクションを開く",
     ),
     ("palette.key.overview.select", "カードを選ぶ"),
+    ("palette.key.overview.space", "選んだカードを開く(Enter と同じ)"),
     ("palette.key.search.again", "カーソルを検索欄に戻す"),
     ("palette.key.search.close", "検索パネルを閉じる"),
     (
@@ -502,7 +545,12 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.no_results", "該当するコマンドがありません。"),
     ("palette.placeholder", "アクションを検索…"),
     ("palette.title", "クイックアクション"),
+    (
+        "palette.why.largest_text",
+        "これがいちばん大きな文字の大きさです。",
+    ),
     ("palette.why.no_document", "先にファイルを開いてください。"),
+    ("palette.why.normal_text", "文字はすでに標準の大きさです。"),
     (
         "palette.why.nothing_to_redo",
         "やり直せることはありません。",
@@ -522,6 +570,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     (
         "palette.why.preview_needs_section",
         "先にセクションを開いてください。プレビューは 1 つのセクションを表示します。",
+    ),
+    (
+        "palette.why.smallest_text",
+        "これがいちばん小さな文字の大きさです。",
     ),
     ("preview.remote.label", "リモート画像は読み込まれていません"),
     ("preview.remote.load", "リモート画像を読み込む"),
@@ -842,6 +894,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "この変更で文書の構造が変わりました \u{2014} {count} 個のセクションが見出しではなくなりました。",
     ),
     ("status.structure_change.undo", "Ctrl+Z で元に戻せます。"),
+    ("status.text_size", "文字の大きさ: {name}({percent}%)"),
     ("status.unsaved", "未保存の変更"),
     (
         "structure_error.internal_invariant_failed",
@@ -868,6 +921,9 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("view.hide_document_map", "ドキュメントマップを隠す"),
     ("view.show_document_map", "ドキュメントマップを表示"),
     ("view.stats", "統計を表示"),
+    ("view.text_larger", "文字を大きく"),
+    ("view.text_normal", "文字の大きさを標準に"),
+    ("view.text_smaller", "文字を小さく"),
     (
         "welcome.hint",
         "Markdown ファイルを開くか、新規作成してください。",

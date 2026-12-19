@@ -554,11 +554,93 @@ fn the_read_only_text_has_a_translated_accessible_name_in_both_locales() {
 fn the_script_treats_a_disabled_focused_control_as_lost() {
     let script = super::FOCUS_SCRIPT;
     assert!(script.contains("attributes: true,"));
-    assert!(script.contains("attributeFilter: ['disabled', 'data-focus-take']"));
+    assert!(script.contains("attributeFilter: ['disabled', 'data-focus-take', 'data-focus-go']"));
     // RFC-090 §16.5: given to a control that is there, or arriving with one.
     assert!(
         script.contains("if (record.attributeName === 'data-focus-take') take(record.target);")
     );
     assert!(script.contains("node.querySelectorAll('[data-focus-take]').forEach(take);"));
     assert!(script.contains("if (active && active !== document.body && !active.disabled) return;"));
+}
+
+// ── RFC-081 §11.1.4, §12.1: the keyboard is sent to a part of the window ───────────────────────────
+
+#[test]
+fn a_request_to_go_somewhere_is_new_each_time_it_is_made() {
+    use super::{AreaRequest, AreaWanted};
+    let none = AreaRequest::default();
+    assert_eq!(
+        none.attribute(),
+        None,
+        "nothing is asked before the first request"
+    );
+    let first = none.asking(AreaWanted::Map);
+    let again = first.asking(AreaWanted::Map);
+    assert_eq!(first.attribute().as_deref(), Some("map:1"));
+    assert_eq!(
+        again.attribute().as_deref(),
+        Some("map:2"),
+        "the same place again is a new request"
+    );
+    for (wanted, name) in [
+        (AreaWanted::Toolbar, "toolbar"),
+        (AreaWanted::Writing, "writing"),
+        (AreaWanted::Next, "next"),
+        (AreaWanted::Previous, "previous"),
+    ] {
+        assert!(
+            none.asking(wanted)
+                .attribute()
+                .unwrap()
+                .starts_with(&format!("{name}:"))
+        );
+    }
+}
+
+/// The names the script knows are the names the markup carries, and every one of them is carried by something.
+#[test]
+fn every_area_the_script_goes_to_is_declared_by_the_markup_and_the_other_way_round() {
+    let script = super::FOCUS_SCRIPT;
+    let known: Vec<&str> = script
+        .split("const AREAS = [")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .expect("the script's areas")
+        .split(',')
+        .map(|name| name.trim().trim_matches('\''))
+        .collect();
+    assert_eq!(known, ["toolbar", "map", "writing", "preview"]);
+    let mut declared = std::collections::BTreeSet::new();
+    for file in [
+        include_str!("../toolbar.rs"),
+        include_str!("../document_map_pane.rs"),
+        include_str!("../overview_pane.rs"),
+        include_str!("../unreadable.rs"),
+        include_str!("../preview_pane.rs"),
+    ] {
+        for piece in file.split("\"data-focus-area\": \"").skip(1) {
+            declared.insert(piece.split('"').next().unwrap().to_string());
+        }
+    }
+    let declared: Vec<&str> = declared.iter().map(String::as_str).collect();
+    assert_eq!(declared, ["map", "preview", "toolbar", "writing"]);
+}
+
+/// The script never acts while a dialog or Quick Actions holds the keyboard, and acts once for each new request.
+#[test]
+fn the_script_leaves_the_keyboard_to_a_dialog_and_acts_once_for_each_request() {
+    let script = super::FOCUS_SCRIPT;
+    assert!(script.contains("if (topmost()) return;"));
+    assert!(script.contains("if (!request || request === lastGo) return;"));
+    assert!(script.contains("if (record.attributeName === 'data-focus-go') go(record.target);"));
+    // The round: toolbar, map, writing area, preview.
+    assert!(script.contains("const present = AREAS.filter((a) => areaTarget(a));"));
+    assert!(script.contains("present[(at + step + present.length) % present.length]"));
+}
+
+/// The root carries the request, and nothing else moves the keyboard on its own.
+#[test]
+fn the_shell_puts_the_request_on_its_root() {
+    let app = include_str!("../../../app/src/shell/app.rs");
+    assert!(app.contains("\"data-focus-go\": area_request.read().attribute(),"));
 }

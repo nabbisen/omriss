@@ -46,6 +46,21 @@ fn old_interpret_code(code: Code, ctrl: bool, shift: bool, alt: bool) -> Option<
     }
 }
 
+/// The keys the study decided (RFC-081 §12.1), as the oracle for what the table gained, on a US keyboard.
+fn added_since_the_slice(code: Code, ctrl: bool, shift: bool, alt: bool) -> Option<Command> {
+    match code {
+        Code::F1 if !ctrl && !shift && !alt => Some(Command::Help),
+        Code::F6 if !ctrl && !shift && !alt => Some(Command::NextArea),
+        Code::F6 if !ctrl && shift && !alt => Some(Command::PreviousArea),
+        Code::F9 if !ctrl && !shift && !alt => Some(Command::ToggleDocumentMap),
+        Code::Comma if ctrl && !shift && !alt => Some(Command::Settings),
+        Code::Equal if ctrl && !alt => Some(Command::LargerText),
+        Code::Minus if ctrl && !shift && !alt => Some(Command::SmallerText),
+        Code::Digit0 if ctrl && !shift && !alt => Some(Command::NormalText),
+        _ => None,
+    }
+}
+
 /// What a US keyboard prints for a code: the letters, lower case (with Shift held a browser
 /// reports the capital: the table compares without case), and the backquote.
 fn us_key(code: Code, shifted: bool) -> String {
@@ -130,11 +145,15 @@ fn on_qwerty_every_key_does_what_it_did() {
             let (p, s, a) = (held & 1 != 0, held & 2 != 0, held & 4 != 0);
             let chord = press(code, &us_key(code, s), p, s, a);
             let old = old_interpret_code(code, p, s, a);
+            // The keys RFC-081 §12.1 added are the only difference: every key the old function took still does what
+            // it did, and everything else is still nothing.
+            let new = added_since_the_slice(code, p, s, a);
             assert_eq!(
                 command_for(&chord),
-                old,
+                old.or(new),
                 "{code:?} ctrl={p} shift={s} alt={a}"
             );
+            assert!(old.is_none() || new.is_none(), "{code:?}: a key moved");
             accepted += old.is_some() as usize;
         }
     }
@@ -312,6 +331,13 @@ fn derived_labels_are_the_ones_that_were_written_by_hand() {
         (Command::TogglePreview, "Ctrl+Shift+P"),
         (Command::Search, "Ctrl+F"),
         (Command::QuickActions, "Ctrl+P"),
+        (Command::Help, "F1"),
+        (Command::NextArea, "F6"),
+        (Command::ToggleDocumentMap, "F9"),
+        (Command::Settings, "Ctrl+,"),
+        (Command::LargerText, "Ctrl++"),
+        (Command::SmallerText, "Ctrl+-"),
+        (Command::NormalText, "Ctrl+0"),
     ] {
         assert_eq!(
             shortcut_label(command, Platform::Other).as_deref(),
@@ -320,8 +346,10 @@ fn derived_labels_are_the_ones_that_were_written_by_hand() {
     }
     for command in [
         Command::New,
-        Command::ToggleDocumentMap,
         Command::DocumentStatistics,
+        Command::GoToToolbar,
+        Command::GoToMap,
+        Command::GoToWriting,
     ] {
         assert_eq!(
             shortcut_label(command, Platform::Other),
@@ -431,12 +459,21 @@ fn each_documented_key_is_on_a_row_about_its_command() {
             Command::Search => &["search panel"],
             Command::QuickActions => &["Quick Actions"],
             Command::TogglePreview => &["preview"],
+            Command::ToggleDocumentMap => &["Document Map"],
+            Command::Settings => &["Settings"],
+            Command::Help => &["Help"],
+            Command::NextArea => &["Next area"],
+            Command::PreviousArea => &["Previous area"],
+            Command::LargerText => &["Larger text"],
+            Command::SmallerText => &["Smaller text"],
+            Command::NormalText => &["Normal text size"],
             Command::New
-            | Command::ToggleDocumentMap
             | Command::DocumentStatistics
-            | Command::Settings
             | Command::OpenRecent
             | Command::KeyboardShortcuts
+            | Command::GoToToolbar
+            | Command::GoToMap
+            | Command::GoToWriting
             | Command::CloseSearch => &[],
         }
     };
@@ -479,8 +516,16 @@ fn a_key_that_prints_one_ascii_character_that_is_not_a_letter_binds_no_letter() 
             for (p, s) in [(true, false), (true, true)] {
                 let command = command_for(&press(code, printed, p, s, false));
                 let is_a_named_key_binding = matches!((code, p, s), (Code::Backquote, true, false));
+                // The keys of §12.2 are *bound to what they print*, which is the opposite of a letter's place.
+                let is_a_printed_binding = matches!(
+                    (printed, command),
+                    (",", Some(Command::Settings))
+                        | ("-", Some(Command::SmallerText))
+                        | ("=", Some(Command::LargerText))
+                        | ("0", Some(Command::NormalText))
+                );
                 assert!(
-                    command.is_none() || is_a_named_key_binding,
+                    command.is_none() || is_a_named_key_binding || is_a_printed_binding,
                     "Ctrl{} {printed:?} at {code:?} is {command:?}",
                     if s { "+Shift" } else { "" }
                 );
@@ -508,4 +553,96 @@ fn a_key_that_prints_something_else_still_falls_back_to_the_physical_key() {
             "{printed:?}"
         );
     }
+}
+
+// ── RFC-081 §12.2: a key that prints a character other than a letter is matched by what it prints ──
+
+/// One key event on a layout: the physical key, what it prints, and whether Shift was held.
+fn on(code: Code, key: &str, shift: bool) -> Option<Command> {
+    command_for(&press(code, key, true, shift, false))
+}
+
+/// The five layouts the study measured (Windows runner, 2026-12-19), as the events they report. The keys of the text
+/// size, and Ctrl+, reach on all five, by what they print, with Shift ignored.
+#[test]
+fn the_text_size_and_settings_keys_reach_on_the_five_layouts() {
+    use Command::{LargerText, NormalText, Settings, SmallerText};
+    // US QWERTY: `+` is Shift+=, `=` is the same key.
+    assert_eq!(on(Code::Equal, "+", true), Some(LargerText));
+    assert_eq!(on(Code::Equal, "=", false), Some(LargerText));
+    assert_eq!(on(Code::Minus, "-", false), Some(SmallerText));
+    assert_eq!(on(Code::Digit0, "0", false), Some(NormalText));
+    assert_eq!(on(Code::Comma, ",", false), Some(Settings));
+    // German QWERTZ: `+` is its own key (no Shift), `-` is where a US keyboard has `/`.
+    assert_eq!(on(Code::BracketRight, "+", false), Some(LargerText));
+    assert_eq!(on(Code::Slash, "-", false), Some(SmallerText));
+    assert_eq!(on(Code::Digit0, "0", false), Some(NormalText));
+    assert_eq!(on(Code::Comma, ",", false), Some(Settings));
+    // French AZERTY: `=` and `-` print unshifted; the 0 key prints `à` (not ASCII), so it is the physical 0 key; `,` is on M.
+    assert_eq!(on(Code::Equal, "=", false), Some(LargerText));
+    assert_eq!(on(Code::Equal, "+", true), Some(LargerText));
+    assert_eq!(on(Code::Digit6, "-", false), Some(SmallerText));
+    assert_eq!(on(Code::Digit0, "\u{e0}", false), Some(NormalText));
+    assert_eq!(on(Code::KeyM, ",", false), Some(Settings));
+    // JIS: `+` is Shift+; and `-` is the key left of ^.
+    assert_eq!(on(Code::Semicolon, "+", true), Some(LargerText));
+    assert_eq!(on(Code::Minus, "-", false), Some(SmallerText));
+    assert_eq!(on(Code::Digit0, "0", false), Some(NormalText));
+    assert_eq!(on(Code::Comma, ",", false), Some(Settings));
+    // Arabic: `,` needs Shift there, and the digit key prints a non-ASCII digit: the physical 0 key.
+    assert_eq!(on(Code::Comma, ",", true), Some(Settings));
+    assert_eq!(on(Code::Digit0, "\u{660}", false), Some(NormalText));
+    assert_eq!(on(Code::Minus, "-", false), Some(SmallerText));
+    assert_eq!(on(Code::Equal, "=", false), Some(LargerText));
+}
+
+/// The rule's other half: a key that prints another character at a place the table knows is not that key. Ctrl+1 is
+/// not Ctrl+0, and the French `à` key is the 0 key only because it prints a non-ASCII character.
+#[test]
+fn what_a_key_prints_decides_where_it_prints_ascii() {
+    assert_eq!(
+        on(Code::Digit0, "1", false),
+        None,
+        "a 0 key that prints 1 is not Normal text size"
+    );
+    assert_eq!(
+        on(Code::Minus, "_", true),
+        None,
+        "an underscore is not a minus"
+    );
+    assert_eq!(
+        on(Code::KeyA, "-", false),
+        Some(Command::SmallerText),
+        "the printed minus, wherever it is"
+    );
+    // Not ASCII and not the physical key: nothing.
+    assert_eq!(on(Code::KeyQ, "\u{e0}", false), None);
+}
+
+/// Shift is ignored for what prints, but another modifier is not.
+#[test]
+fn a_printed_key_needs_exactly_ctrl_and_nothing_else() {
+    assert_eq!(
+        command_for(&press(Code::Minus, "-", false, false, false)),
+        None
+    );
+    assert_eq!(
+        command_for(&press(Code::Minus, "-", true, false, true)),
+        None,
+        "Ctrl+Alt+- is not it"
+    );
+}
+
+/// §12.1: the label of each is the key as it prints, and a screen reader's name for the plus is `Plus`.
+#[test]
+fn the_printed_keys_are_written_as_they_print() {
+    let labels = |c| all_labels(c, Platform::Other);
+    assert_eq!(labels(Command::LargerText), ["Ctrl++", "Ctrl+="]);
+    assert_eq!(labels(Command::SmallerText), ["Ctrl+-"]);
+    assert_eq!(labels(Command::NormalText), ["Ctrl+0"]);
+    assert_eq!(labels(Command::Settings), ["Ctrl+,"]);
+    assert_eq!(
+        aria_keyshortcuts(Command::LargerText, Platform::Other).as_deref(),
+        Some("Control+Plus Control+=")
+    );
 }

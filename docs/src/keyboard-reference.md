@@ -12,6 +12,12 @@ key that has it on a US keyboard. Esc, Enter, the arrows and the backquote are t
 physical keys on every layout. While an input method is composing (Japanese, for example), no
 shortcut is taken: its Enter and Esc and Ctrl+Z are the input method's.
 
+**Signs follow the key you read too.** **Ctrl++**, **Ctrl+=**, **Ctrl+-** and **Ctrl+,** are the keys that
+show those signs on your keyboard, with or without Shift: the sign decides, not where the key is. A key whose
+sign is not one of these (the **0** key on a French keyboard shows *à*, and on an Arabic one a digit of its
+own) is the key in the place of the **0** on a US keyboard, and **Ctrl+0** is that key. **Ctrl+`** is the key
+left of **1** on German, French and Japanese keyboards; the plain file text is also always in Quick Actions.
+
 Every command in Quick Actions does what its name says; Quick Actions itself is not listed
 there, and the key beside each command is the one that works.
 
@@ -34,7 +40,20 @@ there, and the key beside each command is the one that works.
 | Alt+→ | Forward — re-enter the next focus location (commits pending edit) |
 
 In the overview, **Enter**, **↑** and **↓** act when the keyboard is on a card or
-on no control. On a button, Enter presses that button and does nothing else.
+on no control, and the keyboard goes with the highlight: after **↓** it is on the card that
+is now selected. On a card, **Space** opens it, as Enter does. On a button, Enter presses that button
+and does nothing else.
+
+## Moving between the parts of the window
+
+| Keys | Action |
+|------|--------|
+| F6 | Next area: the toolbar, the Document Map (when it is shown), the Writing Area, the preview (when it is open), and round to the toolbar |
+| Shift+F6 | Previous area, the other way round |
+| F9 | Show or hide the Document Map (hiding it while the keyboard is in it puts the keyboard in the Writing Area) |
+
+"Go to the toolbar", "Go to the Document Map" and "Go to the Writing Area" are in Quick Actions, without keys of
+their own. "Go to the Document Map" shows the map if it is hidden, and puts the keyboard on the current section.
 
 ## Writing Area: Sibling and Depth Navigation
 
@@ -91,6 +110,7 @@ Undo and redo are the document's, in every text box that shows part of it:
 |------|--------|
 | Ctrl+F | Open the search panel and put the cursor in its field. It never closes it: pressed again, it brings the cursor back to the field. **Esc** closes it (commits pending edit before opening) |
 | Ctrl+P | Open / close Quick Actions |
+| F1 | Help: Quick Actions, opened at the keys that work where you are |
 | Ctrl+\` | Toggle the plain file text view (opens read-only; commits a pending edit before opening and before closing) |
 | Ctrl+Shift+P | Toggle the Markdown preview pane (RFC-045) |
 
@@ -114,7 +134,22 @@ map's header and, while the map is hidden, the **» Map** strip at the left edge
 Showing the map with the strip puts the keyboard in the map. It has no shortcut of
 its own yet.
 
-**Settings** — header menu for switching the GUI language.
+## Text size and Settings
+
+| Keys | Action |
+|------|--------|
+| Ctrl++ / Ctrl+= | Larger text: one size up of the sizes in Settings |
+| Ctrl+- | Smaller text: one size down |
+| Ctrl+0 | Normal text size |
+| Ctrl+, | Open Settings |
+
+Each press says the new text size in the status bar; at the largest or the smallest size it says so. The
+**+** and **-** are the keys that print them, on any keyboard: on a US keyboard Ctrl++ is Ctrl+Shift+= (or Ctrl+=),
+and on a German one it is the **+** key. Ctrl+0 is the **0** key; on a French keyboard, where that key prints
+"à", it is the key at the right of 9.
+
+**Settings** — the **Settings** button in the toolbar, or Ctrl+,. It changes the language, the text size, the
+colors, the font for writing and more.
 
 ## Keys here
 
@@ -133,6 +168,7 @@ information, not actions: they are listed in Quick Actions as a list, and here.
 |------|--------|
 | ↑ ↓ | Choose a card |
 | Enter | Open the chosen card's section |
+| Space | Open the chosen card, as Enter does |
 
 ### The Document Map
 

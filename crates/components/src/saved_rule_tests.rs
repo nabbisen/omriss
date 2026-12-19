@@ -588,5 +588,9 @@ fn aria_keyshortcuts_use_the_names_a_screen_reader_knows() {
         aria_keyshortcuts(Command::UpOneLevel, Platform::Other).as_deref(),
         Some("Escape")
     );
-    assert_eq!(aria_keyshortcuts(Command::Settings, Platform::Other), None);
+    assert_eq!(
+        aria_keyshortcuts(Command::Settings, Platform::Other).as_deref(),
+        Some("Control+,")
+    );
+    assert_eq!(aria_keyshortcuts(Command::New, Platform::Other), None);
 }

@@ -26,13 +26,19 @@ use keyboard_types::Code;
 
 use super::commands::Command;
 
-/// What a binding is on: a letter, or a named key.
+/// What a binding is on: a letter, a printed character, or a named key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoundKey {
     /// A Latin letter (lower case), matched by the character printed on the key.
     Letter(char),
     /// A key matched by its physical code.
     Named(Code),
+    /// A key that prints **one ASCII character that is not a letter** (`+`, `-`, `,`, `0`): matched by the character
+    /// the key prints, **with Shift ignored**, because the layout decides whether Shift is needed to print it
+    /// (Arabic's `,`, the US `+`). If what is printed is not ASCII (a dead key, a non-Latin character: French's
+    /// `0` prints `à`), it falls back to the physical `Code`, with Shift matched as the binding says (RFC-081
+    /// §12.2). Letters keep §8.5's rule, in which Shift is part of the chord.
+    Printed(char, Code),
 }
 
 /// One row of the table. The modifiers are exact: a chord with one more or one fewer held
@@ -128,6 +134,72 @@ pub const BINDINGS: &[Binding] = &[
         true,
         false,
     ),
+    // RFC-081 §12.1: the keys the study decided.
+    bind(
+        Command::Help,
+        BoundKey::Named(Code::F1),
+        false,
+        false,
+        false,
+    ),
+    bind(
+        Command::NextArea,
+        BoundKey::Named(Code::F6),
+        false,
+        false,
+        false,
+    ),
+    bind(
+        Command::PreviousArea,
+        BoundKey::Named(Code::F6),
+        false,
+        true,
+        false,
+    ),
+    bind(
+        Command::ToggleDocumentMap,
+        BoundKey::Named(Code::F9),
+        false,
+        false,
+        false,
+    ),
+    bind(
+        Command::Settings,
+        BoundKey::Printed(',', Code::Comma),
+        true,
+        false,
+        false,
+    ),
+    // The text size: a set of three, or none (§12.1). `+` needs Shift on a US keyboard and is what prints on a
+    // German one; `=` is the same key without Shift on a US keyboard.
+    bind(
+        Command::LargerText,
+        BoundKey::Printed('+', Code::Equal),
+        true,
+        true,
+        false,
+    ),
+    bind(
+        Command::LargerText,
+        BoundKey::Printed('=', Code::Equal),
+        true,
+        false,
+        false,
+    ),
+    bind(
+        Command::SmallerText,
+        BoundKey::Printed('-', Code::Minus),
+        true,
+        false,
+        false,
+    ),
+    bind(
+        Command::NormalText,
+        BoundKey::Printed('0', Code::Digit0),
+        true,
+        false,
+        false,
+    ),
 ];
 
 /// A key press, as the bindings read it. The dispatchers build it from the event; the tests
@@ -184,6 +256,8 @@ pub const fn letter_code(letter: char) -> Option<Code> {
 fn on_key(chord: &Chord, key: BoundKey) -> bool {
     match key {
         BoundKey::Named(code) => chord.code == code,
+        // The printed character; only [`command_for`] knows how Shift counts for it.
+        BoundKey::Printed(..) => false,
         BoundKey::Letter(letter) => {
             let mut printed = chord.key.chars();
             match (printed.next(), printed.next()) {
@@ -205,15 +279,47 @@ pub fn command_for(chord: &Chord) -> Option<Command> {
     if chord.composing {
         return None;
     }
-    BINDINGS
-        .iter()
-        .find(|b| {
-            b.primary == chord.primary
-                && b.shift == chord.shift
-                && b.alt == chord.alt
-                && on_key(chord, b.key)
-        })
-        .map(|b| b.command)
+    BINDINGS.iter().find(|b| binds(b, chord)).map(|b| b.command)
+}
+
+/// Whether the page's own meaning of the key is taken away: the keys of RFC-081 §12.1, which a WebView would
+/// otherwise take for itself (F1 for help, Ctrl++ and Ctrl+0 for a zoom of the page, F6 for its address bar).
+pub fn is_taken_from_the_page(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Help
+            | Command::NextArea
+            | Command::PreviousArea
+            | Command::ToggleDocumentMap
+            | Command::Settings
+            | Command::LargerText
+            | Command::SmallerText
+            | Command::NormalText
+    )
+}
+
+/// The one character `chord` prints, if it prints exactly one ASCII character.
+fn printed_ascii(chord: &Chord) -> Option<char> {
+    let mut printed = chord.key.chars();
+    match (printed.next(), printed.next()) {
+        (Some(c), None) if c.is_ascii() => Some(c),
+        _ => None,
+    }
+}
+
+/// Whether `chord` is `binding`: the modifiers are exact, and the key is by the rule of its kind.
+fn binds(binding: &Binding, chord: &Chord) -> bool {
+    if binding.primary != chord.primary || binding.alt != chord.alt {
+        return false;
+    }
+    match binding.key {
+        // §12.2: what the key prints decides, and the layout decides whether Shift prints it.
+        BoundKey::Printed(wanted, code) => match printed_ascii(chord) {
+            Some(c) => c == wanted,
+            None => binding.shift == chord.shift && chord.code == code,
+        },
+        key => binding.shift == chord.shift && on_key(chord, key),
+    }
 }
 
 /// The platform's way of writing the primary modifier.
@@ -247,6 +353,7 @@ fn key_label(key: BoundKey) -> String {
         BoundKey::Named(Code::Enter) => "Enter".into(),
         BoundKey::Named(Code::Backquote) => "`".into(),
         BoundKey::Named(other) => format!("{other:?}"),
+        BoundKey::Printed(c, _) => c.to_string(),
     }
 }
 
@@ -263,7 +370,8 @@ pub fn binding_label(binding: &Binding, platform: Platform) -> String {
             .into(),
         );
     }
-    if binding.shift {
+    // A printed character is written as it prints (`Ctrl++`): whether Shift makes it is the layout's (§12.2).
+    if binding.shift && !matches!(binding.key, BoundKey::Printed(..)) {
         parts.push("Shift".into());
     }
     if binding.alt {
@@ -300,7 +408,7 @@ pub fn aria_keyshortcuts(command: Command, platform: Platform) -> Option<String>
                     .into(),
                 );
             }
-            if b.shift {
+            if b.shift && !matches!(b.key, BoundKey::Printed(..)) {
                 parts.push("Shift".into());
             }
             if b.alt {
@@ -311,6 +419,9 @@ pub fn aria_keyshortcuts(command: Command, platform: Platform) -> Option<String>
                 BoundKey::Named(Code::Escape) => "Escape".into(),
                 BoundKey::Named(Code::Backquote) => "`".into(),
                 BoundKey::Named(other) => format!("{other:?}"),
+                // WAI-ARIA writes the plus key as `Plus`: a bare `+` is the separator.
+                BoundKey::Printed('+', _) => "Plus".into(),
+                BoundKey::Printed(c, _) => c.to_string(),
             });
             parts.join("+")
         })

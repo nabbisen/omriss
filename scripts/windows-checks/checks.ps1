@@ -21,8 +21,11 @@
 #   openrecent  RFC-083 section 15, items 6 and 7: Open recent, from its button and from Quick Actions, with the
 #             words for an empty list and for remembering off; and the window's size, kept and used at the next start.
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
+#   layouts   RFC-081 sections 8 and 12.4: Z undoes and Y redoes on four layouts, and the keys the study decided
+#             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
+#             Not in the default items (12 minutes): the workflow runs it when started with `key-study`.
 #
 # Every item runs on every call; one failing does not stop the next. The exit code is 1 if any item
 # failed, or if an item whose result is needed (not `language`) could not run. The results go to
@@ -30,7 +33,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,quickactions,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,quickactions,layouts,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -1284,6 +1287,111 @@ function Run-Layouts {
     Test-Layout 'German-QWERTZ' '00000407' @(0x5A, 0x15) @(0x59, 0x2C) @('z/KeyY+ctrl', 'y/KeyZ+ctrl') $false
     Test-Layout 'French-AZERTY' '0000040C' @(0x5A, 0x11) @(0x59, 0x15) @('z/KeyW+ctrl', 'y/KeyY+ctrl') $false
     Test-Layout 'Japanese' '00000411' @(0x5A, 0x2C) @(0x59, 0x15) @('z/KeyZ+ctrl', 'y/KeyY+ctrl') $true
+    # RFC-081 12.4: the keys the study decided, on all five layouts.
+    Run-DecidedKeys
+}
+
+# -- RFC-081 12.1, 12.4: the keys the study decided, on the five layouts, judged ------------------------
+# Each decided key is sent as the layout makes it (the key that prints the character, with the Shift the
+# layout needs; the physical 0 key for Ctrl+0), and what the application does is read from the page. A layout
+# on which a key of the set does not do its job is a FAIL: the text size keys are a set or none (12.1).
+$script:DecidedArea = '(function(){var a=document.activeElement;if(!a)return "none";var m=a.closest("[data-focus-area]");if(m)return m.getAttribute("data-focus-area");return (a.closest("[data-focus-primary]")||a.hasAttribute("data-focus-primary"))?"writing":"none";})()'
+$script:DecidedSize = 'parseFloat(getComputedStyle(document.documentElement).fontSize)'
+
+# One key, one result. $Expect is a script block that waits for what the key must do and returns '' when it did
+# it, or the sentence of what was seen instead.
+function Decided-Row([string]$Layout, [string]$Key, [string]$What, $Chord, [string]$Klid, [scriptblock]$Expect) {
+    $label = ('decided key on ' + $Layout + ': ' + $Key + ' ' + $What)
+    try {
+        $keys = Get-ChordKeys $Chord $Klid
+        if ($keys.Why) { throw ('the key cannot be sent: ' + $keys.Why) }
+        Send-StudyChord $keys $false
+        $seen = [string](& $Expect)
+        if ($seen) { throw ($Key + ' ' + $seen) }
+        Add-Result $label 'pass' ('sent ' + $(if ($keys.Direct) { 'vk 0x{0:X}' -f $keys.Vk } else { 'vk 0x{0:X} scan 0x{1:X}' -f $keys.Vk, $keys.Scan }) + ' mods ' + $(if ($keys.Ctrl) { 'C' }) + $(if ($keys.Shift) { 'S' }) + $(if ($keys.Alt) { 'A' }) + '; it did what it is for')
+    }
+    catch { Add-Result $label 'FAIL' $_.Exception.Message }
+}
+
+function Wait-Area([string]$Area) {
+    if (Wait-Js ($script:DecidedArea + '==="' + $Area + '"') 6) { return '' }
+    return ('did not put the keyboard in the ' + $Area + '; it is in the ' + [string](Invoke-Cdp $script:DecidedArea))
+}
+
+function Wait-Size([double]$Wanted) {
+    $deadline = (Get-Date).AddSeconds(6)
+    $now = 0.0
+    while ((Get-Date) -lt $deadline) {
+        $now = [double](Invoke-Cdp $script:DecidedSize)
+        if ([Math]::Abs($now - $Wanted) -lt 0.6) { return '' }
+        Start-Sleep -Milliseconds 300
+    }
+    return ('left the text at ' + $now + ' px, not ' + $Wanted)
+}
+
+function Test-DecidedKeys([string]$Name, [string]$Klid, [bool]$Ime) {
+    try {
+        $confirmed = Start-StudyApp $Klid $Ime $false
+        if (-not $confirmed) {
+            if ($Name -ceq 'US') { throw 'the US layout, the control, could not be confirmed' }
+            Add-Result ('decided keys on ' + $Name) 'record' 'the layout could not be confirmed on the window that takes the keys'
+            return
+        }
+        Focus-Field $Section 60
+        $s0 = [double](Invoke-Cdp $script:DecidedSize)
+        $f1 = @{ Name = 'F1'; Vk = 0x70 }; $f6 = @{ Name = 'F6'; Vk = 0x75 }; $sf6 = @{ Name = 'Shift+F6'; Vk = 0x75; Shift = $true }; $f9 = @{ Name = 'F9'; Vk = 0x78 }
+        $comma = @{ Name = 'Ctrl+,'; Char = ',' }; $plus = @{ Name = 'Ctrl++'; Char = '+' }; $equal = @{ Name = 'Ctrl+='; Char = '=' }
+        $minus = @{ Name = 'Ctrl+-'; Char = '-' }; $zero = @{ Name = 'Ctrl+0'; Vk = 0x30; Scan = 0x0B }
+
+        Decided-Row $Name 'F1' 'opens Quick Actions at the keys that work here' $f1 $Klid { if (Wait-Js 'document.querySelector(".palette-keys-here")' 6) { '' } else { 'did not open Quick Actions at Keys here' } }
+        Send-Chord @('Escape'); Start-Sleep -Milliseconds 500
+        Focus-Field $Section 60
+        Decided-Row $Name 'F6' 'moves on from the Writing Area to the toolbar' $f6 $Klid { Wait-Area 'toolbar' }
+        Decided-Row $Name 'F6' 'moves on from the toolbar to the Document Map' $f6 $Klid { Wait-Area 'map' }
+        Decided-Row $Name 'Shift+F6' 'moves back from the Document Map to the toolbar' $sf6 $Klid { Wait-Area 'toolbar' }
+        Decided-Row $Name 'Shift+F6' 'moves back from the toolbar round to the Writing Area' $sf6 $Klid { Wait-Area 'writing' }
+        Decided-Row $Name 'F9' 'hides the Document Map' $f9 $Klid { if (Wait-Js '!document.querySelector("[data-focus-area=map]")' 6) { '' } else { 'did not hide the Document Map' } }
+        Decided-Row $Name 'F9' 'shows it again' $f9 $Klid { if (Wait-Js 'document.querySelector("[data-focus-area=map]")' 6) { '' } else { 'did not show the Document Map' } }
+        # Hiding the map while the keyboard is in it puts the keyboard in the Writing Area.
+        Decided-Row $Name 'F6' 'to the toolbar, again' $f6 $Klid { Wait-Area 'toolbar' }
+        Decided-Row $Name 'F6' 'to the Document Map, again' $f6 $Klid { Wait-Area 'map' }
+        Decided-Row $Name 'F9' 'hides the map from inside it, and the keyboard goes to the Writing Area' $f9 $Klid { Wait-Area 'writing' }
+        Decided-Row $Name 'F9' 'shows the map again' $f9 $Klid { if (Wait-Js 'document.querySelector("[data-focus-area=map]")' 6) { '' } else { 'did not show the Document Map' } }
+        Focus-Field $Section 60
+        Decided-Row $Name 'Ctrl+,' 'opens Settings' $comma $Klid { if (Wait-Js 'document.querySelector(".settings-modal")' 6) { '' } else { 'did not open Settings' } }
+        Send-Chord @('Escape'); Start-Sleep -Milliseconds 600
+        Focus-Field $Section 60
+        # The text size: a set of three. 100 % is the start; each press is one step; Ctrl+0 is the way back.
+        Decided-Row $Name 'Ctrl++' 'makes the text larger' $plus $Klid { Wait-Size ($s0 * 1.25) }
+        Decided-Row $Name 'Ctrl+-' 'makes it smaller again' $minus $Klid { Wait-Size $s0 }
+        Decided-Row $Name 'Ctrl++' 'makes the text larger, again' $plus $Klid { Wait-Size ($s0 * 1.25) }
+        Decided-Row $Name 'Ctrl+0' 'puts the text back to the normal size' $zero $Klid { Wait-Size $s0 }
+        # Ctrl+= is Ctrl++ without Shift on a keyboard that prints = unshifted; where = needs Shift or AltGr (German)
+        # the same key does not reach the page (RFC-081 11.3), and Ctrl++ is the key there.
+        $eq = Get-ChordKeys $equal $Klid
+        if ($eq.Why -or $eq.Shift -or $eq.Alt) {
+            Add-Result ('decided key on ' + $Name + ': Ctrl+= makes the text larger') 'record' ('not judged: this layout prints = only with Shift or AltGr (' + $(if ($eq.Why) { $eq.Why } else { 'shift ' + $eq.Shift + ' alt ' + $eq.Alt }) + '), and Ctrl++ is the key there')
+        }
+        else {
+            Decided-Row $Name 'Ctrl+=' 'makes the text larger' $equal $Klid { Wait-Size ($s0 * 1.25) }
+            Decided-Row $Name 'Ctrl+0' 'puts the text back, after Ctrl+=' $zero $Klid { Wait-Size $s0 }
+        }
+        Save-Shot $Out ('decided-' + $Name)
+    }
+    catch { Add-Result ('decided keys on ' + $Name) 'FAIL' $_.Exception.Message; try { Save-Shot $Out ('decided-' + $Name + '-failed') } catch { } }
+    finally { try { Stop-Omriss } catch { } }
+}
+
+function Run-DecidedKeys {
+    $dir = Join-Path $work 'decided'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $script:StudyDoc = Join-Path $dir 'keys.md'
+    Write-Bytes $script:StudyDoc ("# Keys`n`nSome text for the keys to act on.`n`n## A section`n`nmore`n")
+    Test-DecidedKeys 'US' '00000409' $false
+    Test-DecidedKeys 'German-QWERTZ' '00000407' $false
+    Test-DecidedKeys 'French-AZERTY' '0000040C' $false
+    Test-DecidedKeys 'Japanese-JIS' '00000411' $true
+    Test-DecidedKeys 'Arabic' '00000401' $false
 }
 
 # -- RFC-081 9.5: do Ctrl+F and Ctrl+P reach the WebView's own find bar and print dialog? ------------
@@ -1357,6 +1465,8 @@ $script:KeyStudy = @(
 function Get-ChordKeys($Chord, [string]$Klid) {
     $keys = [pscustomobject]@{ Ctrl = $false; Shift = $false; Alt = $false; Direct = $false; Vk = 0; Scan = 0; Why = '' }
     if ($Chord.ContainsKey('Shift')) { $keys.Shift = $true }
+    # A physical key by its scan code (Ctrl+0 is the 0 key whatever it prints: RFC-081 12.2).
+    if ($Chord.ContainsKey('Scan')) { $keys.Ctrl = $true; $keys.Vk = $Chord.Vk; $keys.Scan = $Chord.Scan; return $keys }
     if (-not $Chord.ContainsKey('Char')) { $keys.Direct = $true; $keys.Vk = $Chord.Vk; return $keys }
     $keys.Ctrl = $true
     $found = [Win]::KeyFor([char]$Chord.Char, $Klid)

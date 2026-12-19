@@ -38,6 +38,8 @@ mod landmark_tests;
 #[cfg(test)]
 mod map_hidden_why_tests;
 #[cfg(test)]
+mod map_keys_tests;
+#[cfg(test)]
 mod map_toggle_tests;
 #[cfg(test)]
 mod overview_keys_tests;
@@ -105,7 +107,7 @@ pub use document_writing::{DocumentWriting, writing_head};
 pub use error_dialog::ErrorDialog;
 pub use ext_modified_dialog::{ExtModifiedChoice, ExtModifiedDialog};
 pub use field::{Caret, use_field_script};
-pub use focus::use_focus_script;
+pub use focus::{AreaRequest, AreaWanted, use_focus_script};
 pub use focused_content_pane::FocusedContentPane;
 pub use history_keys::{
     DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,

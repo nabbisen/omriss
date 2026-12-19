@@ -32,6 +32,7 @@ fn host() -> Element {
         search_epoch: use_signal(|| 0),
         palette_open: use_signal(|| false),
         palette_start: use_signal(omriss_components::PaletteStart::default),
+        area_request: use_signal(omriss_components::AreaRequest::default),
         preview_open: use_signal(|| false),
         settings: use_signal(Default::default),
         notices: use_signal(Vec::new),

@@ -77,6 +77,8 @@ pub(crate) struct AppCtx {
     pub palette_open: Signal<bool>,
     /// What Quick Actions opens at (RFC-081 §3.3).
     pub palette_start: Signal<omriss_components::PaletteStart>,
+    /// Where the keyboard is sent next (RFC-081 §12.1): the root says it, the focus script acts.
+    pub area_request: Signal<omriss_components::AreaRequest>,
     /// Whether the Markdown preview is shown.
     pub preview_open: Signal<bool>,
     /// The one in-memory copy of the settings, loaded at start (RFC-083 §10.5).

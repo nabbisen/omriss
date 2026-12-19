@@ -127,7 +127,10 @@ pub fn UnreadablePane(
     let lang = *locale.read();
     let message = why_no_structure(lang, &session.read());
     rsx! {
-        main { class: "main-pane unreadable-pane", "aria-label": t(lang, "focused_content.title"),
+        main {
+            class: "main-pane unreadable-pane",
+            "aria-label": t(lang, "focused_content.title"),
+            "data-focus-area": "writing",
             p { class: "unreadable-sentence", "{message}" }
             button {
                 class: "unreadable-show-raw",

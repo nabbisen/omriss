@@ -37,6 +37,17 @@ pub(crate) fn overview_key_of(data: &KeyboardData) -> Option<OverviewKey> {
     overview_key(&chord_of(data))
 }
 
+/// The key of a card itself (RFC-081 §3.6): the overview's own, and **Space**, which does what Enter does. A card
+/// is a `role="button"` and a button is pressed with Space as well as Enter; it is a `div`, so the page does not
+/// press it, and this does. Space with another key held, or while an input method composes, is not it.
+pub(crate) fn card_key_of(data: &KeyboardData) -> Option<OverviewKey> {
+    if let Some(key) = overview_key_of(data) {
+        return Some(key);
+    }
+    let is_space = matches!(data.key(), Key::Character(ref c) if c == " ");
+    (is_space && data.modifiers().is_empty() && !data.is_composing()).then_some(OverviewKey::Open)
+}
+
 /// Does what `key` asks, while the overview is the view; otherwise nothing.
 pub fn act_on_overview(
     key: OverviewKey,

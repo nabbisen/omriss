@@ -28,6 +28,16 @@ impl TextSize {
         self.0
     }
 
+    /// The next size up, if there is one (RFC-081 §12.1: each press is one step of the sizes RFC-080 offers).
+    pub fn larger(self) -> Option<TextSize> {
+        Self::OFFERED.into_iter().find(|size| size.0 > self.0)
+    }
+
+    /// The next size down, if there is one.
+    pub fn smaller(self) -> Option<TextSize> {
+        Self::OFFERED.into_iter().rev().find(|size| size.0 < self.0)
+    }
+
     /// The catalog key of the size's name.
     pub fn name_key(self) -> &'static str {
         match self.0 {

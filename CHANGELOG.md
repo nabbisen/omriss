@@ -6,6 +6,21 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Keys for the parts of the window and the text size** (RFC-081 §12.1, 0.19.0 item 11, PR 3). **F1** opens Quick
+  Actions at the keys that work where you are. **F6** and **Shift+F6** go to the next and the previous part of the
+  window: the toolbar, the Document Map (when it is shown), the Writing Area, the preview (when it is open), and
+  round. **F9** shows or hides the Document Map (hiding it from inside it puts the keyboard in the Writing Area).
+  **Ctrl+,** opens Settings. **Ctrl++** (also **Ctrl+=**), **Ctrl+-** and **Ctrl+0** make the text larger, smaller
+  and normal, one of the sizes Settings offers at a time; each press says the size, and past the largest or the
+  smallest it says so. A key that prints a sign is matched by the sign it prints, with or without Shift, on any
+  layout (on a French keyboard Ctrl+0 is the 0 key, which prints *à*). Quick Actions has three new actions without
+  keys: **Go to the toolbar**, **Go to the Document Map** (it shows a hidden map first) and **Go to the Writing Area**.
+  In the overview the keyboard goes with the highlight, and **Space** on a card opens it. A key the Document Map's
+  tree acts on no longer also reaches the application (Esc used to also go up one level; Alt+← is Back, not the
+  tree's).
+
 ### Changed
 
 - **Quick Actions is the help utility** (RFC-081 §3.3, §3.3a, 0.19.0 item 11, PR 2). The toolbar has a **Quick

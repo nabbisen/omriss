@@ -50,7 +50,7 @@ pub fn Toolbar(
     let forward = move |_| go(Direction::Forward, session, draft, status);
 
     rsx! {
-        header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"),
+        header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"), "data-focus-area": "toolbar",
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),
             button { "aria-keyshortcuts": keys(Command::Open), onclick: move |_| on_open.call(()), {t(lang, "menu.file.open")} }
