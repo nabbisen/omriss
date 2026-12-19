@@ -2,7 +2,12 @@ use super::*;
 
 #[test]
 fn the_head_turns_dns_prefetching_off_and_keeps_what_it_had() {
-    let head = page_head(omriss_ui::TextSize::NORMAL, omriss_ui::Colors::Computer);
+    let head = page_head(
+        omriss_ui::TextSize::NORMAL,
+        omriss_ui::Colors::Computer,
+        omriss_ui::WritingFont::Mono,
+        omriss_ui::LineSpacing::Normal,
+    );
     assert!(head.contains(r#"<meta http-equiv="x-dns-prefetch-control" content="off">"#));
     assert!(head.contains(omriss_components::STARTUP_HEAD));
     assert!(head.contains(omriss_components::NO_ENGINE_HISTORY_HEAD));
@@ -25,8 +30,10 @@ fn the_window_is_given_the_head_from_this_module() {
     assert!(
         main.contains(".with_custom_head(shell::page_head::page_head(")
             && main.contains("settings.settings().text_size,")
-            && main.contains("settings.settings().colors,"),
-        "the window opens at the size and the colors that were kept"
+            && main.contains("settings.settings().colors,")
+            && main.contains("settings.settings().writing_font,")
+            && main.contains("settings.settings().line_spacing,"),
+        "the window opens at the size, the colors, the font and the spacing that were kept"
     );
     assert!(
         !main.contains("NO_ENGINE_HISTORY_HEAD"),
@@ -39,7 +46,12 @@ fn the_window_is_given_the_head_from_this_module() {
 #[test]
 fn the_head_gives_each_size_the_window_opens_at() {
     for size in omriss_ui::TextSize::OFFERED {
-        let head = page_head(size, omriss_ui::Colors::Computer);
+        let head = page_head(
+            size,
+            omriss_ui::Colors::Computer,
+            omriss_ui::WritingFont::Mono,
+            omriss_ui::LineSpacing::Normal,
+        );
         assert!(
             head.contains(&format!("font-size: {}%", size.percent())),
             "{head}"
@@ -51,11 +63,35 @@ fn the_head_gives_each_size_the_window_opens_at() {
 #[test]
 fn the_head_gives_each_choice_of_colors_the_window_opens_in() {
     for colors in omriss_ui::Colors::ALL {
-        let head = page_head(omriss_ui::TextSize::NORMAL, colors);
+        let head = page_head(
+            omriss_ui::TextSize::NORMAL,
+            colors,
+            omriss_ui::WritingFont::Mono,
+            omriss_ui::LineSpacing::Normal,
+        );
         assert!(
             head.contains(&omriss_components::colors_head(colors)),
             "{colors:?}: {head}"
         );
         assert!(head.contains(&format!("\"{}\"", colors.attr())), "{head}");
+    }
+}
+
+/// The head names the font and the line spacing the window opens in (RFC-080 §5.1), one way for each pair.
+#[test]
+fn the_head_gives_the_font_and_the_spacing_the_window_opens_in() {
+    for font in omriss_ui::WritingFont::ALL {
+        for spacing in omriss_ui::LineSpacing::ALL {
+            let head = page_head(
+                omriss_ui::TextSize::NORMAL,
+                omriss_ui::Colors::Computer,
+                font,
+                spacing,
+            );
+            assert!(
+                head.contains(&omriss_components::writing_head(font, spacing)),
+                "{font:?} {spacing:?}: {head}"
+            );
+        }
     }
 }

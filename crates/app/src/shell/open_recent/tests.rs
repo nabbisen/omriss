@@ -43,6 +43,8 @@ fn host() -> Element {
         wrap: use_signal(|| true),
         text_size: use_signal(omriss_ui::TextSize::default),
         colors: use_signal(omriss_ui::Colors::default),
+        writing_font: use_signal(omriss_ui::WritingFont::default),
+        line_spacing: use_signal(omriss_ui::LineSpacing::default),
         system_palette: use_signal(|| omriss_ui::Palette::Dark),
         settings_undo: use_signal(|| None),
     };

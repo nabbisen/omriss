@@ -249,6 +249,70 @@ fn a_button_says_its_size_in_rem_so_that_it_follows_the_text_size() {
     assert!((rem * 16.0 - 40.0 / 3.0).abs() < 0.001, "{size}");
 }
 
+/// RFC-080 §5.1, §5.5: the writing takes its font and its line height from the root's two properties, so that
+/// the font and the line spacing chosen reach the Writing Area, the plain file text and the raw editors; and the
+/// defaults are what was always drawn (the monospace stack, 1.6 and 1.65).
+#[test]
+fn the_writing_follows_the_font_and_the_line_spacing_the_root_names() {
+    let css = CSS.replace("\r\n", "\n");
+    for (selector, base) in [
+        ("textarea.body-editor {", "1.6"),
+        ("textarea.raw-editor {", "1.65"),
+        (".raw-code {", "1.65"),
+    ] {
+        let rule = css
+            .split(&format!("\n{selector}"))
+            .nth(1)
+            .and_then(|rest| rest.split_once('}'))
+            .map(|(rule, _)| rule)
+            .unwrap_or_else(|| panic!("{selector}"));
+        assert!(
+            rule.contains(&format!(
+                "/calc({base} * var(--line-scale)) var(--writing-font);"
+            )),
+            "{selector}: {rule}"
+        );
+    }
+    let raw = css
+        .split("\n.structured-raw-editor {")
+        .nth(1)
+        .and_then(|rest| rest.split_once('}'))
+        .map(|(rule, _)| rule)
+        .expect("the structured raw editor");
+    assert!(raw.contains("font-family: var(--writing-font);") && raw.contains("var(--line-scale)"));
+    // The root's defaults, and one rule for each choice.
+    assert!(css.contains(":root, [data-writing-font=\"mono\"] { --writing-font: ui-monospace,"));
+    assert!(css.contains(":root, [data-line-spacing=\"normal\"] { --line-scale: 1; }"));
+    for font in omriss_ui::WritingFont::ALL {
+        assert!(
+            css.contains(&format!("[data-writing-font=\"{}\"]", font.attr())),
+            "{font:?}"
+        );
+    }
+    for spacing in omriss_ui::LineSpacing::ALL {
+        assert!(
+            css.contains(&format!("[data-line-spacing=\"{}\"]", spacing.attr())),
+            "{spacing:?}"
+        );
+    }
+    // More room is more: the factors rise.
+    let scale = |name: &str| -> f64 {
+        let at = css
+            .find(&format!("[data-line-spacing=\"{name}\"] {{ --line-scale: "))
+            .expect(name);
+        let rest = &css[at..];
+        let value = rest
+            .split("--line-scale: ")
+            .nth(1)
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        value.parse().unwrap()
+    };
+    assert!(scale("normal") < scale("relaxed") && scale("relaxed") < scale("loose"));
+}
+
 /// Styles written in the code, such as the Map's indentation, follow the same rule for sides.
 #[test]
 fn no_style_in_the_code_names_a_physical_side() {

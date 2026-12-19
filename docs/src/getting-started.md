@@ -59,6 +59,11 @@ is used and saved at once; there is no Apply. Esc closes it.
   choices use stronger colors and edges (text is at least 7:1 against its background, where Light and Dark are
   at least 4.5:1). When Windows is in one of its contrast themes, those colors are used and omriss's own give
   way. The keyboard focus is always shown by a thick line with a second line inside it, in every choice.
+- **Display** (closed until you open it; it says how many of its settings you have changed): the **font for
+  writing** (Sans-serif, Serif or Monospace, each name written in its own font; fonts your computer already
+  has, none are added) and the **line spacing** (Normal, Relaxed or Loose, each shown as a few lines at that
+  spacing). They apply to the Writing Area, the plain file text and the raw editors, and follow the text size.
+  Monospace and Normal are what omriss always used.
 - **Line wrapping**: on by default, a long line continues on the next line. Off, a long line stays on one
   line and you scroll sideways to read it. This applies to the Writing Area, the plain file text and the
   value fields of a JSON or TOML document.

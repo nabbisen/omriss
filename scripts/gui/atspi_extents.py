@@ -1,6 +1,9 @@
 """Print the size of a node of a running application's AT-SPI tree, as `WIDTH HEIGHT` in screen pixels.
 
-    python3 -I atspi_extents.py omriss ROLE NAME
+    python3 -I atspi_extents.py omriss ROLE NAME [box]
+
+With `box` it prints `X Y WIDTH HEIGHT`: where the node is on the screen, too (what a script needs to look at
+the pixels of one part of a screenshot).
 
 The first node whose role is `ROLE` (as `atspi_probe.py` prints it, `button`, `radio button`, ...) and whose
 name starts with `NAME`. Exit status 0 with the size; 1 when there is no such node; 2 when the application
@@ -14,10 +17,11 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
-if len(sys.argv) != 4:
-    print("usage: atspi_extents.py APP ROLE NAME", file=sys.stderr)
+if len(sys.argv) not in (4, 5):
+    print("usage: atspi_extents.py APP ROLE NAME [box]", file=sys.stderr)
     sys.exit(64)
-app_name, role, name = sys.argv[1:]
+app_name, role, name = sys.argv[1:4]
+with_position = len(sys.argv) == 5 and sys.argv[4] == "box"
 Atspi.init()
 desktop = Atspi.get_desktop(0)
 app = None
@@ -47,4 +51,4 @@ node = search(app)
 if node is None:
     sys.exit(1)
 box = node.get_extents(Atspi.CoordType.SCREEN)
-print(box.width, box.height)
+print(*((box.x, box.y) if with_position else ()), box.width, box.height)

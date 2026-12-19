@@ -8,6 +8,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Font for writing and line spacing** (RFC-080 §5.1, §5.5, 0.19.0 item 10, PR 4). Settings has a **Display**
+  disclosure (closed until opened; it says how many of its settings are changed) with the font for writing
+  (Sans-serif, Serif, Monospace; system fonts, none bundled; each name written in its own font) and the line
+  spacing (Normal, Relaxed ×1.25, Loose ×1.5; each shown as lines at that spacing, in the font chosen). They
+  reach the Writing Area, the plain file text and the raw editors, scale with the text size, and are in the
+  page's head, so a window never shows the writing in another font first. Monospace and Normal are what was
+  always drawn, so nothing changes until a choice is made. A Reset puts them back and its Undo brings them
+  back. Stored as `writing_font` and `line_spacing`; a name this build does not have is a wrong value, named,
+  and kept as written.
 - **Colors** (RFC-080 §11, 0.19.0 item 10, PR 3). Settings has a **Colors** choice, always visible, each choice
   written in its own colors: *Same as my computer* (it says which it is now, "currently: Dark"), *Light*,
   *Dark*, and two new palettes, *Light, high contrast* and *Dark, high contrast*, whose text, accent and

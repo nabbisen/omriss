@@ -8,7 +8,7 @@
 use dioxus::prelude::*;
 use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
 use omriss_ui::i18n::Locale;
-use omriss_ui::{Colors, TextSize};
+use omriss_ui::{Colors, LineSpacing, TextSize, WritingFont};
 
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
 use crate::storage::settings::SettingChange;
@@ -25,6 +25,8 @@ pub(crate) enum SettingsUndo {
         language: Option<String>,
         text_size: TextSize,
         colors: Colors,
+        writing_font: WritingFont,
+        line_spacing: LineSpacing,
         wrap: bool,
         remember: bool,
     },
@@ -68,6 +70,8 @@ pub(crate) fn settings_view(ctx: AppCtx) -> SettingsView {
         // What is on the screen, which is what the user sees change.
         text_size: *ctx.text_size.read(),
         colors: *ctx.colors.read(),
+        writing_font: *ctx.writing_font.read(),
+        line_spacing: *ctx.line_spacing.read(),
         system_palette: *ctx.system_palette.read(),
         detected: crate::locale::detect_locale(),
         // What is on the screen, which is what the user sees change.
@@ -109,6 +113,18 @@ fn set_colors(mut ctx: AppCtx, colors: Colors) {
     change_settings(ctx, SettingChange::Colors(colors));
 }
 
+/// The font for writing: used now (the page follows the signal), and remembered.
+fn set_writing_font(mut ctx: AppCtx, font: WritingFont) {
+    ctx.writing_font.set(font);
+    change_settings(ctx, SettingChange::WritingFont(font));
+}
+
+/// The line spacing: used now, and remembered.
+fn set_line_spacing(mut ctx: AppCtx, spacing: LineSpacing) {
+    ctx.line_spacing.set(spacing);
+    change_settings(ctx, SettingChange::LineSpacing(spacing));
+}
+
 /// Keeps the list the Welcome screen shows in step with the settings (it shows none while remembering is off).
 fn refresh_recent(mut ctx: AppCtx) {
     let list = ctx.settings.read().settings().valid_recent_files();
@@ -125,6 +141,8 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
     let wrap_before = *ctx.wrap.peek();
     let text_size_before = *ctx.text_size.peek();
     let colors_before = *ctx.colors.peek();
+    let font_before = *ctx.writing_font.peek();
+    let spacing_before = *ctx.line_spacing.peek();
     let (list_before, language_before, remember_before) = {
         let store = ctx.settings.read();
         let s = store.settings();
@@ -138,6 +156,8 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
         SettingsEvent::Language(choice) => set_language(ctx, choice),
         SettingsEvent::TextSize(size) => set_text_size(ctx, size),
         SettingsEvent::Colors(colors) => set_colors(ctx, colors),
+        SettingsEvent::WritingFont(font) => set_writing_font(ctx, font),
+        SettingsEvent::LineSpacing(spacing) => set_line_spacing(ctx, spacing),
         SettingsEvent::Wrap(on) => {
             ctx.wrap.set(on);
             change_settings(ctx, SettingChange::LineWrap(on));
@@ -171,6 +191,12 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
             if colors_before != Colors::Computer {
                 set_colors(ctx, Colors::Computer);
             }
+            if font_before != WritingFont::Mono {
+                set_writing_font(ctx, WritingFont::Mono);
+            }
+            if spacing_before != LineSpacing::Normal {
+                set_line_spacing(ctx, LineSpacing::Normal);
+            }
             if !wrap_before {
                 ctx.wrap.set(true);
                 change_settings(ctx, SettingChange::LineWrap(true));
@@ -182,6 +208,8 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                 language: language_before,
                 text_size: text_size_before,
                 colors: colors_before,
+                writing_font: font_before,
+                line_spacing: spacing_before,
                 wrap: wrap_before,
                 remember: remember_before,
             }));
@@ -202,6 +230,8 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                     language,
                     text_size,
                     colors,
+                    writing_font,
+                    line_spacing,
                     wrap,
                     remember,
                 }) => {
@@ -211,6 +241,8 @@ pub(crate) fn handle_settings_event(event: SettingsEvent, mut ctx: AppCtx) {
                     }
                     set_text_size(ctx, text_size);
                     set_colors(ctx, colors);
+                    set_writing_font(ctx, writing_font);
+                    set_line_spacing(ctx, line_spacing);
                     ctx.wrap.set(wrap);
                     change_settings(ctx, SettingChange::LineWrap(wrap));
                     change_settings(ctx, SettingChange::RememberRecent(remember));

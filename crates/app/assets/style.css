@@ -274,6 +274,17 @@ button.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightnes
   margin-inline-start: 0.5rem;
 }
 
+/* ── RFC-080 §5.1, §5.5 (PR 4): the font for writing and the line spacing ────────
+   The root says them (`data-writing-font`, `data-line-spacing`); the Writing Area, the plain file text and the raw
+   editors read the two properties. System fonts, none bundled. Mono and Normal are what was always drawn. A
+   sample in Settings names its own font or spacing, so it takes the same properties. */
+:root, [data-writing-font="mono"] { --writing-font: ui-monospace, "Cascadia Mono", "BIZ UDGothic", monospace; }
+[data-writing-font="sans"] { --writing-font: system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+[data-writing-font="serif"] { --writing-font: "Iowan Old Style", "Palatino Linotype", Georgia, "Hiragino Mincho ProN", "Noto Serif JP", "Yu Mincho", serif; }
+:root, [data-line-spacing="normal"] { --line-scale: 1; }
+[data-line-spacing="relaxed"] { --line-scale: 1.25; }
+[data-line-spacing="loose"] { --line-scale: 1.5; }
+
 textarea.body-editor {
   width: 100%;
   min-height: 16.25rem;
@@ -283,7 +294,7 @@ textarea.body-editor {
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 0.75rem;
-  font: 0.8125rem/1.6 ui-monospace, "Cascadia Mono", "BIZ UDGothic", monospace;
+  font: 0.8125rem/calc(1.6 * var(--line-scale)) var(--writing-font);
 }
 textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 
@@ -598,14 +609,14 @@ textarea.raw-editor {
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 0.75rem 0.875rem;
-  font: 0.75rem/1.65 ui-monospace, "Cascadia Mono", "BIZ UDGothic", monospace;
+  font: 0.75rem/calc(1.65 * var(--line-scale)) var(--writing-font);
   white-space: pre-wrap;
   overflow: auto;
 }
 textarea.raw-editor:focus { outline: none; border-color: var(--accent); }
 .raw-code {
   display: block;
-  font: 0.75rem/1.65 ui-monospace, "Cascadia Mono", "BIZ UDGothic", monospace;
+  font: 0.75rem/calc(1.65 * var(--line-scale)) var(--writing-font);
   color: var(--text);
   /* Wrapping is the setting "Wrap long lines" (RFC-083 §15): on, a long line continues on the next; off
      (`.no-wrap` on the app, below), it stays on one line and the text scrolls sideways. */
@@ -1185,8 +1196,9 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
   border-radius: 6px;
   background: var(--panel);
   color: var(--text);
-  font-family: monospace;
+  font-family: var(--writing-font);
   font-size: 0.8125rem;
+  line-height: calc(1.5 * var(--line-scale));
   resize: vertical;
 }
 .structured-raw-editor:focus { outline: none; border-color: var(--accent); }
@@ -1302,6 +1314,11 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
 .settings-modal legend { padding: 0 0.375rem; font-weight: 600; }
 .settings-choice { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; cursor: pointer; }
 .settings-choice input { margin: 0; }
+/* A font's name is set in that font; a line spacing's sample is two or three lines at that spacing. */
+.settings-font-sample { font-family: var(--writing-font); font-size: 0.9375rem; }
+.settings-spacing-choice { align-items: flex-start; }
+.settings-spacing-name { min-width: 5.5rem; padding-top: 0.125rem; }
+.settings-spacing-sample { display: block; flex: 1; min-width: 0; font-family: var(--writing-font); font-size: 0.8125rem; line-height: calc(1.6 * var(--line-scale)); }
 .settings-disclosure { margin: 0 0 0.5rem; }
 .settings-disclosure-btn { width: 100%; text-align: start; font-weight: 600; }
 .settings-changed { font-weight: 400; color: var(--muted); }

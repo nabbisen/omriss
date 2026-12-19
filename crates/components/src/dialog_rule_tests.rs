@@ -108,6 +108,8 @@ fn host() -> Element {
                     language: LanguageChoice::Computer,
                     text_size: omriss_ui::TextSize::NORMAL,
                     colors: omriss_ui::Colors::Computer,
+                    writing_font: omriss_ui::WritingFont::Mono,
+                    line_spacing: omriss_ui::LineSpacing::Normal,
                     system_palette: omriss_ui::Palette::Dark,
                     detected: Locale::En,
                     wrap: true,

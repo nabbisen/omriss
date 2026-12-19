@@ -18,6 +18,8 @@ pub(crate) enum SettingValue {
     SomeRecentFiles,
     TextSize,
     Colors,
+    WritingFont,
+    LineSpacing,
     LineWrap,
     DocumentMap,
     Language,
@@ -34,6 +36,8 @@ impl SettingValue {
             SettingValue::RecentFiles | SettingValue::SomeRecentFiles => "recent_files",
             SettingValue::TextSize => "text_size",
             SettingValue::Colors => "colors",
+            SettingValue::WritingFont => "writing_font",
+            SettingValue::LineSpacing => "line_spacing",
             SettingValue::LineWrap => "line_wrap",
             SettingValue::DocumentMap => "document_map_visible",
             SettingValue::Language => "language",
@@ -51,6 +55,8 @@ impl SettingValue {
             SettingValue::SomeRecentFiles => "settings.name.some_recent_files",
             SettingValue::TextSize => "settings.name.text_size",
             SettingValue::Colors => "settings.name.colors",
+            SettingValue::WritingFont => "settings.name.writing_font",
+            SettingValue::LineSpacing => "settings.name.line_spacing",
             SettingValue::LineWrap => "settings.name.line_wrap",
             SettingValue::DocumentMap => "settings.name.document_map",
             SettingValue::Language => "settings.name.language",
@@ -63,11 +69,13 @@ impl SettingValue {
 
     /// Every setting, for the tests that check each one has words.
     #[cfg(test)]
-    pub(crate) const ALL: [SettingValue; 11] = [
+    pub(crate) const ALL: [SettingValue; 13] = [
         SettingValue::RecentFiles,
         SettingValue::SomeRecentFiles,
         SettingValue::TextSize,
         SettingValue::Colors,
+        SettingValue::WritingFont,
+        SettingValue::LineSpacing,
         SettingValue::LineWrap,
         SettingValue::DocumentMap,
         SettingValue::Language,
@@ -129,6 +137,23 @@ impl AppSettings {
                 None => reset.push(SettingValue::Colors),
             },
             Some(_) => reset.push(SettingValue::Colors),
+        }
+
+        match table.remove(SettingValue::WritingFont.key()) {
+            None => {}
+            Some(toml::Value::String(name)) => match omriss_ui::WritingFont::from_attr(&name) {
+                Some(font) => settings.writing_font = font,
+                None => reset.push(SettingValue::WritingFont),
+            },
+            Some(_) => reset.push(SettingValue::WritingFont),
+        }
+        match table.remove(SettingValue::LineSpacing.key()) {
+            None => {}
+            Some(toml::Value::String(name)) => match omriss_ui::LineSpacing::from_attr(&name) {
+                Some(spacing) => settings.line_spacing = spacing,
+                None => reset.push(SettingValue::LineSpacing),
+            },
+            Some(_) => reset.push(SettingValue::LineSpacing),
         }
 
         match table.remove(SettingValue::LineWrap.key()) {

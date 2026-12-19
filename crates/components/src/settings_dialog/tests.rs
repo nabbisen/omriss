@@ -8,7 +8,7 @@ use dioxus::dioxus_core::ElementId;
 use dioxus::prelude::*;
 use keyboard_types::{Code, Modifiers};
 use omriss_ui::i18n::Locale;
-use omriss_ui::{Colors, Palette, TextSize};
+use omriss_ui::{Colors, LineSpacing, Palette, TextSize, WritingFont};
 
 use super::{
     Disclosure, LanguageChoice, SettingsDialog, SettingsDone, SettingsEvent, SettingsView,
@@ -27,6 +27,8 @@ fn view() -> SettingsView {
         language: LanguageChoice::Computer,
         text_size: omriss_ui::TextSize::NORMAL,
         colors: omriss_ui::Colors::Computer,
+        writing_font: omriss_ui::WritingFont::Mono,
+        line_spacing: omriss_ui::LineSpacing::Normal,
         system_palette: omriss_ui::Palette::Dark,
         detected: Locale::En,
         wrap: true,
@@ -790,4 +792,130 @@ fn chosen_colors_are_something_reset_would_change_and_says_so() {
         "{}",
         all_text(&dom)
     );
+}
+
+fn named_radios(dom: &VirtualDom, name: &str) -> Vec<Rendered> {
+    elements_in(dom)
+        .into_iter()
+        .filter(|e| e.attr("type") == Some("radio") && e.attr("name") == Some(name))
+        .collect()
+}
+
+fn open_display() -> SettingsView {
+    SettingsView {
+        open: vec![Disclosure::Display],
+        ..view()
+    }
+}
+
+/// RFC-080 §5.1: the font and the line spacing are not always visible; they are in the Display disclosure.
+#[test]
+fn the_font_and_the_spacing_are_in_the_display_disclosure_and_not_before() {
+    for locale in Locale::ALL {
+        let closed = mounted(*locale, view());
+        assert!(named_radios(&closed, "settings-font").is_empty());
+        assert!(named_radios(&closed, "settings-spacing").is_empty());
+        let open = mounted(*locale, open_display());
+        let fonts = named_radios(&open, "settings-font");
+        let spacings = named_radios(&open, "settings-spacing");
+        assert_eq!(fonts.len(), WritingFont::ALL.len());
+        assert_eq!(spacings.len(), LineSpacing::ALL.len());
+        for (radio, font) in fonts.iter().zip(WritingFont::ALL) {
+            assert_eq!(radio.attr("value"), Some(font.attr()));
+            assert_eq!(
+                radio.attr("checked") == Some("true"),
+                font == WritingFont::Mono
+            );
+        }
+        for (radio, spacing) in spacings.iter().zip(LineSpacing::ALL) {
+            assert_eq!(radio.attr("value"), Some(spacing.attr()));
+            assert_eq!(
+                radio.attr("checked") == Some("true"),
+                spacing == LineSpacing::Normal
+            );
+        }
+    }
+}
+
+#[test]
+fn each_font_is_written_in_itself_and_each_spacing_is_shown_at_itself() {
+    let dom = mounted(Locale::En, open_display());
+    let fonts: Vec<_> = elements_in(&dom)
+        .into_iter()
+        .filter(|e| e.attr("class") == Some("settings-font-sample"))
+        .collect();
+    assert_eq!(fonts.len(), 3);
+    for (sample, font) in fonts.iter().zip(WritingFont::ALL) {
+        assert_eq!(sample.attr("data-writing-font"), Some(font.attr()));
+    }
+    let spacings: Vec<_> = elements_in(&dom)
+        .into_iter()
+        .filter(|e| e.attr("class") == Some("settings-spacing-sample"))
+        .collect();
+    assert_eq!(spacings.len(), 3);
+    for (sample, spacing) in spacings.iter().zip(LineSpacing::ALL) {
+        assert_eq!(sample.attr("data-line-spacing"), Some(spacing.attr()));
+        assert_eq!(
+            sample.attr("data-writing-font"),
+            Some("mono"),
+            "the sample is in the font now chosen"
+        );
+    }
+    let text = all_text(&dom);
+    for word in [
+        "Sans-serif",
+        "Serif",
+        "Monospace",
+        "Normal",
+        "Relaxed",
+        "Loose",
+    ] {
+        assert!(text.contains(word), "{word}");
+    }
+    let ja = all_text(&mounted(Locale::Ja, open_display()));
+    for word in ["ゴシック体", "明朝体", "等幅", "標準", "ゆったり", "広い"] {
+        assert!(ja.contains(word), "{word}");
+    }
+}
+
+#[test]
+fn choosing_a_font_or_a_spacing_says_so_and_the_chosen_one_says_nothing() {
+    let v = SettingsView {
+        writing_font: WritingFont::Serif,
+        ..open_display()
+    };
+    let mut dom = mounted(Locale::En, v);
+    let fonts = named_radios(&dom, "settings-font");
+    click(&mut dom, id_of(&fonts[1]));
+    assert_eq!(sent(), []);
+    click(&mut dom, id_of(&fonts[0]));
+    assert_eq!(sent(), [SettingsEvent::WritingFont(WritingFont::Sans)]);
+    let spacings = named_radios(&dom, "settings-spacing");
+    click(&mut dom, id_of(&spacings[2]));
+    assert_eq!(
+        sent().last().copied(),
+        Some(SettingsEvent::LineSpacing(LineSpacing::Loose))
+    );
+}
+
+#[test]
+fn a_changed_display_is_said_on_its_disclosure_and_reset_names_both() {
+    assert_eq!(view().changed_in(Disclosure::Display), 0);
+    let v = SettingsView {
+        writing_font: WritingFont::Sans,
+        line_spacing: LineSpacing::Loose,
+        ..view()
+    };
+    assert_eq!(v.changed_in(Disclosure::Display), 2);
+    assert_eq!(
+        v.reset_would_change(),
+        ["settings.reset.writing_font", "settings.reset.line_spacing"]
+    );
+    let one = SettingsView {
+        line_spacing: LineSpacing::Relaxed,
+        ..view()
+    };
+    assert_eq!(one.changed_in(Disclosure::Display), 1);
+    let text = all_text(&mounted(Locale::En, v));
+    assert!(text.contains("2 changed"), "{text}");
 }

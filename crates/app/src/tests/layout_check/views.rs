@@ -154,7 +154,11 @@ fn long_recent_list() -> Vec<String> {
 fn all_open(settings: AppSettings) -> AppSettings {
     AppSettings {
         recent_files: long_recent_list(),
-        open_disclosures: vec!["line_wrapping".into(), "recent_files".into()],
+        open_disclosures: vec![
+            "display".into(),
+            "line_wrapping".into(),
+            "recent_files".into(),
+        ],
         ..settings
     }
 }
@@ -222,6 +226,20 @@ pub(super) fn views() -> Vec<View> {
             settings: Some(all_open(AppSettings::default())),
             ..run(
                 "settings-open",
+                "settings-modal",
+                Markdown,
+                Command::Settings,
+            )
+        },
+        // The font and the line spacing chosen: each sample is in its own font, the sample lines at the spacing.
+        View {
+            settings: Some(all_open(AppSettings {
+                writing_font: omriss_ui::WritingFont::Serif,
+                line_spacing: omriss_ui::LineSpacing::Loose,
+                ..AppSettings::default()
+            })),
+            ..run(
+                "settings-writing",
                 "settings-modal",
                 Markdown,
                 Command::Settings,

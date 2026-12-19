@@ -41,6 +41,10 @@ pub struct AppSettings {
 
     /// The colors (RFC-080 §11.1.4): a palette, or the same as the computer's (the default).
     pub colors: omriss_ui::Colors,
+    /// The font for writing (RFC-080 §5.1).
+    pub writing_font: omriss_ui::WritingFont,
+    /// The line spacing (RFC-080 §5.1).
+    pub line_spacing: omriss_ui::LineSpacing,
     /// The size of the text, as a percent of the system's (RFC-080 §11.1.2): one of the sizes offered.
     pub text_size: omriss_ui::TextSize,
 
@@ -110,6 +114,8 @@ impl Default for AppSettings {
         Self {
             recent_files: Vec::new(),
             colors: omriss_ui::Colors::Computer,
+            writing_font: omriss_ui::WritingFont::Mono,
+            line_spacing: omriss_ui::LineSpacing::Normal,
             text_size: omriss_ui::TextSize::NORMAL,
             line_wrap: default_true(),
             document_map_visible: default_true(),

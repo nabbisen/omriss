@@ -30,7 +30,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,layouts,keystudy,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,layouts,keystudy,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -1537,7 +1537,7 @@ function Palette-Rgb([string]$Palette, [string]$Token) {
 
 # Every computed color of the page that is not a system color, as JSON: [count, first ten]. Under a contrast
 # theme the page draws no colors of its own (what is drawn is Canvas, CanvasText, ButtonFace, ...).
-$script:AuditColors = '(function(){var names=["Canvas","CanvasText","ButtonFace","ButtonText","Field","FieldText","Highlight","HighlightText","LinkText","VisitedText","ActiveText","GrayText","Mark","MarkText"];var probe=document.createElement("span");document.body.appendChild(probe);var ok={};names.forEach(function(n){probe.style.color=n;ok[getComputedStyle(probe).color]=n;});probe.remove();var bad=[];var seen=0;Array.from(document.querySelectorAll("body, body *")).forEach(function(e){var s=getComputedStyle(e);if(s.display==="none")return;seen++;var tag=e.tagName.toLowerCase()+(e.className&&typeof e.className==="string"?"."+e.className.split(" ")[0]:"");var chk=function(what,v){if(v&&v!=="rgba(0, 0, 0, 0)"&&v!=="transparent"&&!ok[v])bad.push(tag+" "+what+" "+v);};chk("color",s.color);chk("background-color",s.backgroundColor);["Top","Right","Bottom","Left"].forEach(function(side){if(parseFloat(s["border"+side+"Width"])>0&&s["border"+side+"Style"]!=="none")chk("border-"+side.toLowerCase(),s["border"+side+"Color"]);});});return JSON.stringify({seen:seen,count:bad.length,first:bad.slice(0,10)});})()'
+$script:AuditColors = '(function(){var names=["Canvas","CanvasText","ButtonFace","ButtonText","Field","FieldText","Highlight","HighlightText","LinkText","VisitedText","ActiveText","GrayText","Mark","MarkText"];var probe=document.createElement("span");document.body.appendChild(probe);var ok={};names.forEach(function(n){probe.style.color=n;ok[getComputedStyle(probe).color]=n;});probe.remove();var bad=[];var seen=0;Array.from(document.querySelectorAll("body, body *")).forEach(function(e){var s=getComputedStyle(e);if(s.display==="none")return;seen++;var tag=e.tagName.toLowerCase()+(e.className&&typeof e.className==="string"?"."+e.className.split(" ")[0]:"");var chk=function(what,v){if(!v||v==="transparent")return;var m=/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(v);if(m&&m[4]!==undefined&&parseFloat(m[4])===0)return;var key=m?"rgb("+m[1]+", "+m[2]+", "+m[3]+")":v;if(!ok[key])bad.push(tag+" "+what+" "+v);};chk("color",s.color);chk("background-color",s.backgroundColor);["Top","Right","Bottom","Left"].forEach(function(side){if(parseFloat(s["border"+side+"Width"])>0&&s["border"+side+"Style"]!=="none")chk("border-"+side.toLowerCase(),s["border"+side+"Color"]);});});return JSON.stringify({seen:seen,count:bad.length,first:bad.slice(0,10)});})()'
 
 function Run-Colors {
     $label = 'colors'
@@ -1635,6 +1635,110 @@ function Run-Colors {
     }
     try { $aero = Join-Path $env:SystemRoot 'Resources\Themes\aero.theme'; if (Test-Path $aero) { Start-Process -FilePath $aero; Start-Sleep -Seconds 8; Get-Process -Name SystemSettings -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } } } } catch { }
     Add-Result 'contrast themes of Windows 11' 'record' 'Aquatic, Desert, Dusk and Night sky are not on the runner (only the four classic themes are); they are not checked here'
+}
+
+# -- RFC-080 section 5.1, 5.5 (PR 4): the font for writing and the line spacing ---------------------
+function Run-Writing {
+    $label = 'writing'
+    $dir = Join-Path $work 'writing'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'writing.md'
+    $lines = (1..30 | ForEach-Object { 'Line ' + $_ + ' of the writing.' }) -join "`n"
+    Write-Bytes $md ("# Writing`n`n" + $lines + "`n")
+    $file = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    $editor = 'document.querySelector("textarea.body-editor")'
+    $family = ('getComputedStyle(' + $editor + ').fontFamily')
+    $lineh = ('parseFloat(getComputedStyle(' + $editor + ').lineHeight)')
+    $size = ('parseFloat(getComputedStyle(' + $editor + ').fontSize)')
+    try {
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        if (-not (Wait-Js $editor 60)) { throw 'no editor on the page' }
+        $f0 = [string](Invoke-Cdp $family)
+        $h0 = [double](Invoke-Cdp $lineh)
+        $s0 = [double](Invoke-Cdp $size)
+        if ($f0 -notmatch 'monospace') { throw ('the writing does not start in the monospace stack: ' + $f0) }
+        if ([Math]::Abs($h0 - $s0 * 1.6) -gt 0.2) { throw ('the line height is ' + $h0 + ' px at a font of ' + $s0 + ' px, not 1.6 times') }
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+        if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+        if ([int](Invoke-Cdp 'document.querySelectorAll("input[name=settings-font]").length') -ne 0) { throw 'the font is shown before its disclosure is opened' }
+        Click-Js '(document.querySelector("[aria-controls=settings-panel-display]"))' 20 'the Display disclosure'
+        if (-not (Wait-Js 'document.querySelectorAll("input[name=settings-font]").length===3&&document.querySelectorAll("input[name=settings-spacing]").length===3' 15)) { throw 'the Display disclosure does not offer 3 fonts and 3 spacings' }
+        Click-Js '(document.querySelector("input[name=settings-font][value=\"serif\"]"))' 20 'the serif choice'
+        if (-not (Wait-Js ('document.documentElement.dataset.writingFont==="serif"&&/Iowan|Palatino|Georgia|Mincho|serif/.test(' + $family + ')&&!/monospace/.test(' + $family + ')') 15)) { throw ('serif: the writing is in ' + (Invoke-Cdp $family) + ' and the root says ' + (Invoke-Cdp 'document.documentElement.dataset.writingFont')) }
+        Click-Js '(document.querySelector("input[name=settings-spacing][value=\"loose\"]"))' 20 'the loose choice'
+        if (-not (Wait-Js ($lineh + ' > ' + ($h0 * 1.4)) 15)) { throw ('loose: the line height is still ' + (Invoke-Cdp $lineh) + ' px') }
+        $h1 = [double](Invoke-Cdp $lineh)
+        $s1 = [double](Invoke-Cdp $size)
+        if ([Math]::Abs($h1 - $s1 * 1.6 * 1.5) -gt 0.3) { throw ('loose: the line height is ' + $h1 + ' px at ' + $s1 + ' px, not 1.6 * 1.5 times') }
+        $deadline = (Get-Date).AddSeconds(15); $kept = ''
+        while ((Get-Date) -lt $deadline) { if (Test-Path $file) { $kept = Read-Text $file; if ($kept -match 'writing_font = "serif"' -and $kept -match 'line_spacing = "loose"') { break } }; Start-Sleep -Milliseconds 300 }
+        if ($kept -notmatch 'writing_font = "serif"' -or $kept -notmatch 'line_spacing = "loose"') { throw ('the file does not say serif and loose: ' + $kept) }
+        $f1 = [string](Invoke-Cdp $family)
+        Add-Result ($label + ': chosen') 'pass' ('serif, loose: the writing ' + $f0 + ' -> ' + $f1 + '; the line height ' + $h0 + ' -> ' + $h1 + ' px (1.5 times); the file says writing_font = "serif" and line_spacing = "loose"')
+        # The two fonts and the spacing are in each place the writing is: the plain file text too.
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+        Send-Chord @('Ctrl', 'Backtick')
+        if (-not (Wait-Js 'document.querySelector(".raw-code")' 15)) { throw 'no plain file text' }
+        $rawFamily = [string](Invoke-Cdp 'getComputedStyle(document.querySelector(".raw-code")).fontFamily')
+        $rawSize = [double](Invoke-Cdp 'parseFloat(getComputedStyle(document.querySelector(".raw-code")).fontSize)')
+        $rawLine = [double](Invoke-Cdp 'parseFloat(getComputedStyle(document.querySelector(".raw-code")).lineHeight)')
+        if ($rawFamily -match 'monospace' -or $rawFamily -ne $f1) { throw ('the plain file text is in ' + $rawFamily + ', the writing in ' + $f1) }
+        if ([Math]::Abs($rawLine - $rawSize * 1.65 * 1.5) -gt 0.3) { throw ('the plain file text has a line height of ' + $rawLine + ' px at ' + $rawSize + ' px, not 1.65 * 1.5 times') }
+        Add-Result ($label + ': plain file text') 'pass' ('follows the font (' + $rawFamily + ') and the spacing (' + $rawLine + ' px at ' + $rawSize + ' px)')
+        Send-Chord @('Ctrl', 'Backtick')
+        Stop-Omriss
+
+        # The next start opens in them, from the page's head.
+        Start-Omriss $Exe $md $Out -KeepSettings
+        if (-not (Wait-Js $editor 60)) { throw 'no editor after the restart' }
+        $now = [string](Invoke-Cdp 'document.documentElement.dataset.writingFont + "/" + document.documentElement.dataset.lineSpacing')
+        if ($now -ne 'serif/loose') { throw ('the next start opens in ' + $now) }
+        $h2 = [double](Invoke-Cdp $lineh)
+        if ([Math]::Abs($h2 - $h1) -gt 0.3) { throw ('the next start has a line height of ' + $h2 + ' px, not ' + $h1) }
+        Add-Result ($label + ': next start') 'pass' ('opens in ' + $now + ', line height ' + $h2 + ' px')
+        # Where it fits: the writing in each font at each spacing, in the default window and where a factor of 1.5 puts it.
+        foreach ($font in 'sans', 'serif', 'mono') {
+            foreach ($spacing in 'normal', 'loose') {
+                Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+                if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+                if (-not (Wait-Js 'document.querySelector("input[name=settings-font]")' 5)) { Click-Js '(document.querySelector("[aria-controls=settings-panel-display]"))' 20 'the Display disclosure' }
+                Click-Js ('(document.querySelector("input[name=settings-font][value=\"' + $font + '\"]"))') 20 ('the ' + $font + ' choice')
+                Click-Js ('(document.querySelector("input[name=settings-spacing][value=\"' + $spacing + '\"]"))') 20 ('the ' + $spacing + ' choice')
+                foreach ($win in @(1080, 720), @(720, 480)) {
+                    $r = New-Object Win+RECT
+                    [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+                    [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $win[0], $win[1], $true)
+                    Start-Sleep -Seconds 2
+                    Test-Fits ('settings-' + $font + '-' + $spacing + '-' + $win[0] + 'x' + $win[1])
+                }
+                Send-Chord @('Escape')
+                if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+                foreach ($win in @(1080, 720), @(720, 480)) {
+                    $r = New-Object Win+RECT
+                    [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+                    [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $win[0], $win[1], $true)
+                    Start-Sleep -Seconds 2
+                    Test-Fits ('writing-' + $font + '-' + $spacing + '-' + $win[0] + 'x' + $win[1])
+                }
+            }
+        }
+        Stop-Omriss
+
+        # A name this build does not have is a wrong value: the writing is as it always was, and the file is not touched.
+        $wrong = $script:Utf8.GetBytes("language = `"en`"`nwriting_font = `"comic`"`nline_spacing = 2`n")
+        Start-Omriss $Exe $md $Out -SettingsBytes $wrong
+        if (-not (Wait-Js $editor 60)) { throw 'no editor with wrong values' }
+        $now = [string](Invoke-Cdp 'document.documentElement.dataset.writingFont + "/" + document.documentElement.dataset.lineSpacing')
+        if ($now -ne 'mono/normal') { throw ('wrong values: the page is in ' + $now) }
+        if (-not (Wait-Js 'document.body.innerText.indexOf("could not be read")>=0&&document.body.innerText.indexOf("font for writing")>=0&&document.body.innerText.indexOf("line spacing")>=0' 15)) { throw ('the notice does not name the font and the spacing: ' + (Invoke-Cdp 'document.body.innerText.substring(0,400)')) }
+        $text = Read-Text $file
+        if ($text -notmatch 'writing_font = "comic"' -or $text -notmatch 'line_spacing = 2') { throw ('the file does not keep what it said: ' + $text) }
+        Add-Result ($label + ': wrong values') 'pass' 'the page is in mono/normal, the notice names the font for writing and the line spacing, and the file keeps them as written'
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
 }
 
 function Look-At-Page {
@@ -1749,6 +1853,7 @@ try {
             'openrecent' { Run-OpenRecent }
             'textsize' { Run-TextSize }
             'colors' { Run-Colors }
+            'writing' { Run-Writing }
             'layouts' { Run-Layouts }
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }

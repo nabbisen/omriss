@@ -28,15 +28,16 @@ pub(super) struct Report {
 /// The desktop's page around the rendered markup, with `css` as its style sheet. The `<style>` the
 /// app renders is taken out, so that a run can give the page another one.
 pub(super) fn page(markup: &str, locale: Locale, css: &str) -> String {
-    page_in_colors(markup, locale, css, None)
+    page_with(markup, locale, css, &[])
 }
 
-/// The same page with `data-colors` on its root, as the application names the palette in use.
-pub(super) fn page_in_colors(
+/// The same page with attributes on its root, as the application names the palette, the font and the line
+/// spacing in use (`data-colors`, `data-writing-font`, `data-line-spacing`).
+pub(super) fn page_with(
     markup: &str,
     locale: Locale,
     css: &str,
-    colors: Option<&str>,
+    attributes: &[(&str, &str)],
 ) -> String {
     let from = markup.find("<style>").expect("the app's style sheet");
     let to = markup.find("</style>").expect("its end") + "</style>".len();
@@ -50,7 +51,10 @@ pub(super) fn page_in_colors(
          pre.textContent = found; document.body.appendChild(pre);</script></body></html>",
         locale.tag(),
         locale.direction(),
-        colors.map_or(String::new(), |c| format!(" data-colors=\"{c}\"")),
+        attributes
+            .iter()
+            .map(|(name, value)| format!(" {name}=\"{value}\""))
+            .collect::<String>(),
     )
 }
 

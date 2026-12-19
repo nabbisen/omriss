@@ -68,6 +68,10 @@ pub fn App() -> Element {
     let text_size = use_signal(move || text_size_at_start);
     let colors_at_start = initial_store.settings().colors;
     let colors = use_signal(move || colors_at_start);
+    let font_at_start = initial_store.settings().writing_font;
+    let writing_font = use_signal(move || font_at_start);
+    let spacing_at_start = initial_store.settings().line_spacing;
+    let line_spacing = use_signal(move || spacing_at_start);
     // Until the page says otherwise: today's default look.
     let system_palette = use_signal(|| omriss_ui::Palette::Dark);
     // RFC-087 §8.5: set by the map's strip, read by the map.
@@ -104,6 +108,8 @@ pub fn App() -> Element {
         wrap,
         text_size,
         colors,
+        writing_font,
+        line_spacing,
         system_palette,
         settings_undo: use_signal(|| None),
     };
@@ -277,6 +283,7 @@ pub fn App() -> Element {
         DocumentLanguage { locale }
         omriss_components::DocumentTextSize { size: text_size }
         omriss_components::DocumentColors { colors, system: system_palette }
+        omriss_components::DocumentWriting { font: writing_font, spacing: line_spacing }
         omriss_components::input_ledger::InputReportSink { draft, status }
         style { {STYLE} }
         div {

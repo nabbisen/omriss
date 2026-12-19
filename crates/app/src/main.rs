@@ -55,6 +55,8 @@ fn main() {
                 .with_custom_head(shell::page_head::page_head(
                     settings.settings().text_size,
                     settings.settings().colors,
+                    settings.settings().writing_font,
+                    settings.settings().line_spacing,
                 )),
         )
         .with_context(locale)

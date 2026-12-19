@@ -464,6 +464,15 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.colors.light", "ライト"),
     ("settings.colors.light_high", "ライト(ハイコントラスト)"),
     ("settings.colors.title", "色"),
+    ("settings.display.title", "表示"),
+    (
+        "settings.font.help",
+        "書く場所とファイルのテキスト表示で使います。お使いのコンピューターにあるフォントです。",
+    ),
+    ("settings.font.mono", "等幅"),
+    ("settings.font.sans", "ゴシック体"),
+    ("settings.font.serif", "明朝体"),
+    ("settings.font.title", "書くときのフォント"),
     (
         "settings.language.computer",
         "コンピューターの設定に合わせる(現在: {language})",
@@ -472,6 +481,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.name.disclosures", "設定画面で開いている部分"),
     ("settings.name.document_map", "ドキュメントマップの表示"),
     ("settings.name.language", "言語"),
+    ("settings.name.line_spacing", "行間"),
     ("settings.name.line_wrap", "行の折り返し"),
     ("settings.name.recent_files", "最近使ったファイルの一覧"),
     (
@@ -488,6 +498,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "ウィンドウを最大化するかどうか",
     ),
     ("settings.name.window_size", "ウィンドウの大きさ"),
+    ("settings.name.writing_font", "書くときのフォント"),
     (
         "settings.notice.cannot_save",
         "設定を保存できませんでした（{why}）。今の変更は、omriss を閉じるまで有効です。次に設定を変えたとき、もう一度保存を試みます。",
@@ -578,6 +589,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "settings.reset.language",
         "言語: コンピューターの設定に合わせる",
     ),
+    ("settings.reset.line_spacing", "行間: 標準"),
     ("settings.reset.no", "今の設定を残す"),
     (
         "settings.reset.nothing",
@@ -590,7 +602,21 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.reset.remember", "最近使ったファイル: 記憶する"),
     ("settings.reset.text_size", "文字の大きさ: 標準"),
     ("settings.reset.wrap", "行の折り返し: オン"),
+    ("settings.reset.writing_font", "書くときのフォント: 等幅"),
     ("settings.reset.yes", "これらの設定を戻す"),
+    (
+        "settings.sample.lines",
+        "文章の行と行のあいだの広さを、見比べられます。",
+    ),
+    ("settings.sample.text", "あいうえお 日本語の文字"),
+    (
+        "settings.spacing.help",
+        "書く場所とファイルのテキスト表示の、行と行のあいだの広さです。",
+    ),
+    ("settings.spacing.loose", "広い"),
+    ("settings.spacing.normal", "標準"),
+    ("settings.spacing.relaxed", "ゆったり"),
+    ("settings.spacing.title", "行間"),
     (
         "settings.text_size.help",
         "文字、ボタン、その間隔をまとめて大きくします。それぞれの大きさは、その大きさで表示されます。",

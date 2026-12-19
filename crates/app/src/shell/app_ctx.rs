@@ -88,6 +88,9 @@ pub(crate) struct AppCtx {
     pub text_size: Signal<omriss_ui::TextSize>,
     /// The colors (RFC-080 §11.1.4). Read from the settings at start and changed only by the dialog.
     pub colors: Signal<omriss_ui::Colors>,
+    /// The font for writing and the line spacing (RFC-080 §5.1). Changed only by the dialog.
+    pub writing_font: Signal<omriss_ui::WritingFont>,
+    pub line_spacing: Signal<omriss_ui::LineSpacing>,
     /// The palette the computer asks for now, as the page tells it: what "the same as my computer" is.
     pub system_palette: Signal<omriss_ui::Palette>,
     /// What the Settings dialog's Undo would put back; empty when it is closed (RFC-083 §15 items 2, 5).

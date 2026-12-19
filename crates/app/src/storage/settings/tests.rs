@@ -1809,7 +1809,7 @@ mod round_four {
             // A change of one setting that is none of the wrong ones.
             let update = store.update(SettingChange::DocumentMap(false));
             assert!(update.saved, "{label}: {update:?}");
-            assert_eq!(update.written.len(), 10, "{label}: {:?}", update.written);
+            assert_eq!(update.written.len(), 12, "{label}: {:?}", update.written);
             apply_update(&mut notices, update);
             assert!(
                 !notices
@@ -2057,13 +2057,13 @@ mod round_four {
         let count = |code: &str| code.matches(".settings()").count();
         assert_eq!(
             count(&main),
-            4,
-            "the language, the window's size, the text size and the colors, at start"
+            6,
+            "the language, the window's size, the text size, the colors, the font and the spacing, at start"
         );
         assert_eq!(
             count(&app),
-            6,
-            "the map, the recent list, line wrapping, the text size, the colors and the window's size, at start"
+            8,
+            "the map, the recent list, line wrapping, the text size, the colors, the font, the spacing and the window's size, at start"
         );
         assert_eq!(count(&actions), 1, "the recent list, after an open");
         assert_eq!(count(&dispatch), 0);
@@ -2546,6 +2546,115 @@ mod colors_settings {
                 .unwrap()
                 .contains("colors = \"light-high\"")
         );
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+// ── RFC-080 §5.1, §11.1.7: the font for writing and the line spacing ───────────
+
+mod writing_settings {
+    use super::durable::scratch;
+    use super::*;
+    use omriss_ui::{LineSpacing, WritingFont};
+    use std::fs;
+
+    fn file(label: &str, text: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = scratch(label);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        fs::write(&path, text).unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn each_font_and_each_spacing_is_kept_by_its_name_and_read_back() {
+        for font in WritingFont::ALL {
+            for spacing in LineSpacing::ALL {
+                let (dir, path) = file("writing-each", "# mine\nfuture = 1\n");
+                let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+                assert!(store.update(SettingChange::WritingFont(font)).saved);
+                assert!(store.update(SettingChange::LineSpacing(spacing)).saved);
+                let loaded = load_settings_file(&path, false);
+                assert_eq!(loaded.settings.writing_font, font);
+                assert_eq!(loaded.settings.line_spacing, spacing);
+                let text = fs::read_to_string(&path).unwrap();
+                assert!(
+                    text.contains(&format!("writing_font = \"{}\"", font.attr())),
+                    "{text}"
+                );
+                assert!(
+                    text.contains(&format!("line_spacing = \"{}\"", spacing.attr())),
+                    "{text}"
+                );
+                assert!(
+                    text.contains("# mine") && text.contains("future = 1"),
+                    "{text}"
+                );
+                let _ = fs::remove_dir_all(dir);
+            }
+        }
+    }
+
+    #[test]
+    fn a_name_this_build_does_not_have_is_a_wrong_value_named_and_kept() {
+        for (key, wrong, value) in [
+            ("writing_font", "\"comic\"", SettingValue::WritingFont),
+            ("writing_font", "2", SettingValue::WritingFont),
+            ("writing_font", "[\"mono\"]", SettingValue::WritingFont),
+            ("line_spacing", "\"wide\"", SettingValue::LineSpacing),
+            ("line_spacing", "1.5", SettingValue::LineSpacing),
+            ("line_spacing", "true", SettingValue::LineSpacing),
+        ] {
+            let (dir, path) = file(
+                "writing-wrong",
+                &format!("{key} = {wrong}\nline_wrap = false\n"),
+            );
+            let loaded = load_settings_file(&path, false);
+            assert_eq!(
+                loaded.settings.writing_font,
+                WritingFont::Mono,
+                "{key} {wrong}"
+            );
+            assert_eq!(
+                loaded.settings.line_spacing,
+                LineSpacing::Normal,
+                "{key} {wrong}"
+            );
+            assert!(
+                !loaded.settings.line_wrap,
+                "the others are read: {key} {wrong}"
+            );
+            match &loaded.outcome {
+                Outcome::Repaired { reset } => assert_eq!(reset, &vec![value], "{key} {wrong}"),
+                other => panic!("{key} {wrong}: {other:?}"),
+            }
+            assert!(
+                fs::read_to_string(&path)
+                    .unwrap()
+                    .contains(&format!("{key} = {wrong}"))
+            );
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    #[test]
+    fn changing_one_leaves_the_other_and_the_rest_as_they_were() {
+        let (dir, path) = file(
+            "writing-alone",
+            "writing_font = \"serif\"\nline_spacing = \"loose\"\ncolors = \"dark\"\n",
+        );
+        let (mut store, _) = SettingsStore::load_at(Some(path.clone()));
+        assert!(
+            store
+                .update(SettingChange::LineSpacing(LineSpacing::Relaxed))
+                .saved
+        );
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("writing_font = \"serif\"") && text.contains("colors = \"dark\""),
+            "{text}"
+        );
+        assert!(text.contains("line_spacing = \"relaxed\""), "{text}");
         let _ = fs::remove_dir_all(dir);
     }
 }

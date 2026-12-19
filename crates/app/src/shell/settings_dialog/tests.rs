@@ -12,7 +12,7 @@ use dioxus::prelude::*;
 use omriss_components::{Disclosure, LanguageChoice, SettingsDone, SettingsEvent, SettingsView};
 use omriss_ui::EditorSession;
 use omriss_ui::i18n::Locale;
-use omriss_ui::{Colors, Palette, TextSize};
+use omriss_ui::{Colors, LineSpacing, Palette, TextSize, WritingFont};
 
 use super::{close_settings, handle_settings_event, open_settings, settings_view};
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings};
@@ -54,6 +54,8 @@ fn host() -> Element {
         wrap: use_signal(|| wrap),
         text_size: use_signal(omriss_ui::TextSize::default),
         colors: use_signal(omriss_ui::Colors::default),
+        writing_font: use_signal(omriss_ui::WritingFont::default),
+        line_spacing: use_signal(omriss_ui::LineSpacing::default),
         system_palette: use_signal(|| omriss_ui::Palette::Dark),
         settings_undo: use_signal(|| None),
     };
@@ -341,6 +343,52 @@ fn a_reset_puts_the_colors_back_to_the_computers_and_undo_to_what_they_were() {
         assert_eq!(
             ctx.settings.peek().settings().colors,
             Colors::Chosen(Palette::DarkHigh)
+        );
+    });
+}
+
+#[test]
+fn the_font_and_the_spacing_are_used_at_once_and_saved_and_the_view_says_them() {
+    with_ctx(Locale::En, true, |ctx| {
+        for font in WritingFont::ALL {
+            handle_settings_event(SettingsEvent::WritingFont(font), ctx);
+            assert_eq!(*ctx.writing_font.peek(), font, "used at once");
+            assert_eq!(ctx.settings.peek().settings().writing_font, font, "kept");
+            assert_eq!(view(ctx).writing_font, font);
+        }
+        for spacing in LineSpacing::ALL {
+            handle_settings_event(SettingsEvent::LineSpacing(spacing), ctx);
+            assert_eq!(*ctx.line_spacing.peek(), spacing, "used at once");
+            assert_eq!(ctx.settings.peek().settings().line_spacing, spacing, "kept");
+            assert_eq!(view(ctx).line_spacing, spacing);
+        }
+    });
+}
+
+#[test]
+fn a_reset_puts_the_font_and_the_spacing_back_and_undo_to_what_they_were() {
+    with_ctx(Locale::En, true, |ctx| {
+        handle_settings_event(SettingsEvent::WritingFont(WritingFont::Serif), ctx);
+        handle_settings_event(SettingsEvent::LineSpacing(LineSpacing::Loose), ctx);
+        assert_eq!(
+            view(ctx).reset_would_change(),
+            vec!["settings.reset.writing_font", "settings.reset.line_spacing"]
+        );
+        handle_settings_event(SettingsEvent::Reset, ctx);
+        assert_eq!(*ctx.writing_font.peek(), WritingFont::Mono);
+        assert_eq!(*ctx.line_spacing.peek(), LineSpacing::Normal);
+        let kept = ctx.settings.peek().settings().clone();
+        assert_eq!(
+            (kept.writing_font, kept.line_spacing),
+            (WritingFont::Mono, LineSpacing::Normal)
+        );
+        handle_settings_event(SettingsEvent::Undo, ctx);
+        assert_eq!(*ctx.writing_font.peek(), WritingFont::Serif);
+        assert_eq!(*ctx.line_spacing.peek(), LineSpacing::Loose);
+        let kept = ctx.settings.peek().settings().clone();
+        assert_eq!(
+            (kept.writing_font, kept.line_spacing),
+            (WritingFont::Serif, LineSpacing::Loose)
         );
     });
 }

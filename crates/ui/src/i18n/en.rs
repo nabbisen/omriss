@@ -454,6 +454,15 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.colors.light", "Light"),
     ("settings.colors.light_high", "Light, high contrast"),
     ("settings.colors.title", "Colors"),
+    ("settings.display.title", "Display"),
+    (
+        "settings.font.help",
+        "Used in the Writing Area and the plain file text. These are fonts your computer already has.",
+    ),
+    ("settings.font.mono", "Monospace"),
+    ("settings.font.sans", "Sans-serif"),
+    ("settings.font.serif", "Serif"),
+    ("settings.font.title", "Font for writing"),
     (
         "settings.language.computer",
         "Same as my computer (currently: {language})",
@@ -468,6 +477,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "whether the Document Map is shown",
     ),
     ("settings.name.language", "the language"),
+    ("settings.name.line_spacing", "line spacing"),
     ("settings.name.line_wrap", "line wrapping"),
     ("settings.name.recent_files", "the recent files list"),
     (
@@ -484,6 +494,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "whether the window is maximized",
     ),
     ("settings.name.window_size", "the window size"),
+    ("settings.name.writing_font", "font for writing"),
     (
         "settings.notice.cannot_save",
         "Your settings could not be saved: {why}. What you change now is used until you close omriss, and omriss will try again the next time a setting changes.",
@@ -568,6 +579,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "settings.reset.language",
         "Language: the same as my computer",
     ),
+    ("settings.reset.line_spacing", "Line spacing: Normal"),
     ("settings.reset.no", "Keep my settings"),
     (
         "settings.reset.nothing",
@@ -580,7 +592,21 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("settings.reset.remember", "Recent files: remembered"),
     ("settings.reset.text_size", "Text size: normal"),
     ("settings.reset.wrap", "Line wrapping: on"),
+    ("settings.reset.writing_font", "Font for writing: Monospace"),
     ("settings.reset.yes", "Reset these settings"),
+    (
+        "settings.sample.lines",
+        "Lines of text, so you can see the room between them.",
+    ),
+    ("settings.sample.text", "The quick brown fox"),
+    (
+        "settings.spacing.help",
+        "The room between lines of writing and of plain file text.",
+    ),
+    ("settings.spacing.loose", "Loose"),
+    ("settings.spacing.normal", "Normal"),
+    ("settings.spacing.relaxed", "Relaxed"),
+    ("settings.spacing.title", "Line spacing"),
     (
         "settings.text_size.help",
         "Makes the text, the buttons and the spaces between them larger. Each size is shown at its own size.",

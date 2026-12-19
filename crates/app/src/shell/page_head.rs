@@ -18,14 +18,20 @@ pub const NO_DNS_PREFETCH_HEAD: &str =
 
 /// The whole head the page is given. `text_size` is the one the window opens at (RFC-080 §11.1.2), as a
 /// style, so that it is never shown at another size first.
-pub fn page_head(text_size: omriss_ui::TextSize, colors: omriss_ui::Colors) -> String {
+pub fn page_head(
+    text_size: omriss_ui::TextSize,
+    colors: omriss_ui::Colors,
+    font: omriss_ui::WritingFont,
+    spacing: omriss_ui::LineSpacing,
+) -> String {
     format!(
-        "{}{}{}{}{}",
+        "{}{}{}{}{}{}",
         NO_DNS_PREFETCH_HEAD,
         omriss_components::STARTUP_HEAD,
         omriss_components::NO_ENGINE_HISTORY_HEAD,
         omriss_components::text_size_head(text_size),
-        omriss_components::colors_head(colors)
+        omriss_components::colors_head(colors),
+        omriss_components::writing_head(font, spacing)
     )
 }
 

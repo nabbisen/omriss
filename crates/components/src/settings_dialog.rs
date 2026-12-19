@@ -14,7 +14,7 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t, t_args};
-use omriss_ui::{Colors, Palette, TextSize};
+use omriss_ui::{Colors, LineSpacing, Palette, TextSize, WritingFont};
 
 /// Which language the user has chosen: one of the shipped ones, or "the same as my computer".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,16 +27,23 @@ pub enum LanguageChoice {
 /// A part of the dialog that is closed until the user opens it (§4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Disclosure {
+    /// The font for writing and the line spacing (RFC-080 §5.1): not always visible, but said when changed.
+    Display,
     LineWrapping,
     RecentFiles,
 }
 
 impl Disclosure {
-    pub const ALL: [Disclosure; 2] = [Disclosure::LineWrapping, Disclosure::RecentFiles];
+    pub const ALL: [Disclosure; 3] = [
+        Disclosure::Display,
+        Disclosure::LineWrapping,
+        Disclosure::RecentFiles,
+    ];
 
     /// The name the settings file keeps it under. Never changes: it is what "left open" is remembered by.
     pub const fn name(self) -> &'static str {
         match self {
+            Disclosure::Display => "display",
             Disclosure::LineWrapping => "line_wrapping",
             Disclosure::RecentFiles => "recent_files",
         }
@@ -48,6 +55,7 @@ impl Disclosure {
 
     const fn title_key(self) -> &'static str {
         match self {
+            Disclosure::Display => "settings.display.title",
             Disclosure::LineWrapping => "settings.wrap.title",
             Disclosure::RecentFiles => "settings.recent.title",
         }
@@ -73,6 +81,10 @@ pub struct SettingsView {
     pub text_size: TextSize,
     /// The colors chosen now.
     pub colors: Colors,
+    /// The font for writing now.
+    pub writing_font: WritingFont,
+    /// The line spacing now.
+    pub line_spacing: LineSpacing,
     /// The palette the computer asks for: what "the same as my computer" is now.
     pub system_palette: Palette,
     /// The language the computer asks for: what "the same as my computer" is now.
@@ -94,6 +106,10 @@ impl SettingsView {
     /// never looks different for a reason the user cannot see (§4.3).
     pub fn changed_in(&self, disclosure: Disclosure) -> usize {
         match disclosure {
+            Disclosure::Display => {
+                usize::from(self.writing_font != WritingFont::Mono)
+                    + usize::from(self.line_spacing != LineSpacing::Normal)
+            }
             Disclosure::LineWrapping => usize::from(!self.wrap),
             Disclosure::RecentFiles => usize::from(!self.remember),
         }
@@ -110,6 +126,12 @@ impl SettingsView {
         }
         if self.colors != Colors::Computer {
             names.push("settings.reset.colors");
+        }
+        if self.writing_font != WritingFont::Mono {
+            names.push("settings.reset.writing_font");
+        }
+        if self.line_spacing != LineSpacing::Normal {
+            names.push("settings.reset.line_spacing");
         }
         if !self.wrap {
             names.push("settings.reset.wrap");
@@ -129,6 +151,10 @@ pub enum SettingsEvent {
     TextSize(TextSize),
     /// The colors: a palette, or the same as the computer's.
     Colors(Colors),
+    /// The font for writing.
+    WritingFont(WritingFont),
+    /// The line spacing.
+    LineSpacing(LineSpacing),
     Wrap(bool),
     /// Turn remembering on.
     RememberOn,
@@ -335,6 +361,60 @@ pub fn SettingsDialog(
                                 if is_open {
                                     div { class: "settings-panel", id: "{panel_id}",
                                         match disclosure {
+                                            Disclosure::Display => rsx! {
+                                                fieldset { class: "settings-group",
+                                                    legend { {t(lang, "settings.font.title")} }
+                                                    for font in WritingFont::ALL {
+                                                        label { class: "settings-choice",
+                                                            input {
+                                                                r#type: "radio",
+                                                                name: "settings-font",
+                                                                checked: view.writing_font == font,
+                                                                value: font.attr(),
+                                                                onclick: move |_| {
+                                                                    if view.writing_font != font {
+                                                                        emit(SettingsEvent::WritingFont(font));
+                                                                    }
+                                                                },
+                                                            }
+                                                            // Each name is set in its own font, so the choice is seen before it is made.
+                                                            span {
+                                                                class: "settings-font-sample",
+                                                                "data-writing-font": font.attr(),
+                                                                {t(lang, font.name_key())}
+                                                            }
+                                                        }
+                                                    }
+                                                    p { class: "hint-text", {t(lang, "settings.font.help")} }
+                                                }
+                                                fieldset { class: "settings-group",
+                                                    legend { {t(lang, "settings.spacing.title")} }
+                                                    for spacing in LineSpacing::ALL {
+                                                        label { class: "settings-choice settings-spacing-choice",
+                                                            input {
+                                                                r#type: "radio",
+                                                                name: "settings-spacing",
+                                                                checked: view.line_spacing == spacing,
+                                                                value: spacing.attr(),
+                                                                onclick: move |_| {
+                                                                    if view.line_spacing != spacing {
+                                                                        emit(SettingsEvent::LineSpacing(spacing));
+                                                                    }
+                                                                },
+                                                            }
+                                                            span { class: "settings-spacing-name", {t(lang, spacing.name_key())} }
+                                                            // The same words, at that spacing, in the font now chosen.
+                                                            span {
+                                                                class: "settings-spacing-sample",
+                                                                "data-line-spacing": spacing.attr(),
+                                                                "data-writing-font": view.writing_font.attr(),
+                                                                {t(lang, "settings.sample.lines")}
+                                                            }
+                                                        }
+                                                    }
+                                                    p { class: "hint-text", {t(lang, "settings.spacing.help")} }
+                                                }
+                                            },
                                             Disclosure::LineWrapping => rsx! {
                                                 Switch {
                                                     id: "settings-wrap",

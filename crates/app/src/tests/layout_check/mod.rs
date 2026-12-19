@@ -17,7 +17,7 @@ mod views;
 
 use omriss_ui::i18n::Locale;
 
-use browser::{Work, measure, page, page_in_colors};
+use browser::{Work, measure, page, page_with};
 pub(crate) use views::use_steps;
 use views::{View, render, views};
 
@@ -164,7 +164,7 @@ fn assert_every_palette_fits() {
             for size in [(1080, 720), WINDOWS[1]] {
                 let report = measure(
                     work.path(),
-                    &page_in_colors(markup, locale, CSS, Some(palette.attr())),
+                    &page_with(markup, locale, CSS, &[("data-colors", palette.attr())]),
                     size,
                 );
                 found.extend(report.findings.into_iter().map(|finding| {
@@ -180,6 +180,57 @@ fn assert_every_palette_fits() {
             }
         }
     });
+    assert_eq!(found, Vec::<String>::new());
+}
+
+/// RFC-080 §5.1, §5.5 (PR 4): the writing in each font at each line spacing, in both languages, where the
+/// writing is (the Writing Area, the plain file text, a structured file's raw field) and in Settings, which shows
+/// the choices in their own fonts and at their own spacing. A font or a spacing that made a page overflow would
+/// be a choice that makes the application unusable (RFC-080 §4).
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_every_writing_choice_fits() {
+    let work = Work::new();
+    let mut found = Vec::new();
+    let mut looked_at = 0;
+    each_view(&work, |view, locale, markup| {
+        let writing = ["writing", "file-text", "json", "toml", "raw", "settings"];
+        if !writing.iter().any(|w| view.name.starts_with(w)) {
+            return;
+        }
+        for font in omriss_ui::WritingFont::ALL {
+            for spacing in omriss_ui::LineSpacing::ALL {
+                for size in [(1080, 720), WINDOWS[1]] {
+                    looked_at += 1;
+                    let report = measure(
+                        work.path(),
+                        &page_with(
+                            markup,
+                            locale,
+                            CSS,
+                            &[
+                                ("data-writing-font", font.attr()),
+                                ("data-line-spacing", spacing.attr()),
+                            ],
+                        ),
+                        size,
+                    );
+                    found.extend(report.findings.into_iter().map(|finding| {
+                        format!(
+                            "{} {} {} {} {}x{}: {finding}",
+                            view.name,
+                            locale.tag(),
+                            font.attr(),
+                            spacing.attr(),
+                            size.0,
+                            size.1
+                        )
+                    }));
+                }
+            }
+        }
+    });
+    assert!(looked_at > 100, "only {looked_at} pages were looked at");
     assert_eq!(found, Vec::<String>::new());
 }
 

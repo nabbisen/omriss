@@ -247,6 +247,16 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/colors -Items colors
 
+      # The font for writing and the line spacing (RFC-080 §5.1, §5.5). A build without them FAILS at the first step.
+      - name: The font and the line spacing
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/writing -Items writing
+
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
       # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control.
       - name: Z undoes and Y redoes on every layout
