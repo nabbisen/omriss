@@ -348,6 +348,17 @@ fn compare_the_css_with_its_base() {
             !only_here.iter().any(|h| h.starts_with(&format!("{view} ")))
         })
         .collect();
+    // How many boxes differ on each page: the first 40 differences say little about a change of the toolbar,
+    // which moves every box below it.
+    let mut tally = std::collections::BTreeMap::new();
+    for line in &moved {
+        *tally
+            .entry(line.split(": ").next().unwrap_or_default())
+            .or_insert(0usize) += 1;
+    }
+    for (page, n) in &tally {
+        println!("differs: {page}: {n}");
+    }
     println!(
         "compared {boxes} boxes on {pages} pages; {} differ; in this commit only: {only_here:?}; in the base only: {only_there:?}",
         moved.len()

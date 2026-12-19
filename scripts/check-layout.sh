@@ -28,14 +28,18 @@ case "${1:-}" in
     git show "$ref:crates/app/assets/style.css" > "$base"
     echo "check-layout: comparing with $ref: its style sheet, and the pages its code renders"
     # The base's pages come from the base's own code: a worktree of REF, with this tree's layout
-    # check laid over it (REF may not have the dump yet, and the views are the same on both sides).
+    # check laid over it when REF has no dump yet (the views are then the same on both sides).
     # It is built in a target folder of its own (kept between runs, so that the dependencies are compiled
     # once): a workspace member's build is named by its path *inside* the workspace, so in the folder of
     # this tree the base's test program would take the place of this one's, and the two sides would be
     # the same program.
     side=$(mktemp -d)
     git worktree add --detach "$side/tree" "$ref" >/dev/null
-    cp -r crates/app/src/tests/layout_check/. "$side/tree/crates/app/src/tests/layout_check/"
+    # Only when REF cannot dump its pages yet: a REF that can renders its own views with its own code, and this
+    # tree's views may use what REF does not have (a command, a dialog) and would not build there.
+    if ! git grep -q dump_the_pages "$ref" -- crates/app/src/tests/layout_check; then
+      cp -r crates/app/src/tests/layout_check/. "$side/tree/crates/app/src/tests/layout_check/"
+    fi
     OMRISS_LAYOUT_DUMP="$side/pages" CARGO_TARGET_DIR="${OMRISS_LAYOUT_BASE_TARGET:-$PWD/target/layout-base}" cargo test --locked --manifest-path "$side/tree/Cargo.toml" -p omriss \
       tests::layout_check::dump_the_pages -- --ignored --nocapture 2>&1 | tee "$log"
     awk '/^test result: ok\. 1 passed/ { ok = 1 } END { exit ok ? 0 : 1 }' "$log" \
