@@ -706,3 +706,62 @@ fn the_keys_of_the_study_are_taken_from_the_page_and_the_old_ones_are_not() {
         }
     }
 }
+
+/// The five-layouts test above names the commands it sends; a binding on a printed sign that it does not send is a
+/// key no layout has been tried for (RFC-081 §12.2: unit tests cover the five layouts for every bound key).
+#[test]
+fn the_five_layouts_are_tried_for_every_binding_on_a_printed_sign() {
+    let tried = [
+        Command::LargerText,
+        Command::SmallerText,
+        Command::NormalText,
+        Command::Settings,
+    ];
+    for binding in BINDINGS {
+        if matches!(binding.key, BoundKey::Printed(..)) {
+            assert!(
+                tried.contains(&binding.command),
+                "{:?} is bound to a printed sign and the five layouts are not tried for it",
+                binding.command
+            );
+        }
+    }
+}
+
+/// F1, F6 and F9 are physical keys: whatever a layout, or an input language, makes of the rest of the keyboard, they
+/// are the same event (the study saw them the same on all five). With Ctrl, Alt or the wrong Shift they are nothing.
+#[test]
+fn the_function_keys_are_the_same_on_every_layout_and_nothing_with_another_modifier() {
+    for (code, shift, command) in [
+        (Code::F1, false, Command::Help),
+        (Code::F6, false, Command::NextArea),
+        (Code::F6, true, Command::PreviousArea),
+        (Code::F9, false, Command::ToggleDocumentMap),
+    ] {
+        for printed in ["F1", "F6", "F9", "Unidentified"] {
+            assert_eq!(
+                command_for(&press(code, printed, false, shift, false)),
+                Some(command),
+                "{code:?} shift={shift} prints {printed}"
+            );
+        }
+        assert_eq!(
+            command_for(&press(code, "", true, shift, false)),
+            None,
+            "{code:?} with Ctrl"
+        );
+        assert_eq!(
+            command_for(&press(code, "", false, shift, true)),
+            None,
+            "{code:?} with Alt"
+        );
+    }
+    assert_eq!(
+        command_for(&press(Code::F9, "F9", false, true, false)),
+        None
+    );
+    assert_eq!(
+        command_for(&press(Code::F1, "F1", false, true, false)),
+        None
+    );
+}

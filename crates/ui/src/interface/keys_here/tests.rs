@@ -71,6 +71,37 @@ fn the_undo_contract_is_among_the_keys_that_work_everywhere() {
     assert!(t(Locale::En, "palette.key.undo_contract").contains("not yet applied"));
 }
 
+/// And the page says nothing Quick Actions does not: each area's table on the page is the area's keys, in the same
+/// order and the same words, no more and no fewer (a key written on the page only, or dropped from one, is a break).
+#[test]
+fn each_area_table_on_the_reference_page_is_exactly_the_areas_keys() {
+    let page = include_str!("../../../../../docs/src/keyboard-reference.md").replace("\r\n", "\n");
+    for area in Area::ALL {
+        let name = t(Locale::En, area.name_key());
+        let heading = format!("### {name}\n");
+        let start = page
+            .find(&heading)
+            .unwrap_or_else(|| panic!("no section for {name}"))
+            + heading.len();
+        let section = page[start..].split("\n#").next().unwrap();
+        let rows: Vec<(String, String)> = section
+            .lines()
+            .filter(|l| l.starts_with('|'))
+            .skip(2)
+            .map(|l| {
+                let cells: Vec<&str> = l.trim_matches('|').split('|').map(str::trim).collect();
+                (cells[0].to_string(), cells[1].to_string())
+            })
+            .collect();
+        let table: Vec<(String, String)> = area
+            .keys()
+            .iter()
+            .map(|(key, does)| (key.to_string(), t(Locale::En, does).to_string()))
+            .collect();
+        assert_eq!(rows, table, "{name}");
+    }
+}
+
 /// The reference page says what Quick Actions says (§8.9): each key's words are on the page, once for the user.
 #[test]
 fn the_keyboard_reference_says_each_key_here_in_the_same_words() {

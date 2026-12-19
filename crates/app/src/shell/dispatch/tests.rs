@@ -211,6 +211,11 @@ fn every_command_changes_something_you_can_see() {
         assert_eq!(percent(&ctx), 100);
         ran_it(Command::LargerText);
         assert_eq!(percent(&ctx), 125);
+        assert_eq!(
+            ctx.settings.peek().settings().text_size.percent(),
+            125,
+            "the size is kept, not only used"
+        );
         assert_eq!(*ctx.status.peek(), "Text size: Large (125%)");
         ran_it(Command::LargerText);
         assert_eq!(percent(&ctx), 150);

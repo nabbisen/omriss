@@ -282,6 +282,25 @@ mod tests {
         assert_eq!(group_key(&Command::Search.spec()), "palette.group.search");
     }
 
+    /// Each command says what it does in words of its own: two commands with the one line say nothing of either.
+    #[test]
+    fn every_listed_command_has_a_description_of_its_own_in_both_languages() {
+        use crate::i18n::{Locale, t};
+        for locale in [Locale::En, Locale::Ja] {
+            let mut seen = std::collections::BTreeMap::new();
+            for spec in listed_commands() {
+                let said = t(locale, spec.description_key);
+                assert_ne!(said, spec.description_key, "{}", spec.id);
+                if let Some(other) = seen.insert(said, spec.id) {
+                    panic!(
+                        "{other} and {} are described in the same words: {said}",
+                        spec.id
+                    );
+                }
+            }
+        }
+    }
+
     /// RFC-081 §3.3: typing a key finds its command, and so does a word of its description.
     #[test]
     fn the_filter_finds_a_command_by_its_key_and_by_its_description() {
