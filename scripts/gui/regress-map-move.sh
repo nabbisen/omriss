@@ -11,6 +11,8 @@
 #   1. Move down: One goes after Two; Enter then opens One again.
 #   2. Move inside previous, on a section whose new place is a closed branch: the branch opens, and
 #      Enter opens the moved section.
+#   3. Undo of that move, and Redo (RFC-090 §18): the Writing Area stays on the section that was moved.
+#      Before, it showed whichever section had taken the old id's place.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 gui_init
@@ -56,5 +58,19 @@ gui_key Return; gui_wait_until "a menu again" menu_is_open
 sleep 0.8
 gui_check "the keyboard was on Three's own ⋯" shows Three
 printf 'RESULT %-34s %s\n' move-inside-closed-branch pass
+
+# 3. Undo and Redo of the move just made: Three is the section moved, and it stays on screen.
+gui_key Escape; sleep 1
+gui_check "the Writing Area is on Three before Undo" shows Three
+gui_key ctrl+z; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "Undo put Three back after One" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n# Three\n\nthird\n'
+gui_check "the Writing Area is still on Three after Undo" shows Three
+printf 'RESULT %-34s %s\n' undo-of-a-move pass
+gui_key ctrl+y; sleep 1.5
+gui_key ctrl+s; sleep 1.5
+gui_check "Redo put Three inside One again" holds $'# Two\n\nsecond\n\n# One\n\nfirst\n\n## Three\n\nthird\n'
+gui_check "the Writing Area is still on Three after Redo" shows Three
+printf 'RESULT %-34s %s\n' redo-of-a-move pass
 
 echo "regress-map-move: done"
