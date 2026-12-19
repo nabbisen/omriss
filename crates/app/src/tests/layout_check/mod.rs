@@ -199,13 +199,21 @@ fn assert_every_palette_fits() {
 /// The `--bg` and `--text` of the palette `name`, as the browser writes a color (`rgb(r, g, b)`).
 fn palette_colors(name: &str) -> (String, String) {
     let marker = match name {
-        "dark" => ":root, [data-colors=\"dark\"], [data-colors=\"computer\"] {".to_string(),
+        // Dark is the root's; whichever other names share its block.
+        "dark" => ":root, [data-colors=\"dark\"]".to_string(),
         other => format!("\n[data-colors=\"{other}\"] {{"),
     };
-    let block = &CSS[CSS
+    let from = CSS
         .find(&marker)
         .unwrap_or_else(|| panic!("no {name} palette"))
-        + marker.len()..];
+        + marker.len();
+    // Dark's marker is the start of a selector list: its block begins at the next `{`.
+    let from = if marker.ends_with('{') {
+        from
+    } else {
+        from + CSS[from..].find('{').expect("its block") + 1
+    };
+    let block = &CSS[from..];
     let block = &block[..block.find('}').expect("its end")];
     let rgb = |token: &str| {
         let at = block.find(&format!("{token}: #")).expect("a token") + token.len() + 3;
