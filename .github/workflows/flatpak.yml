@@ -88,7 +88,7 @@ jobs:
           # Each case on its own, each with a limit: a case that hangs is named and stopped (124), and the others still run.
           mkdir -p "$OMRISS_GUI_WORK"
           status=0
-          for c in render save recent access; do
+          for c in render forward save recent access; do
             echo "::group::regress-flatpak.sh $c"
             timeout --kill-after=20 360 bash scripts/gui/regress-flatpak.sh "$c" 2>&1 | tee -a "$OMRISS_GUI_WORK/sandbox-run.log"
             code=${PIPESTATUS[0]}
