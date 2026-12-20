@@ -412,7 +412,7 @@ gui_choose_file() {
   if gui__private; then
     DISPLAY=$OMRISS_GUI_DISPLAY xdotool windowfocus --sync "$chooser"
     gui__xkey - ctrl+l; sleep 0.7
-    DISPLAY=$OMRISS_GUI_DISPLAY xdotool type --delay 40 -- "$path"; sleep 0.7
+    gui__xtype - "$path"; sleep 0.7
   else
     wtype -M ctrl l -m ctrl; sleep 0.7
     wtype "$path"; sleep 0.7
@@ -497,6 +497,31 @@ gui_focus_node() {
 # Xwayland 26.1.0 an injected Control press no longer changes the server's modifier state, so Ctrl+P
 # arrived as a P (RFC-081 §12.5). The modifiers are locked around the key and released after it, and a
 # failed key never leaves one locked. OMRISS_GUI_MODS=xtest sends the plain way: the self-check's red proof.
+# gui__xtype TARGET TEXT — type TEXT as `xdotool type` does, but a character that needs Shift (a capital, `_`, `:` ...)
+# goes through gui__xkey, which locks the modifier: since Xwayland 26.1.0 `xdotool type` sends it without Shift ("D" as
+# "d", so a path with Desktop in it was not the path). TARGET is a window, or - for the one that has the focus.
+gui__xtype() {
+  local target=$1 text=$2 run="" i c key
+  local to=()
+  [ "$target" = - ] || to=(--window "$target")
+  _flush() { [ -z "$run" ] || DISPLAY=$OMRISS_GUI_DISPLAY xdotool type "${to[@]}" --delay 40 -- "$run"; run=""; }
+  for ((i = 0; i < ${#text}; i++)); do
+    c=${text:i:1}
+    case "$c" in
+      [A-Z]) key="shift+${c,,}" ;;
+      '_') key=shift+minus ;;  ':') key=shift+semicolon ;;  '~') key=shift+grave ;;  '+') key=shift+equal ;;
+      '"') key=shift+apostrophe ;;  '?') key=shift+slash ;;  '(') key=shift+9 ;;  ')') key=shift+0 ;;
+      '!') key=shift+1 ;;  '@') key=shift+2 ;;  '#') key=shift+3 ;;  '&') key=shift+7 ;;  '*') key=shift+8 ;;
+      *) run+=$c; continue ;;
+    esac
+    _flush
+    gui__xkey "$target" "$key"
+    sleep 0.04
+  done
+  _flush
+  unset -f _flush
+}
+
 gui__xkey() {
   local target=$1; shift
   local to=()
@@ -575,6 +600,6 @@ gui_type_into() {
   gui_focus_node "$role" "$name"
   gui_focus_window
   gui__xkey "$GUI_X_WINDOW" ctrl+a
-  DISPLAY=$OMRISS_GUI_DISPLAY xdotool type --window "$GUI_X_WINDOW" --delay 40 -- "$text"
+  gui__xtype "$GUI_X_WINDOW" "$text"
   gui_wait_until "typed text reached $role '$name'" gui_text_contains "$role" "$name" "$text"
 }
