@@ -103,11 +103,7 @@ pub fn App() -> Element {
     use_context_provider(|| omriss_components::PartFocusLog(focus_part));
     // Without a network (a Flatpak that shares none) the preview cannot load a remote image and does not offer to
     // (RFC-074 §8.3). Read once: the permissions of a running sandbox do not change.
-    use_hook(|| {
-        if crate::sandbox::has_no_network() {
-            provide_context(omriss_components::NoNetwork);
-        }
-    });
+    use_hook(|| provide_sandbox_context(crate::sandbox::has_no_network()));
     // What Quick Actions opens at: its list, "Keys here", or every key (RFC-081 §3.3, §12.1).
     let palette_start = use_signal(omriss_components::PaletteStart::default);
     let area_request = use_signal(omriss_components::AreaRequest::default);
@@ -507,6 +503,46 @@ pub fn App() -> Element {
                 }
             }
         }
+    }
+}
+
+/// What the sandbox the program runs in says to the components (RFC-074 §8.3): with no network they know it.
+fn provide_sandbox_context(no_network: bool) {
+    if no_network {
+        provide_context(omriss_components::NoNetwork);
+    }
+}
+
+#[cfg(test)]
+mod sandbox_context_tests {
+    use super::provide_sandbox_context;
+    use dioxus::prelude::*;
+
+    fn knows(no_network: bool) -> bool {
+        thread_local! { static SEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+        fn child() -> Element {
+            SEEN.set(try_use_context::<omriss_components::NoNetwork>().is_some());
+            rsx! {}
+        }
+        thread_local! { static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+        ASKED.set(no_network);
+        fn host() -> Element {
+            provide_sandbox_context(ASKED.get());
+            rsx! { Child {} }
+        }
+        #[component]
+        fn Child() -> Element {
+            child()
+        }
+        let mut dom = VirtualDom::new(host);
+        dom.rebuild_in_place();
+        SEEN.get()
+    }
+
+    #[test]
+    fn the_components_are_told_there_is_no_network_when_there_is_none_and_never_otherwise() {
+        assert!(knows(true));
+        assert!(!knows(false));
     }
 }
 

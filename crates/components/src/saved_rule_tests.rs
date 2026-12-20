@@ -294,6 +294,38 @@ fn the_status_bar_shows_the_path_as_a_directory_and_a_whole_file_name() {
     );
 }
 
+/// RFC-074 §8.2: a path the document portal made says nothing to a reader, so the footer shows the file's name alone (no
+/// directory, and no title that gives the machine-made path away).
+#[test]
+fn the_status_bar_shows_a_portals_file_by_its_name_alone() {
+    fn app() -> Element {
+        let session = EditorSession::open(
+            "# One\nbody\n".to_string(),
+            Some(std::path::PathBuf::from(
+                "/run/user/1000/doc/f6i7fI7Z16aHHMzptO_qEQ/notes.md",
+            )),
+        )
+        .unwrap();
+        let (session, draft) = (Signal::new(session), Signal::new(String::new()));
+        let (status, locale) = (Signal::new(String::new()), Signal::new(Locale::En));
+        rsx! { StatusBar { session, locale, status, draft, on_save_as: move |()| {} } }
+    }
+    let elements = elements_of_settled(app);
+    let text = |c: &str| {
+        elements
+            .iter()
+            .find(|e| e.attr("class") == Some(c))
+            .map(|e| e.text.clone())
+    };
+    assert_eq!(text("file-name").as_deref(), Some("notes.md"));
+    assert!(
+        text("file-dir").is_none_or(|d| d.is_empty()),
+        "no directory is shown"
+    );
+    let file = elements.iter().find(|e| e.attr("class") == Some("file"));
+    assert_eq!(file.and_then(|e| e.attr("title")), Some("notes.md"));
+}
+
 #[test]
 fn the_css_lets_the_directory_give_way_and_never_the_file_name() {
     let css = include_str!("../../app/assets/style.css");
