@@ -11,6 +11,7 @@
 //! rule rather than weakening it) — instead of the Markdown outline a
 //! JSON-space `NodeId` was never a member of.
 
+use crate::ViewMode;
 use omriss_core::{
     DocumentError, DocumentFormat, DocumentFormatAdapter, FocusSnapshot, JsonAdapter, NodeId,
 };
@@ -83,7 +84,7 @@ impl super::EditorSession {
 
     /// Carries the history across what changed (RFC-090 §15.3): each entry is found again by where
     /// its node was, and one that cannot be found is dropped, as is a focus that no longer resolves.
-    /// Returns `true` if the current mode changed as a result. `pub(super)`:
+    /// Returns `true` if the view was lost as a result (on a section, now on none). `pub(super)`:
     /// called from several `session.rs` methods (`undo`, `redo`,
     /// `zoom_out`, ...), which is why this can't be fully private despite
     /// living in a sibling module.
@@ -119,7 +120,9 @@ impl super::EditorSession {
         );
         view.set_place(view.focused().map(|id| self.track_node(id)));
         self.view = view;
-        // If the current mode changed, a stale node was pruned.
-        (self.view.mode() != mode_before, dropped_next)
+        // The view was **lost** when it was on a section and is now on none. A section that was found again under
+        // another id (a move, a level change: RFC-090 §19) is still the view, and is not a loss.
+        let lost = matches!(mode_before, ViewMode::Focus(_)) && !matches!(self.view.mode(), ViewMode::Focus(_));
+        (lost, dropped_next)
     }
 }

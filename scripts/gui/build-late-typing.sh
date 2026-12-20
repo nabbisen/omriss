@@ -5,7 +5,7 @@
 #     bash scripts/gui/build-late-typing.sh OUT_DIR              then: regress-late-typing.sh
 #     bash scripts/gui/build-late-typing.sh --delay 2500 OUT_DIR then: OMRISS_LATE=delay regress-late-typing.sh
 #
-#   (default)     F9 arms a "Q", F10 a "7": the next write script puts it into its field at
+#   (default)     F13 arms a "Q", F14 a "7" (keys the application never binds: a test keeps it so): the next write script puts it into its field at
 #                 the caret, with its `input` event, just before it compares. One-shot, and
 #                 the same on every machine. It reaches a field that is about to leave.
 #   --delay MS    the write script waits MS before it looks: real keys typed meanwhile are
@@ -50,12 +50,11 @@ const held = field.value;
 """)
     arm = """<script>
 addEventListener('keydown', function (e) {
-  if (e.key !== 'F9' && e.key !== 'F10') return;
-  // F9 is the application's own key for the Document Map (RFC-081) and its state is kept (RFC-083): the late key is the
-  // test's, and the page must not also take it for a command, or the map is hidden for the next launch of the run.
+  if (e.key !== 'F13' && e.key !== 'F14') return;
+  // The late key is the test's and no key of the application's (RFC-081 §14: a test checks the binding table never
+  // has it), so the page takes it for nothing else.
   e.preventDefault();
-  e.stopImmediatePropagation();
-  window.__omrissLate = e.key === 'F9' ? 'Q' : '7';
+  window.__omrissLate = e.key === 'F13' ? 'Q' : '7';
 }, true);
 </script>"""
     edit("crates/app/src/shell/page_head.rs", "omriss_components::STARTUP_HEAD,",
@@ -65,4 +64,4 @@ PY
 target=${OMRISS_SCRATCH_TARGET:-$repo/target/scratch-late-typing}
 CARGO_TARGET_DIR=$target cargo build --release --locked -p omriss
 cp "$target/release/omriss" "$out/omriss"
-echo "built $out/omriss ($([ "$delay" != 0 ] && echo "writes delayed $delay ms" || echo 'F9/F10 land a key before the next write'))"
+echo "built $out/omriss ($([ "$delay" != 0 ] && echo "writes delayed $delay ms" || echo 'F13/F14 land a key before the next write'))"

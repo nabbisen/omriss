@@ -9,7 +9,7 @@
 #     bash scripts/gui/build-late-typing.sh --delay 2500 /tmp/omriss-slow
 #     OMRISS_LATE=delay OMRISS_BIN=/tmp/omriss-slow/omriss bash scripts/gui/regress-late-typing.sh
 #
-# The late key is injected by the first build (F9 a "Q", F10 a "7"); with the second it is a
+# The late key is injected by the first build (F13 a "Q", F14 a "7"); with the second it is a
 # real keystroke, and only the cases whose field stays on screen run. Every case checks the
 # saved file byte for byte. `crlf`, `cr` and `stress` use no late key and run on any build.
 set -uo pipefail
@@ -52,7 +52,7 @@ close_search() { sleep 0.5; ! gui_tree_has "[landmark] 'Search'" || { gui_press 
 # ── the late key ─────────────────────────────────────────────────────────────
 
 # Before the action: arm the injected key (KEY: q or 7).
-arm() { [ "$mode" != inject ] || { if [ "$1" = q ]; then gui_key F9; else gui_key F10; fi; sleep 0.2; }; }
+arm() { [ "$mode" != inject ] || { if [ "$1" = q ]; then gui_key F13; else gui_key F14; fi; sleep 0.2; }; }
 # After the action: type the real one, while the write waits.
 late() { # KEY [FIELD-TO-FOCUS-FIRST]
   if [ "$mode" = delay ]; then

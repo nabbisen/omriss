@@ -57,45 +57,13 @@ impl super::EditorSession {
             .unwrap_or(false)
     }
 
-    /// Where the heading of section `id` starts in the text as it is now; `None` for the whole
-    /// document and for what is not there.
-    pub(crate) fn section_start_of(&self, id: omriss_core::NodeId) -> Option<usize> {
-        let (structure, index) = self.pane_view();
-        if id == structure.root_id {
-            return None;
-        }
-        let node = structure.nodes.get(*index.get(&id)?)?;
-        node.source_range.map(|r| r.start)
-    }
-
-    /// Where the section the view is on starts now, taken before an operation (RFC-090 §18).
-    pub(crate) fn viewed_section_start(&self) -> Option<usize> {
-        self.view.focused().and_then(|id| self.section_start_of(id))
-    }
-
-    /// **One rule for a move, Undo and Redo** (RFC-090 §17.1, §18): if the view was on the section the
-    /// operation moved, it stays on it. A section's id is its ordinal path, which now names whatever took
-    /// its place, or nothing; the section is found where the operation says it went. `viewed` is where
-    /// the view's section started before the operation, from [`Self::viewed_section_start`]. A view on
-    /// another section is not touched.
-    pub(crate) fn stay_on_the_section(&mut self, viewed: Option<usize>, done: &EditResult) {
-        if viewed.is_none() || viewed != done.section_from {
-            return;
-        }
-        if let Some(now) = done.section_start.and_then(|at| self.node_starting_at(at)) {
-            self.view.renamed_to(now);
-        }
-    }
-
     /// Promotes the focused section heading one level (RFC-023).
     pub fn promote_focused(&mut self) -> Result<EditResult, omriss_core::StructuralEditError> {
         let id = self.focused_section_id()?;
-        let viewed = self.section_start_of(id);
         let rev = self.document.revision();
         let pending = self.begin_change(Operation::Reshape);
         let result = self.document.promote_section(id, rev)?;
         self.finish_change(pending);
-        self.stay_on_the_section(viewed, &result);
         let stale = self.prune_dead_history();
         if stale {
             self.view.show_outline();
@@ -106,12 +74,10 @@ impl super::EditorSession {
     /// Demotes the focused section heading one level (RFC-023).
     pub fn demote_focused(&mut self) -> Result<EditResult, omriss_core::StructuralEditError> {
         let id = self.focused_section_id()?;
-        let viewed = self.section_start_of(id);
         let rev = self.document.revision();
         let pending = self.begin_change(Operation::Reshape);
         let result = self.document.demote_section(id, rev)?;
         self.finish_change(pending);
-        self.stay_on_the_section(viewed, &result);
         self.prune_dead_history();
         Ok(result)
     }
@@ -122,12 +88,10 @@ impl super::EditorSession {
         target: omriss_core::MoveTarget,
     ) -> Result<EditResult, omriss_core::StructuralEditError> {
         let id = self.focused_section_id()?;
-        let viewed = self.section_start_of(id);
         let rev = self.document.revision();
         let pending = self.begin_change(Operation::Reshape);
         let result = self.document.move_section(id, target, rev)?;
         self.finish_change(pending);
-        self.stay_on_the_section(viewed, &result);
         self.prune_dead_history();
         Ok(result)
     }

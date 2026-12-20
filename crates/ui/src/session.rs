@@ -453,10 +453,7 @@ impl EditorSession {
 
     /// Undoes the most recent edit (RFC-044) and prunes dead focus targets.
     pub fn undo(&mut self) -> Result<EditResult, EditError> {
-        let viewed = self.viewed_section_start();
         let result = self.document.undo()?;
-        // A move undone: the view stays on the section it moved (RFC-090 §18).
-        self.stay_on_the_section(viewed, &result);
         // Undo restores the outline the user had; there is nothing to warn about.
         self.structure_change = None;
         self.prune_dead_history();
@@ -466,9 +463,7 @@ impl EditorSession {
 
     /// Re-applies the most recently undone edit.
     pub fn redo(&mut self) -> Result<EditResult, EditError> {
-        let viewed = self.viewed_section_start();
         let result = self.document.redo()?;
-        self.stay_on_the_section(viewed, &result);
         // Redo re-applies an edit the user already chose to repeat.
         self.structure_change = None;
         self.prune_dead_history();
