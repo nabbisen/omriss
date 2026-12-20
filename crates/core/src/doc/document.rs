@@ -285,7 +285,6 @@ impl Document {
                 }
                 let result = EditResult {
                     section_start: record.section.as_ref().map(|s| s.before),
-                    section_from: record.section.as_ref().map(|s| s.after),
                     ..result
                 };
                 self.history.push_redo(record);
@@ -308,7 +307,6 @@ impl Document {
                 }
                 let result = EditResult {
                     section_start: record.section.as_ref().map(|s| s.after),
-                    section_from: record.section.as_ref().map(|s| s.before),
                     ..result
                 };
                 self.history.push_undo(record);
@@ -447,7 +445,6 @@ impl Document {
                     },
                     reindexed: true,
                     section_start: None,
-                    section_from: None,
                 })
             }
             Err(error) => {

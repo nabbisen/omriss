@@ -107,7 +107,7 @@ fn history_capacity_drops_oldest_entries() {
 }
 
 // RFC-090 §18: a move's history record keeps where the section started before and after, and Undo and
-// Redo say both, in the coordinates of the text each leaves.
+// Redo say where it starts, in the coordinates of the text each leaves.
 
 use crate::MoveTarget;
 
@@ -124,7 +124,6 @@ fn b_moved_before_a() -> (Document, String, usize, usize) {
     let moved = document
         .move_section(b, MoveTarget::Before(a), rev)
         .unwrap();
-    assert_eq!(moved.section_from, Some(was));
     assert_eq!(moved.section_start, Some(0));
     (document, original, was, 0)
 }
@@ -139,21 +138,19 @@ fn undo_of_a_move_says_where_the_section_is_again_and_where_it_was() {
         Some(was),
         "where it starts in the text Undo leaves"
     );
-    assert_eq!(
-        undone.section_from,
-        Some(now),
-        "where it started in the text Undo found"
+    assert!(
+        document.source()[now..].starts_with("# A"),
+        "where the section was, in the text Undo found, A is back"
     );
     assert!(document.source()[was..].starts_with("# B"));
 }
 
 #[test]
 fn redo_of_a_move_says_it_the_other_way() {
-    let (mut document, _, was, now) = b_moved_before_a();
+    let (mut document, _, _, now) = b_moved_before_a();
     document.undo().unwrap();
     let redone = document.redo().unwrap();
     assert_eq!(redone.section_start, Some(now));
-    assert_eq!(redone.section_from, Some(was));
     assert!(document.source()[now..].starts_with("# B"));
 }
 
@@ -162,7 +159,7 @@ fn undo_and_redo_of_an_edit_that_moved_nothing_say_nothing_of_a_section() {
     let mut document = doc("# A\nbody\n");
     edit(&mut document, 0, "changed\n");
     for result in [document.undo().unwrap(), document.redo().unwrap()] {
-        assert_eq!((result.section_start, result.section_from), (None, None));
+        assert_eq!(result.section_start, None);
     }
 }
 
@@ -175,11 +172,8 @@ fn a_level_change_undone_and_redone_says_its_section() {
     let rev = document.revision();
     let done = document.promote_section(b, rev).unwrap();
     let at = original.find("## B").unwrap();
-    assert_eq!(done.section_from, Some(at));
     let undone = document.undo().unwrap();
     assert_eq!(undone.section_start, Some(at));
-    assert_eq!(undone.section_from, done.section_start);
     let redone = document.redo().unwrap();
     assert_eq!(redone.section_start, done.section_start);
-    assert_eq!(redone.section_from, Some(at));
 }

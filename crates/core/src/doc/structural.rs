@@ -85,7 +85,6 @@ fn apply_rewritten(
     });
     Ok(EditResult {
         section_start: Some(section_start),
-        section_from: Some(section_from),
         ..result
     })
 }

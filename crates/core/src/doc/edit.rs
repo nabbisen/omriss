@@ -36,7 +36,4 @@ pub struct EditResult {
     /// post-edit coordinates. `None` for every other mutation. Undo and redo of such an edit say it too:
     /// where the section starts now (RFC-090 §18).
     pub section_start: Option<usize>,
-    /// The same section's heading start **before** this mutation, in pre-edit coordinates: with
-    /// `section_start`, enough to know whether a view on the section before is on it after.
-    pub section_from: Option<usize>,
 }
