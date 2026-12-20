@@ -51,7 +51,10 @@ const held = field.value;
     arm = """<script>
 addEventListener('keydown', function (e) {
   if (e.key !== 'F9' && e.key !== 'F10') return;
+  // F9 is the application's own key for the Document Map (RFC-081) and its state is kept (RFC-083): the late key is the
+  // test's, and the page must not also take it for a command, or the map is hidden for the next launch of the run.
   e.preventDefault();
+  e.stopImmediatePropagation();
   window.__omrissLate = e.key === 'F9' ? 'Q' : '7';
 }, true);
 </script>"""
