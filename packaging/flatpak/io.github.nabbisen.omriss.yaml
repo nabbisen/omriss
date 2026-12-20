@@ -16,6 +16,11 @@ finish-args:
   - --socket=fallback-x11   # show a window where Wayland is absent
   - --share=ipc             # required alongside X11
   - --device=dri            # WebKitGTK renders with the GPU (G1)
+  # Not a permission: GIO asks the network portal about a proxy for every address, 127.0.0.1 included, and a sandbox
+  # without the network is refused ("This call is not available inside the sandbox"), so WebKit never connects to the
+  # loopback socket the UI is drawn over and the window stays blank (measured, RFC-074 PR 2, G1). omriss has no
+  # network and so no proxy to find: GIO is told there is none.
+  - --env=GIO_USE_PROXY_RESOLVER=dummy
   # Absent on purpose: --share=network (RFC-074 §4.2, §15.3: no network; remote images say so in words),
   # --filesystem=* (the document portal covers every file omriss opens), --talk-name=* (portals need none).
 
@@ -50,9 +55,10 @@ modules:
       - cargo --offline build --release --locked -p omriss
       - install -Dm755 target/release/omriss -t /app/bin
       # G3 (RFC-074 §7, §16): a file handed to the application from outside the sandbox arrives through the document
-      # portal. One substitution on the Exec line, asserted by the CI job.
-      - sed -i 's|^Exec=omriss %f$|Exec=omriss @@ %f @@|' packaging/linux/io.github.nabbisen.omriss.desktop
-      - grep -qx 'Exec=omriss @@ %f @@' packaging/linux/io.github.nabbisen.omriss.desktop
+      # portal. Nothing is patched: `Exec=omriss %f` is what Flatpak rewrites, when the application is installed, to
+      # `flatpak run ... --file-forwarding io.github.nabbisen.omriss @@ %f @@`, which hands omriss a path (`%u` would
+      # give `@@u` and a URI). Writing `@@` here is refused at install ("Invalid Exec argument @@"); the CI job asserts
+      # that it is not there, and that the installed file has the forwarding.
       - install -Dm644 packaging/linux/io.github.nabbisen.omriss.desktop -t /app/share/applications
       - install -Dm644 packaging/linux/io.github.nabbisen.omriss.metainfo.xml -t /app/share/metainfo
       - install -Dm644 packaging/linux/io.github.nabbisen.omriss.png /app/share/icons/hicolor/256x256/apps/io.github.nabbisen.omriss.png

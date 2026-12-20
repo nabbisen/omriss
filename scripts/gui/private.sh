@@ -19,12 +19,16 @@
 # Clicking into the window later does reach the test.
 
 GUI_PRIVATE=""     # this run's directory; empty until gui__private_start
+GUI_RT=""          # its runtime directory (XDG_RUNTIME_DIR): GUI_PRIVATE/rt, or OMRISS_GUI_RUNTIME_DIR
 GUI__XWAYLAND=""
 
 # The services the private bus may start. Everything else installed on the machine stays
 # off it: with the system's own list, a file chooser started a sync client.
 GUI__SERVICES=(org.a11y.Bus org.freedesktop.portal.Desktop org.freedesktop.impl.portal.desktop.gtk
   org.freedesktop.impl.portal.PermissionStore ca.desrt.dconf)
+# A Flatpak run (regress-flatpak.sh) also needs the document portal: it makes the paths a sandboxed application is given
+# (/run/user/UID/doc/ID/NAME) in this session's own runtime directory.
+[ "${OMRISS_GUI_FLATPAK:-}" != 1 ] || GUI__SERVICES+=(org.freedesktop.portal.Documents org.freedesktop.portal.Flatpak)
 
 gui__atspi_registryd() {
   local p
@@ -34,10 +38,23 @@ gui__atspi_registryd() {
   return 1
 }
 
+# The private X server: a rootful Xwayland in a Wayland session (the desktop of the person who runs it), and Xvfb
+# where there is none (a CI runner, RFC-074 PR 2). OMRISS_GUI_XSERVER=xwayland|xvfb says which.
+gui__xserver() {
+  case "${OMRISS_GUI_XSERVER:-auto}" in
+    xwayland|xvfb) printf '%s' "$OMRISS_GUI_XSERVER" ;;
+    *) if command -v Xwayland >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}" ]; then printf xwayland; else printf xvfb; fi ;;
+  esac
+}
+
 gui__private_require() {
   local missing=()
-  command -v Xwayland >/dev/null 2>&1 || missing+=("Xwayland — the private X server (xorg-xwayland)")
-  [ -n "${WAYLAND_DISPLAY:-}" ] || missing+=("a Wayland session — Xwayland draws into one window of it")
+  if [ "$(gui__xserver)" = xvfb ]; then
+    command -v Xvfb >/dev/null 2>&1 || missing+=("Xvfb — the private X server where there is no Wayland session (xvfb)")
+  else
+    command -v Xwayland >/dev/null 2>&1 || missing+=("Xwayland — the private X server (xorg-xwayland)")
+    [ -n "${WAYLAND_DISPLAY:-}" ] || missing+=("a Wayland session — Xwayland draws into one window of it")
+  fi
   command -v xdotool >/dev/null 2>&1 || missing+=("xdotool — windows, focus and input (pacman -S xdotool)")
   command -v dbus-daemon >/dev/null 2>&1 || missing+=("dbus-daemon — the private bus (dbus)")
   gui__atspi_registryd >/dev/null || missing+=("at-spi2-registryd — at-spi2-core")
@@ -106,7 +123,13 @@ print(next((w["id"] for w in json.load(sys.stdin) if w.get("pid") == int(sys.arg
 gui__private_start() {
   [ -z "$GUI_PRIVATE" ] || return 0
   GUI_PRIVATE=$(mktemp -d "${TMPDIR:-/tmp}/omriss-gui.XXXXXX") || exit 1
-  mkdir -m 700 "$GUI_PRIVATE/rt"
+  # The runtime directory is the run's own, unless OMRISS_GUI_RUNTIME_DIR names one: Flatpak builds the paths of the files it
+  # forwards from the runtime directory, and the sandbox has its own at /run/user/UID, so a run that checks forwarding
+  # (regress-flatpak.sh on a CI runner, where the directory can be made) needs that very directory.
+  GUI_RT=${OMRISS_GUI_RUNTIME_DIR:-$GUI_PRIVATE/rt}
+  [ -d "$GUI_RT" ] || mkdir -m 700 "$GUI_RT"
+  # Never a directory in use: a desktop session's own is full, and its sockets and portal mounts are not this run's.
+  [ -z "$(ls -A "$GUI_RT" 2>/dev/null)" ] || gui_abort "the runtime directory of a private run must be empty: $GUI_RT is not (OMRISS_GUI_RUNTIME_DIR)"
   mkdir "$GUI_PRIVATE"/{home,services,config,data,cache,state}
   local s
   for s in "${GUI__SERVICES[@]}"; do
@@ -122,7 +145,7 @@ gui__private_start() {
   cat > "$GUI_PRIVATE/bus.conf" <<XML
 <busconfig>
   <type>session</type>
-  <listen>unix:path=$GUI_PRIVATE/rt/bus</listen>
+  <listen>unix:path=$GUI_RT/bus</listen>
   <servicedir>$GUI_PRIVATE/services</servicedir>
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>
@@ -136,8 +159,13 @@ XML
   local focused
   focused=$(gui__session_focus)
   : > "$GUI_PRIVATE/display"
-  setsid Xwayland -displayfd 3 -geometry "${GUI__DISPLAY_W}x$GUI__DISPLAY_H" -shm -noreset -nolisten tcp \
-    3>"$GUI_PRIVATE/display" >"$GUI_PRIVATE/xwayland.log" 2>&1 &
+  if [ "$(gui__xserver)" = xvfb ]; then
+    setsid Xvfb -displayfd 3 -screen 0 "${GUI__DISPLAY_W}x${GUI__DISPLAY_H}x24" -noreset -nolisten tcp \
+      3>"$GUI_PRIVATE/display" >"$GUI_PRIVATE/xwayland.log" 2>&1 &
+  else
+    setsid Xwayland -displayfd 3 -geometry "${GUI__DISPLAY_W}x$GUI__DISPLAY_H" -shm -noreset -nolisten tcp \
+      3>"$GUI_PRIVATE/display" >"$GUI_PRIVATE/xwayland.log" 2>&1 &
+  fi
   GUI__XWAYLAND=$!
   gui_wait_until "the private X server" test -s "$GUI_PRIVATE/display"
   OMRISS_GUI_DISPLAY=":$(head -1 "$GUI_PRIVATE/display")"
@@ -145,13 +173,15 @@ XML
     ":${DISPLAY#:}"|:0|:1) gui_abort "not a private display: $OMRISS_GUI_DISPLAY" ;;
   esac
   export OMRISS_GUI_DISPLAY
-  gui__session_give_focus_back "$focused"
-  gui__session_size_display
+  if [ "$(gui__xserver)" = xwayland ]; then
+    gui__session_give_focus_back "$focused"
+    gui__session_size_display
+  fi
 
   # From here on this shell, and everything it starts, is in the private session.
   unset WAYLAND_DISPLAY NIRI_SOCKET XMODIFIERS QT_IM_MODULE
-  export DISPLAY="$OMRISS_GUI_DISPLAY" XDG_RUNTIME_DIR="$GUI_PRIVATE/rt" XDG_CURRENT_DESKTOP=private
-  export DBUS_SESSION_BUS_ADDRESS="unix:path=$GUI_PRIVATE/rt/bus"
+  export DISPLAY="$OMRISS_GUI_DISPLAY" XDG_RUNTIME_DIR="$GUI_RT" XDG_CURRENT_DESKTOP=private
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$GUI_RT/bus"
   # No input method unless asked for (below): the session's own must not be reached.
   export GTK_IM_MODULE=gtk-im-context-simple
 
@@ -160,7 +190,7 @@ XML
     XDG_DATA_HOME="$GUI_PRIVATE/data" XDG_CACHE_HOME="$GUI_PRIVATE/cache" XDG_STATE_HOME="$GUI_PRIVATE/state")
   env "${private_env[@]}" setsid dbus-daemon --config-file="$GUI_PRIVATE/bus.conf" --nofork --nopidfile \
     >"$GUI_PRIVATE/dbus.log" 2>&1 &
-  gui_wait_until "the private bus" test -S "$GUI_PRIVATE/rt/bus"
+  gui_wait_until "the private bus" test -S "$GUI_RT/bus"
   # The accessibility bus's registry is normally started through systemd, which this
   # session has not: start the bus, then the registry.
   dbus-send --session --print-reply --dest=org.a11y.Bus /org/a11y/bus org.a11y.Bus.GetAddress \
@@ -197,7 +227,7 @@ gui__private_pids() {
   for d in /proc/[0-9]*; do
     p=${d#/proc/}
     [ "$p" != "$$" ] && [ "$p" != "$BASHPID" ] || continue
-    if { tr '\0' '\n' < "$d/environ"; } 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=$GUI_PRIVATE/rt"; then
+    if { tr '\0' '\n' < "$d/environ"; } 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=$GUI_RT"; then
       printf '%s\n' "$p"
     fi
   done
@@ -211,7 +241,7 @@ gui__private_stop() {
   sleep 0.5
   for p in $(gui__private_pids); do kill -9 "$p" 2>/dev/null; done
   [ -z "$GUI__XWAYLAND" ] || kill "$GUI__XWAYLAND" 2>/dev/null
-  findmnt -rn -o TARGET 2>/dev/null | grep -F "$GUI_PRIVATE/" | while read -r p; do fusermount3 -u "$p" 2>/dev/null; done
+  findmnt -rn -o TARGET 2>/dev/null | grep -F -e "$GUI_PRIVATE/" -e "${GUI_RT:-/nonexistent}/" | while read -r p; do fusermount3 -u "$p" 2>/dev/null; done
   case "$GUI_PRIVATE" in */omriss-gui.*) rm -rf --one-file-system "$GUI_PRIVATE" 2>/dev/null ;; esac
   GUI_PRIVATE=""
   GUI__XWAYLAND=""

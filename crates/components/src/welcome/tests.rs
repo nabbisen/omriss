@@ -12,7 +12,12 @@ thread_local! {
 
 fn host() -> Element {
     let locale = use_signal(|| LOCALE.get());
-    let recent_files = use_signal(|| vec!["/a/b.md".to_string()]);
+    let recent_files = use_signal(|| {
+        vec![
+            "/a/b.md".to_string(),
+            "/run/user/1000/doc/ab12cd/c.md".to_string(),
+        ]
+    });
     rsx! {
         WelcomeScreen {
             locale,
@@ -67,4 +72,17 @@ fn the_start_screen_says_which_key_finds_any_action_in_each_language() {
         omriss_ui::Platform::current(),
     );
     assert_eq!(table.as_deref(), Some("Ctrl+P"));
+}
+
+/// RFC-074 §8.2: on the start screen too, a portal's folder is not shown, and any other folder is.
+#[test]
+fn the_start_screen_shows_a_portals_file_by_its_name_alone() {
+    let mut dom = VirtualDom::new(host);
+    dom.rebuild_in_place();
+    let dirs: Vec<String> = elements_in(&dom)
+        .into_iter()
+        .filter(|e| e.attr("class") == Some("recent-dir hint-text"))
+        .map(|e| e.text)
+        .collect();
+    assert_eq!(dirs, vec!["/a".to_string(), String::new()]);
 }

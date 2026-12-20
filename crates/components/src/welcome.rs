@@ -49,16 +49,8 @@ pub fn WelcomeScreen(
                         for path in recents.iter() {
                             {
                                 let p = path.clone();
-                                let display = std::path::Path::new(path)
-                                    .file_name()
-                                    .and_then(|n| n.to_str())
-                                    .unwrap_or(path.as_str())
-                                    .to_string();
-                                let dir = std::path::Path::new(path)
-                                    .parent()
-                                    .and_then(|d| d.to_str())
-                                    .unwrap_or("")
-                                    .to_string();
+                                // The one rule for a name and its folder, the list's own (a portal's folder is not shown).
+                                let (display, dir) = crate::open_recent_dialog::name_and_folder(path);
                                 rsx! {
                                     button {
                                         class: "recent-item",

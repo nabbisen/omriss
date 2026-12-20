@@ -51,7 +51,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
 print("\n".join(sorted(items)))
 PY
 }
-want_permissions=$'--device=dri\n--share=ipc\n--socket=fallback-x11\n--socket=wayland'
+want_permissions=$'--device=dri\n--env=GIO_USE_PROXY_RESOLVER=dummy\n--share=ipc\n--socket=fallback-x11\n--socket=wayland'
 check_permissions() { # MANIFEST
   local got; got=$(permissions_of "$1")
   [ "$got" = "$want_permissions" ]
@@ -70,17 +70,29 @@ def values(section):
     return {k: sorted(set(v.split(";")) - {""}) for k, v in c[section].items()} if c.has_section(section) else {}
 want = {"shared": ["ipc"], "sockets": ["fallback-x11", "wayland"], "devices": ["dri"]}
 got = values("Context")
+# flatpak-builder 1.4 (Ubuntu's, the CI's) writes `x11` beside `fallback-x11` "to support older Flatpak releases", and
+# `fallback-x11` takes precedence (flatpak-build-finish(1)); `x11` WITHOUT `fallback-x11` is a different permission.
+if "fallback-x11" in got.get("sockets", []) and "x11" in got["sockets"]:
+    got["sockets"] = [s for s in got["sockets"] if s != "x11"]
 bad = []
 if got != want:
     bad.append("[Context] is %s, not %s" % (got, want))
 for section in c.sections():
     if section.endswith("Bus Policy"):
         bad.append("talks to a bus name (%s)" % section)
+# The one environment variable of the manifest (RFC-074 PR 2, G1): GIO is told there is no proxy to ask the portal for.
+if values("Environment") != {"GIO_USE_PROXY_RESOLVER": ["dummy"]}:
+    bad.append("[Environment] is %s, not GIO_USE_PROXY_RESOLVER=dummy" % values("Environment"))
 if bad:
     print("check-flatpak: FAIL the build: " + "; ".join(bad), file=sys.stderr)
     sys.exit(1)
 print("check-flatpak: the build's [Context] is the four permissions and nothing else, and it talks to no bus name")
 PY
+}
+
+# The Exec line of a desktop file that Flatpak will install: `omriss %f`, and no forwarding marker of its own.
+check_exec() { # DESKTOP_FILE
+  grep -qx 'Exec=omriss %f' "$1" && ! grep -q '@@' "$1"
 }
 
 # The generator's packages come from a file in which every one is pinned to hashes (RFC-074 §16); the script that
@@ -113,14 +125,15 @@ if [ "$selftest" = 1 ]; then
     if "$@" >/dev/null 2>&1; then got=pass; else got=fail; fi
     [ "$got" = "$want" ] && say "self-test ok: $name ($got)" || bad "self-test: $name should $want and it did $got"
   }
-  manifest_with() { printf 'app-id: x\nfinish-args:\n  - --socket=wayland        # a reason\n  - --socket=fallback-x11\n  - --share=ipc\n  - --device=dri\n%s\nmodules: []\n' "$1" > "$t/m.yaml"; }
-  manifest_with ''; expect pass "the four permissions as written" check_permissions "$t/m.yaml"
+  manifest_with() { printf 'app-id: x\nfinish-args:\n  - --socket=wayland        # a reason\n  - --socket=fallback-x11\n  - --share=ipc\n  - --device=dri\n  - --env=GIO_USE_PROXY_RESOLVER=dummy\n%s\nmodules: []\n' "$1" > "$t/m.yaml"; }
+  manifest_with ''; expect pass "the four permissions and the variable as written" check_permissions "$t/m.yaml"
+  manifest_with '  - --env=LD_PRELOAD=/x.so'; expect fail "another environment variable" check_permissions "$t/m.yaml"
   manifest_with "  - '--socket=session-bus'"; expect fail "a quoted socket=session-bus" check_permissions "$t/m.yaml"
   manifest_with '  - "--device=all"'; expect fail "a quoted device=all" check_permissions "$t/m.yaml"
   manifest_with '  - --socket=pulseaudio'; expect fail "socket=pulseaudio" check_permissions "$t/m.yaml"
   manifest_with '  - --share=network'; expect fail "share=network" check_permissions "$t/m.yaml"
   manifest_with '  - --talk-name=org.freedesktop.Notifications'; expect fail "a talk-name" check_permissions "$t/m.yaml"
-  meta() { printf '[Application]\nname=x\n\n[Context]\nshared=ipc;\nsockets=fallback-x11;wayland;\ndevices=dri;\n%s\n' "$1" > "$t/metadata"; }
+  meta() { printf '[Application]\nname=x\n\n[Context]\nshared=ipc;\nsockets=fallback-x11;wayland;\ndevices=dri;\n\n[Environment]\nGIO_USE_PROXY_RESOLVER=dummy\n%s\n' "$1" > "$t/metadata"; }
   meta ''; expect pass "the metadata of the four" check_metadata "$t/metadata"
   meta 'filesystems=home;'; expect fail "filesystems=home" check_metadata "$t/metadata"
   meta 'persistent=.x;'; expect fail "a persistent folder" check_metadata "$t/metadata"
@@ -130,6 +143,14 @@ if [ "$selftest" = 1 ]; then
   meta ''; sed -i 's/^sockets=.*/sockets=fallback-x11;wayland;pulseaudio;/' "$t/metadata"; expect fail "socket pulseaudio" check_metadata "$t/metadata"
   meta ''; printf '\n[Session Bus Policy]\norg.freedesktop.Notifications=talk\n' >> "$t/metadata"; expect fail "a session bus name" check_metadata "$t/metadata"
   meta ''; sed -i '/^devices=/d' "$t/metadata"; expect fail "a permission missing" check_metadata "$t/metadata"
+  meta 'LD_PRELOAD=/x.so'; expect fail "another environment variable" check_metadata "$t/metadata"
+  meta ''; sed -i '/^GIO_USE/d' "$t/metadata"; expect fail "the environment variable missing" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^sockets=.*/sockets=fallback-x11;wayland;x11;/' "$t/metadata"; expect pass "x11 beside fallback-x11 (older builders write it)" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^sockets=.*/sockets=wayland;x11;/' "$t/metadata"; expect fail "x11 in place of fallback-x11" check_metadata "$t/metadata"
+  printf '[Desktop Entry]\nExec=omriss %%f\n' > "$t/d.desktop"; expect pass "Exec=omriss %f" check_exec "$t/d.desktop"
+  printf '[Desktop Entry]\nExec=omriss @@ %%f @@\n' > "$t/d.desktop"; expect fail "Exec=omriss @@ %f @@ (refused at install)" check_exec "$t/d.desktop"
+  printf '[Desktop Entry]\nExec=omriss @@u %%u @@\n' > "$t/d.desktop"; expect fail "Exec=omriss @@u %u @@" check_exec "$t/d.desktop"
+  printf '[Desktop Entry]\nExec=omriss %%u\n' > "$t/d.desktop"; expect fail "Exec=omriss %u (URIs)" check_exec "$t/d.desktop"
   h=$(printf 'a%.0s' $(seq 64))
   printf '# c\nfoo==1.0 \\\n    --hash=sha256:%s\nbar==2 \\\n    --hash=sha256:%s \\\n    --hash=sha256:%s\nbaz==3 --hash=sha256:%s\n' "$h" "$h" "$h" "$h" > "$t/req.txt"
   printf 'pip install --require-hashes -r x\n' > "$t/ok.sh"; printf 'pip install -r x\n' > "$t/no.sh"
@@ -145,14 +166,19 @@ desktop-file-validate "$desktop" && say "the desktop file is valid" || bad "desk
 lint manifest "$manifest" && say "the manifest passes flatpak-builder-lint" || bad "flatpak-builder-lint manifest"
 lint appstream "$metainfo" >/dev/null && say "the MetaInfo passes flatpak-builder-lint" || bad "flatpak-builder-lint appstream"
 
-check_permissions "$manifest" && say "the permissions are the four of RFC-074 §5.3" || bad "finish-args are '$(permissions_of "$manifest" | tr '\n' ' ')', not '$want_permissions'"
+check_permissions "$manifest" && say "the permissions are the four of RFC-074 §5.3, and the one environment variable" || bad "finish-args are '$(permissions_of "$manifest" | tr '\n' ' ')', not '$want_permissions'"
 check_hashes scripts/flatpak-generator-requirements.txt scripts/flatpak-sources.sh || fail=1
 
 if [ -n "$build" ]; then
   files="$build/files"
-  # `@@u` would hand over URIs (flatpak-run(1)); `@@ %f @@` hands over paths, which is what omriss reads (RFC-074 §16).
-  grep -qx 'Exec=omriss @@ %f @@' "$files/share/applications/io.github.nabbisen.omriss.desktop" \
-    && say "the built desktop file forwards files through the portal, as paths (G3)" || bad "the built Exec line is not 'omriss @@ %f @@'"
+  # G3 (RFC-074 §16): the desktop file says `Exec=omriss %f` and nothing else. At install Flatpak makes of it
+  # `flatpak run ... --file-forwarding io.github.nabbisen.omriss @@ %f @@` (paths; `%u` would give `@@u` and URIs); a
+  # `@@` written here is refused by the install ("Invalid Exec argument @@"), which is why none is allowed.
+  for d in "$files" "$build/export"; do
+    check_exec "$d/share/applications/io.github.nabbisen.omriss.desktop" \
+      && say "the desktop file in ${d#"$build"/} has Exec=omriss %f, which Flatpak makes forward files as paths (G3)" \
+      || bad "the Exec line of ${d#"$build"/}/share/applications is not 'Exec=omriss %f', or has a @@ the install refuses"
+  done
   [ -e "$files/lib/libxdo.so.3" ] && say "libxdo is in /app/lib (G4)" || bad "no /app/lib/libxdo.so.3"
   [ -x "$files/bin/omriss" ] && say "the binary is in /app/bin" || bad "no /app/bin/omriss"
   for f in share/licenses/io.github.nabbisen.omriss/LICENSE share/icons/hicolor/256x256/apps/io.github.nabbisen.omriss.png \

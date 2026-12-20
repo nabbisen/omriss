@@ -74,6 +74,19 @@ fn the_name_and_the_folder_are_each_written_out() {
     );
 }
 
+/// RFC-074 §8.2: the folder of a path the document portal made means nothing and is not shown, in the list and on the start screen.
+#[test]
+fn a_portals_folder_is_not_shown() {
+    assert_eq!(
+        name_and_folder("/run/user/1000/doc/ab12cd/today.md"),
+        ("today.md".to_string(), String::new())
+    );
+    assert_eq!(
+        name_and_folder("/run/user/1000/today.md"),
+        ("today.md".to_string(), "/run/user/1000".to_string())
+    );
+}
+
 #[test]
 fn the_list_is_by_what_remembering_and_the_files_say() {
     assert_eq!(

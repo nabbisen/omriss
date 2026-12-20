@@ -92,14 +92,15 @@ gui_require() {
   fi
   python3 -I -c 'import gi; gi.require_version("Atspi", "2.0"); from gi.repository import Atspi' \
     >/dev/null 2>&1 || missing+=("python3 with gi and Atspi 2.0 — python-gobject, at-spi2-core")
-  [ -x "$OMRISS_BIN" ] || missing+=("the binary $OMRISS_BIN — cargo build --release -p omriss")
+  # A Flatpak run (regress-flatpak.sh) runs the installed application, not this binary.
+  [ "${OMRISS_GUI_FLATPAK:-}" = 1 ] || [ -x "$OMRISS_BIN" ] || missing+=("the binary $OMRISS_BIN — cargo build --release -p omriss")
   if [ ${#missing[@]} -ne 0 ]; then
     printf '  ABORT: missing prerequisites:\n' >&2
     printf '    - %s\n' "${missing[@]}" >&2
     exit 1
   fi
   # pgrep -x and the one-instance checks match the process by this exact name.
-  [ "$(basename "$OMRISS_BIN")" = omriss ] \
+  [ "${OMRISS_GUI_FLATPAK:-}" = 1 ] || [ "$(basename "$OMRISS_BIN")" = omriss ] \
     || gui_abort "the binary under test must be named 'omriss', not '$(basename "$OMRISS_BIN")'"
 }
 
@@ -132,7 +133,7 @@ gui_init() {
   if gui__private; then gui__private_start; fi
   # What marks a process as this run's in a core dump's record: it was started with this.
   GUI__STARTED=$(date +%s)
-  if gui__private; then GUI__MARK="XDG_RUNTIME_DIR=$GUI_PRIVATE/rt"
+  if gui__private; then GUI__MARK="XDG_RUNTIME_DIR=$GUI_RT"
   else GUI__MARK="XDG_CONFIG_HOME=$OMRISS_GUI_WORK/xdg/config"; fi
   gui__dumps_are_recorded || gui_log "core dumps are NOT checked: they do not go to systemd-coredump here"
 }

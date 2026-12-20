@@ -15,6 +15,7 @@ on:
       - 'scripts/flatpak-sources.sh'
       - 'scripts/check-flatpak.sh'
       - 'scripts/flatpak-generator-requirements.txt'
+      - 'scripts/gui/**'
   pull_request:
     paths:
       - 'packaging/**'
@@ -23,6 +24,7 @@ on:
       - 'scripts/flatpak-sources.sh'
       - 'scripts/check-flatpak.sh'
       - 'scripts/flatpak-generator-requirements.txt'
+      - 'scripts/gui/**'
   workflow_dispatch:
 
 permissions:
@@ -56,8 +58,39 @@ jobs:
       - name: Build the manifest
         run: |
           cd packaging/flatpak
-          flatpak-builder --user --force-clean --disable-rofiles-fuse --install-deps-from=flathub \
+          flatpak-builder --user --install --force-clean --disable-rofiles-fuse --install-deps-from=flathub \
             --state-dir="$RUNNER_TEMP/flatpak-state" "$RUNNER_TEMP/flatpak-build" io.github.nabbisen.omriss.yaml
 
       - name: The manifest, the MetaInfo, the desktop file and what was built
         run: bash scripts/check-flatpak.sh "$RUNNER_TEMP/flatpak-build"
+
+      # RFC-074 PR 2: the gates of §7 inside the sandbox, by machine: the installed application runs in a private session of
+      # its own (a virtual display, a session bus with the document portal, an accessibility bus), as scripts/gui does for
+      # the native one. Nothing here is a person's to test.
+      - name: Tools for the sandbox run
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick at-spi2-core python3-gi gir1.2-atspi-2.0 \
+            dbus xdg-desktop-portal xdg-desktop-portal-gtk xdg-dbus-proxy fuse3 libglib2.0-bin
+          # Flatpak builds the paths it forwards to a sandbox from the runtime directory, which the sandbox has at /run/user/UID:
+          # this run's runtime directory is that one, and empty.
+          sudo install -d -m 700 -o "$(id -un)" "/run/user/$(id -u)"
+          sudo find "/run/user/$(id -u)" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
+      - name: G1, G2, G3, G5 and the recent files, inside the sandbox
+        env:
+          OMRISS_GUI_XSERVER: xvfb
+          OMRISS_GUI_WORK: ${{ runner.temp }}/gui
+          # G5 is measured NOT to hold (RFC-074 PR 2): the run fails when it does, so that a fixed gate is not forgotten.
+          OMRISS_FLATPAK_A11Y: fails
+        run: |
+          export OMRISS_GUI_RUNTIME_DIR="/run/user/$(id -u)"
+          bash scripts/gui/regress-flatpak.sh
+
+      - name: What the sandbox run saw
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flatpak-sandbox-evidence
+          path: ${{ runner.temp }}/gui/evidence
+          if-no-files-found: ignore
+          retention-days: 7
