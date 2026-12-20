@@ -571,7 +571,7 @@ function Run-Reduced {
             if ($t -notmatch '"version": 1\.50' -or $t -notmatch '"offset": -0,') { throw 'a canary changed: version 1.50 or offset -0' }
             Save-Shot $Out 'reduced-F-saved'
             Send-Chord @('Ctrl', 'Z'); Start-Sleep -Seconds 2
-            $back = [string](Invoke-Cdp '(function(){var e=document.querySelector("input[aria-label=\"Number\"]");return e?e.value:"(no field)";})()')
+            $back = [string](Invoke-Cdp ('(function(){var e=' + (Field-Js 'Number' 'input') + ';return e?e.value:"(no field)";})()'))
             Write-Log ('  F: after Ctrl+Z the field holds "' + $back + '"')
             Send-Chord @('Ctrl', 'S')
             $t2 = Wait-File $json { param($x) $x -ceq $origJson } 30
@@ -593,7 +593,7 @@ function Run-Reduced {
             Start-Omriss $Exe $json $Out
             Click-Js (Row-Js 'scale') 30 'the scale row'
             Focus-Field 'Number' 30
-            $num = [string](Invoke-Cdp 'document.querySelector("input[aria-label=\"Number\"]").value')
+            $num = [string](Invoke-Cdp ((Field-Js 'Number' 'input') + '.value'))
             if ($num -ne '1e3') { throw ('the reopened scale reads "' + $num + '", not 1e3') }
             Save-Shot $Out 'reduced-G-json'
             Stop-Omriss
@@ -719,10 +719,10 @@ function Run-Remote {
     try {
         Start-Omriss $Exe $doc $Out
         [void](Wait-Js 'document.querySelector("[aria-label=\"Document Map\"]")' 30)
-        if (-not (Invoke-Cdp '!!document.querySelector("textarea[aria-label=\"Edit section text\"]")')) {
+        if (-not (Invoke-Cdp ('!!' + (Field-Js 'Edit section text' 'textarea')))) {
             Click-Js (Card-Js 'Images') 15 'the Images card'
         }
-        if (-not (Wait-Js 'document.querySelector("textarea[aria-label=\"Edit section text\"]")' 30)) { throw 'the section did not open' }
+        if (-not (Wait-Js (Field-Js 'Edit section text' 'textarea') 30)) { throw 'the section did not open' }
         Enable-CdpNetwork
         Click-Js (Js-ByExactText 'button' 'Preview') 20 'the Preview button'
         if (-not (Wait-Js 'document.querySelector(".preview-body .remote-image")' 30)) { throw 'the preview shows no placeholder' }
@@ -785,7 +785,7 @@ function Run-Remote {
         # 5. Back to the source and Preview again (RFC-064 9e.4, 9f.2): the choice is kept, the sentence is drawn,
         # and it does not take focus, because nothing was pressed.
         Click-Js '(document.querySelector(".preview-back"))' 15 'the Back button'
-        if (-not (Wait-Js 'document.querySelector("textarea[aria-label=\"Edit section text\"]")' 15)) { throw 'Back did not return to the source' }
+        if (-not (Wait-Js (Field-Js 'Edit section text' 'textarea') 15)) { throw 'Back did not return to the source' }
         Click-Js (Js-ByExactText 'button' 'Preview') 20 'the Preview button (again)'
         if (-not (Wait-Js 'document.querySelector(".preview-remote-notice")' 15)) { throw 'the preview did not open again' }
         Start-Sleep -Seconds 1
@@ -1254,7 +1254,7 @@ function Run-Settings {
 # layout makes of it. The page's own keydown log says what the page was told; if the layout did not take
 # effect for the page, the result is a record, not a pass.
 
-function Get-FieldValue { return [string](Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Section + '"]'');return e?e.value:"no field";})()')) }
+function Get-FieldValue { return [string](Invoke-Cdp ('(function(){var e=' + (Field-Js $Section 'textarea') + ';return e?e.value:"no field";})()')) }
 
 function Send-PhysicalChord([uint16]$Vk, [uint16]$Scan) {
     [Win]::Key(0x11, $false); Start-Sleep -Milliseconds 30

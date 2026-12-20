@@ -582,8 +582,15 @@ function Get-NetRequests([string]$Match) {
 # What the page says on the screen (the status line included).
 function Get-AllNames { return [string](Invoke-Cdp 'document.body.innerText') }
 
+# A JS expression for the field (textarea or input) whose accessible name is $Label, or null. A field of the user's text is named by
+# aria-labelledby, pointing at an element of the interface's words (RFC-079 section 9 item 1), and has no aria-label; one that has
+# an aria-label is read too. $Tags is a CSS list: 'textarea' or 'textarea,input'.
+function Field-Js([string]$Label, [string]$Tags = 'textarea,input') {
+    return ('(function(){var n="' + $Label + '";var l=document.querySelectorAll("' + $Tags + '");for(var i=0;i<l.length;i++){var e=l[i];var a=e.getAttribute("aria-label");if(!a){var id=e.getAttribute("aria-labelledby");var t=id?document.getElementById(id):null;a=t?t.textContent:"";}if(a===n)return e;}return null;})()')
+}
+
 function Get-FieldState([string]$Label) {
-    $j = Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Label + '"],input[aria-label="' + $Label + '"]'');if(!e)return JSON.stringify({found:false});var r=e.getBoundingClientRect();return JSON.stringify({found:true,x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,dpr:window.devicePixelRatio,focus:document.activeElement===e,len:e.value.length,start:e.selectionStart});})()')
+    $j = Invoke-Cdp ('(function(){var e=' + (Field-Js $Label) + ';if(!e)return JSON.stringify({found:false});var r=e.getBoundingClientRect();return JSON.stringify({found:true,x:r.left,y:r.top,w:r.width,h:r.height,ih:window.innerHeight,dpr:window.devicePixelRatio,focus:document.activeElement===e,len:e.value.length,start:e.selectionStart});})()')
     return ($j | ConvertFrom-Json)
 }
 
@@ -767,7 +774,7 @@ function Enable-JapaneseIme {
 
 # What the field holds at its start, as a log line (reading only).
 function Get-FieldHead([string]$Label, [int]$Chars) {
-    return [string](Invoke-Cdp ('(function(){var e=document.querySelector(''textarea[aria-label="' + $Label + '"]'');return e?JSON.stringify({head:e.value.substring(0,' + $Chars + '),len:e.value.length,start:e.selectionStart,end:e.selectionEnd}):"no field";})()'))
+    return [string](Invoke-Cdp ('(function(){var e=' + (Field-Js $Label 'textarea') + ';return e?JSON.stringify({head:e.value.substring(0,' + $Chars + '),len:e.value.length,start:e.selectionStart,end:e.selectionEnd}):"no field";})()'))
 }
 
 # Passive observers on the page (they only record): what the input method and the keys do to the
