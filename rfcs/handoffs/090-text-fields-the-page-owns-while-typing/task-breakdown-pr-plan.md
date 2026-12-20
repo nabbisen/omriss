@@ -249,3 +249,8 @@ Report: `.git-exclude/review-request/090-findings-8/README.md`.
 
 Do RFC-090 §20 item 2 (one mechanism).
 Report: `.git-exclude/review-request/0190-last/README.md`.
+
+## PR 7, round 10 (2026-12-21; before the 0.19.0 tag)
+
+Do RFC-090 §21 (remove `section_from`).
+Report: `.git-exclude/review-request/0190-final/README.md`.

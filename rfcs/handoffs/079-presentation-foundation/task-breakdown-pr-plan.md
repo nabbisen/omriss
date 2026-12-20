@@ -68,3 +68,8 @@ Report: `.git-exclude/review-request/079-pr4-2/README.md`.
 
 Do RFC-079 §10 (the visible words of three fields).
 Report: `.git-exclude/review-request/0190-last/README.md`.
+
+## PR 4, round 4 (2026-12-21; before the 0.19.0 tag)
+
+Do RFC-079 §11 items 1–4 and the Japanese spacing.
+Report: `.git-exclude/review-request/0190-final/README.md`.

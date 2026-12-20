@@ -602,3 +602,13 @@ Only a section whose heading the change removed loses the view. It goes to the O
    test shows a case only it covers. If one does, that case is listed in the report.
 3. **A heading rewritten whole cannot be found.** Recorded. No operation does that, and a future one must
    list what it keeps.
+
+## 21. Round 9 accepted (2026-12-21)
+
+**Accepted:** `f12a3de`, `7e445a7`. One mechanism follows the view.
+
+Removing `stay_on_the_section` exposed a bug it had hidden: a view found again under another id was
+taken for a lost one. The flag now means *lost*, and a test catches the mutation that survived.
+
+**Before the tag:** `EditResult::section_from` is read by no code outside tests, so **it is removed**. A
+public field that nothing reads misleads its next reader.

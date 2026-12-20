@@ -56,3 +56,8 @@ Report: `.git-exclude/review-request/074-pr2/README.md`.
 
 Do RFC-074 §17: PR 2b (G5's cause, with the control first) and PR 3 (as decided there), and the Japanese words.
 Report: `.git-exclude/review-request/074-pr2b and 074-pr3/README.md`.
+
+## PR 2b first, then PR 3 (2026-12-21; do not hold the tag)
+
+Do RFC-074 §18: PR 2b (G5, with the control first), then PR 3.
+Report: `.git-exclude/review-request/074-pr2b/README.md`.

@@ -246,3 +246,26 @@ placeholder was never a label anyway.
   `aria-hidden`, because the field's name already says it.
 - The layout check covers the three. A test checks that each field with `lang=""` has visible words in the
   interface's language, or a visible heading that names it.
+
+## 11. Round 3 accepted; the last details (2026-12-21)
+
+**Accepted:** `1d62ff1`, `d21489f`, `c90ce63`, `a28b365`, `92769b8`, `0173804`, `5ac05bb`.
+- The three fields have words in sight, with a guard over every view in both languages.
+- The Windows step `hints` has a red proof on `5cdcbd2`.
+
+**Decided (the report's four questions), before the tag:**
+1. **Search says its name once.** The panel's visible heading names the field (`aria-labelledby` points
+   at it), and the label above the field goes. The guard accepts a visible heading as words in sight.
+2. **The hint must not look like typed text** (owner's rule: the interface never misleads).
+   - It is written in **the interface's font, not the writing font**, and in `--muted`, which is entered in
+     the named grey list as de-emphasis (RFC-080 §5.4.5).
+   - Its color is not its only difference (§5.4.1): the font and the ellipsis tell it apart too.
+   - `--muted` already meets AA in every palette.
+3. **One meaning of "empty": empty to the eye** (`trim().is_empty()`), by one helper that the hint and
+   the "Start writing here…" paragraph both use. Today `# Empty\n\n# Other` shows the hint and not the
+   paragraph.
+4. **The harness is language-neutral.** Its start probe finds Quick Actions by an id or role, not by
+   the English name, so Japanese can be photographed. The four screenshots are taken in Japanese too.
+
+**Japanese:** "omriss" has a space on each side wherever it stands next to Japanese text, as the catalog
+mostly writes it (16 against 7). A test checks the catalog.

@@ -685,3 +685,8 @@ The catalog's own spacing is kept: a space around "omriss" and around numbers.
 - **`release.yml` may change before the tag**, run only with `dry_run=true`.
 - The submission itself is not automated. Opening the pull request to `flathub/flathub` is the owner's
   one action, or the architect's with the owner's authorization, after G5 holds.
+
+## 18. The order of PR 2b and PR 3 (2026-12-21)
+
+The §17 words are accepted. **PR 2b goes first**, because the submission waits on G5 and screenshots of a
+build that cannot be submitted wait for nothing. PR 3 follows. Neither holds the 0.19.0 tag.

@@ -572,3 +572,8 @@ The answers:
   - A test checks that the late key is not in the binding table.
 
 **RFC-087 moves to `done/`** when this RFC's round-2 items are on `main` (§11.2), with this commit.
+
+## 15. Round 3 accepted (2026-12-21)
+
+**Accepted:** the late keys F13 and F14. F10 also became F14, which is right: F10 is GTK's menu key. A
+test reads the keys from the script and finds no binding for either.
