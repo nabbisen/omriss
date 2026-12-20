@@ -417,6 +417,15 @@ pub(super) fn views() -> Vec<View> {
                 initial_title: title,
             },
         ),
+        // The same dialog asking for a title that is not there yet: the field is empty, and its name is in sight
+        // (RFC-079 §10).
+        dialog(
+            "dialog-title-new",
+            Modal::SectionTitle {
+                action: SectionTitleAction::AddInside,
+                initial_title: String::new(),
+            },
+        ),
         view("dialog-open-error", "modal", Missing),
     ]
 }

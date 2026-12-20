@@ -745,6 +745,22 @@ fn grey_is_used_only_where_it_is_named_and_for_de_emphasis() {
     assert!(GREY.iter().all(|(_, why)| !why.is_empty()));
 }
 
+/// RFC-079 §10: the hint of an empty field takes no click and no key: the field under it does. It is full text
+/// color (grey is named above, and a hint is words), and positioned over the field, not in its flow.
+#[test]
+fn the_hint_over_an_empty_field_takes_nothing_and_is_in_the_text_color() {
+    let css = CSS.replace("\r\n", "\n");
+    let declared: Vec<(String, String)> = each_declaration(&css)
+        .into_iter()
+        .filter(|(selector, _, _)| selector == ".field-hint")
+        .map(|(_, property, value)| (property.trim().to_string(), value.trim().to_string()))
+        .collect();
+    let has = |p: &str, v: &str| declared.iter().any(|(dp, dv)| dp == p && dv == v);
+    assert!(has("pointer-events", "none"), "{declared:?}");
+    assert!(has("position", "absolute"), "{declared:?}");
+    assert!(has("color", "var(--text)"), "{declared:?}");
+}
+
 /// The welcome text is read from the start of the line, never centered (RFC-080 §5.4.4).
 #[test]
 fn the_welcome_text_starts_at_the_start_of_the_line() {
