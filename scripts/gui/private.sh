@@ -249,6 +249,10 @@ gui__private_stop() {
   for p in $(gui__private_pids); do kill -9 "$p" 2>/dev/null; done
   [ -z "$GUI__XWAYLAND" ] || kill "$GUI__XWAYLAND" 2>/dev/null
   findmnt -rn -o TARGET 2>/dev/null | grep -F -e "$GUI_PRIVATE/" -e "${GUI_RT:-/nonexistent}/" | while read -r p; do fusermount3 -u "$p" 2>/dev/null; done
+  # A runtime directory that was given (it was empty when this run began, which gui__private_start checked) is left empty.
+  if [ -n "${OMRISS_GUI_RUNTIME_DIR:-}" ] && [ "$GUI_RT" = "$OMRISS_GUI_RUNTIME_DIR" ] && [ -d "$GUI_RT" ]; then
+    find "$GUI_RT" -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system {} + 2>/dev/null
+  fi
   case "$GUI_PRIVATE" in */omriss-gui.*) rm -rf --one-file-system "$GUI_PRIVATE" 2>/dev/null ;; esac
   GUI_PRIVATE=""
   GUI__XWAYLAND=""
