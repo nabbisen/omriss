@@ -18,7 +18,7 @@ git -C "$repo" archive HEAD | tar -x -C "$tmp"
 cd "$tmp"
 
 python3 - <<'PY'
-p = 'crates/app/src/main.rs'
+p = 'crates/app/src/shell/page_head.rs'
 s = open(p).read()
 old = "omriss_components::STARTUP_HEAD,"
 assert s.count(old) == 1, "the head moved: update this script"
