@@ -1130,7 +1130,11 @@ function Run-OpenRecent {
         [void][Win]::GetWindowRect($script:Hwnd, [ref]$r2)
         $ow = $r2.Right - $r2.Left; $oh = $r2.Bottom - $r2.Top
         if ($ow -gt ($screen.Width + 40) -or $oh -gt ($screen.Height + 40)) { throw ('the window came back from maximized at ' + $ow + 'x' + $oh + ', larger than the monitor ' + $screen.Width + 'x' + $screen.Height) }
-        Add-Result ($label + ': the size a maximized window comes back to') 'pass' ('un-maximized at ' + $ow + 'x' + $oh + ' (the window, with its frame) on a monitor of ' + $screen.Width + 'x' + $screen.Height)
+        # Held means the size it was kept at, 4000x3000, limited to the monitor: the page is exactly the monitor's size. A window that
+        # was not held comes back at whatever size Windows gives it, which is within the bound above and is another size.
+        $inner = [string](Invoke-Cdp 'innerWidth + "x" + innerHeight')
+        if ($inner -ne ($screen.Width.ToString() + 'x' + $screen.Height.ToString())) { throw ('the window came back from maximized with a page of ' + $inner + ', not the monitor''s ' + $screen.Width + 'x' + $screen.Height + ' it was kept at, held') }
+        Add-Result ($label + ': the size a maximized window comes back to') 'pass' ('un-maximized at ' + $ow + 'x' + $oh + ' (the window, with its frame), the page ' + $inner + ': the size it was kept at, held to the monitor of ' + $screen.Width + 'x' + $screen.Height)
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
@@ -1832,7 +1836,8 @@ function Run-Writing {
         Click-Js '(document.querySelector("input[name=settings-font][value=\"serif\"]"))' 20 'the serif choice'
         if (-not (Wait-Js ('document.documentElement.dataset.writingFont==="serif"&&/Iowan|Palatino|Georgia|Mincho|serif/.test(' + $family + ')&&!/monospace/.test(' + $family + ')') 15)) { throw ('serif: the writing is in ' + (Invoke-Cdp $family) + ' and the root says ' + (Invoke-Cdp 'document.documentElement.dataset.writingFont')) }
         # The place in the text is kept when the spacing changes (RFC-080 section 13 item 6): half way down stays half way down.
-        [void](Invoke-Cdp ('(function(){var e=' + $editor + ';e.scrollTop=e.scrollHeight/2;return 1;})()'))
+        # The browser's own scroll anchoring would keep the place by itself and hide whether the page does: it is off for the field.
+        [void](Invoke-Cdp ('(function(){var e=' + $editor + ';e.style.overflowAnchor="none";e.scrollTop=e.scrollHeight/2;return 1;})()'))
         Start-Sleep -Milliseconds 400
         $place0 = [double](Invoke-Cdp ('(function(){var e=' + $editor + ';return e.scrollTop/e.scrollHeight;})()'))
         if ($place0 -lt 0.05) { throw ('the writing did not scroll (the place is ' + $place0 + ')') }
