@@ -122,7 +122,7 @@ pub use notice_banner::{NoticeBanner, NoticeLine};
 pub use open_recent_dialog::{OpenRecentDialog, OpenRecentEvent, RecentList};
 pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;
-pub use preview_pane::PreviewPane;
+pub use preview_pane::{NoNetwork, PreviewPane};
 pub use raw_source::RawSourceView;
 pub use root_keys::RootKeysEndHere;
 pub use search_panel::SearchPanel;

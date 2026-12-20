@@ -43,7 +43,7 @@ pub use editor::structure_change::{StructureChange, StructureChangeKind};
 pub use editor::view_state::{ViewMode, ViewState};
 pub use file::content_stamp::ContentStamp;
 pub use file::file_profile::{FileTextProfile, NewlinePolicy};
-pub use file::portal_path::is_portal_path;
+pub use file::portal_path::{is_portal_path, shown_path};
 pub use interface::availability::{Situation, refusal};
 pub use interface::bindings::{
     BINDINGS, Binding, BoundKey, Chord, Platform, all_labels, aria_keyshortcuts, binding_label,

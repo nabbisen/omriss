@@ -108,3 +108,85 @@ fn the_focused_sentence_shows_its_focus() {
         assert!(rule.contains("outline: 2px solid"), "{rule}");
     }
 }
+
+thread_local! {
+    static SETUP: std::cell::Cell<(bool, Locale, bool)> = const { std::cell::Cell::new((false, Locale::En, false)) };
+}
+
+fn setup_host() -> Element {
+    let (no_network, locale, images) = SETUP.with(std::cell::Cell::get);
+    if no_network {
+        use_context_provider(|| crate::NoNetwork);
+    }
+    let session = use_signal(move || {
+        let source = if images {
+            SOURCE.to_string()
+        } else {
+            "# One\n![a diagram](https://example.com/d.png)\n![b](https://example.com/e.png)\n"
+                .to_string()
+        };
+        let mut s = EditorSession::open(source, None).unwrap();
+        let one = s.outline_items()[0].id;
+        s.focus(one).unwrap();
+        s
+    });
+    rsx! {
+        PreviewPane { session, locale: use_signal(move || locale), on_close: |_| {} }
+    }
+}
+
+fn shown(no_network: bool, locale: Locale, one_image: bool) -> (Vec<Rendered>, Vec<String>) {
+    SETUP.with(|s| s.set((no_network, locale, one_image)));
+    (
+        crate::test_texts::elements_of_settled(setup_host),
+        crate::test_texts::texts_of_settled(setup_host),
+    )
+}
+
+/// RFC-074 §8.3: with no network the preview does not offer what would wait for nothing. It says, in words and in
+/// both languages, that this version cannot load images from the internet, with how many are not shown.
+#[test]
+fn without_a_network_the_preview_offers_no_button_and_says_why() {
+    for (locale, one, many) in [
+        (
+            Locale::En,
+            "This version of omriss cannot load images from the internet, so the 1 remote image in this preview is not shown.",
+            "This version of omriss cannot load images from the internet, so the 2 remote images in this preview are not shown.",
+        ),
+        (
+            Locale::Ja,
+            "このバージョンのomrissは、インターネット上の画像を読み込めません。このプレビューにあるリモート画像1枚は表示されません。",
+            "このバージョンのomrissは、インターネット上の画像を読み込めません。このプレビューにあるリモート画像2枚は表示されません。",
+        ),
+    ] {
+        for (images_one, want) in [(true, one), (false, many)] {
+            let (elements, texts) = shown(true, locale, images_one);
+            assert!(
+                !elements
+                    .iter()
+                    .any(|e| e.attr("class") == Some("preview-remote-load")),
+                "{locale:?}: no button that waits for nothing"
+            );
+            assert!(texts.iter().any(|t| t == want), "{locale:?}: {texts:?}");
+        }
+    }
+}
+
+#[test]
+fn with_a_network_the_preview_still_offers_to_load_and_says_nothing_of_the_missing_network() {
+    for locale in [Locale::En, Locale::Ja] {
+        let (elements, texts) = shown(false, locale, true);
+        assert!(
+            elements
+                .iter()
+                .any(|e| e.attr("class") == Some("preview-remote-load")),
+            "{locale:?}"
+        );
+        assert!(
+            !texts
+                .iter()
+                .any(|t| t.contains("インターネット上の画像") || t.contains("from the internet")),
+            "{locale:?}: {texts:?}"
+        );
+    }
+}

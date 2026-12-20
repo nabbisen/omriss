@@ -594,6 +594,14 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Remote images are loaded for this document.",
     ),
     (
+        "preview.remote.no_network",
+        "This version of omriss cannot load images from the internet, so the {count} remote images in this preview are not shown.",
+    ),
+    (
+        "preview.remote.no_network_one",
+        "This version of omriss cannot load images from the internet, so the 1 remote image in this preview is not shown.",
+    ),
+    (
         "preview.remote.notice",
         "This preview has {count} remote images that were not loaded, so no one can tell you opened it.",
     ),

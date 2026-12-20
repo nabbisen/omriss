@@ -101,6 +101,13 @@ pub fn App() -> Element {
     // item 4).
     let focus_part = use_signal(|| None::<omriss_ui::Part>);
     use_context_provider(|| omriss_components::PartFocusLog(focus_part));
+    // Without a network (a Flatpak that shares none) the preview cannot load a remote image and does not offer to
+    // (RFC-074 §8.3). Read once: the permissions of a running sandbox do not change.
+    use_hook(|| {
+        if crate::sandbox::has_no_network() {
+            provide_context(omriss_components::NoNetwork);
+        }
+    });
     // What Quick Actions opens at: its list, "Keys here", or every key (RFC-081 §3.3, §12.1).
     let palette_start = use_signal(omriss_components::PaletteStart::default);
     let area_request = use_signal(omriss_components::AreaRequest::default);

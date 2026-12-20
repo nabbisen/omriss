@@ -23,6 +23,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **In the Flatpak** (RFC-074 §8, §16): a recent file that was opened through the system's file portal is kept in
+  Open recent when it cannot be reached at the next start, and choosing it says "omriss can no longer reach this
+  file. If it still exists, open it with Open, and omriss can read it again." The footer and Open recent show such a
+  file by its name alone (its path is made by the system and means nothing). The preview does not offer to load
+  remote images, because this build has no network: it says so, with how many images are not shown. `PRIVACY.md`
+  says which build does what.
 - **Alt+← and Alt+→ are Back and Forward everywhere, and no longer the Document Map's tree's** (RFC-081 §3.6, 0.19.0 item
   11). If you used Alt+arrows in the tree (to fold or move through the rows), use the arrows alone: ← → fold and
   unfold, ↑ ↓ move. With Alt held, the keys now go to the application, which goes Back to the section you were in

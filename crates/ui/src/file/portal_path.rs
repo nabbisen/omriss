@@ -19,9 +19,33 @@ pub fn is_portal_path(path: &str) -> bool {
         && parts.next().is_some_and(|id| !id.is_empty())
 }
 
+/// The path as a reader is shown it (RFC-074 §8.2): a portal's path is machine-made and means nothing, so only
+/// the file's name is shown; any other path is shown whole. The name is what follows the last separator.
+pub fn shown_path(path: &str) -> &str {
+    if is_portal_path(path) {
+        path.rsplit('/').next().unwrap_or(path)
+    } else {
+        path
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_portal_path;
+    use super::{is_portal_path, shown_path};
+
+    #[test]
+    fn a_portals_path_is_shown_by_its_name_and_no_other_path_is_shortened() {
+        assert_eq!(shown_path("/run/user/1000/doc/ab12cd/notes.md"), "notes.md");
+        assert_eq!(shown_path("/run/user/1000/doc/ab12cd/a b.md"), "a b.md");
+        for whole in [
+            "/home/me/notes.md",
+            "/run/user/1000/notes.md",
+            "C:\\a\\b.md",
+            "",
+        ] {
+            assert_eq!(shown_path(whole), whole);
+        }
+    }
 
     #[test]
     fn the_portals_paths_are_known_and_nothing_else_is() {

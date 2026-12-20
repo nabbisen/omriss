@@ -8,6 +8,7 @@ mod cli;
 mod file;
 mod input;
 mod locale;
+mod sandbox;
 mod shell;
 mod storage;
 #[cfg(test)]

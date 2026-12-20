@@ -64,6 +64,8 @@ pub fn StatusBar(
         .file_path()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
+    // A path the document portal made (Flatpak) says nothing to a reader: its file name alone is shown (RFC-074 §8.2).
+    let file = omriss_ui::shown_path(&file).to_string();
     let (dir, name) = split_path(&file);
     let raw = session.read().is_raw();
 

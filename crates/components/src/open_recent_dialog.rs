@@ -53,11 +53,15 @@ pub fn name_and_folder(path: &str) -> (String, String) {
         .and_then(|n| n.to_str())
         .unwrap_or(path)
         .to_string();
-    let folder = p
-        .parent()
-        .and_then(|d| d.to_str())
-        .unwrap_or("")
-        .to_string();
+    // The folder of a portal's path (Flatpak) is machine-made and means nothing: the name stands alone (RFC-074 §8.2).
+    let folder = if omriss_ui::is_portal_path(path) {
+        String::new()
+    } else {
+        p.parent()
+            .and_then(|d| d.to_str())
+            .unwrap_or("")
+            .to_string()
+    };
     (name, folder)
 }
 

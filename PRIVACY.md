@@ -73,6 +73,10 @@ notice says how many remote images are waiting, so that no one can tell you
 opened the document, and offers **Load remote images**. Press it and the
 document is shown as written.
 
+- **Which build does what.** The builds that have network access (the downloads for Windows, macOS and Linux)
+  load a remote image only after you press **Load remote images**, as above. The Flatpak build is given no network
+  permission at all, so it cannot load a remote image whatever you press: its preview says so, with how many images
+  are not shown, and has no button. In every build nothing is requested before you ask.
 - The choice belongs to the document you have open, for this session only. When
   you open another document, or the same one again, remote images wait again.
 - The choice is not stored anywhere. omriss keeps no list of documents you

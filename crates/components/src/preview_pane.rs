@@ -5,6 +5,11 @@ use dioxus::prelude::*;
 use omriss_ui::EditorSession;
 use omriss_ui::i18n::{Locale, t, t_args};
 
+/// Provided by the host when this program has **no network** (a Flatpak without `--share=network`, RFC-074 §8.3, §15.3):
+/// a remote image cannot be loaded, so the preview does not offer to. Absent otherwise.
+#[derive(Clone, Copy)]
+pub struct NoNetwork;
+
 #[component]
 pub fn PreviewPane(
     session: Signal<EditorSession>,
@@ -19,6 +24,7 @@ pub fn PreviewPane(
     let mut claim_focus = use_signal(|| false);
     let preview = session.read().preview(lang);
     let loaded = session.read().remote_images_loaded();
+    let no_network = try_use_context::<NoNetwork>().is_some();
     let html = preview.html;
     let waiting = preview.remote_images;
     let title = session
@@ -59,7 +65,19 @@ pub fn PreviewPane(
             // Pressing the button removes it, so the sentence that replaces it takes focus
             // (`data-focus-claim`, RFC-087 §8.5) rather than letting it fall to the page, and
             // only then (§9f.2).
-            if waiting > 0 && !loaded {
+            // Without a network the button would wait for nothing: the notice says, in words, that this version of omriss
+            // cannot load images from the internet, and offers nothing (RFC-074 §8.3).
+            if waiting > 0 && no_network {
+                div { class: "preview-remote-notice", role: "status",
+                    p {
+                        if waiting == 1 {
+                            {t(lang, "preview.remote.no_network_one")}
+                        } else {
+                            {t_args(lang, "preview.remote.no_network", &[("count", &waiting.to_string())])}
+                        }
+                    }
+                }
+            } else if waiting > 0 && !loaded {
                 div { class: "preview-remote-notice", role: "status",
                     p {
                         if waiting == 1 {
@@ -78,7 +96,7 @@ pub fn PreviewPane(
                     }
                 }
             }
-            if waiting > 0 && loaded {
+            if waiting > 0 && loaded && !no_network {
                 div {
                     class: "preview-remote-notice",
                     role: "status",
