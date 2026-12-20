@@ -170,7 +170,7 @@ XML
   gui_wait_until "the private X server" test -s "$GUI_PRIVATE/display"
   OMRISS_GUI_DISPLAY=":$(head -1 "$GUI_PRIVATE/display")"
   case "$OMRISS_GUI_DISPLAY" in
-    ":${DISPLAY#:}"|:0|:1) gui_abort "not a private display: $OMRISS_GUI_DISPLAY" ;;
+    ":${DISPLAY:-none}"|:0|:1) gui_abort "not a private display: $OMRISS_GUI_DISPLAY" ;;
   esac
   export OMRISS_GUI_DISPLAY
   if [ "$(gui__xserver)" = xwayland ]; then
