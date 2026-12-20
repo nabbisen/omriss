@@ -370,16 +370,18 @@ textarea.body-editor {
 }
 textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 
-/* The empty section's hint (RFC-079 §10): the words a placeholder said, as an element of its own, in the
-   interface's language, over the place the text will start at. It never takes a click or the keyboard. Full text
-   color: a hint is words, and grey is for de-emphasis only (RFC-080 §5.4.5). */
+/* The empty section's hint (RFC-079 §10, §11): the words a placeholder said, as an element of its own, in the
+   interface's language, over the place the text will start at. It never takes a click or the keyboard. It must not
+   look like typed text: the interface's font, not the writing font, and the muted color (named in the grey list,
+   RFC-080 §5.4.5: a hint is de-emphasis); the font and the ellipsis tell it apart as well as the color (§5.4.1). */
 .body-field { position: relative; }
 .field-hint {
   position: absolute;
   inset-block-start: 0.75rem;
   inset-inline: 0.75rem;
-  color: var(--text);
-  font: 0.8125rem/calc(1.6 * var(--line-scale)) var(--writing-font);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: calc(1.6 * var(--line-scale));
   pointer-events: none;
   overflow-wrap: anywhere;
 }

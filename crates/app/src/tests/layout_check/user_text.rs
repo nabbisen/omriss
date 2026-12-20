@@ -494,6 +494,11 @@ fn the_scan_for_words_in_sight_finds_each_fault() {
         "a label in sight"
     );
     assert!(
+        faults("<h2 id=\"n\">Search</h2><input lang=\"\" aria-labelledby=\"n\" value=\"\"/>")
+            .is_empty(),
+        "a heading in sight names it"
+    );
+    assert!(
         faults(&format!("{hidden}<span data-words-for=\"n\" aria-hidden=\"true\">Hint</span><textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).is_empty(),
         "a hint in sight"
     );

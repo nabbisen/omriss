@@ -727,6 +727,10 @@ fn grey_is_used_only_where_it_is_named_and_for_de_emphasis() {
             "a dashed border around a placeholder, not text",
         ),
         (".document-map-show-raw:hover", "a border"),
+        (
+            ".field-hint",
+            "the hint of an empty field: de-emphasis, and in the interface's font, so that it is not typed text (RFC-079 §11)",
+        ),
     ];
     let css = CSS.replace("\r\n", "\n");
     let mut used: Vec<String> = each_declaration(&css)
@@ -745,10 +749,11 @@ fn grey_is_used_only_where_it_is_named_and_for_de_emphasis() {
     assert!(GREY.iter().all(|(_, why)| !why.is_empty()));
 }
 
-/// RFC-079 §10: the hint of an empty field takes no click and no key: the field under it does. It is full text
-/// color (grey is named above, and a hint is words), and positioned over the field, not in its flow.
+/// RFC-079 §10, §11: the hint of an empty field takes no click and no key (the field under it does), is positioned
+/// over the field and not in its flow, and **does not look like typed text**: the muted color (named in the grey list)
+/// and **the interface's font**, never the writing font.
 #[test]
-fn the_hint_over_an_empty_field_takes_nothing_and_is_in_the_text_color() {
+fn the_hint_over_an_empty_field_takes_nothing_and_does_not_look_like_typed_text() {
     let css = CSS.replace("\r\n", "\n");
     let declared: Vec<(String, String)> = each_declaration(&css)
         .into_iter()
@@ -758,7 +763,19 @@ fn the_hint_over_an_empty_field_takes_nothing_and_is_in_the_text_color() {
     let has = |p: &str, v: &str| declared.iter().any(|(dp, dv)| dp == p && dv == v);
     assert!(has("pointer-events", "none"), "{declared:?}");
     assert!(has("position", "absolute"), "{declared:?}");
-    assert!(has("color", "var(--text)"), "{declared:?}");
+    assert!(has("color", "var(--muted)"), "{declared:?}");
+    assert!(
+        declared
+            .iter()
+            .all(|(p, v)| !(p.starts_with("font") && v.contains("--writing-font"))),
+        "the hint is in the interface's font: {declared:?}"
+    );
+    assert!(
+        declared
+            .iter()
+            .all(|(p, _)| p != "font-family" && p != "font"),
+        "the font is the one it inherits: {declared:?}"
+    );
 }
 
 /// The welcome text is read from the start of the line, never centered (RFC-080 §5.4.4).

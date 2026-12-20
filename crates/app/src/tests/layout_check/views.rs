@@ -39,7 +39,8 @@ const JSON_VALUE: &str = "{\n  \"url\": \"https://example.invalid/a/very/long/pa
 enum File {
     None,
     Markdown,
-    /// A section with nothing in it yet: the field shows its hint (RFC-079 §10).
+    /// A section with nothing in it yet but the blank line before the next heading (what an empty section is in a
+    /// file): the field shows its hint, and the page says how to begin (RFC-079 §10, §11).
     EmptySection,
     Json,
     JsonValue,
@@ -437,7 +438,7 @@ fn write(dir: &Path, file: File) -> Option<PathBuf> {
         File::Markdown => ("release-notes.md", Some(MARKDOWN)),
         File::EmptySection => (
             "release-notes.md",
-            Some("# Release notes for the quarter\n"),
+            Some("# Release notes for the quarter\n\n# Next\n\nx\n"),
         ),
         File::Json => ("settings.json", Some(JSON)),
         File::JsonValue => ("value.json", Some(JSON_VALUE)),

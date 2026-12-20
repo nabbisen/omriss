@@ -1,7 +1,6 @@
 //! Search panel overlay (RFC-021): whole-document or current-section search
 //! with section-grouped results and one-click focus navigation.
 
-use crate::field_name::FieldWords;
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{EditorSession, SearchMatch, SearchMatchKind};
@@ -38,7 +37,8 @@ pub fn SearchPanel(
             role: "search",
             "aria-label": t(lang, "search.title"),
             div { class: "search-header",
-                h2 { {t(lang, "search.title")} }
+                // The visible heading names the field (RFC-079 §11): the box says its name once.
+                h2 { id: "search-heading", {t(lang, "search.title")} }
                 button {
                     class: "search-close",
                     // Esc closes the panel from anywhere (`command_for_key`): it is "up one level"'s key.
@@ -49,7 +49,7 @@ pub fn SearchPanel(
                 }
             }
             div { class: "search-controls",
-                SearchField { locale, query }
+                SearchField { query }
                 div { class: "search-scope",
                     label {
                         input {
@@ -96,16 +96,14 @@ pub fn SearchPanel(
 
 /// The search field, created with the last query (RFC-090 §3.1).
 #[component]
-fn SearchField(locale: Signal<Locale>, query: Signal<String>) -> Element {
-    let lang = *locale.read();
+fn SearchField(query: Signal<String>) -> Element {
     let first = use_hook(|| query.peek().clone());
     rsx! {
-        FieldWords { id: "name-search-input", text: t(lang, "search.title").to_string(), shown: true }
         input {
             class: "search-input",
             lang: "",
             r#type: "search",
-            "aria-labelledby": "name-search-input",
+            "aria-labelledby": "search-heading",
             autofocus: true,
             "data-created-with-text": "true",
             initial_value: "{first}",

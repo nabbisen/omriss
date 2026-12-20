@@ -107,7 +107,7 @@ pub fn FocusedContentPane(
                 }
             } else {
                 // Empty section guidance
-                if snapshot.body.is_empty() && !local_dirty {
+                if crate::field_name::empty_to_the_eye(&snapshot.body) && !local_dirty {
                     p {
                         class: "focused-content-empty-hint",
                         {t(lang, "focused_content.empty_section_hint")}

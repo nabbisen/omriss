@@ -17,6 +17,13 @@ pub(crate) fn FieldWords(id: &'static str, text: String, #[props(default)] shown
     }
 }
 
+/// **One meaning of "empty"** (RFC-079 §11): empty to the eye. A section's body is usually the blank line that
+/// separates it from the next heading, so a body of nothing but white space is a section with nothing in it. The hint
+/// over the field and the paragraph that says how to begin both ask this, and nothing else asks what is empty.
+pub(crate) fn empty_to_the_eye(text: &str) -> bool {
+    text.trim().is_empty()
+}
+
 /// The words an **empty** field shows in its place (RFC-079 §10), in the interface's language, beside the field and
 /// outside every `lang=""` element. Shown only while the field is **empty to the eye** (nothing but white space: a
 /// section's body is the blank line that separates it from the next heading), and `aria-hidden`: the field's name already
@@ -29,7 +36,7 @@ pub(crate) fn FieldHint(
     draft: Signal<String>,
     text: String,
 ) -> Element {
-    let empty = use_memo(move || draft.read().trim().is_empty());
+    let empty = use_memo(move || empty_to_the_eye(&draft.read()));
     rsx! {
         if empty() {
             span {
@@ -80,6 +87,16 @@ mod tests {
             .expect("the element");
         assert_eq!(words.attr("class"), Some("field-label"));
         assert_eq!(words.attr("lang"), None, "it takes the interface's");
+    }
+
+    #[test]
+    fn empty_is_empty_to_the_eye() {
+        for empty in ["", "\n", " \t\r\n\n", "\u{3000}"] {
+            assert!(empty_to_the_eye(empty), "{empty:?}");
+        }
+        for text in ["a", "\n.\n", "\u{3042}"] {
+            assert!(!empty_to_the_eye(text), "{text:?}");
+        }
     }
 
     fn hint_over_nothing() -> Element {

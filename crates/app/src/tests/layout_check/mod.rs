@@ -62,6 +62,32 @@ fn every_view_is_reached() {
     });
 }
 
+/// RFC-079 §11: **one meaning of "empty"**. A section that is only the blank line before the next heading shows
+/// both its hint over the field and the paragraph that says how to begin; a section with text shows neither.
+#[test]
+fn an_empty_section_to_the_eye_shows_its_hint_and_its_guidance_and_one_with_text_neither() {
+    let work = Work::new();
+    let mut seen = 0;
+    each_view(&work, |view, _, markup| {
+        if view.name == "writing-empty" {
+            seen += 1;
+            assert!(has_class(markup, "field-hint"), "the hint");
+            assert!(
+                has_class(markup, "focused-content-empty-hint"),
+                "the guidance"
+            );
+        }
+        if view.name == "writing" {
+            assert!(!has_class(markup, "field-hint"), "no hint over text");
+            assert!(
+                !has_class(markup, "focused-content-empty-hint"),
+                "no guidance over text"
+            );
+        }
+    });
+    assert_eq!(seen, 2, "both languages");
+}
+
 /// §7.2: a child's card cuts a long name off, and says all of it in its title. Without Chromium, so
 /// that `cargo test` holds it on every platform.
 #[test]

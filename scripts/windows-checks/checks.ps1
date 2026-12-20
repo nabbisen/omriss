@@ -2030,6 +2030,9 @@ function Run-Hints {
         if (-not (Wait-Js 'document.querySelector(".field-hint")' 15)) { throw 'an empty section shows no hint' }
         $seen = [string](Invoke-Cdp $state)
         if ($seen -notmatch '^true\|name-body-editor\|Write the body of this section.*\|true\|true\|free$') { throw ('the hint of an empty section is: ' + $seen) }
+        # It does not look like typed text: the interface's font, not the writing font, and the muted color.
+        $look = [string](Invoke-Cdp '(function(){var h=document.querySelector(".field-hint");var e=document.querySelector("textarea.body-editor");var t=document.createElement("span");t.style.color="var(--muted)";document.body.appendChild(t);var muted=getComputedStyle(t).color;t.remove();var c=getComputedStyle(h);return (c.fontFamily===getComputedStyle(document.body).fontFamily)+"|"+(c.fontFamily!==getComputedStyle(e).fontFamily)+"|"+(c.color===muted);})()')
+        if ($look -ne 'true|true|true') { throw ('the hint looks like typed text (interface font, not the writing font, muted color): ' + $look) }
         # It takes no click: the field is clicked where the hint stands, and has the focus.
         Focus-Field $Section 30
         Send-Text 'a' 30
@@ -2037,12 +2040,12 @@ function Run-Hints {
         Send-Chord @('Back')
         if (-not (Wait-Js '!!document.querySelector(".field-hint")' 15)) { throw 'the hint does not come back when the field is empty again' }
         Add-Result ($label + ': empty section') 'pass' ('the hint is shown over the empty field (' + $seen + '), is gone after a character, and back after Backspace; the field took the click')
-        # The Search box: its name is a label in sight, before the field.
+        # The Search box says its name once: the visible heading names the field, and there is no label above it as well.
         Send-Chord @('Ctrl', 'F')
-        if (-not (Wait-Js 'document.querySelector("#name-search-input")' 15)) { throw 'no search panel' }
-        $name = [string](Invoke-Cdp '(function(){var n=document.getElementById("name-search-input");var i=document.querySelector(".search-input");var r=n.getBoundingClientRect();var f=i.getBoundingClientRect();return n.className+"|"+n.textContent+"|"+(r.width>0&&r.height>0)+"|"+(r.bottom<=f.top+1);})()')
-        if ($name -notmatch '^field-label\|Search\|true\|true$') { throw ('the Search box name is: ' + $name) }
-        Add-Result ($label + ': Search') 'pass' ('the name of the Search box is a label in sight, above the field (' + $name + ')')
+        if (-not (Wait-Js 'document.querySelector("#search-heading")' 15)) { throw 'no search panel' }
+        $name = [string](Invoke-Cdp '(function(){var h=document.getElementById("search-heading");var i=document.querySelector(".search-input");var r=h.getBoundingClientRect();return h.tagName+"|"+h.textContent+"|"+(r.width>0&&r.height>0)+"|"+i.getAttribute("aria-labelledby")+"|"+document.querySelectorAll(".search-overlay .field-label").length+"|"+document.querySelectorAll(".search-overlay .visually-hidden").length;})()')
+        if ($name -notmatch '^H2\|Search\|true\|search-heading\|0\|0$') { throw ('the Search box name is: ' + $name) }
+        Add-Result ($label + ': Search') 'pass' ('the Search box is named by its visible heading, once, with no label above it (' + $name + ')')
         Send-Chord @('Escape')
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
