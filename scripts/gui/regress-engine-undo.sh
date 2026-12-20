@@ -35,7 +35,7 @@ save() { gui_key ctrl+s; sleep 1.2; }
 echo "== 1. a JSON number"
 gui_launch "$j"; sleep 1
 gui_key Escape; sleep 1
-gui_press button 'NUMBER version'
+gui_press button 'Number version'
 gui_wait_until "version is open" field_is 1.50
 gui_focus_node entry 'Number'; sleep 0.3
 gui_key ctrl+a; sleep 0.3

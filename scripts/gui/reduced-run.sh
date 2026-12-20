@@ -132,7 +132,7 @@ result E pass "opened in the same process; both duplicate keys are separate rows
 
 echo "== F: change scale, Ctrl+S, Ctrl+Z, and the canaries"
 gui_key Escape; sleep 1.5          # the overview: one card per member
-gui_press button 'NUMBER scale'
+gui_press button 'Number scale'
 gui_wait_until "scale is open" gui_tree_has "[entry] 'Number"
 gui_focus_node entry 'Number'
 gui_key --delay 40 ctrl+a 2 5 0 0
@@ -162,7 +162,7 @@ gui_quit
 gui_launch "$RR/structured-sample.json"
 gui_wait_until "the JSON is open" gui_tree_has "scale"
 gui_key Escape; sleep 1.5
-gui_press button 'NUMBER scale'
+gui_press button 'Number scale'
 gui_wait_until "scale is open" gui_tree_has "[entry] 'Number"
 gui_check "the saved value is on screen after reopening: 2500" gui_text_contains entry 'Number' "2500"
 scale_now=$(python3 -I -c 'import sys,re; print(re.search(r"\"scale\"\s*:\s*(\S+?),?\s*$", open(sys.argv[1], encoding="utf-8").read(), re.M).group(1))' "$RR/structured-sample.json")
