@@ -110,13 +110,19 @@ mod tests {
             .iter()
             .find(|e| e.attr("data-words-for") == Some("name-x"))
             .expect("the hint of an empty field");
-        assert_eq!(hint.attr("aria-hidden"), Some("true"), "the name says it already");
+        assert_eq!(
+            hint.attr("aria-hidden"),
+            Some("true"),
+            "the name says it already"
+        );
         assert_eq!(hint.attr("lang"), None, "it takes the interface's");
         assert!(hint.text.contains("Write here"), "{}", hint.text);
 
         let blank = elements_of_settled(hint_over_blank_lines);
         assert!(
-            blank.iter().any(|e| e.attr("data-words-for") == Some("name-x")),
+            blank
+                .iter()
+                .any(|e| e.attr("data-words-for") == Some("name-x")),
             "a section that is only the blank line before the next heading is empty to the eye"
         );
 

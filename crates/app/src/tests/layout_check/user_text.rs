@@ -335,7 +335,8 @@ pub(super) fn fields_with_no_words_in_sight(markup: &str) -> Vec<String> {
                 let attr = |n: &str| attrs.iter().find(|(a, _)| a == n).map(|(_, v)| v.as_str());
                 let here = named(&stack);
                 if let Some(id) = attr("id")
-                    && attr("class").is_some_and(|c| c.split_whitespace().any(|c| c == "visually-hidden"))
+                    && attr("class")
+                        .is_some_and(|c| c.split_whitespace().any(|c| c == "visually-hidden"))
                 {
                     hidden.push(id.to_string());
                 }
@@ -349,7 +350,8 @@ pub(super) fn fields_with_no_words_in_sight(markup: &str) -> Vec<String> {
                     in_sight.push(name.to_string());
                 }
                 let own = attrs.iter().any(|(n, v)| n == "lang" && v.is_empty());
-                let is_field = (tag == "textarea" || (tag == "input" && matches!(attr("type"), None | Some("text" | "search"))))
+                let is_field = (tag == "textarea"
+                    || (tag == "input" && matches!(attr("type"), None | Some("text" | "search"))))
                     && own;
                 if is_field && let Some(name) = attr("aria-labelledby") {
                     fields.push(Field {
@@ -441,7 +443,8 @@ fn an_empty_field_of_the_users_text_has_words_in_sight_in_every_view() {
         for place in fields_with_no_words_in_sight(body) {
             all.push(format!("{} {}: {place}", view.name, locale.tag()));
         }
-        empty_body |= view.name == "writing-empty" && body.contains("data-words-for=\"name-body-editor\"");
+        empty_body |=
+            view.name == "writing-empty" && body.contains("data-words-for=\"name-body-editor\"");
     });
     assert!(empty_body, "the empty section's view shows its hint");
     all.sort();
@@ -455,11 +458,41 @@ fn an_empty_field_of_the_users_text_has_words_in_sight_in_every_view() {
 fn the_scan_for_words_in_sight_finds_each_fault() {
     let hidden = "<span id=\"n\" class=\"visually-hidden\">Name</span>";
     let faults = |m: &str| fields_with_no_words_in_sight(m);
-    assert_eq!(faults(&format!("{hidden}<textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).len(), 1, "nothing in sight");
-    assert_eq!(faults(&format!("{hidden}<input lang=\"\" type=\"text\" aria-labelledby=\"n\" value=\"\"/>")).len(), 1, "an input");
-    assert!(faults(&format!("{hidden}<textarea lang=\"\" aria-labelledby=\"n\">Alpha</textarea>")).is_empty(), "holds text");
-    assert!(faults(&format!("{hidden}<input lang=\"\" aria-labelledby=\"n\" value=\"Alpha\"/>")).is_empty(), "holds text");
-    assert!(faults("<span id=\"n\">Name</span><input lang=\"\" aria-labelledby=\"n\" value=\"\"/>").is_empty(), "a label in sight");
+    assert_eq!(
+        faults(&format!(
+            "{hidden}<textarea lang=\"\" aria-labelledby=\"n\"></textarea>"
+        ))
+        .len(),
+        1,
+        "nothing in sight"
+    );
+    assert_eq!(
+        faults(&format!(
+            "{hidden}<input lang=\"\" type=\"text\" aria-labelledby=\"n\" value=\"\"/>"
+        ))
+        .len(),
+        1,
+        "an input"
+    );
+    assert!(
+        faults(&format!(
+            "{hidden}<textarea lang=\"\" aria-labelledby=\"n\">Alpha</textarea>"
+        ))
+        .is_empty(),
+        "holds text"
+    );
+    assert!(
+        faults(&format!(
+            "{hidden}<input lang=\"\" aria-labelledby=\"n\" value=\"Alpha\"/>"
+        ))
+        .is_empty(),
+        "holds text"
+    );
+    assert!(
+        faults("<span id=\"n\">Name</span><input lang=\"\" aria-labelledby=\"n\" value=\"\"/>")
+            .is_empty(),
+        "a label in sight"
+    );
     assert!(
         faults(&format!("{hidden}<span data-words-for=\"n\" aria-hidden=\"true\">Hint</span><textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).is_empty(),
         "a hint in sight"

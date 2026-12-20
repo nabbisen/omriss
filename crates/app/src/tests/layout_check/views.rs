@@ -435,7 +435,10 @@ fn write(dir: &Path, file: File) -> Option<PathBuf> {
     let (name, text) = match file {
         File::None => return None,
         File::Markdown => ("release-notes.md", Some(MARKDOWN)),
-        File::EmptySection => ("release-notes.md", Some("# Release notes for the quarter\n")),
+        File::EmptySection => (
+            "release-notes.md",
+            Some("# Release notes for the quarter\n"),
+        ),
         File::Json => ("settings.json", Some(JSON)),
         File::JsonValue => ("value.json", Some(JSON_VALUE)),
         File::BrokenJson => ("broken.json", Some("{ \"a\": 1,\n  oops\n}\n")),

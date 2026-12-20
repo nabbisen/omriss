@@ -191,10 +191,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.unsupported_format_view_only",
         "omriss cannot show the structure of {format} files yet. You can view its text in Plain file text; it is too large to edit there.",
     ),
-    (
-        "editor.body.hint",
-        "Write the body of this section\u{2026}",
-    ),
+    ("editor.body.hint", "Write the body of this section\u{2026}"),
     ("editor.preview", "Preview"),
     ("editor.source", "Source"),
     (

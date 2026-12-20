@@ -772,14 +772,19 @@ fn the_function_keys_are_the_same_on_every_layout_and_nothing_with_another_modif
 #[test]
 fn the_keys_the_harness_injects_are_not_in_the_binding_table() {
     use std::str::FromStr;
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/gui/build-late-typing.sh");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/gui/build-late-typing.sh");
     let text = std::fs::read_to_string(&script).expect("the late-typing build is in the tree");
     let mut late = Vec::new();
     for part in text.split("e.key !== '").skip(1) {
         let name = part.split('\'').next().unwrap();
         late.push(Code::from_str(name).unwrap_or_else(|_| panic!("{name} is not a key")));
     }
-    assert_eq!(late, [Code::F13, Code::F14], "the keys the late-typing build injects");
+    assert_eq!(
+        late,
+        [Code::F13, Code::F14],
+        "the keys the late-typing build injects"
+    );
     for code in late {
         let bound: Vec<_> = BINDINGS
             .iter()
@@ -787,7 +792,12 @@ fn the_keys_the_harness_injects_are_not_in_the_binding_table() {
             .collect();
         assert!(bound.is_empty(), "{code:?} is bound: {bound:?}");
         // Not as a chord either, with any modifiers.
-        for (primary, shift, alt) in [(false, false, false), (true, false, false), (false, true, false), (false, false, true)] {
+        for (primary, shift, alt) in [
+            (false, false, false),
+            (true, false, false),
+            (false, true, false),
+            (false, false, true),
+        ] {
             assert_eq!(
                 command_for(&press(code, &format!("{code:?}"), primary, shift, alt)),
                 None,

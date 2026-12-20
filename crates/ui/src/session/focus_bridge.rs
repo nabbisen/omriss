@@ -122,7 +122,8 @@ impl super::EditorSession {
         self.view = view;
         // The view was **lost** when it was on a section and is now on none. A section that was found again under
         // another id (a move, a level change: RFC-090 §19) is still the view, and is not a loss.
-        let lost = matches!(mode_before, ViewMode::Focus(_)) && !matches!(self.view.mode(), ViewMode::Focus(_));
+        let lost = matches!(mode_before, ViewMode::Focus(_))
+            && !matches!(self.view.mode(), ViewMode::Focus(_));
         (lost, dropped_next)
     }
 }
@@ -138,7 +139,9 @@ mod tests {
     #[test]
     fn the_view_is_said_to_be_lost_when_its_section_is_gone_and_not_when_it_was_found_again() {
         let mut session = EditorSession::open(DOC.into(), None).unwrap();
-        let beta = session.node_starting_at(DOC.find("# Beta").unwrap()).unwrap();
+        let beta = session
+            .node_starting_at(DOC.find("# Beta").unwrap())
+            .unwrap();
         session.focus(beta).unwrap();
         // Nothing changed: not lost.
         assert!(!session.prune_dead_history());
