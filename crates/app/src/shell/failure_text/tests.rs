@@ -62,9 +62,9 @@ fn a_file_the_portal_no_longer_gives_says_so_and_what_to_do() {
         "omriss can no longer reach this file. If it still exists, open it with Open, and omriss can read it again."
     );
     let ja = open_failure_message(Locale::Ja, &OpenFailure::NotReachable);
-    assert!(
-        ja.contains("もう届かなくなりました") && ja.contains("「開く」"),
-        "{ja}"
+    assert_eq!(
+        ja,
+        "omriss はこのファイルにアクセスできなくなりました。ファイルがまだある場合は、「開く」で選び直すと、また読み込めます。"
     );
     // No path: the machine-made one tells the reader nothing; and no blame, no OS words.
     for locale in LOCALES {

@@ -371,13 +371,14 @@ textarea.body-editor {
 textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 
 /* The empty section's hint (RFC-079 §10): the words a placeholder said, as an element of its own, in the
-   interface's language, over the place the text will start at. It never takes a click or the keyboard. */
+   interface's language, over the place the text will start at. It never takes a click or the keyboard. Full text
+   color: a hint is words, and grey is for de-emphasis only (RFC-080 §5.4.5). */
 .body-field { position: relative; }
 .field-hint {
   position: absolute;
   inset-block-start: 0.75rem;
   inset-inline: 0.75rem;
-  color: var(--muted);
+  color: var(--text);
   font: 0.8125rem/calc(1.6 * var(--line-scale)) var(--writing-font);
   pointer-events: none;
   overflow-wrap: anywhere;
