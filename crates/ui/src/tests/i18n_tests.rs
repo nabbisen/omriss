@@ -87,6 +87,53 @@ fn locale_tags_in_the_shape_windows_reports_map_correctly() {
     assert_eq!(Locale::from_tag("fr-FR"), None);
 }
 
+/// Whether `c` is a letter of Japanese (hiragana, katakana, the long-vowel mark, kanji): not its punctuation.
+fn is_japanese_letter(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ff66}'..='\u{ff9f}')
+}
+
+/// RFC-079 §11: "omriss" has a space on each side wherever it stands next to a letter of Japanese, as the catalog
+/// mostly writes it. Next to punctuation (、 。 「 」) it has none.
+#[test]
+fn omriss_is_spaced_from_japanese_letters_in_the_japanese_catalog() {
+    let ja = catalogs()
+        .iter()
+        .find(|(locale, _)| *locale == Locale::Ja)
+        .expect("a Japanese catalog")
+        .1;
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for (key, value) in ja {
+        for (at, _) in value.match_indices("omriss") {
+            seen += 1;
+            let before = value[..at].chars().next_back();
+            let after = value[at + "omriss".len()..].chars().next();
+            if before.is_some_and(is_japanese_letter) || after.is_some_and(is_japanese_letter) {
+                wrong.push(*key);
+            }
+        }
+    }
+    assert!(seen > 20, "the catalog names omriss in {seen} places");
+    assert_eq!(wrong, Vec::<&str>::new());
+}
+
+/// The check can fail, and tells a spaced name from one that is not.
+#[test]
+fn the_japanese_spacing_rule_reads_what_it_means() {
+    assert!(
+        is_japanese_letter('は')
+            && is_japanese_letter('ア')
+            && is_japanese_letter('漢')
+            && is_japanese_letter('ー')
+    );
+    assert!(
+        !is_japanese_letter('、')
+            && !is_japanese_letter('」')
+            && !is_japanese_letter(' ')
+            && !is_japanese_letter('a')
+    );
+}
+
 // ── Interpolation (RFC-073 §4.1) ────────────────────────────────────────────
 
 #[test]
