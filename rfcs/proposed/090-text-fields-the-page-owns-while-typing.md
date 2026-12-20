@@ -586,3 +586,19 @@ Only a section whose heading the change removed loses the view. It goes to the O
 - the test that claims "a view on another section is not touched" uses a section whose id *does* change;
 - the "down, last" case tests what its name says;
 - the GUI script for moves adds the neighbour case.
+
+## 20. Round 8 accepted (2026-12-20)
+
+**Accepted:** `3982c5c`, `eade02b`, `fe98070`, `b65d284`.
+- The view follows its own section through every operation, by what each change kept (`Carried`), through
+  the journal and the history, and Undo and Redo.
+- Red on `75de365`, green on the head. 20 mutations caught.
+
+**Answers to the report's questions:**
+1. **Back after a move opens the section that was passed.** Accepted: it is the same rule as the view's,
+   and it opens the section the entry named, where it used to open nothing. It goes into the CHANGELOG's
+   RFC-090 line.
+2. **One mechanism.** `stay_on_the_section` is removed now that the carried spans find the view, unless a
+   test shows a case only it covers. If one does, that case is listed in the report.
+3. **A heading rewritten whole cannot be found.** Recorded. No operation does that, and a future one must
+   list what it keeps.

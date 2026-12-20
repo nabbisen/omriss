@@ -426,3 +426,22 @@ commits. Answers to the reports' questions:
 9. **R3, nothing behind hover:** a source test that no `:hover` rule shows content (`display`,
    `visibility`, `content`, `opacity` from 0).
 10. "colour" becomes "color" in the test name and the sheet's comments (owner's spelling).
+
+## 14. Round 2 accepted (2026-12-20)
+
+**Accepted:** `151aef3`, `a093e50`, `d7b6751`, and the Windows steps (`e1cb672`, `0adef3d`).
+- Every color is a palette token, and every pair meets its tier. `BELOW_ITS_TIER` is empty.
+- The size is right at the first paint, and the place and the caret are kept.
+- The audits cover Settings, the Preview and the overview. Each has a red proof; the overview's was found
+  weak and fixed.
+
+**The colors are confirmed as chosen.** Each is the smallest change that reaches 4.5:1:
+
+| Token | Dark | Light |
+|---|---|---|
+| accent | `#58a9ff` | `#165fb1` |
+| danger | — | `#b53629` |
+| `--danger-soft`, `--panel-2`, `--scrim`, `--shadow`, `--shadow-deep` | as reported | as reported |
+
+A step that stops at its first finding is accepted. A red run names one cause, and the next run names the
+next. Item 10 is done, except what §13 records as not done.

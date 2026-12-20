@@ -226,3 +226,23 @@ mode renders each side with its own markup. Answers to the report's questions:
    - every element with the class is checked, not the first.
    - `ABSOLUTE_ALLOWED` names its two selectors, not any `width: 1px`;
    - the `style:` scan reads a style written over several lines.
+
+## 10. Round 2 accepted; the visible hints (2026-12-20)
+
+**Accepted:** `20d7a2f`, `737b1d8`, `d6bf0dd`, and the Windows rule.
+- The interface's words are elements in its own language, named through `aria-labelledby`.
+- The user's part of a sentence is its own element.
+- The guard is held tight.
+- Red on `75de365`, green on the head. `span.visually-hidden` is excused as clipped by name and reason.
+
+**Before the tag: a field never loses the words a sighted reader had.** Removing the placeholders took away
+the only visible words of three fields: the empty section's hint, the Search box and the split dialog's
+title field. A field whose only visible name was a placeholder breaks RFC-080 §5.4.2 (visible labels). A
+placeholder was never a label anyway.
+- **The Search box and the split dialog's title field** get a **visible label**: the `FieldWords` element,
+  shown, before the field, in the interface's language.
+- **An empty section** shows its hint as an element of its own, in the interface's language, beside the
+  field and outside every `lang=""` element. It is shown only while the section is empty, and it is
+  `aria-hidden`, because the field's name already says it.
+- The layout check covers the three. A test checks that each field with `lang=""` has visible words in the
+  interface's language, or a visible heading that names it.

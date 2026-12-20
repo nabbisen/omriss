@@ -438,3 +438,14 @@ rule is per session). RFC-083's storage slice (0.19.0 item 5) is done.
      it, and the text says so, with where each system keeps it.
    - "Writes no list" becomes "the list in the file is empty".
 7. **The Undo test uses files that exist**, so it fails when the list is not refreshed.
+
+## 17. Round 2 accepted (2026-12-20)
+
+**Accepted:** `9499f40`, `10393d0`, and the Windows steps (`e1cb672`).
+- No recent list is in a file that says off, by construction, in two layers, each shown to bite alone.
+- The dialog shows the window's language.
+- Holding, maximized and minimized windows write nothing.
+- Each Windows step has its red proof. The weak "comes back" step was found by the dev team's own mutation
+  and tightened.
+
+**PRIVACY.md's Effective date is the architect's to set at the tag**, not the owner's. Item 9 is done.

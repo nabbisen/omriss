@@ -108,7 +108,7 @@ RFC-059, RFC-060, and RFC-061, which remain Proposed.
 | 084 | [Line Endings and Separators in Section Edits](./done/084-line-endings-and-separators-in-section-edits.md) | M13 |
 | 085 | [Format-Aware Panes](./done/085-format-aware-panes.md) | M13 |
 | 086 | [The Document Map's Idle Render Loop and Row Lookup](./done/086-document-map-idle-loop-and-row-lookup.md) | M13 |
-| 087 | [Hide the Document Map](./proposed/087-hide-the-document-map.md) | M16 |
+| 087 | [Hide the Document Map](./done/087-hide-the-document-map.md) | M16 |
 | 088 | [Text Area Input That Never Arrives](./done/088-text-area-input-that-never-arrives.md) | M13 |
 | 089 | [Dependency Audit and Licence Policy](./done/089-dependency-audit-and-licence-policy.md) | M13 |
 | 090 | [Text Fields the Page Owns While the User Types](./proposed/090-text-fields-the-page-owns-while-typing.md) | file integrity |

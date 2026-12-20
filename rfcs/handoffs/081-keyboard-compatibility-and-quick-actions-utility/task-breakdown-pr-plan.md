@@ -96,3 +96,8 @@ the owner to run.
 
 Do RFC-081 §13 items 1–9.
 Report: `.git-exclude/review-request/081-round-2/README.md`.
+
+## Item 11, round 3 (2026-12-20; before the 0.19.0 tag)
+
+Do RFC-081 §14 (the late key F13).
+Report: `.git-exclude/review-request/0190-last/README.md`.

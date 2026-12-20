@@ -63,3 +63,8 @@ Report: `.git-exclude/review-request/079-pr4/README.md`.
 
 Do RFC-079 §9 items 1–3.
 Report: `.git-exclude/review-request/079-pr4-2/README.md`.
+
+## PR 4, round 3 (2026-12-20; before the 0.19.0 tag)
+
+Do RFC-079 §10 (the visible words of three fields).
+Report: `.git-exclude/review-request/0190-last/README.md`.

@@ -1,6 +1,6 @@
 # Handoff: RFC-087 — Hide the Document Map (the 0.18.0 slice)
 
-Related RFC: `../../proposed/087-hide-the-document-map.md`
+Related RFC: `../../done/087-hide-the-document-map.md`
 
 Lifecycle status: inherited from RFC-087.
 

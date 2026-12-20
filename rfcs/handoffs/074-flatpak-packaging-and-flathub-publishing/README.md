@@ -51,3 +51,8 @@ given to the owner to test.
 
 Do RFC-074 §16 (the Exec line, the hashed generator, the metadata check, §8.1's words), then PR 2 and PR 3 as above.
 Report: `.git-exclude/review-request/074-pr2/README.md`.
+
+## PR 2b and PR 3 (2026-12-20; do not hold the tag; G5 holds the submission)
+
+Do RFC-074 §17: PR 2b (G5's cause, with the control first) and PR 3 (as decided there), and the Japanese words.
+Report: `.git-exclude/review-request/074-pr2b and 074-pr3/README.md`.

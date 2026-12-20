@@ -633,3 +633,55 @@ PR 1 did.
   > omriss can no longer reach this file. If it still exists, open it with Open, and omriss can read it again.
 - It is in both languages, and the entry is not dropped.
 - PR 2 measures which entries survive a restart (Open's portal, and "Open With"), and records it here.
+
+## 17. PR 2 accepted; G5 holds the submission; PR 3 decided (2026-12-20)
+
+**Accepted:** `5884700`, `c963c5d`, `9106e38` and the sandbox commits, `ab5b56b`.
+- G1, G2 and G3 are proven inside the sandbox by machine, on a runner, each with a red proof.
+- §8.1–§8.3 are built.
+- The hashed generator.
+- The metadata check, which refuses a quoted permission.
+
+**The dev team's four measurements, decided:**
+1. **`Exec=omriss %f`, as the tree has it.** Flatpak itself rewrites it at install to
+   `--file-forwarding … @@ %f @@`, which passes paths. A `@@` written by hand is refused. §7 G3's
+   `@@u %u` and §16's `@@ %f @@` are both withdrawn; the `forward` case reads the installed line.
+2. **`--env=GIO_USE_PROXY_RESOLVER=dummy` is accepted in `finish-args`**, as §5.3 allows a workaround once a
+   gate shows it is needed.
+   - The symptom: GIO asks the network portal for a proxy, the portal refuses inside a sandbox with no
+     network, and WebKit never draws. Its comment names that, and it has a red proof.
+   - It is better than setting the variable from the program: changing the environment of a running
+     process is not safe once threads exist.
+3. **G5 fails, so the submission to Flathub waits for it.** Inside the sandbox the accessibility tree has
+   the window and none of its 30 nodes. That is a screen reader user getting nothing.
+   - **omriss is not submitted until G5 holds.** This is the project's accessibility promise, which RFC-079
+     and RFC-080 were 0.19.0's work to keep.
+   - **PR 2b finds the cause:**
+     - First, a **control**: a known accessible GTK 3 Flatpak application (one from Flathub, run in the
+       same private session and the same harness). If its tree is empty too, the harness is at fault, not
+       omriss; then the session's accessibility bus is set up as a desktop's is (`at-spi-bus-launcher`
+       registered on the session bus, which is where Flatpak looks for it).
+     - Then, if the control holds and omriss does not: §7 condition 2, the application ID presented to the
+       accessibility bus (tao's `with_app_id`).
+   - The report lists what was tried and what each showed. The architect decides the fix.
+4. **`x11` beside `fallback-x11`** in the built metadata of an older `flatpak-builder` is accepted, only
+   beside it.
+
+**Japanese words** (the architect's):
+- `error.open.not_reachable`: 「omriss はこのファイルにアクセスできなくなりました。ファイルがまだある場合は、「開く」で選び直すと、また読み込めます。」
+- `preview.remote.no_network`: 「このバージョンの omriss は、インターネット上の画像を読み込めません。このプレビューにあるリモート画像 {count} 枚は表示されません。」
+- `preview.remote.no_network_one`: the same with 「1 枚」.
+
+The catalog's own spacing is kept: a space around "omriss" and around numbers.
+
+**PR 3 decided:**
+- **Three screenshots, in English, Light, 1080×720, at the default text size,** from a sample document in
+  the repository with no personal content:
+  1. a document in the Writing Area with the Document Map;
+  2. the Settings dialog (text size, colors, language);
+  3. the Preview.
+- They are taken by `scripts/gui/` from the native build: the same pixels as the sandbox's, on a page that
+  can be read.
+- **`release.yml` may change before the tag**, run only with `dry_run=true`.
+- The submission itself is not automated. Opening the pull request to `flathub/flathub` is the owner's
+  one action, or the architect's with the owner's authorization, after G5 holds.

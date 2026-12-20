@@ -550,3 +550,25 @@ harness (`9353949`). Answers to the reports' questions:
    and "y" and times that, and reports numbers with no error.
 9. **Japanese:** `dialog.settings.intro` becomes 「ここで選んだ内容は、すぐに反映され、保存されます。」, in line
    with the other notices. The Writing Area is 編集エリア (RFC-080 §13).
+
+## 14. Round 2 accepted (2026-12-20)
+
+**Accepted:** `20d7a2f`, `737b1d8`, and the harness repairs (`d07f240`, `1fcab29`, `cb57f1e`, `2b1171c`).
+- A waiting message is never replaced, and routine messages have their own line.
+- No key acts under the row menu.
+- The overview's first Down works.
+- Keys here follows focus (`Part`).
+- `aria-keyshortcuts` is on every control that has a key.
+- The Undo sentence is the code's.
+- `action_cost.py` is on XKB. Its red/green proof is the old tool's 83 ms "Undo", which never reached the
+  page.
+
+The answers:
+- **`Part` and `.status-routine`** are accepted as built.
+- **The two flakes:** 0 of 20 each, the cause not found. Recorded as unexplained; no more runs are asked.
+  If either fails again, the run's trace is kept and the cause is found before that build is accepted.
+- **A test key is a key the application never binds.**
+  - The injected late key moves from F9 to F13, and the `stopImmediatePropagation` workaround goes.
+  - A test checks that the late key is not in the binding table.
+
+**RFC-087 moves to `done/`** when this RFC's round-2 items are on `main` (§11.2), with this commit.
