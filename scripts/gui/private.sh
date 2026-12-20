@@ -186,6 +186,9 @@ XML
   unset WAYLAND_DISPLAY NIRI_SOCKET XMODIFIERS QT_IM_MODULE
   export DISPLAY="$OMRISS_GUI_DISPLAY" XDG_RUNTIME_DIR="$GUI_RT" XDG_CURRENT_DESKTOP=private
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$GUI_RT/bus"
+  # What is ours: everything started from here carries this run's own directory, which no other process has. (The runtime
+  # directory is no mark: on a runner it is the runner's own, /run/user/UID, with the step's shell in it.)
+  export OMRISS_GUI_SESSION="$GUI_PRIVATE"
   # No input method unless asked for (below): the session's own must not be reached.
   export GTK_IM_MODULE=gtk-im-context-simple
 
@@ -231,7 +234,7 @@ gui__private_pids() {
   for d in /proc/[0-9]*; do
     p=${d#/proc/}
     [ "$p" != "$$" ] && [ "$p" != "$BASHPID" ] || continue
-    if { tr '\0' '\n' < "$d/environ"; } 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=$GUI_RT"; then
+    if { tr '\0' '\n' < "$d/environ"; } 2>/dev/null | grep -qxF "OMRISS_GUI_SESSION=$GUI_PRIVATE"; then
       printf '%s\n' "$p"
     fi
   done

@@ -133,7 +133,7 @@ gui_init() {
   if gui__private; then gui__private_start; fi
   # What marks a process as this run's in a core dump's record: it was started with this.
   GUI__STARTED=$(date +%s)
-  if gui__private; then GUI__MARK="XDG_RUNTIME_DIR=$GUI_RT"
+  if gui__private; then GUI__MARK="OMRISS_GUI_SESSION=$GUI_PRIVATE"
   else GUI__MARK="XDG_CONFIG_HOME=$OMRISS_GUI_WORK/xdg/config"; fi
   gui__dumps_are_recorded || gui_log "core dumps are NOT checked: they do not go to systemd-coredump here"
 }
@@ -192,7 +192,7 @@ gui__no_core_dumps() {
 gui__pids() {
   local p
   for p in $(pgrep -x omriss); do
-    if ! gui__private || { tr '\0' '\n' < "/proc/$p/environ"; } 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}"; then
+    if ! gui__private || { tr '\0' '\n' < "/proc/$p/environ"; } 2>/dev/null | grep -qxF "OMRISS_GUI_SESSION=${OMRISS_GUI_SESSION:-}"; then
       printf '%s\n' "$p"
     fi
   done
