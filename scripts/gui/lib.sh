@@ -565,13 +565,15 @@ gui_key() {
   gui__xkey "$GUI_X_WINDOW" "$@"
 }
 
-# The tree was read, it is this application's (the toolbar's Save button is in it), and Quick Actions is not.
+# The tree was read, it is this application's (its toolbar is in it), and no dialog is open. By role, not by a
+# name: the words are the interface's, in whatever language it is in (RFC-079 §11).
 gui__quick_actions_closed() {
   local t; t=$(gui_tree 2>/dev/null) || return 1
-  grep -qF -- "[button] 'Save" <<<"$t" && ! grep -qF -- "[dialog] 'Quick Actions" <<<"$t"
+  grep -qF -- "[tool bar]" <<<"$t" && ! grep -qF -- "[dialog]" <<<"$t"
 }
 
-# The harness can send Ctrl on this display (RFC-081 §12.5): Ctrl+P opens Quick Actions. A run that cannot
+# The harness can send Ctrl on this display (RFC-081 §12.5): Ctrl+P opens Quick Actions (a dialog, whatever it is
+# called in the interface's language). A run that cannot
 # fails here, at once, with the words below, and never as a failure of omriss. Once a run, after its first
 # launch of a document; not where Ctrl+P is not Quick Actions (a modal dialog at the start).
 gui__check_ctrl() {
@@ -581,7 +583,7 @@ gui__check_ctrl() {
   : >"$OMRISS_GUI_WORK/.ctrl-checked"
   gui_key ctrl+p
   local deadline=$((SECONDS + 4))
-  until gui_tree_has "[dialog] 'Quick Actions"; do
+  until gui_tree_has "[dialog]"; do
     [ "$SECONDS" -lt "$deadline" ] \
       || gui_abort "the harness cannot send Ctrl on this display: Ctrl+P did not open Quick Actions (Xwayland 26.1.0 and later ignore an injected Control press; scripts/gui/xmods.py sets it through XKB, RFC-081 §12.5)"
     sleep 0.2

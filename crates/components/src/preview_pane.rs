@@ -108,7 +108,7 @@ pub fn PreviewPane(
                     }
                 }
             }
-            if html.trim().is_empty() {
+            if crate::field_name::empty_to_the_eye(&html) {
                 p { class: "hint-text", {t(lang, "focus.empty_body")} }
             } else {
                 div {
