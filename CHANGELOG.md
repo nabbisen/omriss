@@ -29,6 +29,10 @@ project adheres to [Semantic Versioning](https://semver.org/).
   file by its name alone (its path is made by the system and means nothing). The preview does not offer to load
   remote images, because this build has no network: it says so, with how many images are not shown. `PRIVACY.md`
   says which build does what.
+- **The words of an empty field stay in sight** (RFC-079 §10). The Search box and the title field of the dialog that
+  adds or renames a section show their name above the field; an empty section shows "Write the body of this
+  section…" in the field until you type. A screen reader reads each field's name once, in the language of the
+  interface, as before.
 - **Alt+← and Alt+→ are Back and Forward everywhere, and no longer the Document Map's tree's** (RFC-081 §3.6, 0.19.0 item
   11). If you used Alt+arrows in the tree (to fold or move through the rows), use the arrows alone: ← → fold and
   unfold, ↑ ↓ move. With Alt held, the keys now go to the application, which goes Back to the section you were in
@@ -292,7 +296,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
   one, omriss stays on the section you moved.** The writing area showed whichever section had taken
   its old place, or none, and in the Map's row menu the keyboard went back to that section's ⋯. Both
   now stay with the moved section. Undo and Redo do the same: if you were on that section, you still
-  are.
+  are. Promote and Demote do the same, and so does **Back** after a move: it opens the section the history
+  entry named, where it used to open nothing.
 - **A check that omriss's reading of the text box had not finished could leave a script waiting in
   the window.** When the writing area was closed while omriss was reading the text box back, the
   page script that had answered kept waiting for omriss to say it had the answer, and never ended.
