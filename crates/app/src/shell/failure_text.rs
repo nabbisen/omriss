@@ -31,6 +31,7 @@ pub(crate) fn open_failure_pieces(locale: Locale, failure: &OpenFailure) -> Vec<
             "error.open.not_found",
             &[("path", Arg::Theirs(path))],
         ),
+        OpenFailure::NotReachable => words("error.open.not_reachable"),
         OpenFailure::NotUtf8 => words("error.open.not_utf8"),
         OpenFailure::Io { kind } => words(open_io_key(*kind)),
         OpenFailure::Internal => words("error.open.internal"),

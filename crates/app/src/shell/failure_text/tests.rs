@@ -20,6 +20,7 @@ fn every_open_failure() -> Vec<OpenFailure> {
         OpenFailure::NotFound {
             path: "/tmp/a file.md".into(),
         },
+        OpenFailure::NotReachable,
         OpenFailure::NotUtf8,
         OpenFailure::Internal,
         OpenFailure::CommandLineOption,
@@ -50,6 +51,66 @@ fn every_open_failure_has_a_message_in_both_locales_with_no_leftover_placeholder
             );
             assert!(!text.starts_with("error."), "a key, not a message: {text}");
         }
+    }
+}
+
+/// RFC-074 §16 (§8.1): the words, exactly, for a recent entry the portal no longer gives.
+#[test]
+fn a_file_the_portal_no_longer_gives_says_so_and_what_to_do() {
+    assert_eq!(
+        open_failure_message(Locale::En, &OpenFailure::NotReachable),
+        "omriss can no longer reach this file. If it still exists, open it with Open, and omriss can read it again."
+    );
+    let ja = open_failure_message(Locale::Ja, &OpenFailure::NotReachable);
+    assert!(
+        ja.contains("もう届かなくなりました") && ja.contains("「開く」"),
+        "{ja}"
+    );
+    // No path: the machine-made one tells the reader nothing; and no blame, no OS words.
+    for locale in LOCALES {
+        let words = open_failure_message(locale, &OpenFailure::NotReachable);
+        assert!(
+            !words.contains("/run/user") && !words.to_lowercase().contains("os error"),
+            "{words}"
+        );
+    }
+}
+
+/// What kind of failure a path gives: a portal's path that is not there (or not given) is "not reachable"; any
+/// other path keeps the words it had.
+#[test]
+fn only_a_portals_path_is_told_it_cannot_be_reached() {
+    use std::path::Path;
+    let portal = Path::new("/run/user/1000/doc/ab12cd/notes.md");
+    let own = Path::new("/home/me/notes.md");
+    let gone = Error::from(ErrorKind::NotFound);
+    let denied = Error::from(ErrorKind::PermissionDenied);
+    assert_eq!(
+        OpenFailure::from_io(portal, &gone),
+        OpenFailure::NotReachable
+    );
+    assert_eq!(
+        OpenFailure::from_io(portal, &denied),
+        OpenFailure::NotReachable
+    );
+    assert_eq!(
+        OpenFailure::from_io(own, &gone),
+        OpenFailure::NotFound {
+            path: "/home/me/notes.md".into()
+        }
+    );
+    assert_eq!(
+        OpenFailure::from_io(own, &denied),
+        OpenFailure::Io {
+            kind: ErrorKind::PermissionDenied
+        }
+    );
+    // A portal's file that WAS reached and is something else says what it is.
+    for kind in [ErrorKind::IsADirectory, ErrorKind::InvalidData] {
+        assert_eq!(
+            OpenFailure::from_io(portal, &Error::from(kind)),
+            OpenFailure::Io { kind }
+        );
     }
 }
 

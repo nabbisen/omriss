@@ -2,6 +2,7 @@
 # RFC-074 §10.1: what the `flatpak` job checks, runnable here too.
 #
 #   scripts/check-flatpak.sh [BUILD_DIR]
+#   scripts/check-flatpak.sh --self-test        (the checks below, shown to fail on what they exist to refuse)
 #
 # Without BUILD_DIR: the manifest and the MetaInfo (flatpak-builder-lint), the desktop file (desktop-file-validate) and
 # the permissions written in the manifest. With BUILD_DIR (the directory flatpak-builder built into): also the built
@@ -18,6 +19,8 @@ desktop=packaging/linux/io.github.nabbisen.omriss.desktop
 metainfo=packaging/linux/io.github.nabbisen.omriss.metainfo.xml
 expected_findings='appstream-external-screenshot-url appstream-screenshots-not-mirrored-in-ostree'
 build=${1:-}
+selftest=0
+if [ "$build" = --self-test ]; then selftest=1; build=; fi
 fail=0
 say() { printf 'check-flatpak: %s\n' "$*"; }
 bad() { printf 'check-flatpak: FAIL %s\n' "$*" >&2; fail=1; }
@@ -28,41 +31,136 @@ lint() { # ARGS...
   flatpak run --user "${share[@]}" --command=flatpak-builder-lint org.flatpak.Builder "$@"
 }
 
+# The permissions are the whole list of RFC-074 §5.3, and nothing else (a new one is a change to that RFC). Read from the
+# manifest's finish-args as a person would: a quoted item, a comment after it, an item the sed of an earlier version missed.
+permissions_of() { # MANIFEST -> the items of finish-args, one a line, sorted
+  python3 -I - "$1" <<'PY'
+import re, sys
+items, inside = [], False
+for line in open(sys.argv[1], encoding="utf-8"):
+    if re.match(r"^finish-args:\s*(#.*)?$", line):
+        inside = True
+        continue
+    if inside:
+        if re.match(r"^\S", line) and not line.startswith("#"):
+            break
+        m = re.match(r"^\s+-\s+(.*)$", line)
+        if m:
+            item = re.sub(r"\s+#.*$", "", m.group(1)).strip()
+            items.append(item.strip("'\""))
+print("\n".join(sorted(items)))
+PY
+}
+want_permissions=$'--device=dri\n--share=ipc\n--socket=fallback-x11\n--socket=wayland'
+check_permissions() { # MANIFEST
+  local got; got=$(permissions_of "$1")
+  [ "$got" = "$want_permissions" ]
+}
+
+# The built metadata's [Context] is exactly the four permissions: nothing quoted, nothing unexpected, no bus name
+# (RFC-074 §16). `--share=network`, `--filesystem=...`, `--socket=session-bus`, `--device=all`, `--socket=pulseaudio` all
+# land here and fail, whatever way the manifest wrote them.
+check_metadata() { # METADATA_FILE
+  python3 -I - "$1" <<'PY'
+import sys, configparser
+c = configparser.ConfigParser(strict=False, interpolation=None)
+c.optionxform = str
+c.read(sys.argv[1])
+def values(section):
+    return {k: sorted(set(v.split(";")) - {""}) for k, v in c[section].items()} if c.has_section(section) else {}
+want = {"shared": ["ipc"], "sockets": ["fallback-x11", "wayland"], "devices": ["dri"]}
+got = values("Context")
+bad = []
+if got != want:
+    bad.append("[Context] is %s, not %s" % (got, want))
+for section in c.sections():
+    if section.endswith("Bus Policy"):
+        bad.append("talks to a bus name (%s)" % section)
+if bad:
+    print("check-flatpak: FAIL the build: " + "; ".join(bad), file=sys.stderr)
+    sys.exit(1)
+print("check-flatpak: the build's [Context] is the four permissions and nothing else, and it talks to no bus name")
+PY
+}
+
+# The generator's packages come from a file in which every one is pinned to hashes (RFC-074 §16); the script that
+# installs them says --require-hashes.
+check_hashes() { # REQUIREMENTS SCRIPT
+  grep -q -- '--require-hashes' "$2" || { echo "check-flatpak: $2 does not install with --require-hashes" >&2; return 1; }
+  python3 -I - "$1" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read().replace("\\\n", " ")
+pinned = 0
+for line in text.splitlines():
+    line = line.strip()
+    if not line or line.startswith("#"):
+        continue
+    if not re.match(r"^[A-Za-z0-9_.\-]+==[A-Za-z0-9_.!+]+(\s+--hash=sha256:[0-9a-f]{64})+$", line):
+        print("check-flatpak: FAIL a requirement without a hash, or not an exact version: " + line[:80], file=sys.stderr)
+        sys.exit(1)
+    pinned += 1
+if pinned < 3:
+    print("check-flatpak: FAIL the generator's requirements are almost empty", file=sys.stderr)
+    sys.exit(1)
+print("check-flatpak: the generator's %d packages are each pinned by hash" % pinned)
+PY
+}
+
+if [ "$selftest" = 1 ]; then
+  t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+  expect() { # fail|pass NAME COMMAND...
+    local want=$1 name=$2; shift 2
+    if "$@" >/dev/null 2>&1; then got=pass; else got=fail; fi
+    [ "$got" = "$want" ] && say "self-test ok: $name ($got)" || bad "self-test: $name should $want and it did $got"
+  }
+  manifest_with() { printf 'app-id: x\nfinish-args:\n  - --socket=wayland        # a reason\n  - --socket=fallback-x11\n  - --share=ipc\n  - --device=dri\n%s\nmodules: []\n' "$1" > "$t/m.yaml"; }
+  manifest_with ''; expect pass "the four permissions as written" check_permissions "$t/m.yaml"
+  manifest_with "  - '--socket=session-bus'"; expect fail "a quoted socket=session-bus" check_permissions "$t/m.yaml"
+  manifest_with '  - "--device=all"'; expect fail "a quoted device=all" check_permissions "$t/m.yaml"
+  manifest_with '  - --socket=pulseaudio'; expect fail "socket=pulseaudio" check_permissions "$t/m.yaml"
+  manifest_with '  - --share=network'; expect fail "share=network" check_permissions "$t/m.yaml"
+  manifest_with '  - --talk-name=org.freedesktop.Notifications'; expect fail "a talk-name" check_permissions "$t/m.yaml"
+  meta() { printf '[Application]\nname=x\n\n[Context]\nshared=ipc;\nsockets=fallback-x11;wayland;\ndevices=dri;\n%s\n' "$1" > "$t/metadata"; }
+  meta ''; expect pass "the metadata of the four" check_metadata "$t/metadata"
+  meta 'filesystems=home;'; expect fail "filesystems=home" check_metadata "$t/metadata"
+  meta 'persistent=.x;'; expect fail "a persistent folder" check_metadata "$t/metadata"
+  sed -i 's/^shared=ipc;/shared=ipc;network;/' "$t/metadata"; expect fail "shared network" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^sockets=.*/sockets=fallback-x11;wayland;session-bus;/' "$t/metadata"; expect fail "socket session-bus" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^devices=.*/devices=all;/' "$t/metadata"; expect fail "device all" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^sockets=.*/sockets=fallback-x11;wayland;pulseaudio;/' "$t/metadata"; expect fail "socket pulseaudio" check_metadata "$t/metadata"
+  meta ''; printf '\n[Session Bus Policy]\norg.freedesktop.Notifications=talk\n' >> "$t/metadata"; expect fail "a session bus name" check_metadata "$t/metadata"
+  meta ''; sed -i '/^devices=/d' "$t/metadata"; expect fail "a permission missing" check_metadata "$t/metadata"
+  h=$(printf 'a%.0s' $(seq 64))
+  printf '# c\nfoo==1.0 \\\n    --hash=sha256:%s\nbar==2 \\\n    --hash=sha256:%s \\\n    --hash=sha256:%s\nbaz==3 --hash=sha256:%s\n' "$h" "$h" "$h" "$h" > "$t/req.txt"
+  printf 'pip install --require-hashes -r x\n' > "$t/ok.sh"; printf 'pip install -r x\n' > "$t/no.sh"
+  expect pass "hashed requirements" check_hashes "$t/req.txt" "$t/ok.sh"
+  expect fail "an installer without --require-hashes" check_hashes "$t/req.txt" "$t/no.sh"
+  printf 'qux==1.0\n' >> "$t/req.txt"; expect fail "a package without a hash" check_hashes "$t/req.txt" "$t/ok.sh"
+  printf 'foo==1.0 \\\n    --hash=sha256:%s\nbar==2 --hash=sha256:%s\nbaz>=3 --hash=sha256:%s\n' "$h" "$h" "$h" > "$t/req.txt"; expect fail "a range, not a version" check_hashes "$t/req.txt" "$t/ok.sh"
+  [ "$fail" = 0 ] && say "self-test ok" || exit 1
+  exit 0
+fi
+
 desktop-file-validate "$desktop" && say "the desktop file is valid" || bad "desktop-file-validate"
 lint manifest "$manifest" && say "the manifest passes flatpak-builder-lint" || bad "flatpak-builder-lint manifest"
 lint appstream "$metainfo" >/dev/null && say "the MetaInfo passes flatpak-builder-lint" || bad "flatpak-builder-lint appstream"
 
-# The permissions are the whole list of RFC-074 §5.3, and nothing else (a new one is a change to that RFC).
-perms=$(sed -n '/^finish-args:/,/^[^ #]/p' "$manifest" | sed -n 's/^  - \(--[^ ]*\).*/\1/p' | tr '\n' ' ')
-want='--socket=wayland --socket=fallback-x11 --share=ipc --device=dri '
-[ "$perms" = "$want" ] && say "the permissions are the four of RFC-074 §5.3" || bad "finish-args are '$perms', not '$want'"
+check_permissions "$manifest" && say "the permissions are the four of RFC-074 §5.3" || bad "finish-args are '$(permissions_of "$manifest" | tr '\n' ' ')', not '$want_permissions'"
+check_hashes scripts/flatpak-generator-requirements.txt scripts/flatpak-sources.sh || fail=1
 
 if [ -n "$build" ]; then
   files="$build/files"
-  grep -qx 'Exec=omriss @@u %u @@' "$files/share/applications/io.github.nabbisen.omriss.desktop" \
-    && say "the built desktop file forwards files through the portal (G3)" || bad "the built Exec line is not 'omriss @@u %u @@'"
+  # `@@u` would hand over URIs (flatpak-run(1)); `@@ %f @@` hands over paths, which is what omriss reads (RFC-074 §16).
+  grep -qx 'Exec=omriss @@ %f @@' "$files/share/applications/io.github.nabbisen.omriss.desktop" \
+    && say "the built desktop file forwards files through the portal, as paths (G3)" || bad "the built Exec line is not 'omriss @@ %f @@'"
   [ -e "$files/lib/libxdo.so.3" ] && say "libxdo is in /app/lib (G4)" || bad "no /app/lib/libxdo.so.3"
   [ -x "$files/bin/omriss" ] && say "the binary is in /app/bin" || bad "no /app/bin/omriss"
   for f in share/licenses/io.github.nabbisen.omriss/LICENSE share/icons/hicolor/256x256/apps/io.github.nabbisen.omriss.png \
            share/metainfo/io.github.nabbisen.omriss.metainfo.xml; do
     [ -e "$files/$f" ] || bad "/app/$f is not installed"
   done
-  # The permissions as the build recorded them: no network, no filesystem, no bus names.
-  python3 -I - "$build/metadata" <<'PY' || fail=1
-import sys, configparser
-c = configparser.ConfigParser(strict=False, interpolation=None)
-c.optionxform = str
-c.read(sys.argv[1])
-ctx = dict(c["Context"]) if c.has_section("Context") else {}
-shared = ctx.get("shared", "")
-bad = []
-if "network" in shared: bad.append("shares the network")
-if ctx.get("filesystems"): bad.append("has filesystem access: " + ctx["filesystems"])
-if c.has_section("Session Bus Policy") or c.has_section("System Bus Policy"): bad.append("talks to a bus name")
-if bad:
-    print("check-flatpak: FAIL the build " + "; ".join(bad), file=sys.stderr); sys.exit(1)
-print("check-flatpak: the build has no network, no filesystem access and no bus names")
-PY
+  # The permissions as the build recorded them: exactly the four (RFC-074 §16).
+  check_metadata "$build/metadata" || fail=1
   out=$(lint builddir "$build" 2>&1 || true)
   found=$(printf '%s' "$out" | python3 -I -c 'import json,sys
 d=json.load(sys.stdin)

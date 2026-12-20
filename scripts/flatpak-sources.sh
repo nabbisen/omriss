@@ -4,7 +4,7 @@
 #   scripts/flatpak-sources.sh [OUTPUT]      (default: packaging/flatpak/cargo-sources.json)
 #
 # The generator is flatpak-builder-tools' `flatpak-cargo-generator.py`, at a pinned commit and a pinned checksum, run
-# from a throwaway virtual environment with pinned dependencies. Its folder is its own: nothing downloaded is run from
+# from a throwaway virtual environment whose packages are pinned by hash (scripts/flatpak-generator-requirements.txt). Its folder is its own: nothing downloaded is run from
 # the repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,6 +19,7 @@ curl -fsSL -o "$work/generator/flatpak-cargo-generator.py" \
 echo "$sha256  $work/generator/flatpak-cargo-generator.py" | sha256sum --check --status \
   || { echo "flatpak-sources: the generator is not the one pinned ($commit)" >&2; exit 1; }
 python3 -m venv "$work/venv"
-"$work/venv/bin/pip" install --quiet 'aiohttp==3.14.5' 'tomlkit==0.15.3' 'PyYAML==6.0.2'
+# Every package is a file whose SHA-256 is written down (RFC-074 §16): pip refuses anything else, and builds nothing.
+"$work/venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/flatpak-generator-requirements.txt
 "$work/venv/bin/python" -I "$work/generator/flatpak-cargo-generator.py" Cargo.lock -o "$out"
 echo "flatpak-sources: $out from Cargo.lock ($(python3 -I -c 'import json,sys;print(len(json.load(open(sys.argv[1]))))' "$out") sources)"

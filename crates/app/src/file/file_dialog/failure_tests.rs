@@ -33,6 +33,13 @@ fn a_missing_file_is_not_found_with_its_path() {
 }
 
 #[test]
+fn a_portals_path_that_is_not_there_is_not_reachable_and_names_no_path() {
+    // Under /run/user/<uid>/doc/, but of an id no portal made.
+    let path = std::path::Path::new("/run/user/1000/doc/no-such-id-for-a-test/notes.md");
+    assert_eq!(failure_of(path), OpenFailure::NotReachable);
+}
+
+#[test]
 fn bytes_that_are_not_utf8_are_not_utf8() {
     let dir = scratch("latin1");
     let path = dir.join("a.md");

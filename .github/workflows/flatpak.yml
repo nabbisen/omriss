@@ -1,7 +1,7 @@
 name: Flatpak
 
 # RFC-074 §10.1: the Flatpak manifest builds, and what it builds passes Flathub's linter. It runs on a change to
-# packaging/**, to Cargo.lock, to this file or to the two scripts it uses, on a tag, and by hand. It publishes nothing
+# packaging/**, to Cargo.lock, to this file, to the two scripts it uses or to the generator's requirements, on a tag, and by hand. It publishes nothing
 # and holds no credentials.
 
 on:
@@ -14,6 +14,7 @@ on:
       - '.github/workflows/flatpak.yml'
       - 'scripts/flatpak-sources.sh'
       - 'scripts/check-flatpak.sh'
+      - 'scripts/flatpak-generator-requirements.txt'
   pull_request:
     paths:
       - 'packaging/**'
@@ -21,6 +22,7 @@ on:
       - '.github/workflows/flatpak.yml'
       - 'scripts/flatpak-sources.sh'
       - 'scripts/check-flatpak.sh'
+      - 'scripts/flatpak-generator-requirements.txt'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: The checks below refuse what they exist to refuse
+        run: bash scripts/check-flatpak.sh --self-test
 
       - name: Install flatpak, flatpak-builder, elfutils (eu-strip) and desktop-file-validate
         run: |

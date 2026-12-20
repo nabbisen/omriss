@@ -171,6 +171,51 @@ fn a_file_that_is_gone_gives_the_ordinary_open_failure() {
     });
 }
 
+/// RFC-074 §16 (§8.1): a recent entry under the document portal's folder is kept when it cannot be reached
+/// now, and choosing it says so and what to do; the entry stays in the list.
+#[test]
+fn a_portal_entry_that_cannot_be_reached_stays_and_says_what_to_do() {
+    let (dir, list) = files("portal");
+    let portal = "/run/user/1000/doc/no-such-id-for-a-test/notes.md".to_string();
+    let mut all = list.clone();
+    all.insert(1, portal.clone());
+    with_settings(settings(all, true), |ctx| {
+        // Listed in its place, though it is not there: the other entry that is gone is not.
+        assert_eq!(
+            recent_list(ctx),
+            RecentList::Files(vec![list[0].clone(), portal.clone(), list[2].clone()])
+        );
+        open_recent(ctx);
+        handle_open_recent_event(OpenRecentEvent::Open(portal.clone()), ctx);
+        assert_eq!(
+            *ctx.modal.peek(),
+            Modal::OpenError {
+                failure: OpenFailure::NotReachable
+            }
+        );
+        // Not dropped by having failed.
+        assert!(
+            ctx.settings
+                .peek()
+                .settings()
+                .recent_files
+                .contains(&portal)
+        );
+        assert!(
+            ctx.settings
+                .peek()
+                .settings()
+                .valid_recent_files()
+                .contains(&portal)
+        );
+    });
+    // Remembering off: the list is not shown, portal or not.
+    with_settings(settings(vec![portal], false), |ctx| {
+        assert_eq!(recent_list(ctx), RecentList::NotRemembered);
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// A document with words typed that are not in any file.
 fn unsaved(ctx: AppCtx) {
     let mut session = ctx.session;

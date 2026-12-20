@@ -150,15 +150,18 @@ impl AppSettings {
         self.recent_files.retain(|p| p != path);
     }
 
-    /// Returns only the recent paths that still exist on disk. **Nothing while remembering is off**
-    /// (RFC-083 §15 item 2): a list a file still holds is not shown, whoever wrote it.
+    /// Returns only the recent paths that still exist on disk, **and every path the document portal made**
+    /// (`/run/user/<uid>/doc/…`, RFC-074 §8.1): the portal does not keep every file it forwarded to the next
+    /// start, so such a path may not be there while the file is, and the entry is not dropped; choosing it
+    /// says it cannot be reached and what to do (`OpenFailure::NotReachable`). **Nothing while remembering is
+    /// off** (RFC-083 §15 item 2): a list a file still holds is not shown, whoever wrote it.
     pub fn valid_recent_files(&self) -> Vec<String> {
         if !self.remember_recent {
             return Vec::new();
         }
         self.recent_files
             .iter()
-            .filter(|p| std::path::Path::new(p.as_str()).exists())
+            .filter(|p| omriss_ui::is_portal_path(p) || std::path::Path::new(p.as_str()).exists())
             .cloned()
             .collect()
     }

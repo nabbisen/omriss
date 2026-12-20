@@ -8,6 +8,12 @@
 use std::io;
 use std::path::Path;
 
+use omriss_ui::is_portal_path;
+
+fn is_portal_path_buf(path: &Path) -> bool {
+    path.to_str().is_some_and(is_portal_path)
+}
+
 /// A failure to open a file (or to start with the command line given). Only the
 /// failures that can happen have a variant, found by construction: every `Err`
 /// that reaches `OpenOutcome::Failed` or `Modal::OpenError`.
@@ -15,6 +21,11 @@ use std::path::Path;
 pub enum OpenFailure {
     /// No file at `path` (a recent-files entry that moved, a mistyped argument).
     NotFound { path: String },
+    /// A file at a path the document portal made (`/run/user/<uid>/doc/…`, Flatpak) cannot be reached now:
+    /// the portal does not keep every file it forwarded to the next start (RFC-074 §8.1, §16). The file may
+    /// still exist, so this is not "no file", and the machine-made path is no use to the reader, so it is not
+    /// in the words.
+    NotReachable,
     /// The bytes are not UTF-8 text.
     NotUtf8,
     /// The operating system refused the read, for a reason other than the file
@@ -48,10 +59,23 @@ impl OpenFailure {
     /// serve a recent-files entry and a file deleted between two clicks.
     pub fn from_io(path: &Path, error: &io::Error) -> Self {
         match error.kind() {
-            io::ErrorKind::NotFound => OpenFailure::NotFound {
-                path: path.display().to_string(),
-            },
+            io::ErrorKind::NotFound => Self::not_there(path),
+            // A portal path whose file the portal no longer gives is told as such (RFC-074 §16), not as a
+            // matter of the user's permissions.
+            io::ErrorKind::PermissionDenied if is_portal_path_buf(path) => Self::NotReachable,
             kind => OpenFailure::Io { kind },
+        }
+    }
+
+    /// The failure for a path where there is no file: [`OpenFailure::NotReachable`] for a portal's path,
+    /// [`OpenFailure::NotFound`] (with the path in its words) for any other.
+    pub fn not_there(path: &Path) -> Self {
+        if is_portal_path_buf(path) {
+            OpenFailure::NotReachable
+        } else {
+            OpenFailure::NotFound {
+                path: path.display().to_string(),
+            }
         }
     }
 }

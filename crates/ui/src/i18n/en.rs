@@ -242,6 +242,10 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "There is no file at {path}. It may have been moved or renamed. Use Open to choose it again.",
     ),
     (
+        "error.open.not_reachable",
+        "omriss can no longer reach this file. If it still exists, open it with Open, and omriss can read it again.",
+    ),
+    (
         "error.open.not_utf8",
         "This file is not UTF-8 text, so omriss cannot open it safely. Save it as a UTF-8 text file in the program that made it, then open it again.",
     ),

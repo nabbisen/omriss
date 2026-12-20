@@ -2,3 +2,4 @@
 
 pub mod content_stamp;
 pub mod file_profile;
+pub mod portal_path;

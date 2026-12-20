@@ -49,10 +49,10 @@ modules:
       # The crates come from cargo-sources.json (generated from Cargo.lock); there is no network at build time.
       - cargo --offline build --release --locked -p omriss
       - install -Dm755 target/release/omriss -t /app/bin
-      # G3 (RFC-074 §7): a file handed to the application from outside the sandbox arrives through the document
+      # G3 (RFC-074 §7, §16): a file handed to the application from outside the sandbox arrives through the document
       # portal. One substitution on the Exec line, asserted by the CI job.
-      - sed -i 's|^Exec=omriss %f$|Exec=omriss @@u %u @@|' packaging/linux/io.github.nabbisen.omriss.desktop
-      - grep -qx 'Exec=omriss @@u %u @@' packaging/linux/io.github.nabbisen.omriss.desktop
+      - sed -i 's|^Exec=omriss %f$|Exec=omriss @@ %f @@|' packaging/linux/io.github.nabbisen.omriss.desktop
+      - grep -qx 'Exec=omriss @@ %f @@' packaging/linux/io.github.nabbisen.omriss.desktop
       - install -Dm644 packaging/linux/io.github.nabbisen.omriss.desktop -t /app/share/applications
       - install -Dm644 packaging/linux/io.github.nabbisen.omriss.metainfo.xml -t /app/share/metainfo
       - install -Dm644 packaging/linux/io.github.nabbisen.omriss.png /app/share/icons/hicolor/256x256/apps/io.github.nabbisen.omriss.png

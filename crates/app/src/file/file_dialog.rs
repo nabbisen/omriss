@@ -229,9 +229,7 @@ pub fn open_markdown(labels: &DialogLabels) -> OpenOutcome {
 pub fn open_markdown_path(path: &Path) -> OpenOutcome {
     if !path.exists() {
         return OpenOutcome::Failed {
-            failure: OpenFailure::NotFound {
-                path: path.display().to_string(),
-            },
+            failure: OpenFailure::not_there(path),
         };
     }
     open_path(path)

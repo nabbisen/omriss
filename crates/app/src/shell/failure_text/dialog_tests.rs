@@ -68,6 +68,7 @@ fn every_variant_shows_its_catalog_text_in_both_locales_and_nothing_from_the_os(
         OpenFailure::NotFound {
             path: "/tmp/gone.md".into(),
         },
+        OpenFailure::NotReachable,
         OpenFailure::NotUtf8,
         OpenFailure::Io {
             kind: std::io::ErrorKind::PermissionDenied,
