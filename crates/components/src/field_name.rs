@@ -18,7 +18,8 @@ pub(crate) fn FieldWords(id: &'static str, text: String, #[props(default)] shown
 }
 
 /// The words an **empty** field shows in its place (RFC-079 §10), in the interface's language, beside the field and
-/// outside every `lang=""` element. Shown only while the field is empty, and `aria-hidden`: the field's name already
+/// outside every `lang=""` element. Shown only while the field is **empty to the eye** (nothing but white space: a
+/// section's body is the blank line that separates it from the next heading), and `aria-hidden`: the field's name already
 /// says what it is for, and a screen reader does not read the same words twice. Its own component, over a memo of
 /// one fact, so that typing renders it only when the field becomes empty or stops being so.
 #[component]
@@ -28,7 +29,7 @@ pub(crate) fn FieldHint(
     draft: Signal<String>,
     text: String,
 ) -> Element {
-    let empty = use_memo(move || draft.read().is_empty());
+    let empty = use_memo(move || draft.read().trim().is_empty());
     rsx! {
         if empty() {
             span {
@@ -88,6 +89,13 @@ mod tests {
         }
     }
 
+    fn hint_over_blank_lines() -> Element {
+        let draft = use_signal(|| "\n\n".to_string());
+        rsx! {
+            FieldHint { name: "name-x", draft, text: "Write here".to_string() }
+        }
+    }
+
     fn hint_over_text() -> Element {
         let draft = use_signal(|| "a".to_string());
         rsx! {
@@ -105,6 +113,12 @@ mod tests {
         assert_eq!(hint.attr("aria-hidden"), Some("true"), "the name says it already");
         assert_eq!(hint.attr("lang"), None, "it takes the interface's");
         assert!(hint.text.contains("Write here"), "{}", hint.text);
+
+        let blank = elements_of_settled(hint_over_blank_lines);
+        assert!(
+            blank.iter().any(|e| e.attr("data-words-for") == Some("name-x")),
+            "a section that is only the blank line before the next heading is empty to the eye"
+        );
 
         let typed = elements_of_settled(hint_over_text);
         assert!(
