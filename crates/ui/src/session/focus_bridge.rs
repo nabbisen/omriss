@@ -126,3 +126,27 @@ impl super::EditorSession {
         (lost, dropped_next)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{EditorSession, ViewMode};
+
+    const DOC: &str = "# Alpha\n\na\n\n# Beta\n\nb\n";
+
+    /// `prune_dead_history` says the view was **lost** when it was on a section and is now on none, and says it
+    /// once. A section found again under another id is the view still, and is not a loss (RFC-090 §19, §20.2).
+    #[test]
+    fn the_view_is_said_to_be_lost_when_its_section_is_gone_and_not_when_it_was_found_again() {
+        let mut session = EditorSession::open(DOC.into(), None).unwrap();
+        let beta = session.node_starting_at(DOC.find("# Beta").unwrap()).unwrap();
+        session.focus(beta).unwrap();
+        // Nothing changed: not lost.
+        assert!(!session.prune_dead_history());
+        // The section is deleted behind the session's back, as a change from outside would; the session is asked.
+        let rev = session.document.revision();
+        session.document.delete_section(beta, rev).unwrap();
+        assert!(session.prune_dead_history(), "the view's section is gone");
+        assert!(matches!(session.view_mode(), ViewMode::Outline));
+        assert!(!session.prune_dead_history(), "said once");
+    }
+}
