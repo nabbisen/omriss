@@ -63,7 +63,8 @@ pub fn SectionTitleDialog(
                 h2 { id: "section-title-label", {t(lang, action.title_key())} }
                 FieldWords {
                     id: "name-section-title",
-                    text: t(lang, "dialog.section_title.placeholder").to_string(),
+                    text: t(lang, "dialog.section_title.label").to_string(),
+                    shown: true,
                 }
                 input {
                     class: "search-input split-dialog-input",

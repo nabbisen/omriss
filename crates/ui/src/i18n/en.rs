@@ -96,7 +96,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "Add Top-Level Section",
     ),
     ("dialog.section_title.cancel", "Cancel"),
-    ("dialog.section_title.placeholder", "Section title\u{2026}"),
+    ("dialog.section_title.label", "Section title"),
     ("dialog.section_title.rename.confirm", "Rename"),
     ("dialog.section_title.rename.title", "Rename Section"),
     (
@@ -192,7 +192,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "omriss cannot show the structure of {format} files yet. You can view its text in Plain file text; it is too large to edit there.",
     ),
     (
-        "editor.body.placeholder",
+        "editor.body.hint",
         "Write the body of this section\u{2026}",
     ),
     ("editor.preview", "Preview"),

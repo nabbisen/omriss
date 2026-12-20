@@ -39,6 +39,8 @@ const JSON_VALUE: &str = "{\n  \"url\": \"https://example.invalid/a/very/long/pa
 enum File {
     None,
     Markdown,
+    /// A section with nothing in it yet: the field shows its hint (RFC-079 §10).
+    EmptySection,
     Json,
     JsonValue,
     BrokenJson,
@@ -199,6 +201,8 @@ pub(super) fn views() -> Vec<View> {
     vec![
         view("welcome", "welcome", File::None),
         view("writing", "body-editor", Markdown),
+        // An empty section: the hint stands over the field, in both languages and at every size (RFC-079 §10).
+        view("writing-empty", "field-hint", File::EmptySection),
         run("overview", "overview-cards", Markdown, Command::UpOneLevel),
         run("preview", "preview-pane", Markdown, Command::TogglePreview),
         run("file-text", "raw-pre", Markdown, Command::ToggleRaw),
@@ -422,6 +426,7 @@ fn write(dir: &Path, file: File) -> Option<PathBuf> {
     let (name, text) = match file {
         File::None => return None,
         File::Markdown => ("release-notes.md", Some(MARKDOWN)),
+        File::EmptySection => ("empty-section.md", Some("# Release notes for the quarter\n")),
         File::Json => ("settings.json", Some(JSON)),
         File::JsonValue => ("value.json", Some(JSON_VALUE)),
         File::BrokenJson => ("broken.json", Some("{ \"a\": 1,\n  oops\n}\n")),

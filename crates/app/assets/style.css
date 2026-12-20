@@ -370,6 +370,26 @@ textarea.body-editor {
 }
 textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 
+/* The empty section's hint (RFC-079 §10): the words a placeholder said, as an element of its own, in the
+   interface's language, over the place the text will start at. It never takes a click or the keyboard. */
+.body-field { position: relative; }
+.field-hint {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline: 0.75rem;
+  color: var(--muted);
+  font: 0.8125rem/calc(1.6 * var(--line-scale)) var(--writing-font);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+/* A label in sight, before its field (RFC-079 §10): the Search box and the title field of the split dialog. */
+.field-label {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+
 .editor-actions { display: flex; gap: 0.5rem; margin: 0.625rem 0 1.125rem; }
 
 /* Children area: each row holds the card + per-card delete button */

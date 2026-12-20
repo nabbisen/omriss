@@ -103,7 +103,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "最上位セクションを追加",
     ),
     ("dialog.section_title.cancel", "キャンセル"),
-    ("dialog.section_title.placeholder", "セクションタイトル…"),
+    ("dialog.section_title.label", "セクションタイトル"),
     ("dialog.section_title.rename.confirm", "名前を変更"),
     ("dialog.section_title.rename.title", "セクション名を変更"),
     (
@@ -198,7 +198,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "document_map.unsupported_format_view_only",
         "omrissはまだ{format}ファイルの構造を表示できません。テキストは「プレーンファイルテキスト」で表示できますが、大きすぎるため編集はできません。",
     ),
-    ("editor.body.placeholder", "このセクションの本文を入力…"),
+    ("editor.body.hint", "このセクションの本文を入力…"),
     ("editor.preview", "プレビュー"),
     ("editor.source", "ソース"),
     (

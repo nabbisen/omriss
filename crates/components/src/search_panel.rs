@@ -100,7 +100,7 @@ fn SearchField(locale: Signal<Locale>, query: Signal<String>) -> Element {
     let lang = *locale.read();
     let first = use_hook(|| query.peek().clone());
     rsx! {
-        FieldWords { id: "name-search-input", text: t(lang, "search.title").to_string() }
+        FieldWords { id: "name-search-input", text: t(lang, "search.title").to_string(), shown: true }
         input {
             class: "search-input",
             lang: "",

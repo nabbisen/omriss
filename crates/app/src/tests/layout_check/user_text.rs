@@ -304,6 +304,84 @@ pub(super) fn interface_words_under_unknown(markup: &str, users: &[&str]) -> Vec
     found
 }
 
+/// RFC-079 §10, **a field never loses the words a sighted reader had**: a field of the user's text (an `input` or a
+/// `textarea` that says `lang=""`) whose name is hidden (`.visually-hidden`) and that is **empty** has words in sight,
+/// an element that says `data-words-for="<the name's id>"`: in the interface's language (not under a `lang=""`) and
+/// `aria-hidden`, because the name already says it. A field that holds text has the user's words to show, and a
+/// field whose name is in sight needs nothing more.
+pub(super) fn fields_with_no_words_in_sight(markup: &str) -> Vec<String> {
+    struct Field {
+        here: String,
+        name: String,
+        empty: bool,
+    }
+    let mut found = Vec::new();
+    let mut stack: Vec<Open> = Vec::new();
+    let mut hidden: Vec<String> = Vec::new();
+    let mut in_sight: Vec<String> = Vec::new();
+    let mut fields: Vec<Field> = Vec::new();
+    let mut open_area: Option<usize> = None;
+    for token in tokens(markup) {
+        match token {
+            Token::Close(tag) => {
+                if tag == "textarea" {
+                    open_area = None;
+                }
+                pop_to(&mut stack, &tag);
+            }
+            Token::Open(tag, attrs) => {
+                push_open(&mut stack, &tag, &attrs);
+                let unknown = language_of(&stack) == Some("");
+                let attr = |n: &str| attrs.iter().find(|(a, _)| a == n).map(|(_, v)| v.as_str());
+                let here = named(&stack);
+                if let Some(id) = attr("id")
+                    && attr("class").is_some_and(|c| c.split_whitespace().any(|c| c == "visually-hidden"))
+                {
+                    hidden.push(id.to_string());
+                }
+                if let Some(name) = attr("data-words-for") {
+                    if unknown {
+                        found.push(format!("{here} stands for {name} under lang=\"\""));
+                    }
+                    if attr("aria-hidden") != Some("true") {
+                        found.push(format!("{here} stands for {name} and is not aria-hidden"));
+                    }
+                    in_sight.push(name.to_string());
+                }
+                let own = attrs.iter().any(|(n, v)| n == "lang" && v.is_empty());
+                let is_field = (tag == "textarea" || (tag == "input" && matches!(attr("type"), None | Some("text" | "search"))))
+                    && own;
+                if is_field && let Some(name) = attr("aria-labelledby") {
+                    fields.push(Field {
+                        here,
+                        name: name.to_string(),
+                        empty: tag == "textarea" || attr("value").unwrap_or("").is_empty(),
+                    });
+                    if tag == "textarea" {
+                        open_area = Some(fields.len() - 1);
+                    }
+                }
+            }
+            Token::Text(text) => {
+                if let Some(i) = open_area
+                    && !text.trim().is_empty()
+                {
+                    fields[i].empty = false;
+                }
+            }
+        }
+    }
+    for f in fields {
+        if f.empty && hidden.contains(&f.name) && !in_sight.contains(&f.name) {
+            found.push(format!(
+                "{} is empty, its name {} is hidden, and no words are in sight",
+                f.here, f.name
+            ));
+        }
+    }
+    found
+}
+
 /// Where the user's text is not marked, in every view and language.
 fn unmarked() -> Vec<String> {
     let work = super::browser::Work::new();
@@ -349,6 +427,53 @@ fn interface_words_under_unknown_in_the_views() -> Vec<String> {
     all.sort();
     all.dedup();
     all
+}
+
+/// Every view, in both languages: an empty field has words in sight (RFC-079 §10).
+#[test]
+fn an_empty_field_of_the_users_text_has_words_in_sight_in_every_view() {
+    let work = super::browser::Work::new();
+    let mut all = Vec::new();
+    let mut empty_body = false;
+    each_view(&work, |view, locale, markup| {
+        let page = super::browser::page(markup, locale, "");
+        let body = &page[page.find("<body>").expect("a body")..];
+        for place in fields_with_no_words_in_sight(body) {
+            all.push(format!("{} {}: {place}", view.name, locale.tag()));
+        }
+        empty_body |= view.name == "writing-empty" && body.contains("data-words-for=\"name-body-editor\"");
+    });
+    assert!(empty_body, "the empty section's view shows its hint");
+    all.sort();
+    all.dedup();
+    assert_eq!(all, Vec::<String>::new());
+}
+
+/// The check can fail: an empty field with a hidden name and nothing in sight; and it lets through a name in sight,
+/// a field with text, and a hint that is `aria-hidden` and in the interface's language.
+#[test]
+fn the_scan_for_words_in_sight_finds_each_fault() {
+    let hidden = "<span id=\"n\" class=\"visually-hidden\">Name</span>";
+    let faults = |m: &str| fields_with_no_words_in_sight(m);
+    assert_eq!(faults(&format!("{hidden}<textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).len(), 1, "nothing in sight");
+    assert_eq!(faults(&format!("{hidden}<input lang=\"\" type=\"text\" aria-labelledby=\"n\" value=\"\"/>")).len(), 1, "an input");
+    assert!(faults(&format!("{hidden}<textarea lang=\"\" aria-labelledby=\"n\">Alpha</textarea>")).is_empty(), "holds text");
+    assert!(faults(&format!("{hidden}<input lang=\"\" aria-labelledby=\"n\" value=\"Alpha\"/>")).is_empty(), "holds text");
+    assert!(faults("<span id=\"n\">Name</span><input lang=\"\" aria-labelledby=\"n\" value=\"\"/>").is_empty(), "a label in sight");
+    assert!(
+        faults(&format!("{hidden}<span data-words-for=\"n\" aria-hidden=\"true\">Hint</span><textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).is_empty(),
+        "a hint in sight"
+    );
+    assert_eq!(
+        faults(&format!("{hidden}<span data-words-for=\"n\">Hint</span><textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).len(),
+        1,
+        "a hint that a screen reader would read twice"
+    );
+    assert_eq!(
+        faults(&format!("{hidden}<p lang=\"\"><span data-words-for=\"n\" aria-hidden=\"true\">Hint</span></p><textarea lang=\"\" aria-labelledby=\"n\"></textarea>")).len(),
+        1,
+        "a hint under a language unknown"
+    );
 }
 
 #[test]

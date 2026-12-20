@@ -34,7 +34,7 @@ use omriss_ui::{Command, EditorSession, Spot, icon_of};
 use super::draft_sync::{commit_and_resync, open_preview};
 use super::{Breadcrumb, PreviewPane};
 use crate::field::{Slot, use_draft_field};
-use crate::field_name::FieldWords;
+use crate::field_name::{FieldHint, FieldWords};
 use crate::icon::IconMark;
 use structured::StructuredFocusView;
 
@@ -195,10 +195,16 @@ fn BodyField(
     let first = use_hook(|| draft.peek().clone());
     let field = use_draft_field(Slot::Body);
     rsx! {
-        // The field's name and hint are the interface's words, in elements of the interface's language: the field
-        // is of no known language, and an attribute of it would be spoken as such (RFC-079 §9 item 1).
+        // The field's name is the interface's words, in an element of the interface's language: the field is of no
+        // known language, and an attribute of it would be spoken as such (RFC-079 §9 item 1).
         FieldWords { id: "name-body-editor", text: t(lang, "aria.editor").to_string() }
-        FieldWords { id: "hint-body-editor", text: t(lang, "editor.body.placeholder").to_string() }
+        // Beside the field, while it is empty: the words a placeholder said (RFC-079 §10).
+        div { class: "body-field",
+            FieldHint {
+                name: "name-body-editor",
+                draft,
+                text: t(lang, "editor.body.hint").to_string(),
+            }
         textarea {
             class: "body-editor",
             // The user's text: its language is not known (RFC-079 §8.1).
@@ -206,13 +212,13 @@ fn BodyField(
             "data-draft-field": "{field}",
             "data-focus-primary": "true",
             "aria-labelledby": "name-body-editor",
-            "aria-describedby": "hint-body-editor",
             autofocus: true,
             "data-draft-area": "true",
             "data-created-with-text": "true",
             initial_value: "{first}",
             oninput: move |event| crate::input_ledger::received(draft, event.value()),
             onblur: move |event| onblur.call(event),
+        }
         }
     }
 }
