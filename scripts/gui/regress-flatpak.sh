@@ -30,7 +30,7 @@ export OMRISS_GUI_FLATPAK=1
 APP=io.github.nabbisen.omriss
 # The installation the application is in, named, because the application runs with another HOME (its data is the run's own).
 : "${FLATPAK_USER_DIR:=$HOME/.local/share/flatpak}"; export FLATPAK_USER_DIR
-cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(render forward access save recent)
+cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(render forward images access save recent)
 
 command -v flatpak >/dev/null 2>&1 || { echo "  ABORT: flatpak is not installed" >&2; exit 1; }
 flatpak info "$APP" >/dev/null 2>&1 || { echo "  ABORT: $APP is not installed (flatpak-builder --install ...)" >&2; exit 1; }
@@ -82,16 +82,24 @@ fp_launch() {
     setsid flatpak run ${OMRISS_FLATPAK_RUN_ARGS:-} --env=GDK_BACKEND=x11 --env=LANG="$OMRISS_GUI_LANG" --env="GTK_THEME=Adwaita:$OMRISS_GUI_THEME" "$APP" "$@" \
     >"$W/run.log" 2>&1 &
   gui_wait_until "one window of $APP" gui__one_window
-  GUI_X_WINDOW=$(gui__omriss_windows)
+  # The window is named, not assumed: a window that is gone again, or two, is a finding with what the launcher said.
+  gui_wait_until "the window of $APP is found" fp_window_found
   DISPLAY=$OMRISS_GUI_DISPLAY xdotool windowmove --sync "$GUI_X_WINDOW" 0 0
   gui_focus_window
 }
+fp_window_found() {
+  local w; w=$(gui__omriss_windows)
+  case "$w" in ""|*" "*) return 1 ;; esac
+  GUI_X_WINDOW=$w
+}
 # The page is drawn: the window is titled by its document, and its pixels are not one color.
 fp_shot() {
+  rm -f "$OMRISS_GUI_EVIDENCE/$1.png"
   [ -n "$GUI_X_WINDOW" ] || return 0
   DISPLAY=$OMRISS_GUI_DISPLAY import -window "$GUI_X_WINDOW" "$OMRISS_GUI_EVIDENCE/$1.png" 2>/dev/null || true
 }
-fp_drawn() { fp_shot "flatpak-now"; [ "$(colors "$OMRISS_GUI_EVIDENCE/flatpak-now.png")" -gt 50 ]; }
+# Never true from an old picture: the shot is taken again and must exist.
+fp_drawn() { fp_shot "flatpak-now"; [ -s "$OMRISS_GUI_EVIDENCE/flatpak-now.png" ] && [ "$(colors "$OMRISS_GUI_EVIDENCE/flatpak-now.png")" -gt 50 ]; }
 fp_title_is() { [ "$(gui_window_title)" = "$1" ]; }
 fp_titled_by() { fp_title_is "$1 — Omriss"; }
 # Stops this run's own document portal, the one started on this run's bus, found by its environment (the session's own, if there is
@@ -152,6 +160,20 @@ for c in "${cases[@]}"; do
       GUI_X_WINDOW=$(gui__omriss_windows)
       gui_wait_until "the window is titled by the document" fp_titled_by notes.md
       result "$c" "G3: 'Open With' from outside the sandbox opens the file" "pass"
+      fp_quit
+      ;;
+    images)
+      # RFC-074 §8.3, as EVIDENCE and not a gate: the sandbox's accessible tree is empty (G5), so what the Preview says cannot be read
+      # here; the keys reach the window, and the screenshot is kept to be looked at. (The wording and the missing button are tested
+      # in the components' level-1 tests, and /.flatpak-info's reading in sandbox.rs.)
+      file=$(host_doc images.md '# One\n\nbefore ![an http image](http://127.0.0.1:9/a.png) and ![another](https://127.0.0.1:9/b.png) after\n')
+      fp_launch "$(fp_export "$file")"
+      gui_wait_until "the document is open" fp_titled_by images.md
+      sleep 1
+      gui_key ctrl+shift+p; sleep 3
+      gui_wait_until "the page is not blank" fp_drawn
+      cp "$OMRISS_GUI_EVIDENCE/flatpak-now.png" "$OMRISS_GUI_EVIDENCE/flatpak-preview-no-network.png"
+      result "$c" "§8.3 evidence: the Preview with remote images, in a sandbox with no network (flatpak-preview-no-network.png)" "pass"
       fp_quit
       ;;
     access)
