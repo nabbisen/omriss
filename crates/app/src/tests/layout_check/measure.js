@@ -17,6 +17,13 @@
       kinds: ['clipped'],
       why: 'Wrap long lines is off: the hidden copy that sizes the one-line field is clipped, the field scrolls',
     },
+    // The words a field is named by (RFC-079 section 9 item 1) are for a screen reader and have no box to see: a box of
+    // one pixel, clipped by construction. Nothing else with this class, and nothing else that is clipped, is excused.
+    {
+      selector: 'span.visually-hidden',
+      kinds: ['clipped'],
+      why: 'the words a field is named by are for a screen reader: they have no box to see, by construction',
+    },
   ];
 
   const out = { width: innerWidth, height: innerHeight, boxes: [], findings: [], excused: [], small: [] };
