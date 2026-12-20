@@ -272,6 +272,17 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/clarity -Items clarity
 
+      # A field never loses the words a sighted reader had (RFC-079 §10): the empty section's hint, in the field, until
+      # something is typed; the Search box's name as a label. A build before it FAILS at the first step.
+      - name: Hints - the words of an empty field
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/hints -Items hints
+
       # The pictures beside the words of the buttons (RFC-080 §5.4a): first in their button, before the word, hidden from a
       # screen reader, in the color of the word, 1.25 em; a button the table gives none has none. A build before them FAILS.
       - name: Pictures beside the words

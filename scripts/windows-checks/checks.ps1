@@ -2013,6 +2013,42 @@ function Run-Clarity {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-079 section 10: a field never loses the words a sighted reader had. An empty section shows its hint in the field, in the
+# interface's language, outside every lang="" element and aria-hidden; it goes when something is typed and comes back when the
+# field is empty again; it takes no click. The Search box and the title field of the split dialog show their name as a label.
+function Run-Hints {
+    $label = 'hints'
+    $dir = Join-Path $work 'hints'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $md = Join-Path $dir 'hints.md'
+    Write-Bytes $md ("# Hints`n")
+    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    $state = '(function(){var h=document.querySelector(".field-hint");if(!h)return "none";var r=h.getBoundingClientRect();var e=document.querySelector("textarea.body-editor").getBoundingClientRect();return h.getAttribute("aria-hidden")+"|"+h.getAttribute("data-words-for")+"|"+h.textContent+"|"+(r.width>0&&r.height>0)+"|"+(r.left>=e.left&&r.top>=e.top&&r.right<=e.right&&r.bottom<=e.bottom)+"|"+(h.closest("[lang=\"\"]")?"under":"free");})()'
+    try {
+        Start-Omriss $Exe $md $Out -SettingsBytes $english
+        if (-not (Wait-Js 'document.querySelector("textarea.body-editor")' 60)) { throw 'no editor on the page' }
+        if (-not (Wait-Js 'document.querySelector(".field-hint")' 15)) { throw 'an empty section shows no hint' }
+        $seen = [string](Invoke-Cdp $state)
+        if ($seen -notmatch '^true\|name-body-editor\|Write the body of this section.*\|true\|true\|free$') { throw ('the hint of an empty section is: ' + $seen) }
+        # It takes no click: the field is clicked where the hint stands, and has the focus.
+        Focus-Field $Section 30
+        Send-Text 'a' 30
+        if (-not (Wait-Js '!document.querySelector(".field-hint")' 15)) { throw 'the hint stays after a character is typed' }
+        Send-Chord @('Back')
+        if (-not (Wait-Js '!!document.querySelector(".field-hint")' 15)) { throw 'the hint does not come back when the field is empty again' }
+        Add-Result ($label + ': empty section') 'pass' ('the hint is shown over the empty field (' + $seen + '), is gone after a character, and back after Backspace; the field took the click')
+        # The Search box: its name is a label in sight, before the field.
+        Send-Chord @('Ctrl', 'F')
+        if (-not (Wait-Js 'document.querySelector("#name-search-input")' 15)) { throw 'no search panel' }
+        $name = [string](Invoke-Cdp '(function(){var n=document.getElementById("name-search-input");var i=document.querySelector(".search-input");var r=n.getBoundingClientRect();var f=i.getBoundingClientRect();return n.className+"|"+n.textContent+"|"+(r.width>0&&r.height>0)+"|"+(r.bottom<=f.top+1);})()')
+        if ($name -notmatch '^field-label\|Search\|true\|true$') { throw ('the Search box name is: ' + $name) }
+        Add-Result ($label + ': Search') 'pass' ('the name of the Search box is a label in sight, above the field (' + $name + ')')
+        Send-Chord @('Escape')
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # RFC-080 section 5.4a (item 10, PR 6): the pictures beside the words of the buttons, as the page is drawn. A picture is
 # the FIRST thing in its button, before the word; it is hidden from a screen reader and cannot take the focus; it is drawn
 # in the color of the word beside it (fill = color: so it follows every palette and every contrast theme); and it is sized
@@ -2224,6 +2260,7 @@ try {
             'colors' { Run-Colors }
             'writing' { Run-Writing }
             'clarity' { Run-Clarity }
+            'hints' { Run-Hints }
             'icons' { Run-Icons }
             'quickactions' { Run-QuickActions }
             'layouts' { Run-Layouts }
