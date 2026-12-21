@@ -4,6 +4,7 @@
 #
 #     bash scripts/gui/build-late-typing.sh OUT_DIR              then: regress-late-typing.sh
 #     bash scripts/gui/build-late-typing.sh --delay 2500 OUT_DIR then: OMRISS_LATE=delay regress-late-typing.sh
+#     bash scripts/gui/build-late-typing.sh --slow-save 2000 OUT_DIR   then: regress-late-typing.sh (a disk that is slow)
 #
 #   (default)     F13 arms a "Q", F14 a "7" (keys the application never binds: a test keeps it so): the next write script puts it into its field at
 #                 the caret, with its `input` event, just before it compares. One-shot, and
@@ -12,21 +13,43 @@
 #                 the late ones. The view is drawn while it waits, so this serves only the
 #                 actions whose field stays on screen.
 #
+#   --slow-save MS  (with either) every save of a file stops MS after its `fsync`, as a slow disk does (RFC-090 §22: a
+#                 `sync_all` on btrfs took 1.1 to 2 s now and then, and the window is held while the save runs). The
+#                 scenarios must pass on it: none may assume that a save is over after a fixed time.
+#   --drop-ctrl-end  (with either) the page takes the first Ctrl+End it sees and does nothing with it, as the engine now
+#                 and then does (RFC-090 §22: the key arrived with Control held and the caret did not move). A scenario
+#                 must press it again, until the caret is at the end.
+#
+# Both builds **log, in the page, with times** (RFC-090 §22): every keydown (with its Control, Shift and Alt, and the field's
+# selection when the page sees it, and again after the application's handlers: was it taken), every `selectionchange`, and
+# the write script: when it starts, the field's selection and length, where the late key is put, what it does to the
+# selection. The lines are `LATELOG <ms> <what> ...` on the console, which WebKit prints into the application's log
+# (`omriss.log` in the harness's work directory; `regress-late-typing.sh` prints them when a case aborts).
+#
 # It builds the *committed* tree (`git archive HEAD`) in a temporary directory, so the working
 # tree is never touched, into its own target directory (the first build compiles everything:
 # minutes). Set OMRISS_SCRATCH_TARGET to keep that directory somewhere else.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 delay=0
-if [ "${1:-}" = --delay ]; then delay=${2:?milliseconds}; shift 2; fi
-out=${1:?usage: build-late-typing.sh [--delay MS] OUT_DIR}
+slow=0
+drop=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --delay) delay=${2:?milliseconds}; shift 2 ;;
+    --slow-save) slow=${2:?milliseconds}; shift 2 ;;
+    --drop-ctrl-end) drop=1; shift ;;
+    *) break ;;
+  esac
+done
+out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--drop-ctrl-end] OUT_DIR}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git -C "$repo" archive HEAD | tar -x -C "$tmp"
 cd "$tmp"
 
-DELAY=$delay python3 - <<'PY'
+DELAY=$delay SLOW=$slow DROP=$drop python3 - <<'PY'
 import os
 
 def edit(path, old, new):
@@ -35,6 +58,46 @@ def edit(path, old, new):
     open(path, "w", encoding="utf-8").write(s.replace(old, new))
 
 delay = int(os.environ["DELAY"])
+slow = int(os.environ["SLOW"])
+drop = os.environ["DROP"] == "1"
+
+LOG = "window.__lateLog && window.__lateLog("
+edit("crates/components/src/field.rs",
+     "if (delay) await new Promise((resolve) => setTimeout(resolve, delay));\n",
+     "if (delay) await new Promise((resolve) => setTimeout(resolve, delay));\n"
+     + LOG + "'write starts', 'field=' + id, 'from=' + from, 'to=' + to, 'keep=' + keep, 'seal=' + seal, 'text=' + text.length);\n")
+edit("crates/components/src/field.rs",
+     "const held = field.value;\n",
+     "const held = field.value;\n"
+     + LOG + "'write sees', field.tagName, 'selection=' + field.selectionStart + ',' + field.selectionEnd + '/' + held.length, 'active=' + (document.activeElement === field));\n")
+edit("crates/components/src/field.rs",
+     "return answer('changed', held);\n}\n",
+     LOG + "'write answers changed', 'held=' + held.length);\nreturn answer('changed', held);\n}\n")
+edit("crates/components/src/field.rs",
+     "    field.setSelectionRange(Math.min(at[0], end), Math.min(at[1], end), at[2] || 'none');\n  }\n",
+     "    field.setSelectionRange(Math.min(at[0], end), Math.min(at[1], end), at[2] || 'none');\n  }\n"
+     + "  " + LOG + "'write applied', 'kept=' + JSON.stringify(at), 'selection=' + field.selectionStart + ',' + field.selectionEnd + '/' + field.value.length);\n")
+# The page's lines go to the application's log (WebKit prints no console): one long script on the eval channel
+# sends each line, and the host prints it to stderr.
+edit("crates/components/src/field.rs",
+     "            let _ = document::eval(CREATED_SCRIPT);\n        });\n",
+     """            let _ = document::eval(CREATED_SCRIPT);
+        });
+        spawn(async move {
+            let mut sink = document::eval(
+                "window.__lateSink = (line) => dioxus.send(line); (window.__lateBuffer || []).forEach((l) => dioxus.send(l)); window.__lateBuffer = []; await new Promise(() => {});",
+            );
+            while let Ok(line) = sink.recv::<String>().await {
+                eprintln!("{line}");
+            }
+        });
+""")
+
+if slow:
+    edit("crates/app/src/file/durable_write.rs", "    file.sync_all()?;\n    drop(file);",
+         f"    file.sync_all()?;\n    std::thread::sleep(std::time::Duration::from_millis({slow}));\n    drop(file);")
+
+arm = ""
 if delay:
     edit("crates/components/src/field.rs", "const WRITE_DELAY_MS: u32 = 0;",
          f"const WRITE_DELAY_MS: u32 = {delay};")
@@ -43,6 +106,7 @@ else:
          """if (window.__omrissLate) {
   const late = window.__omrissLate;
   window.__omrissLate = null;
+  window.__lateLog && window.__lateLog('late key', JSON.stringify(late), 'put at ' + field.selectionStart + ',' + field.selectionEnd + '/' + field.value.length);
   field.setRangeText(late, field.selectionStart, field.selectionEnd, 'end');
   field.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -57,11 +121,52 @@ addEventListener('keydown', function (e) {
   window.__omrissLate = e.key === 'F13' ? 'Q' : '7';
 }, true);
 </script>"""
-    edit("crates/app/src/shell/page_head.rs", "omriss_components::STARTUP_HEAD,",
-         'format!("{}{}", r#"' + arm + '"#, omriss_components::STARTUP_HEAD),')
+
+# The log of the page (RFC-090 §22), in both builds, first in the head: before any key can arrive.
+logger = """<script>
+(function () {
+  const sel = function () {
+    const f = document.activeElement;
+    if (f && typeof f.selectionStart === 'number') {
+      return f.tagName + '[' + f.selectionStart + ',' + f.selectionEnd + '/' + f.value.length + ']';
+    }
+    return f ? f.tagName : 'none';
+  };
+  const log = function () {
+    const line = 'LATELOG ' + Math.round(performance.now()) + 'ms ' + Array.prototype.join.call(arguments, ' ');
+    // To the application's own log, by the host's sink (below); until it is installed, kept.
+    if (window.__lateSink) window.__lateSink(line);
+    else (window.__lateBuffer = window.__lateBuffer || []).push(line);
+  };
+  window.__lateLog = log;
+  const key = function (e) {
+    return e.key + ' ctrl=' + e.ctrlKey + ' shift=' + e.shiftKey + ' alt=' + e.altKey + ' code=' + e.code;
+  };
+  addEventListener('keydown', function (e) { log('keydown', key(e), sel()); }, true);
+  addEventListener('keydown', function (e) { log('keydown handled', e.key, 'defaultPrevented=' + e.defaultPrevented, sel()); }, false);
+  addEventListener('keyup', function (e) { log('keyup', key(e), sel()); }, true);
+  document.addEventListener('selectionchange', function () { log('selectionchange', sel()); });
+  document.addEventListener('focusin', function (e) { log('focusin', e.target.tagName + (e.target.className ? '.' + e.target.className : '')); }, true);
+  document.addEventListener('input', function (e) { log('input', e.inputType || '', e.data === null || e.data === undefined ? '' : JSON.stringify(e.data), sel()); }, true);
+})();
+</script>"""
+dropper = """<script>
+(function () {
+  let dropped = false;
+  addEventListener('keydown', function (e) {
+    if (dropped || e.key !== 'End' || !e.ctrlKey) return;
+    dropped = true;
+    e.preventDefault();
+    window.__lateLog && window.__lateLog('Ctrl+End taken by the page, once');
+  }, true);
+})();
+</script>""" if drop else ""
+page = logger + dropper + arm
+edit("crates/app/src/shell/page_head.rs", "omriss_components::STARTUP_HEAD,",
+     'format!("{}{}", r#"' + page + '"#, omriss_components::STARTUP_HEAD),')
 PY
 
 target=${OMRISS_SCRATCH_TARGET:-$repo/target/scratch-late-typing}
 CARGO_TARGET_DIR=$target cargo build --release --locked -p omriss
 cp "$target/release/omriss" "$out/omriss"
-echo "built $out/omriss ($([ "$delay" != 0 ] && echo "writes delayed $delay ms" || echo 'F13/F14 land a key before the next write'))"
+echo "built $out/omriss ($([ "$delay" != 0 ] && echo "writes delayed $delay ms" || echo 'F13/F14 land a key before the next write')$([ "$slow" != 0 ] && echo "; saves stop $slow ms after the fsync")$([ "$drop" = 1 ] && echo "; the first Ctrl+End is taken"))"
