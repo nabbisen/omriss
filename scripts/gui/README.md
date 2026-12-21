@@ -169,6 +169,7 @@ and are runnable on their own.
 |---|---|
 | `atspi_probe.py [APP]` | the accessible tree: roles, names, states, live-region attributes. Truncates text for readability |
 | `atspi_text.py APP ROLE NAME` | one node's **full** text, for asserting against |
+| `atspi_caret.py APP ROLE NAME` | where one text node's caret is and how long its text is (`11 11`: at the end), so that a script waits for a key's effect instead of assuming it |
 | `atspi_focused.py APP [--all] [--ancestors]` | the focused node. WebKit reports a focused element's ancestors (`scroll pane`, `document web`) as focused too, so by default only the deepest is printed; `--all` prints every node with the state, `--ancestors` appends each node's ancestry. Prints nothing when nothing is focused |
 | `atspi_act.py APP ROLE NAME [--focus]` | press a node, or move focus to it |
 | `atspi_events.py SECONDS` | log the events an assistive technology would receive |
@@ -182,7 +183,7 @@ another.
 | Script | What it proves |
 |---|---|
 | `selftest.sh` | the harness itself, against a copy of a tracked fixture |
-| `regress-late-typing.sh [CASE…]` | RFC-090 §8.1: a key that lands between omriss deciding to write a field and the page writing it is not lost, for each kind of action and field, by the saved bytes; CRLF and lone-CR files see no false refusal; 30 rounds of save and undo lose nothing. **Run on a build from `build-late-typing.sh OUT_DIR`** (an injected key), and on one from `build-late-typing.sh --delay 2500 OUT_DIR` with `OMRISS_LATE=delay` (real keys) |
+| `regress-late-typing.sh [CASE…]` | RFC-090 §8.1: a key that lands between omriss deciding to write a field and the page writing it is not lost, for each kind of action and field, by the saved bytes; CRLF and lone-CR files see no false refusal; 30 rounds of save and undo lose nothing. **Run on a build from `build-late-typing.sh OUT_DIR`** (an injected key), and on one from `build-late-typing.sh --delay 2500 OUT_DIR` with `OMRISS_LATE=delay` (real keys). Both builds **log in the page** (`LATELOG <ms> …` in `omriss.log`: every key with its modifiers, every selection change, the write script); `--slow-save MS` stops every save MS after its fsync (a slow disk) and `--drop-ctrl-end` has the page take the first Ctrl+End: the scenarios must pass on both (RFC-090 §22) |
 | `regress-input-method.sh [CASE…]` | RFC-090 §8.2.5: Japanese typed through a private fcitx5 with Mozc arrives whole and is saved — at the start of a section, with Ctrl+S while composing, in a JSON value, in Search |
 | `measure-external-write.sh MB [REPS]` | RFC-090 §8.2.6: what a key costs when it makes omriss write a field holding MB megabytes — opening a section, Back, Forward, undo, redo (`action_cost.py`). For reading numbers; private mode only |
 | `measure-large-input.sh MB [raw\|section]` | RFC-088 PR 2: the seconds from one real keystroke plus Ctrl+S until the file holds it, for reading numbers; not a pass or fail |
