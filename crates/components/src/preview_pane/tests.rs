@@ -190,3 +190,61 @@ fn with_a_network_the_preview_still_offers_to_load_and_says_nothing_of_the_missi
         );
     }
 }
+
+thread_local! {
+    static BODY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+fn body_host() -> Element {
+    let session = use_signal(|| {
+        let source = BODY.with(|b| b.borrow().clone());
+        let mut s = EditorSession::open(source, None).unwrap();
+        let one = s.outline_items()[0].id;
+        s.focus(one).unwrap();
+        s
+    });
+    rsx! {
+        PreviewPane { session, locale: use_signal(Locale::default), on_close: |_| {} }
+    }
+}
+
+/// What the Preview of the first section of `source` draws: whether it says there is nothing to show, and whether it
+/// draws the body.
+fn nothing_or_body(source: &str) -> (bool, bool) {
+    BODY.with(|b| *b.borrow_mut() = source.to_string());
+    let elements = crate::test_texts::elements_of_settled(body_host);
+    let says_nothing = elements
+        .iter()
+        .any(|e| e.attr("class") == Some("hint-text"));
+    let draws_body = elements
+        .iter()
+        .any(|e| e.attr("class") == Some("preview-body"));
+    (says_nothing, draws_body)
+}
+
+/// RFC-079 §11, §12: "empty" is empty to the eye. The body of most sections that look empty is not `""`: it is the blank
+/// line before the next heading, or spaces and tabs. The Preview says there is nothing to show for each of them, as the
+/// hint and the line above the field do, and draws the body for one with a word in it.
+#[test]
+fn the_preview_of_a_body_of_blank_lines_says_there_is_nothing_to_show() {
+    for (what, source) in [
+        ("no body at all", "# One\n"),
+        (
+            "the blank line before the next heading",
+            "# One\n\n# Two\n\nx\n",
+        ),
+        ("blank lines", "# One\n\n\n\n# Two\n\nx\n"),
+        ("spaces and tabs", "# One\n   \n\t\n# Two\n\nx\n"),
+    ] {
+        assert_eq!(
+            nothing_or_body(source),
+            (true, false),
+            "{what}: the Preview says nothing is to be shown, and draws no body"
+        );
+    }
+    assert_eq!(
+        nothing_or_body("# One\n\nx\n\n# Two\n"),
+        (false, true),
+        "a body with a word in it is drawn, with no such sentence"
+    );
+}
