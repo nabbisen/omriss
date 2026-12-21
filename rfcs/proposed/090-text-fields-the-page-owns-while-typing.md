@@ -612,3 +612,30 @@ taken for a lost one. The flag now means *lost*, and a test catches the mutation
 
 **Before the tag:** `EditResult::section_from` is read by no code outside tests, so **it is removed**. A
 public field that nothing reads misleads its next reader.
+
+## 22. Round 10 accepted; one failure to explain before the tag (2026-12-21)
+
+**Accepted:** `2d9454e`. `EditResult::section_from` is gone, and the tests read what the user sees.
+
+**Before the tag: `regress-late-typing.sh reload` fails 3–4 times in 12 runs**, on this head and on the one
+before.
+- The file holds `zwQ` where `zw` then `Q` on its own line is expected. The late key landed where the caret
+  was before Ctrl+End, not after it.
+- That is a typed character in the wrong place, the fault this RFC exists to prevent. At a quarter of runs
+  it is not a flake to leave; until it is explained it may be a product fault.
+- One plausible cause is in the product: the place a late key is put is taken from a caret omriss
+  remembered before Ctrl+End's selection change arrived (the user presses Ctrl+End and then Ctrl+S
+  quickly, then types while the conflict dialog is open). The dev team's AT-SPI trace never caught a
+  failing run, and it reads the page's caret, not the one omriss uses.
+
+**What is done:**
+1. **The inject build logs, in the page, with times:** every keydown, every `selectionchange` and the
+   field's selection, and **the place omriss decides for each late key**.
+   - Runs repeat until a failure is caught; the logs of the failing runs are kept.
+2. **The log decides which it is:**
+   - **If omriss placed the key at a stale caret,** the place is taken from the field's selection as it
+     is when the key is placed. A level-2 test is added: Ctrl+End and the save with no wait between, then
+     a late key; it fails on today's code.
+   - **If Ctrl+End never reached the page,** the harness waits until the page reports the caret at the end
+     before it goes on, and the report says why the product is not at fault.
+3. **The gate is 0 failures in 40 runs** of `reload` after the fix, and the full sweep 3 of 3.

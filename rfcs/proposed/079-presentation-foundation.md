@@ -269,3 +269,15 @@ placeholder was never a label anyway.
 
 **Japanese:** "omriss" has a space on each side wherever it stands next to Japanese text, as the catalog
 mostly writes it (16 against 7). A test checks the catalog.
+
+## 12. Round 4 accepted (2026-12-21)
+
+**Accepted:** `bd4caef`, `8f61fd7`, `8c5748c`, `5fc43d8`, `ef8f886`.
+- Search is named by its heading.
+- The hint does not look like typed text: the interface's font and `--muted`, with a Windows red proof.
+- One meaning of "empty", which also caught the Preview.
+- A language-neutral harness, with Japanese screenshots.
+- "omriss" is spaced in Japanese, with a test.
+
+**One small addition:** a level-2 test for the Preview's "nothing to show" on a body of blank lines, so
+the one line that uses the helper there has a test of its own.

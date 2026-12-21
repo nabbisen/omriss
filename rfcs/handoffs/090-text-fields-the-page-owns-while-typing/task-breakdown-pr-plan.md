@@ -254,3 +254,8 @@ Report: `.git-exclude/review-request/0190-last/README.md`.
 
 Do RFC-090 §21 (remove `section_from`).
 Report: `.git-exclude/review-request/0190-final/README.md`.
+
+## PR 7, round 11 (2026-12-21; before the 0.19.0 tag)
+
+Do RFC-090 §22 (explain and fix the `reload` failure), and RFC-079 §12's Preview test.
+Report: `.git-exclude/review-request/0190-reload/README.md`.
