@@ -29,10 +29,12 @@ project adheres to [Semantic Versioning](https://semver.org/).
   file by its name alone (its path is made by the system and means nothing). The preview does not offer to load
   remote images, because this build has no network: it says so, with how many images are not shown. `PRIVACY.md`
   says which build does what.
-- **The words of an empty field stay in sight** (RFC-079 §10). The Search box and the title field of the dialog that
-  adds or renames a section show their name above the field; an empty section shows "Write the body of this
-  section…" in the field until you type. A screen reader reads each field's name once, in the language of the
-  interface, as before.
+- **The words of an empty field stay in sight** (RFC-079 §10, §11). The Search box is named by the panel's heading,
+  and the title field of the dialog that adds or renames a section shows its name above the field. A section with
+  nothing in it but the blank line before the next heading shows "Write the body of this section…" in the field,
+  in the interface's font and in grey so that it is not taken for your text, until you type; the line "Start
+  writing here…" above it follows the same rule. A screen reader reads each field's name once, in the language of
+  the interface, as before. In Japanese, "omriss" now has a space on each side wherever it stands in a sentence.
 - **Alt+← and Alt+→ are Back and Forward everywhere, and no longer the Document Map's tree's** (RFC-081 §3.6, 0.19.0 item
   11). If you used Alt+arrows in the tree (to fold or move through the rows), use the arrows alone: ← → fold and
   unfold, ↑ ↓ move. With Alt held, the keys now go to the application, which goes Back to the section you were in
