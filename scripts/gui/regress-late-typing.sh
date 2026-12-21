@@ -33,7 +33,10 @@ start() { # NAME CONTENT
   sleep 1
 }
 type_() { gui_key --delay 40 "$@"; sleep 0.8; }
-save() { gui_key ctrl+s; sleep 1.5; settle; }     # a commit writes too
+# A save is over when the application answers again: it holds the window while it writes (RFC-090 §22; an fsync took up to
+# 2 s), and an accessibility query is answered only then. What comes next (a key to arm, a file to change) is not sent
+# before that. (A commit writes too.)
+save() { gui_key ctrl+s; sleep 0.3; gui_tree > /dev/null; sleep 1.5; settle; }
 field() { gui_focus_node entry "$1"; sleep 0.3; }
 body() { field 'Edit section text'; }
 # The heading, with or without the unsaved dot.
