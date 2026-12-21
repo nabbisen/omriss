@@ -42,7 +42,10 @@ shows() { gui_wait_until "the view shows $1" gui_tree_has "[heading] '$1"; }
 # search WORD RESULT — open Search, look for WORD, wait for the result button RESULT.
 search() {
   gui_key ctrl+f; sleep 0.8
-  gui_key ctrl+a            # the box keeps the last query
+  # The box keeps the last query: it is emptied with plain keys. Ctrl+A is not used: now and then the engine does not act
+  # on a chord with Control that it takes for its own (the page's log: `keydown a ctrl=true` and no selection; RFC-090
+  # §22), and the new word was then added to the old one.
+  gui_key End; gui_key --repeat 40 --delay 15 BackSpace
   gui_key --delay 40 $(printf '%s' "$1" | fold -w1 | tr '\n' ' ')
   gui_wait_until "a result for $1" gui_tree_has "[button] '$2"
 }
