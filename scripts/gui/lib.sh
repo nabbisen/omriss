@@ -330,6 +330,10 @@ gui_tree_has() { local t; t=$(gui_tree) || return 1; grep -qF -- "$1" <<<"$t"; }
 # gui_text ROLE NAME_PREFIX — the full text of a node (see atspi_text.py).
 gui_text() { python3 -I "$GUI_DIR/atspi_text.py" omriss "$1" "$2"; }
 
+# gui_caret ROLE NAME_PREFIX — "OFFSET LENGTH": where the caret of a text node is, and how long its text is (see
+# atspi_caret.py). At the end when the two are equal.
+gui_caret() { python3 -I "$GUI_DIR/atspi_caret.py" omriss "$1" "$2"; }
+
 # gui_text_contains ROLE NAME_PREFIX TEXT
 gui_text_contains() { local t; t=$(gui_text "$1" "$2" 2>/dev/null) || return 1; grep -qF -- "$3" <<<"$t"; }
 

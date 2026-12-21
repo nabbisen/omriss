@@ -51,13 +51,30 @@ close_search() { sleep 0.5; ! gui_tree_has "[landmark] 'Search'" || { gui_press 
 
 # ── the late key ─────────────────────────────────────────────────────────────
 
+# Ctrl+End in the field that has the keyboard, and **until its caret is at the end of its text** (RFC-090 §22). The key
+# reaches the page with Control held and nothing takes it, and now and then the engine still does not move the caret
+# (the page's log: `keydown End ctrl=true`, no `selectionchange`; in the other runs it follows within 2 ms). A key that
+# did not do its work is pressed again: Ctrl+End is the same pressed twice.
+to_end() { # [NAME of the field, default the section's]
+  local name=${1:-Edit section text} i at
+  for i in 1 2 3 4 5 6; do
+    gui_key ctrl+End; sleep 0.3
+    at=$(gui_caret entry "$name" 2>/dev/null) || at=""
+    if [ -n "$at" ] && [ "${at% *}" = "${at#* }" ]; then
+      [ "$i" = 1 ] || gui_log "ok: the caret is at the end ($at), after $i presses of Ctrl+End"
+      return 0
+    fi
+  done
+  gui_abort "Ctrl+End did not move the caret to the end after 6 presses: caret and length '$at'"
+}
+
 # Before the action: arm the injected key (KEY: q or 7).
 arm() { [ "$mode" != inject ] || { if [ "$1" = q ]; then gui_key F13; else gui_key F14; fi; sleep 0.2; }; }
 # After the action: type the real one, while the write waits.
 late() { # KEY [FIELD-TO-FOCUS-FIRST]
   if [ "$mode" = delay ]; then
     # A field focused again by the harness: say where its caret is.
-    [ -z "${2:-}" ] || { gui_focus_node entry "$2"; gui_key ctrl+End; }
+    [ -z "${2:-}" ] || { gui_focus_node entry "$2"; to_end "$2"; }
     if [ "$1" = q ]; then gui_key shift+q; else gui_key 7; fi
     sleep 7                 # two delayed writes: the refused one, and what follows it
   else
@@ -70,13 +87,22 @@ settle() { [ "$mode" != delay ] || sleep 7; }
 
 # ── what is checked ──────────────────────────────────────────────────────────
 
-holds() { # EXPECTED — the file's bytes
-  if python3 -I -c 'import sys; sys.exit(0 if open(sys.argv[1], "rb").read() == sys.argv[2].encode() else 1)' "$file" "$1"; then
-    gui_log "ok: the file is as expected"
-  else
-    gui_abort "the file is $(gui_bytes "$file"), expected $(python3 -I -c 'import sys; print(repr(sys.argv[1]))' "$1")"
-  fi
+# The file's bytes, as expected. **A save takes as long as the disk takes** (RFC-090 §22: an fsync on btrfs took 1.1 to
+# 2 s now and then, and the window is held meanwhile), so a file that is not yet what it should be is waited for, up to
+# 15 s, and only then is it a failure. No scenario may assume that a save is over after a fixed time.
+holds() { # EXPECTED
+  local i
+  for i in $(seq 60); do
+    if python3 -I -c 'import sys; sys.exit(0 if open(sys.argv[1], "rb").read() == sys.argv[2].encode() else 1)' "$file" "$1"; then
+      gui_log "ok: the file is as expected"
+      return 0
+    fi
+    sleep 0.25
+  done
+  gui_abort "the file is $(gui_bytes "$file"), expected $(python3 -I -c 'import sys; print(repr(sys.argv[1]))' "$1")"
 }
+# The text of the field ends with TEXT (atspi_text.py writes the text as it is).
+field_ends_with() { gui_text entry 'Edit section text' 2>/dev/null | python3 -I -c 'import sys; sys.exit(0 if sys.stdin.read().endswith(sys.argv[1]) else 1)' "$1"; }
 refused() { gui_wait_until "the status says the action did not run" gui_tree_has "$NOT_RUN"; gui_log "ok: status: not done"; }
 not_refused() { ! gui_tree_has "$NOT_RUN" || gui_abort "the status says an action did not run"; }
 
@@ -112,7 +138,7 @@ split-move() {
   start m.md "$MD"; body
   search beta 'Document › Two'; gui_press button 'Document › Two'; shows Two; close_search
   body; gui_key alt+Left; sleep 1.5; shows One
-  body; gui_key ctrl+End; type_split
+  body; to_end; type_split
   arm q; gui_key alt+Right; late q
   shows Two; not_refused
   save; holds "$SPLIT_Q"
@@ -129,7 +155,7 @@ two_is_shown() { [ "$(gui_text entry 'Edit section text')" = $'\nbeta' ]; }
 
 move-section() {
   start m.md "$MD"; body; type_ z; save; holds "$ONE_Z"
-  gui_key ctrl+End          # a field focused again by the harness has its caret at the end
+  to_end          # a field focused again by the harness has its caret at the end
   search beta 'Document › Two'
   arm q; gui_press button 'Document › Two'; late q 'Edit section text'
   shows Two; not_refused
@@ -144,7 +170,7 @@ save-while-waiting() {
   start m.md "$MD"; body; type_ z; save; holds "$ONE_Z"
   search beta 'Document › Two'
   gui_press button 'Document › Two'
-  gui_focus_node entry 'Edit section text'; gui_key ctrl+End; gui_key shift+q; sleep 0.3
+  gui_focus_node entry 'Edit section text'; to_end; gui_key shift+q; sleep 0.3
   gui_key ctrl+s
   sleep 8; save; holds "${MD/alpha$'\n\n'/alpha$'\n\nz\nQ\n'}"
 }
@@ -160,7 +186,7 @@ move-pending() { # typing not yet saved: the commit's write and the move's are b
 move-back() {
   start m.md "$MD"; body
   search beta 'Document › Two'; gui_press button 'Document › Two'; shows Two; close_search
-  body; settle; gui_key ctrl+End
+  body; settle; to_end
   arm q; gui_key alt+Left; late q
   shows One; not_refused
   save; holds "${MD/beta$'\n\n'/beta$'\n\nQ\n'}"
@@ -179,7 +205,7 @@ leave-raw() { leave ctrl+grave; gui_wait_until "the plain file text" gui_tree_ha
 leave-raw-editor() { # the plain file text's own field
   start m.md "$MD"
   gui_key ctrl+grave; gui_wait_until "Edit" gui_text button 'Edit'; gui_press button 'Edit'
-  gui_wait_until "the editor" gui_tree_has "Edit the file text"; field 'Edit the file text'; gui_key ctrl+End
+  gui_wait_until "the editor" gui_tree_has "Edit the file text"; field 'Edit the file text'; to_end 'Edit the file text'
   type_ y; save; holds "${MD}y"
   arm q; gui_key ctrl+grave; late q
   not_refused
@@ -208,7 +234,7 @@ redo() {
 raw-undo() {
   start m.md "$MD"
   gui_key ctrl+grave; gui_wait_until "Edit" gui_text button 'Edit'; gui_press button 'Edit'
-  gui_wait_until "the editor" gui_tree_has "Edit the file text"; field 'Edit the file text'; gui_key ctrl+End
+  gui_wait_until "the editor" gui_tree_has "Edit the file text"; field 'Edit the file text'; to_end 'Edit the file text'
   type_ y; save
   arm q; gui_key ctrl+z; late q
   refused
@@ -216,7 +242,7 @@ raw-undo() {
 }
 
 structure() { # the row menu: the first section moves down
-  start m.md "$MD"; body; gui_key ctrl+End
+  start m.md "$MD"; body; to_end
   gui_press 'combo box' 'Section actions'; gui_wait_until "the menu" gui_tree_has "[menu item] 'Move down'"
   arm q; gui_press 'menu item' 'Move down'; late q 'Edit section text'
   refused; shows One
@@ -224,7 +250,7 @@ structure() { # the row menu: the first section moves down
 }
 
 add-section() { # the title dialog's confirmation
-  start m.md "$MD"; body; gui_key ctrl+End
+  start m.md "$MD"; body; to_end
   gui_press button 'Add section after'; gui_wait_until "the dialog" gui_tree_has "[dialog] 'Add Section After'"
   gui_key --delay 40 N e w; sleep 0.5
   arm q; gui_press button 'Add'; late q 'Edit section text'
@@ -234,8 +260,13 @@ add-section() { # the title dialog's confirmation
 
 reload() {
   start m.md "$MD"; body; type_ z; save
+  # The save is over when the file holds it **and** the text it wrote back, with its last newline, is in the field
+  # (RFC-090 §22). The case changes the file under the application, and types, only after that: a key typed before the
+  # write-back lands before the newline, and a file changed before the save's rename is overwritten by it.
+  holds "${MD/alpha$'\n\n'/alpha$'\n\nz\n'}"
+  gui_wait_until "the saved text is back in the field" field_ends_with $'z\n'
   printf '# Other\n' > "$file"
-  type_ w; gui_key ctrl+End; gui_key ctrl+s
+  type_ w; to_end; gui_key ctrl+s
   gui_wait_until "the conflict dialog" gui_tree_has "[button] 'Reload"
   arm q; gui_press button 'Reload'; late q 'Edit section text'
   refused
@@ -312,15 +343,17 @@ quiet() { # NAME NEWLINE — moves, undo and redo on a file with these line endi
   gui_key ctrl+shift+p; sleep 1.5; gui_key ctrl+shift+p; sleep 1.5
   gui_key ctrl+grave; sleep 1.5; gui_key ctrl+grave; sleep 1.5
   not_refused; save; holds "$text"
-  body; gui_key ctrl+End; type_ z; save
-  gui_check "the typing is saved" grep -q z "$file"
+  body; to_end; type_ z; save
+  gui_wait_until "the typing is saved" grep -q z "$file"
   gui_key ctrl+z; sleep 1.5; not_refused; save; holds "$text"
   gui_key ctrl+y; sleep 1.5; not_refused; save
-  gui_check "redo brought it back" grep -q z "$file"
+  gui_wait_until "redo brought it back" grep -q z "$file"
 }
 crlf() { quiet crlf $'\r\n'; }
 cr() { quiet cr $'\r'; }
 
+# The file holds N "m" (typed and kept) and no "k" (typed and undone).
+stress_counts() { [ "$(python3 -I -c 'import sys; t=open(sys.argv[1]).read(); print(t.count("m"), t.count("k"))' "$file")" = "$1 0" ]; }
 # Every write is answered: typing after many undos still reaches the draft. (An answer
 # lost with its finished script left the field deaf; WebKit collects at its own times, so
 # this repeats.)
@@ -332,8 +365,8 @@ stress() {
     gui_key k; sleep 0.3; gui_key ctrl+z; sleep 0.5
   done
   save
-  local got; got=$(python3 -I -c 'import sys; t=open(sys.argv[1]).read(); print(t.count("m"), t.count("k"))' "$file")
-  [ "$got" = "$n 0" ] || gui_abort "of $n typed, (kept, not undone) = ($got): $(gui_bytes "$file")"
+  # The last save may still be running: the file is waited for (RFC-090 §22), as `holds` waits.
+  gui_wait_until "all $n typed are in the file and no undone one" stress_counts "$n"
   gui_log "ok: $n of $n kept, every undo ran"
 }
 
