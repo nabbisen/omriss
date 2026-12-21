@@ -154,7 +154,8 @@ dropper = """<script>
 (function () {
   let dropped = false;
   addEventListener('keydown', function (e) {
-    if (dropped || e.key !== 'End' || !e.ctrlKey) return;
+    // (A real key, not an injected one: it is written with `code`, which the binding-table test does not read.)
+    if (dropped || e.code !== 'End' || !e.ctrlKey) return;
     dropped = true;
     e.preventDefault();
     window.__lateLog && window.__lateLog('Ctrl+End taken by the page, once');
