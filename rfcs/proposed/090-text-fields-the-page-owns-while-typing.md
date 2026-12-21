@@ -639,3 +639,34 @@ before.
    - **If Ctrl+End never reached the page,** the harness waits until the page reports the caret at the end
      before it goes on, and the report says why the product is not at fault.
 3. **The gate is 0 failures in 40 runs** of `reload` after the fix, and the full sweep 3 of 3.
+
+## 23. The `reload` failure explained; round 11 accepted (2026-12-22)
+
+**Accepted:** `342770f` … `2e06c8e`. No product code changed: the harness, and one test (RFC-079 §12).
+
+**What the page's log showed: two causes, neither in omriss.**
+- **A (`zwQ`, 5 of 5 caught):** a Ctrl+End the harness sent reached the page with `ctrlKey` set, and no
+  handler in omriss took it. The engine did not move the caret, so no `selectionchange` came. The late key
+  went where the field's caret really was. **omriss did not place it at a stale caret.**
+- **B (the timeouts):** a save holds the window through its `fsync`, measured at up to 2 s on this disk. The
+  harness changed the file before omriss's rename, so the rename wrote over the change.
+
+Each is reproduced on demand by a build made for it (`--drop-ctrl-end`, `--slow-save 2000`): **6 of 6 red
+before the fix, 12 of 12 green after.** The gate: **`reload` 40 of 40**, and the full suite 3 of 3.
+
+**Decided:**
+1. **The Preview's surviving mutation is equivalent**, and it stays as it is: the renderer makes no string
+   of only white space.
+2. **Every engine chord the harness sends is checked for its effect**, everywhere: Ctrl+A, Ctrl+End,
+   Ctrl+Home. A test that goes on after a key that did nothing misleads. It is in `gui_key` for those
+   chords, **after the tag**, as the first harness item of 0.20.0. The release run uses this script, which
+   already checks them.
+3. **A lead for Sticky Keys (RFC-081 §12.3):** the harness holds Ctrl as an XKB lock, as Sticky Keys holds
+   it as a latch. The page saw `ctrlKey`, and the engine still now and then did not act on Ctrl+End or
+   Ctrl+A. If that is WebKitGTK reading the modifiers another way, a Sticky Keys user could meet it.
+   Recorded with the study, unverified.
+4. **The window is held during a save,** up to 2 s on an ordinary desktop disk: no key is lost, but the
+   window does not draw. A reader may take a frozen window for a hang. It goes to **0.20.0 as a design
+   item**: the durable write (RFC-068) off the window's thread, with the draft and the saved text kept one
+   pair. It is not for 0.19.0. The risk of changing the save path now outweighs an occasional pause that
+   loses nothing.
