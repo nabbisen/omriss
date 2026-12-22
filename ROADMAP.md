@@ -315,6 +315,14 @@ RFC-060 F-1 if `dioxus-swdir-tree` is ready.
 **Added 2026-12-09 (owner approval):** RFC-092, drag and drop on the Document Map
 (before, after or into a row; one undo step; refused drops say why before release; the editor view follows
 the drop through the row menu's path; Linux and Windows checks).
+**Carried from 0.19.0 (architect, 2026-12-22):**
+- **The save off the window's thread** (RFC-090 §23.4, RFC-068). A save holds the window through its
+  `fsync`, up to 2 s on an ordinary disk. Nothing is lost, but the window looks frozen. The draft and the
+  saved text must stay one pair.
+- **The toolbar's overflow** into Quick Actions at narrow widths (RFC-081 §3.3a, with §5.6).
+- **Messages that wait** stand beside the work (RFC-080 §5.4.8, with §5.6).
+- **The GUI harness checks every engine chord for its effect** (RFC-090 §23.2).
+- **Flathub** (RFC-074 §17–§18): submitted once G5, the accessibility check inside the sandbox, holds.
 
 Principles the owner set for this work: no look is best for everyone — follow
 the system, let people adjust, keep today's look as the default; new keys are
