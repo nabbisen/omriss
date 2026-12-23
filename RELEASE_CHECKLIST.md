@@ -27,7 +27,8 @@ product owner. No automated process may bypass this gate.
       Software, KDE Discover, Flathub and the AppStream metainfo show: the Writing Area with the
       Document Map, the Settings dialog, and a Preview. Retake them from the release candidate
       before the tag with `scripts/gui/screenshot-store.sh` (English, Light, 1080×720, the
-      repository's own fixture); an old one shows an interface the release no longer has
+      repository's own fixture), and **look at each: no line may be cut at an edge** (the Settings dialog is
+      taller than the window, so the script scrolls it, RFC-074 §23.1); an old one shows an interface the release no longer has
       (RFC-072 §10, RFC-074 §17). `scripts/check-metainfo.sh` (CI) holds the MetaInfo to
       `appstreamcli validate --strict` and to three screenshots that are files of `docs/assets`.
 - [ ] **The screenshots are pinned to the release, in that same commit** (RFC-074 §20.1.2). Each
@@ -87,6 +88,10 @@ product owner. No automated process may bypass this gate.
       dated CHANGELOG section and metainfo entry as strictly as a real run does, so the pipeline
       can be rehearsed right after a release, while `[Unreleased]` is empty; it uses that tag's own
       scripts, so a tag cut before the change keeps the old rule.)
+- [ ] **`flatpak.yml` on the tag runs both architectures** (RFC-074 §23.2). The tag starts it by itself; it has two legs,
+      `ubuntu-latest` (x86_64) and `ubuntu-26.04-arm` (aarch64), and both must be green: G1 to G5 hold on each, or
+      Flathub's build on that architecture is not what was proven. Nothing else runs on arm; the plan is
+      `scripts/flatpak-matrix.sh`, held by CI's lint job.
 - [ ] **The Flathub evidence** (RFC-074 §19.3, §20). The job `flathub-evidence` runs on every run, dry
       runs included, and **never holds the release** (nothing waits for it, and its failure is a warning). It builds
       and lints the manifest at `packaging/flatpak/io.github.nabbisen.omriss.yaml` (the owner's file; no agent or job

@@ -99,6 +99,12 @@ jobs:
           bash scripts/check-display-handle.sh --self-test
           bash scripts/check-display-handle.sh
 
+      # RFC-074 §23.2: flatpak.yml runs the packaging gates on both architectures for a tag, and on x86_64 alone otherwise.
+      # The plan and the workflow's wiring of it, each shown to fail on a mutation (a tag with one leg missing fails here,
+      # before the tag exists).
+      - name: Flatpak matrix
+        run: bash scripts/flatpak-matrix.sh --self-test
+
       # RFC-088 §7: the page's digest of a text area's value and Rust's are one function.
       # node is on ubuntu-latest; the vectors are also checked against Rust by cargo test.
       - name: Input digest

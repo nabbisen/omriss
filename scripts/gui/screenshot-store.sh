@@ -9,7 +9,7 @@
 # path in the status bar is a short one with no user name in it. Three pictures, in this order:
 #
 #   1  the section "1 Introduction" in the Writing Area, with the Document Map
-#   2  the Settings dialog (language, text size, colors), over the Preview
+#   2  the Settings dialog, scrolled so that no line is cut at an edge (RFC-074 §23.1): the text size and the colors
 #   3  the Preview of the section "3 The Source Preservation Invariant" (bold and italic text)
 #
 # They are written to `.git-exclude/tmp/gui/evidence/store-screenshot-01.png` … `-03.png`; look at each, then copy them to
@@ -49,6 +49,13 @@ gui_shot store-screenshot-03
 # 2 — Settings, over the same window
 gui_press button 'Settings' || gui_abort "no Settings button"
 gui_wait_until "Settings is open" gui_tree_has "[dialog] 'Settings"
+sleep 1.5
+# RFC-074 §23.1: the dialog is taller than the window (1080x720), so it is scrolled, and no line may be cut at an edge. Three
+# wheel ticks (80 px each, 240 px) put the top edge in the gap above the "Text size" group and the bottom edge below the
+# "Reset to defaults" button: the Language group and the heading are above the picture, the "Close" button below it. The
+# scroll is by the wheel over the dialog, so it needs the private display; the picture is looked at before it is kept.
+gui__private || gui_abort "the scrolled Settings picture needs the private display (a wheel over the dialog)"
+DISPLAY=$OMRISS_GUI_DISPLAY xdotool mousemove --window "$GUI_X_WINDOW" 540 400 click --repeat 3 --delay 150 5
 sleep 1.5
 gui_shot store-screenshot-02
 gui_quit >/dev/null

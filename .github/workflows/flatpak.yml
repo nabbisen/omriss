@@ -15,6 +15,7 @@ on:
       - 'scripts/flatpak-sources.sh'
       - 'scripts/check-flatpak.sh'
       - 'scripts/check-metainfo.sh'
+      - 'scripts/flatpak-matrix.sh'
       - 'docs/assets/**'
       - 'scripts/flatpak-generator-requirements.txt'
       - 'scripts/gui/**'
@@ -26,22 +27,53 @@ on:
       - 'scripts/flatpak-sources.sh'
       - 'scripts/check-flatpak.sh'
       - 'scripts/check-metainfo.sh'
+      - 'scripts/flatpak-matrix.sh'
       - 'docs/assets/**'
       - 'scripts/flatpak-generator-requirements.txt'
       - 'scripts/gui/**'
   workflow_dispatch:
     inputs:
       runner:
-        # RFC-074 §20.1.3: the same gates on another architecture, by hand: `gh workflow run flatpak.yml -f runner=ubuntu-24.04-arm`.
-        description: 'The runner to use: ubuntu-latest (x86_64), or an arm runner to measure aarch64'
-        default: 'ubuntu-latest'
+        # RFC-074 §20.1.3: the same gates on another runner, by hand: `gh workflow run flatpak.yml -f runner=ubuntu-24.04-arm`.
+        # The list is the one of scripts/flatpak-matrix.sh. 24.04's Flatpak is 1.14.6, where G5 fails (RFC-074 §23.3).
+        description: 'The runner to use'
+        type: choice
+        default: ubuntu-latest
+        options:
+          - ubuntu-latest
+          - ubuntu-26.04-arm
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
 
 permissions:
   contents: read
 
 jobs:
+  # RFC-074 §23.2: a tag runs the gates on both architectures (ubuntu-latest, ubuntu-26.04-arm); every other run on x86_64 alone.
+  # The plan is scripts/flatpak-matrix.sh, and CI's lint job holds the workflow to it (its --self-test).
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - id: plan
+        name: Which runners
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          RUNNER_INPUT: ${{ github.event.inputs.runner }}
+        run: echo "matrix=$(bash scripts/flatpak-matrix.sh)" >> "$GITHUB_OUTPUT"
+
   flatpak:
-    runs-on: ${{ github.event.inputs.runner || 'ubuntu-latest' }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.plan.outputs.matrix).runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -117,7 +149,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: flatpak-sandbox-evidence
+          name: flatpak-sandbox-evidence-${{ matrix.runner }}
           path: |
             ${{ runner.temp }}/gui/evidence
             ${{ runner.temp }}/gui/sandbox-run.log

@@ -6,6 +6,10 @@
 #     bash scripts/gui/measure-flatpak-a11y.sh APP_ID AT_SPI_NAME [ARGUMENT...]
 #     OMRISS_FLATPAK_RUN_ARGS='--env=...' bash scripts/gui/measure-flatpak-a11y.sh ...     (extra `flatpak run` options)
 #     OMRISS_A11Y_ABUS=desktop ...      the accessibility bus is brought up as a desktop's is (see below)
+#     OMRISS_A11Y_LABEL=name OMRISS_A11Y_MONITOR=1 ...   (RFC-074 §23.3) keep this run's logs under that name: the run's own log
+#                                       (with `--log-a11y-bus` in OMRISS_FLATPAK_RUN_ARGS, the proxy's rulings) as
+#                                       evidence/a11y-runlog-<name>.txt, and every call to the Flatpak portal's Spawn that the
+#                                       session bus saw (dbus-monitor, arguments in full) as evidence/a11y-spawn-<name>.txt
 #
 # Prints the tree (`atspi_probe.py`) and `RESULT` lines: the applications on the registry, and how many lines the tree of the
 # application has. Writes the tree to evidence/a11y-<APP_ID>.txt. Read-only for the application.
@@ -25,6 +29,13 @@ shift 2
 gui_init
 trap 'gui__cleanup' EXIT
 OUT="$OMRISS_GUI_EVIDENCE/a11y-$APP.txt"
+LABEL=${OMRISS_A11Y_LABEL:-run}
+MON=""
+if [ "${OMRISS_A11Y_MONITOR:-}" = 1 ]; then
+  dbus-monitor --session "type='method_call',interface='org.freedesktop.portal.Flatpak',member='Spawn'" \
+    >"$OMRISS_GUI_EVIDENCE/a11y-spawn-$LABEL.txt" 2>&1 &
+  MON=$!
+fi
 
 # As regress-flatpak.sh: the processes of a sandbox are not this harness' own; its window is the one on the private display.
 gui__process_count() { flatpak ps --columns=application 2>/dev/null | grep -cx "$APP" || true; }
@@ -69,4 +80,6 @@ printf 'RESULT tree       %s: %s lines in the tree of "%s" (%s)\n' "$APP" "$line
 head -n 40 "$OUT"
 # What the session's own services said (the document portal, the Flatpak portal), kept for the report.
 cp "$GUI_PRIVATE/dbus.log" "$OMRISS_GUI_WORK/flatpak-a11y-session-bus.log" 2>/dev/null || true
+[ -z "$MON" ] || kill "$MON" 2>/dev/null || true
+cp "$OMRISS_GUI_WORK/flatpak-a11y-run.log" "$OMRISS_GUI_EVIDENCE/a11y-runlog-$LABEL.txt" 2>/dev/null || true
 echo "--- the run's log:"; tail -n 8 "$OMRISS_GUI_WORK/flatpak-a11y-run.log"
