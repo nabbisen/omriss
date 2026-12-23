@@ -93,7 +93,8 @@ jobs:
 
       # RFC-089 §10: deny.toml ignores RUSTSEC-2026-0717 (tao 0.34.8, XOpenDisplay unchecked) because nothing of ours asks
       # for a display or window handle. This keeps that true: it fails when a source calls `set_parent` or asks for a
-      # handle. The self-test first: each pattern shown caught.
+      # handle, in omriss and in every crate of Cargo.lock that depends on `tao` directly (RFC-089 §10.1: found by
+      # `cargo metadata --locked`, which fetches their sources). The self-test first: each pattern shown caught.
       - name: No display handle is asked for
         run: |
           bash scripts/check-display-handle.sh --self-test
