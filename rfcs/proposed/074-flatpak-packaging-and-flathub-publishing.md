@@ -792,8 +792,8 @@ secure, robust, sophisticated, and a UI that never misleads. Three parts are mad
    - `release.yml`'s `verify` refuses a MetaInfo `<image>` that does not name the tag being released, or
      whose file is not in the tag's tree.
    - A dry run of a branch reports this as a notice, like the `<release>` entry.
-3. **`x86_64` only (`flathub.json`, `only-arches`), unless G1–G5 pass on an `aarch64` runner.** Only a
-   building `aarch64` package is not offered. Dropping an architecture later strands its users on the last
+3. **`x86_64` only (`flathub.json`, `only-arches`), unless G1–G5 pass on an `aarch64` runner.** A package that
+   only builds there is not enough. Dropping an architecture later strands its users on the last
    version (Flathub's maintenance guide), so it is not offered until it is proven. `flathub.json` is part
    of the submission, so the owner writes it.
 
