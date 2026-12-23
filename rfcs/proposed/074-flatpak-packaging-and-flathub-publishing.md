@@ -761,3 +761,53 @@ direction. So:
 
 Flathub under these terms, or not Flathub for now. Either way PR 2b (G5) goes on, because an AT-SPI tree
 that is empty in the sandbox is a fact about omriss to be explained.
+
+## 20. The owner's decision: Flathub, on §19's terms (2026-12-23)
+
+**The owner accepted §19.3.** Each part was checked against the owner's principles: clean, safe and
+secure, robust, sophisticated, and a UI that never misleads. Three parts are made sharper here.
+
+| Part | Why it holds | Made sharper |
+|---|---|---|
+| One manifest, the owner's; agents and CI only read it | **Clean:** one file, so what CI proves is what Flathub builds. **Safe:** Flathub's rule is kept, not argued | **1** |
+| The submission in the owner's own words, with a full disclosure | **Never misleads:** the AI-written parts are named, including the MetaInfo and desktop file, which the manifest installs from the tag | — |
+| Each update by the owner's hand, from CI's evidence | **Secure:** no Flathub credential exists to leak. **Robust:** the job runs on every dry run too, and never blocks the other channels, because Flathub's queue is external (§1) | — |
+| Screenshot URLs pinned to the tag | **Never misleads:** a listing never shows a newer interface than the one it installs | **2** |
+| `appstreamcli validate --strict` | **Robust:** our CI does not run it today. It passes locally on 2026-12-23 | — |
+| `aarch64` proven, or not offered | **Never misleads** | **3** |
+
+### 20.1 Made sharper
+
+1. **The owner writes the manifest from their own draft** and the reasons in §15–§17, **not by copying
+   lines** from the current file. Copied lines would be AI-assisted content, and the disclosure "none" for
+   the manifest would then be untrue.
+   - The current file stays only until the owner's replaces it, as the vehicle for PR 2b's investigation.
+   - The architect commits the owner's file **byte for byte as handed over**, with the trailer
+     `Manifest-by: owner`.
+   - `check-flatpak.sh` fails when the newest commit touching the manifest lacks that trailer. An agent's
+     edit by accident is then caught by construction, not by a promise.
+2. **The pin is set in each release's tag commit,** from 0.19.0:
+   `https://raw.githubusercontent.com/nabbisen/omriss/<tag>/docs/assets/…`. The tag points at the commit
+   that names it, so the picture is that release's.
+   - `release.yml`'s `verify` refuses a MetaInfo `<image>` that does not name the tag being released, or
+     whose file is not in the tag's tree.
+   - A dry run of a branch reports this as a notice, like the `<release>` entry.
+3. **`x86_64` only (`flathub.json`, `only-arches`), unless G1–G5 pass on an `aarch64` runner.** Only a
+   building `aarch64` package is not offered. Dropping an architecture later strands its users on the last
+   version (Flathub's maintenance guide), so it is not offered until it is proven. `flathub.json` is part
+   of the submission, so the owner writes it.
+
+### 20.2 Order
+
+1. **PR 2b:** G5's cause, with the control first (§17). The dev team may change the current manifest to
+   test a cause. The fix is reported in words, for the owner's manifest.
+2. **The owner writes the manifest** (`.git-exclude/tasks/owner/flathub-manifest.md`). CI's G1–G5 then run
+   on it.
+3. **PR 3**, as §17 decided, with §19.3 and §20.1:
+   - the evidence job, on the release and on dry runs;
+   - `--strict`;
+   - the pin check;
+   - the trailer check;
+   - the `aarch64` measurement;
+   - the three screenshots.
+4. **The owner submits**, once G1–G5 hold on the owner's manifest.

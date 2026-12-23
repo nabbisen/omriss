@@ -61,3 +61,10 @@ Report: `.git-exclude/review-request/074-pr2b and 074-pr3/README.md`.
 
 Do RFC-074 §18: PR 2b (G5, with the control first), then PR 3.
 Report: `.git-exclude/review-request/074-pr2b/README.md`.
+
+## Flathub's AI policy; the owner's decision (2026-12-23; does not hold the tag)
+
+Read RFC-074 §19 and §20 first. **Never write or edit a Flathub manifest for submission, `flathub.json`, or
+any text of the Flathub submission.** The current manifest may change in PR 2b only to test a cause.
+Then follow §20.2: PR 2b, then (after the owner's manifest) PR 3.
+Report: `.git-exclude/review-request/074-pr2b/README.md`.
