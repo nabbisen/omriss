@@ -114,6 +114,10 @@ jobs:
           # whose section is written (scripts/release-facts.sh).
           bash scripts/release-facts.sh changelog "$version"
 
+          # RFC-074 §20.1.2: the store listing's screenshots are this release's, from the tag commit (a dry run of a
+          # branch says what is not pinned yet, in a notice): `<image>` names the tag, and the file is in the tag's tree.
+          bash scripts/release-facts.sh pin "$version"
+
           # Use the checked-out HEAD, not GITHUB_SHA: under workflow_dispatch
           # GITHUB_SHA is the dispatching ref, not the tag being released.
           tagged_commit=$(git rev-parse HEAD)
@@ -287,6 +291,47 @@ jobs:
             target/dist/*.tar.gz
             target/dist/*.tar.gz.sha256
           if-no-files-found: error
+
+  # RFC-074 §19.3, §20: the evidence for the owner's update of the Flathub package. It builds and lints the manifest at its path
+  # (the owner's file, never written here) with the tag's own cargo-sources.json, and publishes those sources, the tag's commit and
+  # the result as an artifact. It runs on a release and on every dry run, so that a rehearsal runs the job that can fail; and it
+  # NEVER blocks the release: nothing waits for it (not `approve`, not `release`), and a failure here is a warning, not a red
+  # run. Flathub's queue is external (RFC-074 §1). It holds no credential and opens nothing on Flathub.
+  flathub-evidence:
+    needs: verify
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Install flatpak, flatpak-builder, elfutils (eu-strip) and desktop-file-validate
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder desktop-file-utils elfutils appstream
+          # The runner's kernel policy refuses the user namespaces that bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Flathub, the GNOME runtime and the linter
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder org.gnome.Platform//51 org.gnome.Sdk//51
+
+      - name: Build and lint the manifest with this tag's sources
+        env:
+          RELEASE_REF: ${{ github.event.inputs.tag || github.ref_name }}
+        run: bash scripts/flatpak-evidence.sh "$RUNNER_TEMP/flathub-evidence"
+
+      - name: The sources, the commit and the result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flathub-evidence
+          path: ${{ runner.temp }}/flathub-evidence
+          if-no-files-found: warn
 
   # RFC-091 §4.1: the one approval. The owner's click on this job's environment is the
   # authorisation of the release (RFC-042 §5). It needs every check; the release, the

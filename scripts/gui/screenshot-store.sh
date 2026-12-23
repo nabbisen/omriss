@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# The store screenshot (RELEASE_CHECKLIST, "A fresh screenshot"; RFC-072 §10): what GNOME Software, KDE Discover and the
-# AppStream metainfo show of the release candidate, `docs/assets/screenshot-01.png`.
+# The store screenshots (RELEASE_CHECKLIST, "A fresh screenshot"; RFC-072 §10; RFC-074 §17): what GNOME Software, KDE Discover
+# and Flathub's page show of the release candidate, `docs/assets/screenshot-01.png` to `-03.png`.
 #
 #     OMRISS_BIN=target/release/omriss bash scripts/gui/screenshot-store.sh
 #
 # English, the Light palette, the default text size and window (1080x720), the repository's own fixture
-# `crates/core/tests/fixtures/academic-paper.md` open, the section "1 Introduction" in the Writing Area, with the Document
-# Map. The file is copied to /tmp/omriss-shot/, so the path in the status bar is a short one with no user name in it.
-# The picture is written to `.git-exclude/tmp/gui/evidence/store-screenshot.png`; copy it to `docs/assets/` after looking
-# at it.
+# `crates/core/tests/fixtures/academic-paper.md` open (no personal content). The file is copied to /tmp/omriss-shot/, so the
+# path in the status bar is a short one with no user name in it. Three pictures, in this order:
+#
+#   1  the section "1 Introduction" in the Writing Area, with the Document Map
+#   2  the Settings dialog (language, text size, colors), over the Preview
+#   3  the Preview of the section "3 The Source Preservation Invariant" (bold and italic text)
+#
+# They are written to `.git-exclude/tmp/gui/evidence/store-screenshot-01.png` … `-03.png`; look at each, then copy them to
+# `docs/assets/`. The MetaInfo's three `<screenshot>` entries carry their captions.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -22,9 +27,29 @@ cp "$GUI_REPO/crates/core/tests/fixtures/academic-paper.md" "$DIR/academic-paper
 OMRISS_GUI_THEME=light gui_launch "$DIR/academic-paper.md"
 gui_wait_until "the document is open" gui_tree_has "[landmark] 'Document Map'"
 sleep 1
+
+# 1 — the Writing Area and the Document Map
 gui_press button '1 Introduction' || gui_abort "no row for 1 Introduction"
 gui_wait_until "the section is in the Writing Area" gui_tree_has "[heading] '1 Introduction"
 sleep 1.5
-gui_shot store-screenshot
+gui_shot store-screenshot-01
+
+# 3 — the Preview of a section (taken before 2: with a dialog closed, the Document Map's rows are not buttons again for a while)
+# The Document Map's rows are one node once a section is open; the Writing Area's cards of the document are buttons.
+gui_press button 'Up one level' || gui_abort "no way up from the section"
+gui_wait_until "the document's sections are listed" gui_tree_has "[button] '3 The Source Preservation Invariant"
+gui_press button '3 The Source Preservation Invariant' || gui_abort "no card for section 3"
+gui_wait_until "the section is in the Writing Area" gui_tree_has "[heading] '3 The Source Preservation Invariant"
+sleep 1
+gui_press button 'Preview' || gui_abort "no Preview button"
+gui_wait_until "the Preview is open" gui_tree_has "[landmark] 'Preview'"
+sleep 1.5
+gui_shot store-screenshot-03
+
+# 2 — Settings, over the same window
+gui_press button 'Settings' || gui_abort "no Settings button"
+gui_wait_until "Settings is open" gui_tree_has "[dialog] 'Settings"
+sleep 1.5
+gui_shot store-screenshot-02
 gui_quit >/dev/null
 rm -rf "$DIR"

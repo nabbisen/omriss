@@ -23,10 +23,19 @@ product owner. No automated process may bypass this gate.
       written in advance. `scripts/build-linux-tarball.sh` refuses to build
       without it, so a forgotten entry stops the Linux job rather than shipping
       a package that claims to be the previous version.
-- [ ] **A fresh screenshot.** `docs/assets/screenshot-01.png` is what GNOME
-      Software, KDE Discover and the AppStream metainfo show. Replace it with a
-      screenshot of the release candidate before the tag; an old one shows an
-      interface the release no longer has (RFC-072 §10).
+- [ ] **Fresh screenshots.** `docs/assets/screenshot-01.png` to `-03.png` are what GNOME
+      Software, KDE Discover, Flathub and the AppStream metainfo show: the Writing Area with the
+      Document Map, the Settings dialog, and a Preview. Retake them from the release candidate
+      before the tag with `scripts/gui/screenshot-store.sh` (English, Light, 1080×720, the
+      repository's own fixture); an old one shows an interface the release no longer has
+      (RFC-072 §10, RFC-074 §17). `scripts/check-metainfo.sh` (CI) holds the MetaInfo to
+      `appstreamcli validate --strict` and to three screenshots that are files of `docs/assets`.
+- [ ] **The screenshots are pinned to the release, in that same commit** (RFC-074 §20.1.2). Each
+      `<image>` in the metainfo becomes
+      `https://raw.githubusercontent.com/nabbisen/omriss/X.Y.Z/docs/assets/FILE`: the tag points
+      at the commit that names it, so the listing shows that release's interface and no newer.
+      `verify` refuses a real run without it (`scripts/release-facts.sh pin X.Y.Z`); a dry run of a
+      branch says in a notice which image is not pinned yet.
 - [ ] Version bumped in `Cargo.toml` workspace package
 - [ ] RFC index up to date: `./scripts/check-rfcs.sh`
 - [ ] **Both packages carry the licences** (RFC-089 §9.1, §9.4): `THIRD-PARTY-LICENSES.md`
@@ -78,6 +87,13 @@ product owner. No automated process may bypass this gate.
       dated CHANGELOG section and metainfo entry as strictly as a real run does, so the pipeline
       can be rehearsed right after a release, while `[Unreleased]` is empty; it uses that tag's own
       scripts, so a tag cut before the change keeps the old rule.)
+- [ ] **The Flathub evidence** (RFC-074 §19.3, §20). The job `flathub-evidence` runs on every run, dry
+      runs included, and **never holds the release** (nothing waits for it, and its failure is a warning). It builds
+      and lints the manifest at `packaging/flatpak/io.github.nabbisen.omriss.yaml` (the owner's file; no agent or job
+      writes it) with this tag's own `cargo-sources.json`. Download the artifact `flathub-evidence`: `result.md`
+      says whether it passed, which commit it is, and who wrote the manifest; `cargo-sources.json` is what the owner
+      adds to the Flathub repository with the manifest's new `tag` and `commit`. **The submission and every update
+      are the owner's hand** (Flathub's AI policy; nothing here opens a pull request on Flathub).
 - [ ] **The click, and what follows** (RFC-091 §4). After the tag, `release.yml` runs `verify`,
       `package`, `linux` and `windows-checks`, and then **waits at `approve`** for the owner's click,
       which GitHub records with the name and the time: that is the authorisation of this release

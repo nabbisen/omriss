@@ -20,6 +20,15 @@
 # release). A dry run of anything else, a branch above all, is as before. The workflow passes the
 # ref it was asked about as RELEASE_REF.
 #
+# And the third (RFC-074 §20.1.2), about the screenshots the store listing shows:
+#
+#   scripts/release-facts.sh pin       X.Y.Z   every `<image>` of the metainfo names THIS release, not a branch:
+#                                              https://raw.githubusercontent.com/nabbisen/omriss/X.Y.Z/docs/assets/FILE,
+#                                              and FILE is in the tree being checked (the tag's). A listing then never
+#                                              shows a newer interface than the one it installs. Like the metainfo's
+#                                              `<release>`, it is set in the tag commit: a real run refuses without it, a dry
+#                                              run of a branch says what is not pinned yet, in a notice.
+#
 # And one fact about a package, the same in a dry run and a real one (RFC-089 §9.1):
 #
 #   scripts/release-facts.sh package DIR       DIR, the folder about to be packed (the tarball's,
@@ -44,7 +53,7 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 
-what=${1:?changelog, metainfo, package or toolchain}
+what=${1:?changelog, metainfo, pin, package or toolchain}
 version=${2:-}
 [ -n "$version" ] || { echo "release-facts: $what needs its argument: X.Y.Z, the folder, or the rustc --version to match (an empty one is never a match)" >&2; exit 2; }
 # Resolve the folder before leaving the caller's directory.
@@ -84,6 +93,34 @@ case "$what" in
       exit 1
     fi
     ;;
+  pin)
+    prefix="https://raw.githubusercontent.com/nabbisen/omriss/$version/docs/assets/"
+    problems=()
+    images=()
+    while IFS= read -r url; do images+=("${url%$'\r'}"); done < <(sed -n 's|.*<image[^>]*>\([^<]*\)</image>.*|\1|p' "$metainfo")
+    [ "${#images[@]}" -gt 0 ] || problems+=("$metainfo has no <image>")
+    for url in ${images[@]+"${images[@]}"}; do
+      case "$url" in
+        "$prefix"*)
+          file=${url#"$prefix"}
+          # A file name, and nothing that leaves docs/assets or adds a query.
+          if [[ ! "$file" =~ ^[A-Za-z0-9._-]+$ || "$file" == .* ]]; then
+            problems+=("$url: '$file' is not a file name in docs/assets")
+          elif ! git cat-file -e "HEAD:docs/assets/$file" 2>/dev/null; then
+            problems+=("$url: docs/assets/$file is not in this tree")
+          fi ;;
+        *) problems+=("$url does not name release $version (expected $prefix<file>)") ;;
+      esac
+    done
+    [ "${#problems[@]}" -gt 0 ] || exit 0
+    if [ "$dry" = true ]; then
+      for p in "${problems[@]}"; do echo "::notice::dry run: $p; the screenshots are pinned to the tag in the tag commit"; done
+    else
+      for p in "${problems[@]}"; do echo "release-facts: $p" >&2; done
+      echo "release-facts: pin the <image> URLs of $metainfo to $version when the CHANGELOG heading gets its date" >&2
+      exit 1
+    fi
+    ;;
   package)
     missing=0
     for file in LICENSE THIRD-PARTY-LICENSES.md; do
@@ -114,5 +151,5 @@ case "$what" in
     fi
     echo "release-facts: built with the toolchain that was checked: $have"
     ;;
-  *) echo "usage: release-facts.sh changelog|metainfo X.Y.Z, package DIR, or toolchain 'rustc --version'" >&2; exit 2 ;;
+  *) echo "usage: release-facts.sh changelog|metainfo|pin X.Y.Z, package DIR, or toolchain 'rustc --version'" >&2; exit 2 ;;
 esac

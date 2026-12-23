@@ -137,6 +137,44 @@ RELEASE_DRY_RUN=true METAINFO_FILE=$tmp/metainfo-before.xml bash $F metainfo 0.1
   && ok "the dry run says what it skipped" || fail "the dry run says nothing"
 expect "dry run, with the entry: passes" pass METAINFO_FILE=$tmp/metainfo-after.xml RELEASE_DRY_RUN=true -- bash $F metainfo 0.18.0
 
+echo "-- the screenshots are pinned to the release (RFC-074 §20.1.2)"
+# A repository with the files in docs/assets, a commit tagged 0.19.0 and a later one.
+p=$tmp/pin
+git init -q "$p"
+mkdir -p "$p/docs/assets/sub"; printf x > "$p/docs/assets/screenshot-01.png"; printf y > "$p/docs/assets/screenshot-02.png"; printf z > "$p/docs/assets/sub/shot.png"
+GIT_DIR=$p/.git GIT_WORK_TREE=$p git add docs
+GIT_DIR=$p/.git GIT_WORK_TREE=$p GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid git commit -q -m tagged
+GIT_DIR=$p/.git git update-ref refs/tags/0.19.0 HEAD
+P="GIT_DIR=$p/.git"
+U=https://raw.githubusercontent.com/nabbisen/omriss
+img() { printf '<component><screenshots>\n'; for u in "$@"; do printf '<screenshot><image>%s</image></screenshot>\n' "$u"; done; printf '</screenshots></component>\n'; }
+img $U/0.19.0/docs/assets/screenshot-01.png $U/0.19.0/docs/assets/screenshot-02.png > "$tmp/pin-ok.xml"
+img $U/main/docs/assets/screenshot-01.png $U/0.19.0/docs/assets/screenshot-02.png > "$tmp/pin-one-main.xml"
+img $U/0.18.1/docs/assets/screenshot-01.png > "$tmp/pin-other-tag.xml"
+img $U/0.19.0/docs/assets/screenshot-09.png > "$tmp/pin-missing.xml"
+img $U/0.19.0/docs/assets/sub/shot.png > "$tmp/pin-sub.xml"
+img $U/0.19.0/docs/assets/../screenshot-01.png > "$tmp/pin-dots.xml"
+img "$U/0.19.0/docs/assets/screenshot-01.png?raw=1" > "$tmp/pin-query.xml"
+img https://example.invalid/0.19.0/docs/assets/screenshot-01.png > "$tmp/pin-elsewhere.xml"
+printf '<component><screenshots></screenshots></component>\n' > "$tmp/pin-none.xml"
+expect "real run, every image pinned and in the tree: passes" pass $P METAINFO_FILE=$tmp/pin-ok.xml -- bash $F pin 0.19.0
+expect "real run, one image still on main: refused" fail $P METAINFO_FILE=$tmp/pin-one-main.xml -- bash $F pin 0.19.0
+expect "real run, an image of another release: refused" fail $P METAINFO_FILE=$tmp/pin-other-tag.xml -- bash $F pin 0.19.0
+expect "real run, a pinned image whose file is not in the tree: refused" fail $P METAINFO_FILE=$tmp/pin-missing.xml -- bash $F pin 0.19.0
+expect "real run, a file in a subfolder of docs/assets (it exists, but the listing's are flat files): refused" fail $P METAINFO_FILE=$tmp/pin-sub.xml -- bash $F pin 0.19.0
+expect "real run, a path that leaves docs/assets: refused" fail $P METAINFO_FILE=$tmp/pin-dots.xml -- bash $F pin 0.19.0
+expect "real run, a query on the file name: refused" fail $P METAINFO_FILE=$tmp/pin-query.xml -- bash $F pin 0.19.0
+expect "real run, another host: refused" fail $P METAINFO_FILE=$tmp/pin-elsewhere.xml -- bash $F pin 0.19.0
+expect "real run, no image at all: refused" fail $P METAINFO_FILE=$tmp/pin-none.xml -- bash $F pin 0.19.0
+expect "real run asks for ITS version, not another" fail $P METAINFO_FILE=$tmp/pin-ok.xml -- bash $F pin 0.20.0
+expect "dry run of a branch, an image on main: passes, as a notice" pass $P RELEASE_DRY_RUN=true RELEASE_REF=main METAINFO_FILE=$tmp/pin-one-main.xml -- bash $F pin 0.19.0
+RELEASE_DRY_RUN=true RELEASE_REF=main GIT_DIR=$p/.git METAINFO_FILE=$tmp/pin-one-main.xml bash $F pin 0.19.0 2>&1 | grep -q '^::notice::dry run: .*/main/docs/assets/screenshot-01.png' \
+  && ok "the dry run names the image that is not pinned yet" || fail "the dry run does not say which image"
+expect "dry run of the released tag, an image on main: refused, as a real run does" fail $P RELEASE_DRY_RUN=true RELEASE_REF=0.19.0 METAINFO_FILE=$tmp/pin-one-main.xml -- bash $F pin 0.19.0
+expect "dry run of the released tag, pinned: passes" pass $P RELEASE_DRY_RUN=true RELEASE_REF=0.19.0 METAINFO_FILE=$tmp/pin-ok.xml -- bash $F pin 0.19.0
+printf '<component><screenshots>\r\n<screenshot><image>%s</image></screenshot>\r\n</screenshots></component>\r\n' "$U/0.19.0/docs/assets/screenshot-01.png" > "$tmp/pin-crlf.xml"
+expect "a MetaInfo with CRLF line ends: still passes" pass $P METAINFO_FILE=$tmp/pin-crlf.xml -- bash $F pin 0.19.0
+
 echo "-- the licence files in a package (RFC-089 §9.1)"
 std_notices="$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
 packed() { rm -rf "$tmp/pkg"; mkdir "$tmp/pkg"; cp LICENSE THIRD-PARTY-LICENSES.md "$std_notices" "$tmp/pkg/"; }
@@ -226,8 +264,38 @@ grep -q 'install -m644 LICENSE THIRD-PARTY-LICENSES.md "$std_notices"' scripts/b
 
 echo "-- the tarball script uses it, and the workflow passes the input"
 grep -q 'scripts/release-facts.sh metainfo' scripts/build-linux-tarball.sh && ok "build-linux-tarball.sh checks the metainfo through release-facts.sh" || fail "build-linux-tarball.sh has its own check"
+grep -q 'release-facts.sh pin' .github/workflows/release.yml && ok "verify checks the screenshots' pin through release-facts.sh" || fail "verify does not check the pin"
 grep -q 'release-facts.sh changelog' .github/workflows/release.yml && ok "verify checks the CHANGELOG through release-facts.sh" || fail "verify has its own check"
 [ "$(grep -c 'RELEASE_DRY_RUN: \${{ github.event.inputs.dry_run }}' .github/workflows/release.yml)" = 2 ] && ok "verify and the Linux job both pass the dry-run input" || fail "RELEASE_DRY_RUN is not passed to both jobs"
+
+echo "-- the Flathub evidence (RFC-074 §19.3, §20): a job that runs on every run and holds nothing back"
+python3 -I - "$WORKFLOW" <<'WIRING'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read().replace("\r\n", "\n")
+text = re.sub(r"^\s*#.*\n", "", text, flags=re.M)
+jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
+problems = []
+job = jobs.get("flathub-evidence")
+if job is None:
+    problems.append("there is no flathub-evidence job")
+else:
+    if not re.search(r"^    needs: verify$", job, re.M): problems.append("it does not wait for verify alone")
+    if not re.search(r"^    continue-on-error: true$", job, re.M): problems.append("it can turn the run red")
+    if re.search(r"^    if:", job, re.M): problems.append("it has a condition: a dry run would skip it")
+    if "scripts/flatpak-evidence.sh" not in job: problems.append("it does not run the script")
+    if not re.search(r"^        if: always\(\)\n        uses: actions/upload-artifact@", job, re.M): problems.append("it does not publish its result when it fails")
+    if not re.search(r"^          name: flathub-evidence$", job, re.M): problems.append("its artifact has another name")
+    if not re.search(r"^          fetch-depth: 0$", job, re.M): problems.append("its checkout has no history")
+    if re.search(r"secrets\.|environment:|id-token", job): problems.append("it holds a credential or an environment")
+for name, body in jobs.items():
+    m = re.search(r"^    needs: \[?([^\]\n]*)\]?$", body, re.M)
+    if m and "flathub-evidence" in [n.strip() for n in m.group(1).split(",")]:
+        problems.append(f"{name} waits for the evidence: it would hold the release")
+print("\n".join(problems))
+sys.exit(1 if problems else 0)
+WIRING
+[ $? -eq 0 ] && ok "release.yml: the Flathub evidence runs on every run and no job waits for it" || fail "the Flathub evidence is not wired (above)"
+grep -q 'flatpak-evidence.sh' scripts/flatpak-evidence.sh && grep -qF 'Manifest-by' scripts/flatpak-evidence.sh && ok "the evidence script says who wrote the manifest" || fail "the evidence script does not say whose the manifest is"
 
 echo "-- publishing after one click (RFC-091 §4): the wiring of release.yml"
 cat > "$tmp/wiring-publishing.py" <<'WIRING'
