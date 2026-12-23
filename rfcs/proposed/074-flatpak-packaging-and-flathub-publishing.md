@@ -811,3 +811,62 @@ secure, robust, sophisticated, and a UI that never misleads. Three parts are mad
    - the `aarch64` measurement;
    - the three screenshots.
 4. **The owner submits**, once G1–G5 hold on the owner's manifest.
+
+## 21. G5's cause found; the fix decided (2026-12-23)
+
+**Accepted:** `850a614` and `32dbb8f`. They are measurement scripts, and each run is compared with its
+expectation. The report is `.git-exclude/review-request/074-pr2b/README.md`. It has 15 rows, with two
+controls first.
+
+### 21.1 The cause
+
+- **Not the harness:** Mousepad (GTK 3) and Epiphany (WebKitGTK 6) show full trees in the same session.
+- **Not omriss's code:** a bare GTK 3 + WebKitGTK 4.1 window shows the same empty tree inside the sandbox.
+- **What happens:** WebKitGTK 4.1 starts its web process inside the application's own sandbox, unless the
+  program opts in to WebKit's sandbox. That process asks the accessibility bus for a name, and Flatpak's
+  proxy refuses it. The page never joins the tree.
+- **Why a manifest can't grant it:** `--a11y-own-name` grants the name only on the command line. In
+  `finish-args` it is written to the metadata and not turned into a rule (Flatpak 1.16 and 1.18,
+  measured).
+
+### 21.2 The fix: both parts, nothing else
+
+1. **The manifest: `--env=WEBKIT_FORCE_SANDBOX=1`.**
+   - WebKit then starts its web process through Flatpak's portal, in a sandbox of its own. That is
+     WebKit's design for a Flatpak, and what WebKitGTK 6 always does.
+   - **No new permission is needed.**
+   - **It is stricter, not looser:** web content no longer runs with even the application's four
+     permissions.
+   - Its reason goes in a comment, like `GIO_USE_PROXY_RESOLVER`'s. It is a WebKit variable, so a runtime
+     update could change it. G5 then turns red, which guards it by construction.
+2. **The code: the application's ID, on Linux.**
+   - Before the event loop is built, `main` creates a `gio::Application` with the ID
+     `io.github.nabbisen.omriss` and `ApplicationFlags::NON_UNIQUE`, and makes it the default. WebKit
+     names its sandbox from the default application's ID, and the portal accepts only the Flatpak ID.
+     Without it, the web process aborts (row 11).
+   - **Through `gio`'s safe API.** `gio` 0.18 is already in the lock file through `tao`, so there is no
+     new crate, no `unsafe` and no `extern`. The dependency is Linux-only.
+   - **It lives as long as the process.** `g_application_set_default` takes no reference, so `main` keeps
+     the object alive across the launch.
+   - **It is never registered.** It does not touch D-Bus, and nothing makes the process unique.
+   - **Linux always, not only in the Flatpak:** the application has one identity everywhere, and the same
+     code runs on both paths. The native GUI suite proves it.
+
+### 21.3 Refused
+
+- **tao's `with_app_id`:** it makes the application unique. A second launch then passes its file to the
+  first instance, which **panics and loses an unsaved document**, as measured.
+- **`g_set_prgname`:** it changes the window's class and the accessible name, and it was not run with the
+  sandbox.
+- **`--a11y-own-name`:** see §21.1.
+
+### 21.4 §5 in words
+
+Inside the Flatpak, the page is drawn by a web process that WebKit starts in a **sandbox within the
+sandbox**, through the Flatpak portal. On Windows, macOS and native Linux nothing changes: the variable is
+the manifest's alone.
+
+### 21.5 The owner's manifest
+
+It carries the same line, written by the owner from §21.2.1's words. Until the owner's manifest replaces
+the current one, the current one carries it too. It is not submitted, and CI then proves G5 on `main` now.

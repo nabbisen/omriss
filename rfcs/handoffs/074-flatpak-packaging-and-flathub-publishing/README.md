@@ -68,3 +68,27 @@ Read RFC-074 §19 and §20 first. **Never write or edit a Flathub manifest for s
 any text of the Flathub submission.** The current manifest may change in PR 2b only to test a cause.
 Then follow §20.2: PR 2b, then (after the owner's manifest) PR 3.
 Report: `.git-exclude/review-request/074-pr2b/README.md`.
+
+## PR 2c: G5's fix (2026-12-23; does not hold the tag)
+
+Do RFC-074 §21.2. Each item below is proven as stated.
+
+1. **The code** (§21.2.2):
+   - `gio::Application`, `NON_UNIQUE`, set as the default, alive for the whole process;
+   - Linux-only;
+   - `gio` at the locked 0.18 version, with **no new crate in `Cargo.lock`**;
+   - the ID in one constant, with a test that it equals the MetaInfo's `<id>` and the desktop file's name.
+2. **The current manifest gets `--env=WEBKIT_FORCE_SANDBOX=1`**, with its reason in a comment.
+   - `check-flatpak.sh` and its self-test now expect exactly these two variables.
+   - `flatpak.yml` sets `OMRISS_FLATPAK_A11Y: holds`.
+3. **A level-2 GUI script, `second-launch`.** While omriss runs with a document, start omriss with another
+   file. Both windows stay, and the first window's tree is intact. Red proof: tao's `with_app_id` in a
+   scratch build makes it fail.
+4. **Red proofs on CI** (`flatpak.yml` on a `wip/` branch):
+   - without the code: G5 fails;
+   - without the variable: G5 fails;
+   - both present: every RESULT passes.
+5. **The rest:** the whole native GUI suite, `check-layout.sh`, the workspace tests, a CRLF clone, the
+   licence notices and the deny policy.
+
+Report: `.git-exclude/review-request/074-pr2c/README.md`.
