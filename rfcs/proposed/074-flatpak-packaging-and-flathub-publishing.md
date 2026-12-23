@@ -870,3 +870,26 @@ the manifest's alone.
 
 It carries the same line, written by the owner from §21.2.1's words. Until the owner's manifest replaces
 the current one, the current one carries it too. It is not submitted, and CI then proves G5 on `main` now.
+
+## 22. PR 2c accepted: G5 holds (2026-12-23)
+
+**Accepted:** `2430122`.
+
+**G5 holds in CI:** the sandbox's tree has the native tree's 30 nodes. **G1–G5 all hold**, so Flathub now
+waits only for the owner's manifest.
+
+**The proof:**
+- Each half is red without the other:
+  - with the variable but not the code, every case fails, because the web process aborts;
+  - with the code but not the variable, G5 fails.
+- `regress-second-launch.sh` fails on the refused `with_app_id`, naming the panic. On this build it
+  passes: a second launch leaves the first window, its tree and its unsaved text intact, and the text
+  then saves.
+- Five mutants of `identity.rs` are caught. One, `set_default` removed, was missed at first, because GLib
+  makes a process's first application its default. The test now creates one first, as `tao` would.
+
+**What lands now, and when:**
+- **PR 3 starts now**, as §20.2 describes, except the trailer check. That check comes in **PR 3b, which
+  lands in the same push as the owner's manifest**: the current manifest has no trailer, so the check
+  would be red on it.
+- **The pin check is in PR 3.** If PR 3 lands before 0.19.0's tag, it checks 0.19.0's tag commit too.

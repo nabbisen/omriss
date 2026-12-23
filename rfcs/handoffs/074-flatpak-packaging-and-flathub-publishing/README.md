@@ -92,3 +92,22 @@ Do RFC-074 §21.2. Each item below is proven as stated.
    licence notices and the deny policy.
 
 Report: `.git-exclude/review-request/074-pr2c/README.md`.
+
+## PR 3 (2026-12-23; does not hold the tag)
+
+PR 2c is accepted (RFC-074 §22). Do PR 3 as RFC-074 §17 (the three screenshots), §19.3 and §20.1 say, except
+the trailer check:
+- **the evidence job**, on the release run and on dry runs. It never blocks the release, and it uses the
+  manifest at its path, whoever wrote it;
+- **`appstreamcli validate --strict`** in CI;
+- **the pin check** in `release.yml`'s `verify`, a notice on a branch's dry run;
+- **the `aarch64` measurement:** G1–G5 on an `aarch64` runner. Report the result; `flathub.json` is the
+  owner's;
+- **the three screenshots.**
+
+**PR 3b, separately:** the trailer check (§20.1.1), ready to land in the same push as the owner's
+manifest. Leave it uncommitted in a branch, or as a patch, and name it in the report.
+
+**Never write or edit the Flathub manifest, `flathub.json`, or any submission text.**
+
+Report: `.git-exclude/review-request/074-pr3/README.md`.
