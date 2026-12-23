@@ -424,3 +424,21 @@ job. When it lands, the reason in `deny.toml` names it.
 **Not in the advisory, and recorded:** `tao`'s X11 device-event thread (`platform_impl/linux/device.rs`) also
 calls `XOpenDisplay` without a check. It runs only on X11, where GTK has already opened the display. It is
 the same class of fault, it goes with the same update, and it is not newly introduced.
+
+### 10.1 The guard accepted; one more reach (2026-12-23)
+
+**Accepted:** `9fc44ab`.
+- `scripts/check-display-handle.sh` runs in CI's lint job, with a self-test of 21 cases.
+- Each of its nine patterns is caught when removed.
+- It passes on today's tree.
+
+**Not yet covered: a `Cargo.lock` change.** The ignore's reason also rests on `dioxus-desktop` 0.7.9 never
+asking `tao` for a handle. That crate holds the `tao` window, and a bump to 0.7.10 or later would change it
+unseen.
+
+So the guard also reads, with the same patterns as calls, the locked source of **every crate that depends
+on `tao` directly**. Today that is `dioxus-desktop`. It finds them through `cargo metadata --locked`, never
+by a list typed by hand.
+- If that source cannot be found (an offline machine with no registry), the guard fails, with that reason.
+- Red proof: the guard pointed at a copy of the locked `dioxus-desktop` with one call added.
+- It goes with the ignore, when `dioxus-desktop` 0.8 lands.

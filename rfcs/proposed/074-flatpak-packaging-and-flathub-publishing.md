@@ -948,3 +948,58 @@ Then the architect decides, from these:
 - `--require-version`, which refuses to install where the tree would be empty, while the tarball still
   serves those users;
 - or words that say so where a screen reader user will hear them.
+
+## 24. PR 3c accepted; Flatpak 1.16 or later is required (2026-12-23)
+
+**Accepted:** `8c8f774`.
+- **Screenshot 02 was looked at:** no line is cut at either edge, and the caption says what the picture
+  shows.
+- **The two-architecture plan** is held by CI's lint, with 11 mutations caught. Its first tag run is the
+  one proof left; `RELEASE_CHECKLIST.md` has the item.
+- **The measurements.**
+
+### 24.1 The facts
+
+- **Flatpak 1.14 cannot grant the web process its accessibility name in any way.** Its portal (API 6) has no
+  `sandbox-a11y-own-names`. `flatpak run` has no `--a11y-own-name`. WebKit sends the option anyway, and 1.14
+  ignores it.
+- Flatpak's NEWS says both arrived in **1.15.11**, so **1.16.0 is the first stable release that has them**.
+  The measurements are 1.14.6 (fails) and 1.16.6 (holds); 1.16.0 to 1.16.5 were not run.
+- **No remedy holds on both versions.** The grant is Flatpak's to give, and the application cannot give it to
+  itself.
+- **Ubuntu 24.04 LTS is the only distribution read that ships Flatpak below 1.16** (1.14.6). Debian 12's
+  security suite carries 1.16.6.
+
+### 24.2 Decided: `--require-version=1.16.0`
+
+Of §23.3's three ways:
+- **Words alone are refused.** They would ship a window known to be empty to a screen reader user, and
+  explain it afterward. That is a promise broken first and apologized for second.
+- **`--require-version` keeps every promise.**
+  - Where omriss installs, its page reaches a screen reader.
+  - Where it cannot, Flatpak refuses before anything is installed and says why ("needs a later flatpak
+    version", measured on 1.14.6).
+  - Nothing is left half-working, and the line is Flatpak's own mechanism for this.
+  - Those users keep the Linux download.
+- **1.16.0, not 1.16.6:** the requirement follows the version that has the feature, by Flatpak's own record.
+  It does not raise the floor for bug fixes we have not seen.
+
+**And words beside it:** the installation documentation says the Flatpak needs Flatpak 1.16 or later, and
+that on Ubuntu 24.04 the Linux download from the GitHub Release is the way. Someone who meets the refusal
+then finds the answer.
+
+**The cost, said plainly:** an Ubuntu 24.04 user whose Flatpak is 1.14 cannot install omriss from Flathub. A
+newer Flatpak or the download serves them.
+
+### 24.3 What changes
+
+- **In the current manifest** (§21.5: it carries what the owner's will carry, so CI proves it on `main` now):
+  `--require-version=1.16.0`, with its reason in a comment.
+- **`check-flatpak.sh`** pins it:
+  - the line in `finish-args`, exactly;
+  - `required-flatpak=1.16.0` in the built metadata's `[Application]`;
+  - a self-test case for each, missing or with another value.
+- **The owner's manifest** carries the same line, written by the owner from these words.
+- **The documentation** as above, in English and Japanese.
+
+**With this, §23.3 no longer holds the submission.** It waits only for the owner's manifest.

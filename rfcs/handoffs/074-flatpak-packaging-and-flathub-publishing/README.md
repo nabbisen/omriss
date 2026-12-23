@@ -124,3 +124,17 @@ Do RFC-074 §23:
 
 PR 3b stays held. Never write or edit the Flathub manifest, `flathub.json`, or submission text.
 Report: `.git-exclude/review-request/074-pr3c/README.md`.
+
+## PR 3d: Flatpak 1.16 or later (2026-12-23; does not hold the tag)
+
+Do RFC-074 §24.3:
+- `--require-version=1.16.0` in the current manifest, with its reason;
+- `check-flatpak.sh` and its self-test;
+- the installation documentation, in English and Japanese.
+
+**Red proof:** the line removed fails the check. On the 24.04 runner the install is refused, as measured.
+
+Also do RFC-089 §10.1, the guard's reach into `tao`'s direct dependents. **That one is before the tag.**
+
+PR 3b stays held. Never write or edit the Flathub manifest, `flathub.json`, or submission text.
+Report: `.git-exclude/review-request/074-pr3d/README.md`, with RFC-089 §10.1 in it.
