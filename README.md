@@ -103,6 +103,30 @@ constraints.
 > `sha256sum -c omriss-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz.sha256` in the
 > folder you downloaded both files to.
 
+### Installing on Linux / Linux へのインストール
+
+**English**
+
+- **The Linux download** is a tarball on each GitHub Release, with its `.sha256`. It runs on any distribution that has the
+  system packages listed in [PLATFORMS.md](PLATFORMS.md).
+- **The Flatpak (Flathub) is planned and not published yet. It needs Flatpak 1.16 or later.** In the Flatpak's sandbox the
+  page is drawn by a web process, and a screen reader reaches that process only through a feature that Flatpak added
+  in 1.16. On an older Flatpak the window would look right and be empty to a screen reader, so the package refuses to
+  install there: Flatpak says *needs a later flatpak version*, and nothing is installed.
+- **Ubuntu 24.04 LTS ships Flatpak 1.14**, so omriss cannot be installed there from the system's Flatpak. Use the Linux
+  download, or a newer Flatpak. `flatpak --version` shows yours.
+
+**日本語**
+
+- **Linux 用ダウンロード**は、GitHub の各リリースにある tar.gz（`.sha256` 付き）です。[PLATFORMS.md](PLATFORMS.md) に挙げた
+  システムパッケージが入っているディストリビューションなら、どれでも使えます。
+- **Flatpak（Flathub）は公開準備中で、まだ公開していません。Flatpak 1.16 以降が必要です。** Flatpak のサンドボックスの中では、
+  画面は Web プロセスが描画し、スクリーンリーダーがそのプロセスに届くのは、Flatpak 1.16 で加わった仕組みを通したときだけです。
+  それより古い Flatpak では、見た目は正しくてもスクリーンリーダーには空のウィンドウになってしまうため、パッケージはインストールを
+  お断りします。Flatpak は *needs a later flatpak version* と表示し、何もインストールされません。
+- **Ubuntu 24.04 LTS の Flatpak は 1.14 です**。このため、システムの Flatpak では omriss をインストールできません。
+  Linux 用ダウンロードを使うか、より新しい Flatpak を入れてください。お使いの版は `flatpak --version` で分かります。
+
 ## Documentation
 
 ```sh

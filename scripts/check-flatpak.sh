@@ -51,7 +51,9 @@ for line in open(sys.argv[1], encoding="utf-8"):
 print("\n".join(sorted(items)))
 PY
 }
-want_permissions=$'--device=dri\n--env=GIO_USE_PROXY_RESOLVER=dummy\n--env=WEBKIT_FORCE_SANDBOX=1\n--share=ipc\n--socket=fallback-x11\n--socket=wayland'
+# `--require-version=1.16.0` is not a permission but is in the list on purpose: finish-args hold exactly these lines, and the version is one of
+# them (RFC-074 §24.3). A missing line, or another version, is a different list.
+want_permissions=$'--device=dri\n--env=GIO_USE_PROXY_RESOLVER=dummy\n--env=WEBKIT_FORCE_SANDBOX=1\n--require-version=1.16.0\n--share=ipc\n--socket=fallback-x11\n--socket=wayland'
 check_permissions() { # MANIFEST
   local got; got=$(permissions_of "$1")
   [ "$got" = "$want_permissions" ]
@@ -82,12 +84,16 @@ for section in c.sections():
         bad.append("talks to a bus name (%s)" % section)
 # The two environment variables of the manifest, and no other: GIO is told there is no proxy to ask the portal for (RFC-074 PR 2, G1);
 # WebKit is told to start its web process in a sandbox of its own, which the accessible tree needs (RFC-074 §21.2.1, G5).
+# The requirement of Flatpak 1.16.0, as flatpak-builder wrote it into the metadata (RFC-074 §24.3): what makes Flatpak refuse an installation
+# where its portal cannot grant the web process its accessibility name (1.14: "needs a later flatpak version").
+if values("Application").get("required-flatpak") != ["1.16.0"]:
+    bad.append("[Application] required-flatpak is %s, not 1.16.0" % values("Application").get("required-flatpak"))
 if values("Environment") != {"GIO_USE_PROXY_RESOLVER": ["dummy"], "WEBKIT_FORCE_SANDBOX": ["1"]}:
     bad.append("[Environment] is %s, not GIO_USE_PROXY_RESOLVER=dummy and WEBKIT_FORCE_SANDBOX=1" % values("Environment"))
 if bad:
     print("check-flatpak: FAIL the build: " + "; ".join(bad), file=sys.stderr)
     sys.exit(1)
-print("check-flatpak: the build's [Context] is the four permissions and nothing else, and it talks to no bus name")
+print("check-flatpak: the build's [Context] is the four permissions and nothing else, it talks to no bus name, and it requires Flatpak 1.16.0")
 PY
 }
 
@@ -126,9 +132,14 @@ if [ "$selftest" = 1 ]; then
     if "$@" >/dev/null 2>&1; then got=pass; else got=fail; fi
     [ "$got" = "$want" ] && say "self-test ok: $name ($got)" || bad "self-test: $name should $want and it did $got"
   }
-  manifest_with() { printf 'app-id: x\nfinish-args:\n  - --socket=wayland        # a reason\n  - --socket=fallback-x11\n  - --share=ipc\n  - --device=dri\n  - --env=GIO_USE_PROXY_RESOLVER=dummy\n  - --env=WEBKIT_FORCE_SANDBOX=1\n%s\nmodules: []\n' "$1" > "$t/m.yaml"; }
+  manifest_with() { printf 'app-id: x\nfinish-args:\n  - --socket=wayland        # a reason\n  - --socket=fallback-x11\n  - --share=ipc\n  - --device=dri\n  - --env=GIO_USE_PROXY_RESOLVER=dummy\n  - --env=WEBKIT_FORCE_SANDBOX=1\n  - --require-version=1.16.0\n%s\nmodules: []\n' "$1" > "$t/m.yaml"; }
   manifest_with ''; expect pass "the four permissions and the two variables as written" check_permissions "$t/m.yaml"
   manifest_with '  - --env=LD_PRELOAD=/x.so'; expect fail "another environment variable" check_permissions "$t/m.yaml"
+  manifest_with ''; sed 's/^  - --require-version=1.16.0$//' "$t/m.yaml" > "$t/m3.yaml"
+  expect fail "the Flatpak requirement missing" check_permissions "$t/m3.yaml"
+  sed 's/--require-version=1.16.0/--require-version=1.14.0/' "$t/m.yaml" > "$t/m3.yaml"; expect fail "the requirement lowered to 1.14.0" check_permissions "$t/m3.yaml"
+  sed 's/--require-version=1.16.0/--require-version=1.16.6/' "$t/m.yaml" > "$t/m3.yaml"; expect fail "the requirement raised to 1.16.6 (it follows the feature, not the fixes)" check_permissions "$t/m3.yaml"
+  sed 's/^  - --require-version=1.16.0$/&\n  - --require-version=1.14.0/' "$t/m.yaml" > "$t/m3.yaml"; expect fail "the requirement twice, once lower" check_permissions "$t/m3.yaml"
   sed 's/^  - --env=WEBKIT_FORCE_SANDBOX=1$//' "$t/m.yaml" > "$t/m2.yaml"; expect fail "the WebKit variable missing" check_permissions "$t/m2.yaml"
   manifest_with '  - --env=WEBKIT_FORCE_SANDBOX=0'; expect fail "the WebKit variable twice, once off" check_permissions "$t/m.yaml"
   manifest_with "  - '--socket=session-bus'"; expect fail "a quoted socket=session-bus" check_permissions "$t/m.yaml"
@@ -136,7 +147,7 @@ if [ "$selftest" = 1 ]; then
   manifest_with '  - --socket=pulseaudio'; expect fail "socket=pulseaudio" check_permissions "$t/m.yaml"
   manifest_with '  - --share=network'; expect fail "share=network" check_permissions "$t/m.yaml"
   manifest_with '  - --talk-name=org.freedesktop.Notifications'; expect fail "a talk-name" check_permissions "$t/m.yaml"
-  meta() { printf '[Application]\nname=x\n\n[Context]\nshared=ipc;\nsockets=fallback-x11;wayland;\ndevices=dri;\n\n[Environment]\nGIO_USE_PROXY_RESOLVER=dummy\nWEBKIT_FORCE_SANDBOX=1\n%s\n' "$1" > "$t/metadata"; }
+  meta() { printf '[Application]\nname=x\nrequired-flatpak=1.16.0\n\n[Context]\nshared=ipc;\nsockets=fallback-x11;wayland;\ndevices=dri;\n\n[Environment]\nGIO_USE_PROXY_RESOLVER=dummy\nWEBKIT_FORCE_SANDBOX=1\n%s\n' "$1" > "$t/metadata"; }
   meta ''; expect pass "the metadata of the four" check_metadata "$t/metadata"
   meta 'filesystems=home;'; expect fail "filesystems=home" check_metadata "$t/metadata"
   meta 'persistent=.x;'; expect fail "a persistent folder" check_metadata "$t/metadata"
@@ -150,6 +161,9 @@ if [ "$selftest" = 1 ]; then
   meta ''; sed -i '/^GIO_USE/d' "$t/metadata"; expect fail "the environment variable missing" check_metadata "$t/metadata"
   meta ''; sed -i '/^WEBKIT_FORCE_SANDBOX/d' "$t/metadata"; expect fail "the WebKit variable missing" check_metadata "$t/metadata"
   meta ''; sed -i 's/^WEBKIT_FORCE_SANDBOX=1/WEBKIT_FORCE_SANDBOX=0/' "$t/metadata"; expect fail "the WebKit variable off" check_metadata "$t/metadata"
+  meta ''; sed -i '/^required-flatpak=/d' "$t/metadata"; expect fail "the built metadata without required-flatpak" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^required-flatpak=.*/required-flatpak=1.14.0/' "$t/metadata"; expect fail "required-flatpak=1.14.0 in the built metadata" check_metadata "$t/metadata"
+  meta ''; sed -i 's/^required-flatpak=.*/required-flatpak=1.16.6/' "$t/metadata"; expect fail "required-flatpak=1.16.6 in the built metadata" check_metadata "$t/metadata"
   meta ''; sed -i 's/^sockets=.*/sockets=fallback-x11;wayland;x11;/' "$t/metadata"; expect pass "x11 beside fallback-x11 (older builders write it)" check_metadata "$t/metadata"
   meta ''; sed -i 's/^sockets=.*/sockets=wayland;x11;/' "$t/metadata"; expect fail "x11 in place of fallback-x11" check_metadata "$t/metadata"
   printf '[Desktop Entry]\nExec=omriss %%f\n' > "$t/d.desktop"; expect pass "Exec=omriss %f" check_exec "$t/d.desktop"

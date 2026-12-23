@@ -17,6 +17,14 @@ behavior.
 
 ---
 
+## Linux: the download, and the Flatpak
+
+The Linux download (a tarball on each GitHub Release) needs the system packages below. **The Flatpak, when it is published, needs
+Flatpak 1.16 or later** (its manifest says `--require-version=1.16.0`): older Flatpaks cannot give the web process its
+accessibility name, so Flatpak refuses to install it there rather than install a window that a screen reader cannot read.
+**Ubuntu 24.04 LTS ships Flatpak 1.14**: use the download there. The reasons and both languages are in the README,
+"Installing on Linux".
+
 ## Linux System Packages
 
 **These packages must be installed before running `cargo build` or `cargo run`.**

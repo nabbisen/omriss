@@ -27,6 +27,12 @@ finish-args:
   # starts it through the Flatpak portal, in a sandbox of its own (stricter, and what WebKitGTK 6 always does); it names that
   # sandbox from the application's ID, which `identity` gives. A WebKit variable: if a runtime update changes it, G5 turns red.
   - --env=WEBKIT_FORCE_SANDBOX=1
+  # Not a permission, a requirement (RFC-074 §24): Flatpak 1.16.0 or later. The web process's accessibility name is granted by the
+  # portal's `sandbox-a11y-own-names` option (API 7, Flatpak 1.15.11; 1.16.0 is the first stable release with it). Flatpak 1.14's
+  # portal ignores the option, so the page would never join the accessible tree: a window a screen reader cannot read
+  # (measured on 1.14.6, G5). Flatpak refuses the installation instead ("needs a later flatpak version"), and those users have
+  # the Linux download (Ubuntu 24.04 ships 1.14).
+  - --require-version=1.16.0
   # Absent on purpose: --share=network (RFC-074 §4.2, §15.3: no network; remote images say so in words),
   # --filesystem=* (the document portal covers every file omriss opens), --talk-name=* (portals need none).
 
