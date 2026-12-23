@@ -111,3 +111,16 @@ manifest. Leave it uncommitted in a branch, or as a patch, and name it in the re
 **Never write or edit the Flathub manifest, `flathub.json`, or any submission text.**
 
 Report: `.git-exclude/review-request/074-pr3/README.md`.
+
+## PR 3 accepted; then 3c (2026-12-23; does not hold the tag)
+
+Do RFC-074 §23:
+1. **§23.1: screenshot 02 again.** No line is cut at any edge; the edge falls between groups.
+2. **§23.2: `flatpak.yml` on both architectures for a tag** (`ubuntu-latest`, `ubuntu-26.04-arm`), and on
+   x86_64 alone otherwise. Red proof: on a tag, a matrix with one leg missing fails `check-workflows.sh`,
+   or a test of your choice.
+3. **§23.3: G5 on Flatpak 1.14.6.** Report items 1–4 as measured, with no fix in `main`. A fix tried on a
+   `wip/` branch is welcome.
+
+PR 3b stays held. Never write or edit the Flathub manifest, `flathub.json`, or submission text.
+Report: `.git-exclude/review-request/074-pr3c/README.md`.

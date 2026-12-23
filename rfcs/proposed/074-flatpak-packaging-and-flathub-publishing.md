@@ -893,3 +893,58 @@ waits only for the owner's manifest.
   lands in the same push as the owner's manifest**: the current manifest has no trailer, so the check
   would be red on it.
 - **The pin check is in PR 3.** If PR 3 lands before 0.19.0's tag, it checks 0.19.0's tag commit too.
+
+## 23. PR 3 accepted; aarch64 offered; G5 on Flatpak 1.14 is a question (2026-12-23)
+
+**Accepted:** `727c802`.
+- **The MetaInfo check:** `appstreamcli --strict`, and three screenshots in `docs/assets`.
+- **The pin check** in `verify`: notices on a branch's dry run, a refusal in a real run.
+- **The evidence job:**
+  - it never blocks, which a dry run proved: it failed and the run stayed green;
+  - it holds no credential;
+  - it runs with `contents: read`;
+  - its actions are pinned by commit.
+- **The online lint stays.** Flathub runs it. A branch that adds a screenshot is red on `flatpak.yml` until
+  the file is on `main`, and that is accepted.
+- **The architect reads `flathub-evidence`'s `result.md`** on every release and dry run, because a failed
+  job there leaves the run green (`RELEASE_CHECKLIST.md`, "The Flathub evidence").
+
+### 23.1 Screenshot 02 is taken again
+
+Its last line is cut at the window's edge, mid-sentence. A store picture that cuts a sentence looks like a
+fault, and it is the first thing a new user sees.
+- The dialog does not fit at 1080×720, and its scrollbar says so. So the picture is taken with the dialog
+  scrolled so that **no line is cut at any edge**.
+- The edge falls between two groups, and the dialog's heading stays in view if it can.
+- The focus ring stays: it is true.
+
+### 23.2 aarch64: offered, and proven at every release
+
+G1–G5 hold on `ubuntu-26.04-arm` with Flatpak 1.16.6, as on x86_64. **So Flathub builds both, its default,
+and no `flathub.json` is needed. The owner writes nothing for it.**
+
+Proof that is a week old does not stand for a release. So **`flatpak.yml` runs on both architectures for a
+tag** (`ubuntu-latest` and `ubuntu-26.04-arm`), and on x86_64 alone for a change to `packaging/**` and the
+rest. No arm job runs on every push.
+
+### 23.3 G5 fails on Flatpak 1.14.6, on both architectures
+
+Flatpak 1.14.6 fails G5 on Ubuntu 24.04, on x86_64 as well. That is not the architecture; it is the Flatpak
+version. **Ubuntu 24.04 LTS ships Flatpak 1.14.** A screen reader user there would get an empty window, with
+nothing to tell them why. That is the failure this RFC exists to prevent.
+
+**It holds the submission, as G5 did, until it is decided.** The owner's manifest is not written yet, so
+this costs nothing now.
+
+**PR 3c measures, on 1.14.6:**
+1. the proxy's log, with and without `WEBKIT_FORCE_SANDBOX=1`;
+2. what the portal's `Spawn` gets for the web process, and whether 1.14's portal has the accessibility
+   name option at all;
+3. whether any remedy holds on both 1.14 and 1.16, without a permission;
+4. the Flatpak versions shipped by Ubuntu 24.04 and 26.04, Debian 12 and 13, and current Fedora.
+
+Then the architect decides, from these:
+- a remedy for both versions;
+- `--require-version`, which refuses to install where the tree would be empty, while the tarball still
+  serves those users;
+- or words that say so where a screen reader user will hear them.
