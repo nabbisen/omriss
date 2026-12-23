@@ -393,3 +393,34 @@ The Japanese wording was read by the architect and kept.
 crates still build with Rust 1.88, and the notices were regenerated.
 omriss's own JSON reading does not use `serde_json`; Dioxus uses it for the
 messages between the page and the program.
+
+## 10. RUSTSEC-2026-0717: tao 0.34.8, ignored because nothing reaches it (2026-12-23)
+
+The advisory was published on 2026-12-23. The Dependencies workflow turned red on `fafd078` with no change of
+ours.
+
+**The finding:** on X11, `tao`'s functions that return a raw display handle call `XOpenDisplay` without
+checking for null. That is undefined behavior, and in practice a crash, when no display can be opened.
+
+**Where it stands:**
+- It is fixed in `tao` 0.37.2.
+- **`dioxus-desktop` 0.7.10, the newest 0.7, still requires `tao ^0.34`.** Only the 0.8 alphas move on.
+- omriss cannot update within semver, and does not take an alpha for a release.
+
+**Nothing in omriss reaches it.** The architect read, on 2026-12-23:
+- omriss's sources: no `set_parent`, `raw_display_handle`, `display_handle` or `HasDisplayHandle`;
+- `dioxus-desktop` 0.7.9: the web view is built with `build_gtk`, the menu with GTK, and the file dialogs
+  without a parent;
+- every locked crate that asks for a display handle: only `rfd` does, in `set_parent`, which nothing
+  calls.
+
+**Decided:** the advisory is ignored in `deny.toml`, with that reason. It goes with `dioxus-desktop` 0.8.
+
+**The reason must stay true by construction, not by a reading that ages.** The dev team adds a guard. It
+fails when omriss's sources call `set_parent` on an `rfd` dialog, or ask any window or event loop for a
+display or window handle. It goes with a self-test that shows each pattern caught, and runs in CI's lint
+job. When it lands, the reason in `deny.toml` names it.
+
+**Not in the advisory, and recorded:** `tao`'s X11 device-event thread (`platform_impl/linux/device.rs`) also
+calls `XOpenDisplay` without a check. It runs only on X11, where GTK has already opened the display. It is
+the same class of fault, it goes with the same update, and it is not newly introduced.
