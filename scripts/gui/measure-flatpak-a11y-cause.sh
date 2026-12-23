@@ -11,10 +11,16 @@
 #   4 omriss    omriss itself: the tree has no page (the gate G5).
 #   5 grant     omriss with `--a11y-own-name=org.webkit.app-<sha256 of /app/bin/omriss>.Sandboxed.*`: G5 holds.
 #
-# Why (the a11y bus's own log, `flatpak run --log-a11y-bus`): the web process asks the accessibility bus for a name,
-# `<name>.Sandboxed.WebProcess-<uuid>`, and Flatpak's proxy refuses it ("Filtering message due to arg0 ... required 3")
-# unless the application is allowed to own it (`--a11y-own-name`). WebKitGTK takes <name> from the program: the GApplication's
-# ID or the program name of GLib, and when it has neither a usable one, `org.webkit.app-<sha256 of the executable's path>`.
+# Why (read from the a11y bus's own log, `flatpak run --log-a11y-bus`, and the web process's own output): GTK 3's WebKitGTK
+# (the 4.1 API) starts its web process INSIDE the application's sandbox unless the program opts in to WebKit's own sandbox
+# (`webkit_web_context_set_sandbox_enabled`, or WEBKIT_FORCE_SANDBOX=1; the 6.0 API of GTK 4 always does). That web process asks
+# the accessibility bus for a name, `<name>.Sandboxed.WebProcess-<uuid>`, and Flatpak's proxy refuses it ("Filtering message due
+# to arg0 ... required 3") because the proxy's rules give the application only a `--call` on `<ID>.Sandboxed.*`, not the right
+# to own a name; the page never attaches to the tree. `--a11y-own-name=` on the command line gives that right (rows 3 and 5),
+# but a manifest's finish-args or an override only write metadata that Flatpak 1.18 does not turn into a rule (measured).
+# <name> is `<application ID>` when the program has one (a GApplication's ID), and `org.webkit.app-<sha256 of the
+# executable's path>` when it has not; with WebKit's sandbox on, the portal refuses the second ("Invalid sandbox a11y own
+# name ... doesn't match app id") and the web process aborts. See .git-exclude/review-request/074-pr2b/README.md.
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 APP=io.github.nabbisen.omriss
