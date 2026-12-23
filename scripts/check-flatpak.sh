@@ -185,7 +185,7 @@ desktop-file-validate "$desktop" && say "the desktop file is valid" || bad "desk
 lint manifest "$manifest" && say "the manifest passes flatpak-builder-lint" || bad "flatpak-builder-lint manifest"
 lint appstream "$metainfo" >/dev/null && say "the MetaInfo passes flatpak-builder-lint" || bad "flatpak-builder-lint appstream"
 
-check_permissions "$manifest" && say "the permissions are the four of RFC-074 §5.3, and the two environment variables" || bad "finish-args are '$(permissions_of "$manifest" | tr '\n' ' ')', not '$want_permissions'"
+check_permissions "$manifest" && say "the permissions are the four of RFC-074 §5.3, the two environment variables, and the requirement of Flatpak 1.16.0" || bad "finish-args are '$(permissions_of "$manifest" | tr '\n' ' ')', not '$want_permissions'"
 check_hashes scripts/flatpak-generator-requirements.txt scripts/flatpak-sources.sh || fail=1
 
 if [ -n "$build" ]; then
