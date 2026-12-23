@@ -40,6 +40,11 @@ toml_edit           = { workspace = true }
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = ["Win32_Globalization", "Win32_Foundation"] }
 
+# RFC-074 §21.2.2: the application's ID, as a `gio::Application`, for WebKit's sandbox (`identity`). `gio` is already in the
+# tree through tao/wry at this same 0.18 line: a direct edge, not a crate.
+[target.'cfg(target_os = "linux")'.dependencies]
+gio                 = { workspace = true }
+
 [[bin]]
 name = "omriss"
 path = "src/main.rs"

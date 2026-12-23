@@ -21,6 +21,12 @@ finish-args:
   # loopback socket the UI is drawn over and the window stays blank (measured, RFC-074 PR 2, G1). omriss has no
   # network and so no proxy to find: GIO is told there is none.
   - --env=GIO_USE_PROXY_RESOLVER=dummy
+  # Not a permission either (RFC-074 §21, G5): WebKitGTK 4.1 starts its web process inside the application's own sandbox unless
+  # the program opts in, and that process asks the accessibility bus for a name Flatpak's proxy refuses, so the page never
+  # joins the accessible tree (measured: the same empty tree for a bare GTK 3 + WebKit window). With the sandbox on, WebKit
+  # starts it through the Flatpak portal, in a sandbox of its own (stricter, and what WebKitGTK 6 always does); it names that
+  # sandbox from the application's ID, which `identity` gives. A WebKit variable: if a runtime update changes it, G5 turns red.
+  - --env=WEBKIT_FORCE_SANDBOX=1
   # Absent on purpose: --share=network (RFC-074 §4.2, §15.3: no network; remote images say so in words),
   # --filesystem=* (the document portal covers every file omriss opens), --talk-name=* (portals need none).
 

@@ -53,6 +53,9 @@ keyboard-types      = "0.7"
 
 # backend
 dirs                = "6"
+# Linux only, and only the application (RFC-074 §21.2.2): its identity for WebKit's sandbox. The line `tao` is built on, so it is
+# already in the tree: this adds a direct edge, not a crate.
+gio                 = "0.18"
 pulldown-cmark      = { version = "0.13", default-features = false }
 
 # general

@@ -10,6 +10,8 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+# --pid=N: only the application of that process (two instances of omriss have the same name on the registry).
+PID = next((int(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--pid=")), None)
 VERBOSE = "--verbose" in sys.argv
 TARGET = ARGS[0] if ARGS else "omriss"
 DEADLINE = time.time() + 30
@@ -25,7 +27,7 @@ def find_app():
                 continue
             name = app.get_name() or "(unnamed)"
             names.append(name)
-            if TARGET.lower() in name.lower():
+            if TARGET.lower() in name.lower() and (PID is None or app.get_process_id() == PID):
                 return app, names
         except Exception as exc:  # noqa: BLE001
             names.append(f"(error: {exc})")

@@ -235,22 +235,10 @@ gui__no_process()  { [ "$(gui__process_count)" = 0 ]; }
 gui__one_window()  { local ids; ids=$(gui__omriss_windows); [ -n "$ids" ] && [ "${ids// /}" = "$ids" ]; }
 gui__no_window()   { [ -z "$(gui__omriss_windows)" ]; }
 
-# gui_launch [FILE] — exactly one isolated instance, on the X11 backend. With no
-# FILE (or an empty one) the application starts on its welcome screen.
-gui_launch() {
-  local file=${1:-}
-  # An empty FILE launches with no argument: the welcome screen.
-  [ -z "$file" ] || [ -f "$file" ] || gui_abort "no such file to open: $file"
-  case "$OMRISS_GUI_THEME" in
-    light|dark) ;;
-    *) gui_abort "OMRISS_GUI_THEME must be 'light' or 'dark', not '$OMRISS_GUI_THEME'" ;;
-  esac
-  # Rule "One instance only": require zero before starting. Refusing here also
-  # protects an omriss the user has open — this harness never stops that one.
-  ! gui__private || [ -n "$GUI_PRIVATE" ] || gui_abort "call gui_init before gui_launch"
-  gui__no_process || gui_abort "an omriss process is already running; close it first"
-  gui__no_window  || gui_abort "an Omriss window already exists; close it first"
-
+# gui__spawn FILE LOG — start one omriss, in the background, with FILE (or none) and its output in LOG. The one place that
+# builds an instance's environment: gui_launch (the first) and `regress-second-launch.sh` (RFC-074 §21.2.3: the second, which `gui_launch` refuses on purpose).
+gui__spawn() {
+  local file=$1 log=$2
   # The locale is pinned by unsetting LC_ALL / LC_MESSAGES / LANGUAGE as well as
   # setting LANG: on a machine whose shell sets LC_* to Japanese, LANG alone is
   # overridden and the run silently comes up in the wrong language.
@@ -269,7 +257,26 @@ gui_launch() {
     XDG_DATA_HOME="$OMRISS_GUI_WORK/xdg/data" \
     GDK_BACKEND=x11 DISPLAY="$OMRISS_GUI_DISPLAY" LANG="$OMRISS_GUI_LANG" \
     GTK_THEME="Adwaita:$OMRISS_GUI_THEME" \
-    setsid "$OMRISS_BIN" ${file:+"$file"} >"$OMRISS_GUI_WORK/omriss.log" 2>&1 &
+    setsid "$OMRISS_BIN" ${file:+"$file"} >"$log" 2>&1 &
+}
+
+# gui_launch [FILE] — exactly one isolated instance, on the X11 backend. With no
+# FILE (or an empty one) the application starts on its welcome screen.
+gui_launch() {
+  local file=${1:-}
+  # An empty FILE launches with no argument: the welcome screen.
+  [ -z "$file" ] || [ -f "$file" ] || gui_abort "no such file to open: $file"
+  case "$OMRISS_GUI_THEME" in
+    light|dark) ;;
+    *) gui_abort "OMRISS_GUI_THEME must be 'light' or 'dark', not '$OMRISS_GUI_THEME'" ;;
+  esac
+  # Rule "One instance only": require zero before starting. Refusing here also
+  # protects an omriss the user has open — this harness never stops that one.
+  ! gui__private || [ -n "$GUI_PRIVATE" ] || gui_abort "call gui_init before gui_launch"
+  gui__no_process || gui_abort "an omriss process is already running; close it first"
+  gui__no_window  || gui_abort "an Omriss window already exists; close it first"
+
+  gui__spawn "$file" "$OMRISS_GUI_WORK/omriss.log"
 
   gui_wait_until "exactly one omriss process" gui__one_process
   GUI_PID=$(gui__pids)

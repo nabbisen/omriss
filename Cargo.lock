@@ -3129,6 +3129,7 @@ dependencies = [
  "dioxus-ssr",
  "dioxus-swdir-tree",
  "dirs",
+ "gio",
  "keyboard-types",
  "omriss-components",
  "omriss-core",

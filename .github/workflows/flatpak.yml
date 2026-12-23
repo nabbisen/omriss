@@ -80,8 +80,8 @@ jobs:
         env:
           OMRISS_GUI_XSERVER: xvfb
           OMRISS_GUI_WORK: ${{ runner.temp }}/gui
-          # G5 is measured NOT to hold (RFC-074 PR 2): the run fails when it does, so that a fixed gate is not forgotten.
-          OMRISS_FLATPAK_A11Y: fails
+          # G5 holds (RFC-074 §21): the page is in the accessible tree, with all its nodes.
+          OMRISS_FLATPAK_A11Y: holds
         timeout-minutes: 30
         run: |
           export OMRISS_GUI_RUNTIME_DIR="/run/user/$(id -u)"

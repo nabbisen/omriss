@@ -6,6 +6,7 @@
 
 mod cli;
 mod file;
+mod identity;
 mod input;
 mod locale;
 mod sandbox;
@@ -22,6 +23,10 @@ use crate::shell::settings_notice::StartupNotices;
 use crate::storage::settings::SettingsStore;
 
 fn main() {
+    // RFC-074 §21.2.2: the application's ID, before anything builds the event loop, kept until the process ends (the default
+    // application is not owned by GLib). Not registered, not unique: see `identity`.
+    #[cfg(target_os = "linux")]
+    let _identity = identity::claim();
     // RFC-083 §10: the settings are loaded here, once. What could not be read is told to the
     // user by the shell (`StartupNotices`), never swallowed; and everything after this changes
     // the one copy the shell holds.
