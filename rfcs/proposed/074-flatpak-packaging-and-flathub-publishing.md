@@ -1003,3 +1003,25 @@ newer Flatpak or the download serves them.
 - **The documentation** as above, in English and Japanese.
 
 **With this, §23.3 no longer holds the submission.** It waits only for the owner's manifest.
+
+## 25. PR 3d accepted (2026-12-24)
+
+**Accepted:** `235fe8a`, `22adebf` and `f04a969`.
+- **`--require-version=1.16.0`** is in the current manifest, with its reason.
+- **`check-flatpak.sh` pins it twice:** the `finish-args` line and `required-flatpak=1.16.0` in the built
+  metadata. Lowered, raised, missing, or doubled, each is refused.
+- **The red proofs:**
+  - the line removed fails CI, at both pins;
+  - on Ubuntu 24.04 (Flatpak 1.14.6) the install is refused, with "needs a later flatpak version";
+  - on 26.04 (1.16.6) G5 holds.
+- **The documentation:** `README.md`, "Installing on Linux", in English and Japanese, and `PLATFORMS.md`. The
+  architect changed three things in the Japanese:
+  - 「Flatpak（Flathub）版は準備中で、まだ公開していません」;
+  - 「そこではインストールできないようにしています」, in place of 「お断りします」;
+  - 「お使いのバージョン」, as the catalog says it.
+- **No CHANGELOG line.** Nothing reaches a user until the Flatpak is published, and its first release note
+  says it.
+
+**Everything of RFC-074 that agents can do is done.** The submission waits for one thing: **the owner's
+manifest** (`.git-exclude/tasks/owner/flathub-manifest.md`). PR 3b, the trailer check, lands in the same
+push as that manifest.

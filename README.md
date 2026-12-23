@@ -120,12 +120,12 @@ constraints.
 
 - **Linux 用ダウンロード**は、GitHub の各リリースにある tar.gz（`.sha256` 付き）です。[PLATFORMS.md](PLATFORMS.md) に挙げた
   システムパッケージが入っているディストリビューションなら、どれでも使えます。
-- **Flatpak（Flathub）は公開準備中で、まだ公開していません。Flatpak 1.16 以降が必要です。** Flatpak のサンドボックスの中では、
+- **Flatpak（Flathub）版は準備中で、まだ公開していません。Flatpak 1.16 以降が必要です。** Flatpak のサンドボックスの中では、
   画面は Web プロセスが描画し、スクリーンリーダーがそのプロセスに届くのは、Flatpak 1.16 で加わった仕組みを通したときだけです。
-  それより古い Flatpak では、見た目は正しくてもスクリーンリーダーには空のウィンドウになってしまうため、パッケージはインストールを
-  お断りします。Flatpak は *needs a later flatpak version* と表示し、何もインストールされません。
+  それより古い Flatpak では、見た目は正しくてもスクリーンリーダーには空のウィンドウになってしまうため、そこではインストール
+  できないようにしています。Flatpak は *needs a later flatpak version* と表示し、何もインストールされません。
 - **Ubuntu 24.04 LTS の Flatpak は 1.14 です**。このため、システムの Flatpak では omriss をインストールできません。
-  Linux 用ダウンロードを使うか、より新しい Flatpak を入れてください。お使いの版は `flatpak --version` で分かります。
+  Linux 用ダウンロードを使うか、より新しい Flatpak を入れてください。お使いのバージョンは `flatpak --version` で分かります。
 
 ## Documentation
 

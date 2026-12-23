@@ -442,3 +442,15 @@ by a list typed by hand.
 - If that source cannot be found (an offline machine with no registry), the guard fails, with that reason.
 - Red proof: the guard pointed at a copy of the locked `dioxus-desktop` with one call added.
 - It goes with the ignore, when `dioxus-desktop` 0.8 lands.
+
+### 10.2 §10.1 accepted (2026-12-24)
+
+**Accepted:** `235fe8a`.
+- The guard reads the locked source of every direct dependent of `tao`, found by `cargo metadata --locked`.
+  Today that is `dioxus-desktop` 0.7.9, and it passes.
+- It fails, and says why, when it cannot read the source.
+- Red proof: the real locked `dioxus-desktop`, copied with one `set_parent` added, fails.
+- Two single-layer mutants survive as equivalent, and the report says so. Both layers removed together are
+  caught.
+
+**The ignore's reason now stays true by construction, as far as the lock reaches.**
