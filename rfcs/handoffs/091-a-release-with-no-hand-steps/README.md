@@ -5,10 +5,21 @@ Related RFC: `../../proposed/091-a-release-with-no-hand-steps.md`
 Lifecycle status: inherited from RFC-091.
 
 0.19.0 items 1a and 1b (owner approval, 2026-12-07). A release asks one thing
-of the owner: one approval click. Nothing is ever handed to the owner to run.
+of the owner: the authorization, in words, to the architect (RFC-091 §8; the
+approval click was withdrawn on 2026-12-24). Nothing is ever handed to the
+owner to run.
 
 Reports: PR 1 `.git-exclude/review-request/091-windows-checks/README.md` (accepted); PR 2 `.git-exclude/review-request/091-publishing/README.md` (accepted); PR 3 `.git-exclude/review-request/091-dry-run-tag/README.md` (accepted; RFC-089 §9.8)
 
 Files:
 
 - `task-breakdown-pr-plan.md` — the PRs, constraints, gates and proofs
+
+## PR 4 — the click withdrawn (RFC-091 §8, 2026-12-24)
+
+The order is RFC-091 §8.6: remove `approve` and the `dry_run` input; publish
+only on a tag push; the wiring checked with mutations; `RELEASE_CHECKLIST.md`
+without the click. The environments' tag rule is set by the architect, not
+in this PR. It blocks the 0.19.0 tag.
+
+Report to: `.git-exclude/review-request/091-no-click/README.md`

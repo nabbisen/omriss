@@ -223,3 +223,105 @@ Until the owner's one-time setup (§4.4) is done:
 The architect checks the setup from outside (`gh api`, crates.io) before
 the next tag, as `RELEASE_CHECKLIST.md` says. No tag is made before it
 passes. Guide: `.git-exclude/release/0.19.0/owner-one-time-setup.md`.
+
+## 8. The approval click withdrawn; the Store by a work account (2026-12-24)
+
+### 8.1 What the owner said
+
+- **The click, refused.** "Considering the development and release workflow,
+  this is a double effort." The owner already authorizes each tag in words,
+  before the architect makes it. The click would be a second act for the
+  same decision.
+- **Part C, failed.** Partner Center answered: "To manage users, sign in
+  with your associated Microsoft Entra ID (formerly Azure AD) credentials."
+  The account signs in with a personal Microsoft account. Asked, the owner
+  chose to try a work account (§8.4).
+- **Part B, done** (the owner's word; crates.io shows trusted publishers only
+  to a signed-in owner, so the first release's `crates` job is the proof).
+
+### 8.2 Decision: the owner's words are the one act
+
+- **The owner's authorization, in words, to the architect, is the release's
+  one owner act** (RFC-042 §5), as before this RFC. The architect records it,
+  with the date and the owner's words, in the release's record, and only then
+  pushes the tag. GitHub's record of a click is replaced by that record and by
+  the tag itself.
+- **`approve` and `release-approval` are removed.** Kept without a reviewer,
+  they would claim a gate that does not exist: a job named "approve" that
+  waits for nobody, and a workflow comment that says "the owner's click".
+  Software that misleads its reader is not kept. (A job that names an
+  environment that does not exist makes GitHub create it with no reviewer;
+  §7 already said so.)
+- **Only a pushed tag publishes.** Without the click, a manual run with
+  `dry_run` unticked would publish on the word of whoever starts it. So:
+  - every manual run (`workflow_dispatch`) is a dry run, and the `dry_run`
+    input is removed: a box that can be unticked is a box that misleads when
+    unticking it does nothing, and dangerous when it does something;
+  - `release`, `crates` and `publish` run only when the event is the push of
+    a tag; a rerun of that run keeps its event, so rerunning stays safe;
+  - they `need` every check directly: `verify`, `package`, `linux`,
+    `windows-checks`; the order `release` → `crates` → `publish` stays.
+- **The three publishing environments accept release tags only.** On
+  `github-release`, `crates-io` and `microsoft-store`, the deployment rule is
+  "selected tags", the pattern `[0-9]*.[0-9]*.[0-9]*`. A job on any branch
+  that names one of them is refused by GitHub, before any secret or token
+  exists. This matters most for `crates-io`: the trusted publisher on
+  crates.io names the repository, `release.yml` and that environment, so
+  without the rule a `release.yml` edited on a branch could ask for a token.
+  The architect sets the rule (it costs the owner nothing) and checks it from
+  outside before every tag (`RELEASE_CHECKLIST.md`).
+
+### 8.3 What the owner loses, and why that is acceptable
+
+- **A gate between the checks and the publishing.** Before, the owner could
+  look at the green run before clicking. Now the architect makes the tag only
+  after green CI and a green dry run of the same commit, and the tag's own
+  checks still stop every publishing job if they fail. A release no longer
+  waits for a second look that the owner has said they will not give.
+- **A record kept by GitHub.** Replaced by the architect's record of the
+  owner's words (§8.2).
+
+### 8.4 The Store: a work account
+
+Partner Center creates the application CI uses only for a user of a
+Microsoft Entra tenant who is a Manager and the tenant's global
+administrator. Microsoft documents creating that tenant from Partner Center,
+"at no additional charge"
+(learn.microsoft.com/windows/apps/publish/partner-center/create-new-azure-ad-tenant).
+Its pages describe it for organizations and say nothing about individual
+accounts either way, so whether it works is found by trying.
+
+- The owner tries, by the steps in
+  `.git-exclude/release/0.19.0/owner-one-time-setup.md`, part C.
+- **The Store does not hold the release.** Until the five secrets and
+  `STORE_PUBLISH` exist, `publish` is skipped, and the MSIX of each tag's run
+  is a complete, checked package to upload by hand.
+- If Partner Center refuses the tenant for this account type, the Store is
+  updated by hand, when the owner chooses, and §4.3's comparison waits for
+  the first automated run.
+
+### 8.5 Acceptance criteria, amended
+
+- §6.2 becomes: **a release's owner act is the authorization in words;
+  nothing else.**
+- §6.3: the first release publishes to GitHub and crates.io from
+  `release.yml`; the Store from `release.yml` once §8.4 succeeds.
+
+### 8.6 Order to the dev team (PR 4)
+
+1. `release.yml`: remove `approve`; remove the `dry_run` input, so every
+   manual run is a dry run, and derive the dry run from the event
+   (`RELEASE_DRY_RUN` included); `release`, `crates`, `publish` run only on a
+   tag push and need `verify`, `package`, `linux`, `windows-checks`; the
+   header comment says what is true now (no click; the owner's words; the
+   environments' tag rule, which the workflow cannot itself enforce).
+2. `scripts/test-release-facts.sh`: the wiring per §8.2, with mutations,
+   each caught: a publishing job that runs on a manual run; one that stops
+   needing a check; the order broken; a `dry_run` input returned; any job on
+   an environment named `release-approval`; a publishing job without an
+   environment.
+3. `RELEASE_CHECKLIST.md`: no click. The architect records the owner's
+   authorization before the tag, and checks from outside, before every tag,
+   that each publishing environment has the tag rule and no reviewer.
+4. Proof: a dry run on the branch (every publishing job skipped, by the
+   event), and the self-tests red on each mutation.
