@@ -454,3 +454,39 @@ by a list typed by hand.
   caught.
 
 **The ignore's reason now stays true by construction, as far as the lock reaches.**
+
+## 11. Rust 1.101.0: three crates move into Rust's list; the self-test's subject goes stale (2026-12-24)
+
+CI `51603740969` on `0be4a31`, lint, "Standard library notices", red:
+`FAIL  miniz_oxide's licence text differs (the check passed)`. The runner's
+`stable` moved from 1.100.1 to **1.101.0** (2026-12-22) between that run and
+the green one before it (`51594283452`).
+
+Reproduced here with 1.101.0's `rust-src`:
+- **The check itself passes.** Every package is covered. What changed is
+  who covers what: 1.101.0's `COPYRIGHT-library.html` now names
+  `adler2 2.0.1`, `memchr 2.8.3` and `miniz_oxide 0.9.1`. Under 1.100.1
+  "from our texts" was addr2line, adler2, memchr, miniz_oxide, object;
+  under 1.101.0 it is addr2line, object.
+- **The self-test is wrong, not the notices.** Its case "miniz_oxide's
+  licence text differs" changes our copy of miniz_oxide's text and expects
+  the check to fail. Now Rust's list names that crate, so our text is no
+  longer what covers it, and the check rightly passes. The subject was
+  hard-coded on a fact that a toolchain can change.
+
+Decision:
+- The case picks its subject from the toolchain it runs on: a crate that
+  the library's lock file has, that Rust's list does **not** name, and
+  whose text ours shows. If there is none, the self-test fails and says
+  so, because a case that has nothing to test must not pass.
+- The same for every other case with a hard-coded crate whose premise is
+  "covered by our text" or "named by Rust's list". Each case states its
+  premise, and checks it before it mutates anything.
+- Our three now-redundant texts (adler2, memchr, miniz_oxide) stay: more
+  notices than needed is never wrong, and a build with 1.100.x still needs
+  them. `THIRD-PARTY-LICENSES.md` is generated, not edited by hand.
+- Proof: green on 1.101.0 and on 1.100.1 (both installed with `rust-src`);
+  each rewritten case red when its premise check is removed.
+
+This holds the 0.19.0 tag: `verify` runs the same self-test on `stable`.
+Order to the dev team: PR 3 of this RFC's handoff.
