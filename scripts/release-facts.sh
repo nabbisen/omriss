@@ -6,12 +6,12 @@
 #
 # Both are written in the tag commit: `## [Unreleased]` becomes `## [X.Y.Z] - DATE`, and the
 # metainfo gets `<release version="X.Y.Z" date="DATE"/>`, with the same date. So a **real** run
-# (a pushed tag, or a manual run with dry_run unticked) requires both and refuses without them.
+# (a pushed tag; every manual run is a dry run, RFC-091 §8.2) requires both and refuses without them.
 #
 # A **dry run** exists to rehearse the release before the tag, so it cannot require what only
 # the tag commit writes. It rehearses everything else: `changelog` then requires `[Unreleased]`
 # to be non-empty (the notes the tag will carry), and `metainfo` reports a missing entry as a
-# notice, not an error. RELEASE_DRY_RUN=true says it is one (the workflow passes the input).
+# notice, not an error. RELEASE_DRY_RUN=true says it is one (the workflow derives it from the event: only a pushed tag is a real run).
 #
 # **A dry run of a tag that exists** (RFC-091 PR 3) rehearses a release that has been written: that
 # tag's commit has its dated section and its metainfo entry. So when RELEASE_REF is a bare X.Y.Z

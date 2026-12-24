@@ -3,7 +3,7 @@
 #
 #   scripts/flatpak-evidence.sh OUT_DIR
 #
-# Run on the release (a pushed tag, or a manual run) and on every dry run, in a checkout of the tag (or the branch a dry run
+# Run on the release (a pushed tag) and on every manual run (all dry runs), in a checkout of the tag (or the branch a dry run
 # rehearses). It READS the manifest at `packaging/flatpak/io.github.nabbisen.omriss.yaml`, whoever wrote it, and never writes it:
 # the file is the owner's (RFC-074 §19.3, §20.1.1). It:
 #

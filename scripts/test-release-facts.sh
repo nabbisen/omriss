@@ -262,11 +262,11 @@ grep -q 'Copy-Item LICENSE, THIRD-PARTY-LICENSES.md staging/' .github/workflows/
 grep -q "Copy-Item (Join-Path \$sysroot 'share/doc/rust/COPYRIGHT-library.html') staging/" .github/workflows/release.yml && ok "the MSIX stage copies the toolchain's COPYRIGHT-library.html" || fail "the MSIX stage does not copy COPYRIGHT-library.html"
 grep -q 'install -m644 LICENSE THIRD-PARTY-LICENSES.md "$std_notices"' scripts/build-linux-tarball.sh && ok "the tarball gets the toolchain's COPYRIGHT-library.html" || fail "the tarball does not get COPYRIGHT-library.html"
 
-echo "-- the tarball script uses it, and the workflow passes the input"
+echo "-- the tarball script uses it, and the workflow says whether it is a dry run"
 grep -q 'scripts/release-facts.sh metainfo' scripts/build-linux-tarball.sh && ok "build-linux-tarball.sh checks the metainfo through release-facts.sh" || fail "build-linux-tarball.sh has its own check"
 grep -q 'release-facts.sh pin' .github/workflows/release.yml && ok "verify checks the screenshots' pin through release-facts.sh" || fail "verify does not check the pin"
 grep -q 'release-facts.sh changelog' .github/workflows/release.yml && ok "verify checks the CHANGELOG through release-facts.sh" || fail "verify has its own check"
-[ "$(grep -c 'RELEASE_DRY_RUN: \${{ github.event.inputs.dry_run }}' .github/workflows/release.yml)" = 2 ] && ok "verify and the Linux job both pass the dry-run input" || fail "RELEASE_DRY_RUN is not passed to both jobs"
+[ "$(grep -c "RELEASE_DRY_RUN: \${{ github.event_name == 'push' && github.ref_type == 'tag' && 'false' || 'true' }}" .github/workflows/release.yml)" = 2 ] && ok "verify and the Linux job both derive the dry run from the event" || fail "RELEASE_DRY_RUN is not derived from the event in both jobs"
 
 echo "-- the Flathub evidence (RFC-074 §19.3, §20): a job that runs on every run and holds nothing back"
 python3 -I - "$WORKFLOW" <<'WIRING'
@@ -297,14 +297,18 @@ WIRING
 [ $? -eq 0 ] && ok "release.yml: the Flathub evidence runs on every run and no job waits for it" || fail "the Flathub evidence is not wired (above)"
 grep -q 'flatpak-evidence.sh' scripts/flatpak-evidence.sh && grep -qF 'Manifest-by' scripts/flatpak-evidence.sh && ok "the evidence script says who wrote the manifest" || fail "the evidence script does not say whose the manifest is"
 
-echo "-- publishing after one click (RFC-091 §4): the wiring of release.yml"
+echo "-- publishing with no click (RFC-091 §8): the wiring of release.yml"
 cat > "$tmp/wiring-publishing.py" <<'WIRING'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read().replace("\r\n", "\n")
 raw = text
 text = re.sub(r"^\s*#.*\n", "", text, flags=re.M)   # comments say things the file does not do
-jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
+on_block, jobs_block = text.split("\njobs:\n", 1)
+on_block = on_block.split("\npermissions:", 1)[0]
+jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", jobs_block, re.M | re.S)}
 problems = []
+CHECKS = ("verify", "package", "linux", "windows-checks")
+TAG_PUSH = r"github\.event_name == 'push' && github\.ref_type == 'tag'"
 def needs(job):
     m = re.search(r"^    needs: \[([^\]]*)\]$", jobs.get(job, ""), re.M)
     return {n.strip() for n in m.group(1).split(",")} if m else set()
@@ -314,42 +318,72 @@ def has(job, pattern, what):
 def env_of(job):
     m = re.search(r"^    environment: (\S+)$", jobs.get(job, ""), re.M)
     return m.group(1) if m else None
-for job in ("approve", "release", "crates", "publish"):
+for job in ("store-check", "release", "crates", "publish"):
     if job not in jobs:
         problems.append(f"{job}: there is no such job")
+if "approve" in jobs:
+    problems.append("approve: the click was withdrawn (RFC-091 §8.2); a job of that name waits for nobody")
 if not problems:
-    # approve waits for every check; the three that publish wait for approve
-    for n in ("verify", "package", "linux", "windows-checks"):
-        if n not in needs("approve"):
-            problems.append(f"approve: does not wait for {n}")
-    for job in ("release", "crates", "publish"):
-        if "approve" not in needs(job):
-            problems.append(f"{job}: does not need approve")
-    # the order after the click: the GitHub Release, crates.io, the Store
-    if "crates" not in needs("publish"):
-        problems.append("publish: does not need crates (the Store comes last)")
-    if "release" not in needs("crates"):
-        problems.append("crates: does not need release (crates.io comes after the GitHub Release)")
-    # a dry run reaches neither approve nor anything after it
-    for job in ("approve", "release", "crates", "publish"):
-        has(job, r"^    if: .*github\.event\.inputs\.dry_run != 'true'", "does not stop in a dry run")
-    has("publish", r"^    if: .*vars\.STORE_PUBLISH == 'true'", "no longer runs only when STORE_PUBLISH is true")
+    # every check, directly, before each publishing job; the Store's credentials before the first of them
+    for job, wanted in (("store-check", CHECKS), ("release", CHECKS + ("store-check",)),
+                        ("crates", CHECKS + ("release",)), ("publish", CHECKS + ("release", "crates"))):
+        for n in wanted:
+            if n not in needs(job):
+                problems.append(f"{job}: does not need {n}")
+    # a manual run is a dry run, and a rerun keeps its event: only the push of a tag runs these
+    for job in ("store-check", "release", "crates"):
+        has(job, r"^    if: \$\{\{ " + TAG_PUSH + r" \}\}$", "does not run only on the push of a tag")
+    has("publish", r"^    if: \$\{\{ vars\.STORE_PUBLISH == 'true' && " + TAG_PUSH + r" \}\}$", "does not run only on the push of a tag, and only when STORE_PUBLISH is true")
     for job, body in jobs.items():
         for m in re.finditer(r"^    if: (.*)$", body, re.M):
             if re.search(r"\b(always|failure|cancelled)\(\)", m.group(1)):
-                problems.append(f"{job}: its `if` can run after a skipped approve ({m.group(1)})")
-    # one reviewer in one place: the click is `approve`'s; the others' environments hold secrets only
-    if env_of("approve") != "release-approval":
-        problems.append("approve: is not on the environment release-approval")
-    users = [j for j in jobs if env_of(j) == "release-approval"]
-    if users != ["approve"]:
-        problems.append(f"release-approval is used by {users}, not by approve alone")
-    for job, want in (("release", "github-release"), ("crates", "crates-io"), ("publish", "microsoft-store")):
-        if env_of(job) != want:
-            problems.append(f"{job}: is on environment {env_of(job)}, not {want}")
+                problems.append(f"{job}: its `if` can run after a failed or skipped check ({m.group(1)})")
+    # there is no switch: the trigger has no dry_run input, and nothing reads one
+    if re.search(r"dry_run", text):
+        problems.append("dry_run: an input of that name came back (a manual run is always a dry run)")
+    inputs = re.findall(r"^      (\w+):$", on_block.split("workflow_dispatch:", 1)[1], re.M) if "workflow_dispatch:" in on_block else []
+    if inputs != ["tag"]:
+        problems.append(f"workflow_dispatch has the inputs {inputs}, not the tag alone")
+    if sorted(re.findall(r"^  (\w+):", on_block, re.M)) != ["push", "workflow_dispatch"]:
+        problems.append("the workflow has a trigger besides a pushed tag and a manual run")
+    for name in re.findall(r"github\.event\.inputs\.(\w+)", text):
+        if name != "tag":
+            problems.append(f"an input named {name} is read")
+    # the dry run is derived from the event, in one expression, in the two jobs that tell a script
+    want = "${{ github.event_name == 'push' && github.ref_type == 'tag' && 'false' || 'true' }}"
+    said = re.findall(r"^\s*RELEASE_DRY_RUN: (.*)$", text, re.M)
+    if said != [want, want]:
+        problems.append(f"RELEASE_DRY_RUN is not {want} in verify and linux: {said}")
+    # the environments: each publishing job has its own, and nothing is named for an approval
+    for job, want_env in (("store-check", "microsoft-store"), ("release", "github-release"), ("crates", "crates-io"), ("publish", "microsoft-store")):
+        if env_of(job) != want_env:
+            problems.append(f"{job}: is on environment {env_of(job)}, not {want_env}")
     for job in jobs:
-        if env_of(job) and job not in ("approve", "release", "crates", "publish"):
+        if env_of(job) and job not in ("store-check", "release", "crates", "publish"):
             problems.append(f"{job}: has an environment of its own ({env_of(job)})")
+    if "release-approval" in text:
+        problems.append("release-approval: an environment of that name is named (there is no approval)")
+    # store-check only reads (RFC-091 §8.7): the CLI's commands in it are reconfigure and apps get
+    body = jobs["store-check"]
+    for m in re.finditer(r"\bmsstore\s+(\w+)(?:\s+(\w+))?", body):
+        if m.group(1) != "reconfigure" and (m.group(1), m.group(2)) != ("apps", "get"):
+            problems.append(f"store-check: runs `msstore {m.group(1)} {m.group(2) or ''}`: it may only read")
+    if re.search(r"microsoft-store-apppublisher@[0-9a-f]{40}$", body, re.M) is None:
+        problems.append("store-check: does not configure the CLI with the pinned action")
+    for what, pattern in (("credentials", r"^        run: bash scripts/store-check\.sh credentials$"),
+                          ("the app", r"^        run: bash scripts/store-check\.sh app$"),
+                          ("a refused sign-in ends the job", r"if \(\$LASTEXITCODE -ne 0\) \{ throw ")):
+        if not re.search(pattern, body, re.M):
+            problems.append(f"store-check: does not check {what}")
+    steps = re.split(r"^      - ", body.split("    steps:\n", 1)[1], flags=re.M)[1:]
+    if len(steps) != 5:
+        problems.append(f"store-check: has {len(steps)} steps, not 5")
+    for s in steps:
+        cond = re.search(r"^        if: (.*)$", s, re.M)
+        if not cond or cond.group(1) not in ("${{ vars.STORE_PUBLISH == 'true' }}", "${{ vars.STORE_PUBLISH != 'true' }}"):
+            problems.append("store-check: a step does not wait for STORE_PUBLISH: " + s.splitlines()[0])
+    if sum("vars.STORE_PUBLISH != 'true'" in s for s in steps) != 1:
+        problems.append("store-check: it does not say once that the Store is not switched on")
     # crates.io: trusted publishing, nothing stored, the token only for the job that publishes
     for job, body in jobs.items():
         if "id-token: write" in body and job != "crates":
@@ -366,12 +400,19 @@ if not problems:
 print("\n".join(problems))
 sys.exit(1 if problems else 0)
 WIRING
-python3 -I "$tmp/wiring-publishing.py" .github/workflows/release.yml > "$tmp/wiring.out" 2>&1 && ok "release.yml: approve, crates and the Store are wired as RFC-091 §4 says" || { fail "release.yml publishing is not wired"; cat "$tmp/wiring.out"; }
+python3 -I -c 'import sys, yaml; d = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); assert set(d["jobs"]) >= {"verify", "store-check", "release", "crates", "publish"}' .github/workflows/release.yml 2>"$tmp/yaml.out" && ok "release.yml is YAML, and has its jobs" || { fail "release.yml is not YAML (a colon and a space in a plain scalar, for one)"; cat "$tmp/yaml.out"; }
+python3 -I "$tmp/wiring-publishing.py" .github/workflows/release.yml > "$tmp/wiring.out" 2>&1 && ok "release.yml: the checks, the Store's check and the three publishing jobs are wired as RFC-091 §8 says" || { fail "release.yml publishing is not wired"; cat "$tmp/wiring.out"; }
 
 # Each mutation of the file must be caught. A mutation that changes nothing is a failure of the test.
-mutate() { # LABEL PYTHON-EXPRESSION-ON-t
+mutate() { # LABEL PYTHON-EXPRESSION-ON-t   (job(t, name, old, new) edits one job's text; every expression must change something)
   python3 -I - "$2" > "$tmp/mutant.yml" <<'MUT'
-import sys
+import re, sys
+def job(t, name, old, new):
+    i = t.index("\n  %s:\n" % name) + 1
+    m = re.search(r"^  [a-z-]+:\n", t[i + len(name) + 4:], re.M)
+    j = len(t) if m is None else i + len(name) + 4 + m.start()
+    assert old in t[i:j], "not in the job"
+    return t[:i] + t[i:j].replace(old, new, 1) + t[j:]
 t = open(".github/workflows/release.yml", encoding="utf-8").read()
 before = t
 exec(sys.argv[1])
@@ -381,29 +422,150 @@ sys.stdout.write(t)
 MUT
   local rc=$?
   if [ $rc -ne 0 ]; then fail "$1 (the mutation could not be made)"; return; fi
-  if python3 -I "$tmp/wiring-publishing.py" "$tmp/mutant.yml" >/dev/null 2>&1; then fail "$1: NOT caught"; else ok "$1: caught"; fi
+  if python3 -I "$tmp/wiring-publishing.py" "$tmp/mutant.yml" > "$tmp/mutant.out" 2>&1; then fail "$1: NOT caught"; else ok "$1: caught (says: $(head -n1 "$tmp/mutant.out"))"; fi
 }
-mutate "approve stops waiting for the Windows checks" "t=t.replace('needs: [verify, package, linux, windows-checks]\n    if: \${{ github.event.inputs.dry_run != \'true\' }}\n    runs-on: ubuntu-latest\n    environment: release-approval','needs: [verify, package, linux]\n    if: \${{ github.event.inputs.dry_run != \'true\' }}\n    runs-on: ubuntu-latest\n    environment: release-approval')"
-mutate "release stops needing approve" "t=t.replace('needs: [verify, package, linux, windows-checks, approve]','needs: [verify, package, linux, windows-checks]')"
-mutate "crates stops needing approve" "t=t.replace('needs: [verify, approve, release]','needs: [verify, release]')"
-mutate "crates stops waiting for the release" "t=t.replace('needs: [verify, approve, release]','needs: [verify, approve]')"
-mutate "publish stops needing approve" "t=t.replace('needs: [verify, package, linux, release, approve, crates]','needs: [verify, package, linux, release, crates]')"
-mutate "publish stops needing crates" "t=t.replace('needs: [verify, package, linux, release, approve, crates]','needs: [verify, package, linux, release, approve]')"
-mutate "approve is on another environment" "t=t.replace('environment: release-approval','environment: github-release')"
-mutate "the release is on the approval environment as well" "t=t.replace('environment: github-release','environment: release-approval')"
-mutate "approve runs in a dry run" "i=t.index('  approve:'); t=t[:i]+t[i:].replace(\"    if: \${{ github.event.inputs.dry_run != 'true' }}\n\",'',1)"
-mutate "crates runs in a dry run" "i=t.index('  crates:'); t=t[:i]+t[i:].replace(\"    if: \${{ github.event.inputs.dry_run != 'true' }}\n\",'',1)"
-mutate "publish runs in a dry run" "t=t.replace(\" && github.event.inputs.dry_run != 'true' }}\n    # The five\",\" }}\n    # The five\")"
-mutate "publish no longer needs STORE_PUBLISH" "t=t.replace(\"vars.STORE_PUBLISH == 'true' && \",'')"
-mutate "a job runs even after a skipped approve" "t=t.replace(\"    if: \${{ github.event.inputs.dry_run != 'true' }}\n    runs-on: ubuntu-latest\n    environment: crates-io\",\"    if: \${{ always() }}\n    runs-on: ubuntu-latest\n    environment: crates-io\")"
+TAGIF="if: \${{ github.event_name == 'push' && github.ref_type == 'tag' }}"
+for j in store-check release crates publish; do
+  case $j in
+    release) needs_list='verify, package, linux, windows-checks, store-check' ;;
+    crates) needs_list='verify, package, linux, windows-checks, release' ;;
+    publish) needs_list='verify, package, linux, windows-checks, release, crates' ;;
+    store-check) needs_list='verify, package, linux, windows-checks' ;;
+  esac
+  for n in verify package linux windows-checks; do
+    mutate "$j stops needing $n" "t=job(t,'$j','needs: [$needs_list]','needs: [$(printf '%s' "$needs_list" | sed -e "s/\b$n, //;s/, $n\b//")]')"
+  done
+done
+mutate "release stops needing store-check" "t=job(t,'release','needs: [verify, package, linux, windows-checks, store-check]','needs: [verify, package, linux, windows-checks]')"
+mutate "crates stops waiting for the release" "t=job(t,'crates','needs: [verify, package, linux, windows-checks, release]','needs: [verify, package, linux, windows-checks]')"
+mutate "publish stops needing crates (the order is broken)" "t=job(t,'publish','linux, windows-checks, release, crates]','linux, windows-checks, release]')"
+mutate "release runs on a manual run" "t=job(t,'release',\"    $TAGIF\n\",'')"
+mutate "crates runs on a manual run" "t=job(t,'crates',\"    $TAGIF\n\",'')"
+mutate "publish runs on a manual run" "t=job(t,'publish',\" && github.event_name == 'push' && github.ref_type == 'tag' }}\",\" }}\")"
+mutate "store-check runs on a manual run" "t=job(t,'store-check',\"    $TAGIF\n\",'')"
+mutate "release no longer requires the ref to be a tag" "t=job(t,'release',\" && github.ref_type == 'tag'\",'')"
+mutate "publish no longer needs STORE_PUBLISH" "t=job(t,'publish',\"vars.STORE_PUBLISH == 'true' && \",'')"
+mutate "a job runs even after a failed check" "t=job(t,'crates',\"$TAGIF\",\"if: \${{ always() }}\")"
+mutate "a dry_run input is back" "t=t.replace('        required: true\n','        required: true\n      dry_run:\n        type: boolean\n        default: false\n',1)"
+mutate "a job is on the release-approval environment" "t=job(t,'linux','  linux:\n    needs: verify\n','  linux:\n    needs: verify\n    environment: release-approval\n')"
+mutate "an approve job is back" "t=t.replace('  store-check:\n','  approve:\n    needs: [verify]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n\n  store-check:\n',1)"
+mutate "a publishing job has no environment" "t=job(t,'crates','    environment: crates-io\n','')"
+mutate "release is on the Store's environment" "t=job(t,'release','environment: github-release','environment: microsoft-store')"
+mutate "store-check has no environment" "t=job(t,'store-check','    environment: microsoft-store\n','')"
+mutate "another job takes an environment of its own" "t=t.replace('  linux:\n    needs: verify\n','  linux:\n    needs: verify\n    environment: my-own\n')"
+mutate "a schedule trigger is added" "t=t.replace('  workflow_dispatch:\n','  schedule:\n    - cron: \"0 3 * * *\"\n  workflow_dispatch:\n',1)"
+mutate "the dry run is read from the event alone (a tag is not required)" "t=t.replace(\"github.event_name == 'push' && github.ref_type == 'tag' && 'false' || 'true'\",\"github.event_name == 'push' && 'false' || 'true'\",1)"
+mutate "the Linux job tells its script it is not a dry run" "t=job(t,'linux',\"github.event_name == 'push' && github.ref_type == 'tag' && 'false' || 'true'\",\"'false'\")"
+mutate "store-check publishes" "t=job(t,'store-check',\"        run: bash scripts/store-check.sh app\n\",\"        run: bash scripts/store-check.sh app\n\n      - name: Publish\n        if: \${{ vars.STORE_PUBLISH == 'true' }}\n        run: msstore publish x.msix -id 1\n\")"
+mutate "store-check submits" "t=job(t,'store-check',\"throw \\\"msstore reconfigure was refused\",\"msstore submission commit 1; throw \\\"msstore reconfigure was refused\")"
+mutate "store-check does not check a refused sign-in" "t=job(t,'store-check','          if (\$LASTEXITCODE -ne 0) { throw \"msstore reconfigure was refused (\$LASTEXITCODE): the tenant, seller, client or secret is wrong\" }\n','')"
+mutate "store-check does not ask for the app" "t=job(t,'store-check','bash scripts/store-check.sh app','echo app')"
+mutate "store-check does not look at the credentials" "t=job(t,'store-check','bash scripts/store-check.sh credentials','echo credentials')"
+mutate "store-check does not wait for STORE_PUBLISH (sign-in)" "t=job(t,'store-check',\"      - name: Sign in to Partner Center\n        if: \${{ vars.STORE_PUBLISH == 'true' }}\n\",\"      - name: Sign in to Partner Center\n\")"
+mutate "store-check's CLI action is not pinned" "t=job(t,'store-check','microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2','microsoft-store-apppublisher@v1')"
+mutate "store-check no longer says the Store is off" "t=job(t,'store-check',\"        if: \${{ vars.STORE_PUBLISH != 'true' }}\n\",\"        if: \${{ vars.STORE_PUBLISH == 'true' }}\n\")"
 mutate "the release job gets id-token: write" "t=t.replace('    environment: github-release\n    permissions:\n      contents: write','    environment: github-release\n    permissions:\n      contents: write\n      id-token: write')"
 mutate "crates loses its id-token" "t=t.replace('      id-token: write\n','')"
 mutate "the auth action is not pinned to a commit" "t=t.replace('crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6','crates-io-auth-action@v1')"
 mutate "a crates.io token is stored as a secret" "t=t.replace('\${{ steps.auth.outputs.token }}','\${{ secrets.CARGO_REGISTRY_TOKEN }}')"
-mutate "crates publishes from the dispatching ref, not the tag" "i=t.index('  crates:'); t=t[:i]+t[i:].replace('ref: \${{ github.event.inputs.tag || github.ref }}','ref: main',1)"
+mutate "crates publishes from the dispatching ref, not the tag" "t=job(t,'crates','ref: \${{ github.event.inputs.tag || github.ref }}','ref: main')"
 mutate "crates publishes by something else than the script" "t=t.replace('bash scripts/publish-crates.sh \"\$VERSION\"','cargo publish -p omriss-core')"
-mutate "another job takes an environment of its own" "t=t.replace('  linux:\n    needs: verify\n','  linux:\n    needs: verify\n    environment: my-own\n')"
 mutate "publish says it is deferred again" "t=t.replace('Switched on by the owner','Deferred by owner decision; switched on by the owner')"
+
+echo "-- store-check.sh: the Store's answers faked, every case (RFC-091 §8.7)"
+SC=scripts/store-check.sh
+bash -n $SC && ok "store-check.sh parses" || fail "store-check.sh does not parse"
+cat > "$tmp/fake-msstore" <<'FAKE'
+#!/bin/sh
+echo "$*" >> "$FAKE_LOG"
+[ -n "${FAKE_ERR:-}" ] && printf '%s\n' "$FAKE_ERR" >&2
+[ -n "${FAKE_OUT:-}" ] && printf '%b' "$FAKE_OUT"
+exit "${FAKE_RC:-0}"
+FAKE
+chmod +x "$tmp/fake-msstore"
+sc_bad=0; sc_say=1
+# sc LABEL want(pass|fail) [WORDS-IN-THE-MESSAGE] ENV... -- args   (runs $SC_UNDER, which is the real script unless a mutant is under test)
+sc() {
+  local label=$1 want=$2 words=$3; shift 3
+  local envs=()
+  while [ "$1" != -- ]; do envs+=("$1"); shift; done
+  shift
+  : > "$tmp/log"
+  if env FAKE_LOG="$tmp/log" MSSTORE="$tmp/fake-msstore" "${envs[@]}" bash "${SC_UNDER:-$SC}" "$@" > "$tmp/out" 2>&1; then got=pass; else got=fail; fi
+  local good=1
+  [ "$got" = "$want" ] || good=0
+  [ -z "$words" ] || grep -qF -- "$words" "$tmp/out" || good=0
+  if [ $good = 1 ]; then [ $sc_say = 1 ] && ok "$label"; else sc_bad=$((sc_bad + 1)); [ $sc_say = 1 ] && { fail "$label (wanted $want${words:+ saying '$words'}, got $got)"; cat "$tmp/out"; }; fi
+}
+JSON_NONE='{"Id":"9ABC","PrimaryName":"x","PendingApplicationSubmission":null,"LastPublishedApplicationSubmission":{"Id":"1"}}'
+JSON_OMITTED='{"Id":"9ABC","PrimaryName":"x"}'
+JSON_PENDING='{"Id":"9ABC","PendingApplicationSubmission":{"Id":"2","ResourceLocation":"applications/9ABC/submissions/2"}}'
+JSON_PENDING_UPPER='{"ID":"9ABC","PENDINGAPPLICATIONSUBMISSION":{"ID":"2"}}'
+JSON_PENDING_LOWER='{"id":"9ABC","pendingapplicationsubmission":{"id":"2"}}'
+all_five=(AZURE_AD_TENANT_ID=t SELLER_ID=s AZURE_AD_APPLICATION_CLIENT_ID=c AZURE_AD_APPLICATION_SECRET=x STORE_PRODUCT_ID=9ABC)
+store_cases() {
+  sc "all five credentials: pass" pass "" "${all_five[@]}" -- credentials
+  for name in AZURE_AD_TENANT_ID SELLER_ID AZURE_AD_APPLICATION_CLIENT_ID AZURE_AD_APPLICATION_SECRET STORE_PRODUCT_ID; do
+    sc "$name unset: refused, and named" fail "$name" "${all_five[@]}" "$name=" -- credentials
+  done
+  sc "none of them: refused" fail "AZURE_AD_TENANT_ID" AZURE_AD_TENANT_ID= SELLER_ID= AZURE_AD_APPLICATION_CLIENT_ID= AZURE_AD_APPLICATION_SECRET= STORE_PRODUCT_ID= -- credentials
+  sc "the app answers, nothing pending (null): pass" pass "no submission is pending" STORE_PRODUCT_ID=9ABC FAKE_OUT="$JSON_NONE" -- app
+  sc "the app answers, the key omitted: pass" pass "no submission is pending" STORE_PRODUCT_ID=9ABC FAKE_OUT="$JSON_OMITTED" -- app
+  sc "the app answers with a banner and CRLF lines: pass" pass "" STORE_PRODUCT_ID=9ABC FAKE_OUT="Loading...\r\n{\r\n  \"Id\": \"9ABC\",\r\n  \"PendingApplicationSubmission\": null\r\n}\r\n" -- app
+  sc "a banner with a bracket in it before the answer: pass" pass "" STORE_PRODUCT_ID=9ABC FAKE_OUT="Loading [info] {x}\n$JSON_NONE\n" -- app
+  sc "a submission is pending: refused, and says so" fail "pending" STORE_PRODUCT_ID=9ABC FAKE_OUT="$JSON_PENDING" -- app
+  sc "a submission is pending, in capitals: refused" fail "pending" STORE_PRODUCT_ID=9ABC FAKE_OUT="$JSON_PENDING_UPPER" -- app
+  sc "a submission is pending, in lower case: refused" fail "pending" STORE_PRODUCT_ID=9ABC FAKE_OUT="$JSON_PENDING_LOWER" -- app
+  sc "msstore refuses (exit 255, nothing on stdout): refused, and says so" fail "refused" STORE_PRODUCT_ID=9ABC FAKE_RC=255 FAKE_ERR="Error!" -- app
+  sc "msstore refuses but prints an application: still refused" fail "refused" STORE_PRODUCT_ID=9ABC FAKE_RC=1 FAKE_OUT="$JSON_NONE" -- app
+  sc "msstore answers with nothing: refused" fail "not with an application" STORE_PRODUCT_ID=9ABC -- app
+  sc "msstore answers with words: refused" fail "not with an application" STORE_PRODUCT_ID=9ABC FAKE_OUT="Could not find the Application." -- app
+  sc "msstore answers with a list: refused" fail "not with an application" STORE_PRODUCT_ID=9ABC FAKE_OUT='[{"Id":"1"}]' -- app
+  sc "msstore answers with an object that has no id: refused" fail "not with an application" STORE_PRODUCT_ID=9ABC FAKE_OUT='{"PrimaryName":"x"}' -- app
+  sc "msstore answers with broken JSON: refused" fail "not with an application" STORE_PRODUCT_ID=9ABC FAKE_OUT='{"Id":' -- app
+  sc "no product ID: refused" fail "STORE_PRODUCT_ID" STORE_PRODUCT_ID= FAKE_OUT="$JSON_NONE" -- app
+  sc "no argument: usage" fail "usage" -- 
+  sc "an unknown argument: usage" fail "usage" -- publish
+  # it asks the Store one question, with the ID it is given, and nothing else
+  sc "it asks for the app by the ID it is given" pass "" STORE_PRODUCT_ID=9XYZ FAKE_OUT="$JSON_NONE" -- app
+  [ "$(cat "$tmp/log")" = "apps get 9XYZ" ] || { sc_bad=$((sc_bad + 1)); [ $sc_say = 1 ] && fail "it ran more than 'apps get 9XYZ': $(cat "$tmp/log")"; }
+  [ $sc_say = 1 ] && [ "$(cat "$tmp/log")" = "apps get 9XYZ" ] && ok "it ran 'msstore apps get <id>' and nothing else"
+  # the file itself: one call of the CLI, and it is a read
+  [ "$(grep -c '"\$msstore"' "${SC_UNDER:-$SC}")" = 1 ] && grep '"\$msstore"' "${SC_UNDER:-$SC}" | grep -q 'apps get "\$STORE_PRODUCT_ID"' && { [ $sc_say = 1 ] && ok "the script calls the CLI once, to get the app"; } || { sc_bad=$((sc_bad + 1)); [ $sc_say = 1 ] && fail "the script calls the CLI otherwise than once, to get the app"; }
+}
+store_cases
+[ "$sc_bad" = 0 ] || fail "store-check.sh: $sc_bad cases failed (above)"
+# Every mutation of the script must fail at least one case.
+sc_say=0
+mutate_sc() { # LABEL PYTHON-EXPRESSION-ON-t
+  python3 -I - "$2" > "$tmp/sc-mutant.sh" <<'MUT'
+import sys
+t = open("scripts/store-check.sh", encoding="utf-8").read()
+before = t
+exec(sys.argv[1])
+if t == before:
+    sys.stderr.write("the mutation changed nothing\n"); sys.exit(3)
+sys.stdout.write(t)
+MUT
+  local rc=$?
+  if [ $rc -ne 0 ]; then sc_say=1; fail "$1 (the mutation could not be made)"; sc_say=0; return; fi
+  sc_bad=0; SC_UNDER="$tmp/sc-mutant.sh" store_cases; unset SC_UNDER
+  if [ "$sc_bad" -gt 0 ]; then sc_say=1; ok "$1: caught ($sc_bad cases failed)"; sc_say=0; else sc_say=1; fail "$1: NOT caught"; sc_say=0; fi
+}
+mutate_sc "a pending submission is let through" "t=t.replace('    sys.exit(4)\n','    pass\n')"
+mutate_sc "the key is read with its case" "t=t.replace('str(k).lower()','str(k)')"
+mutate_sc "a refused msstore is let through" "t=t.replace('if [ \$rc -ne 0 ]; then\n    echo \"::group','if false; then\n    echo \"::group')"
+mutate_sc "an answer that is not an application is let through" "t=t.replace('    *) die \"msstore apps get answered','    *) true; : \"msstore apps get answered')"
+mutate_sc "an object with no id is let through" "t=t.replace('if \"id\" not in keys:\n    sys.exit(3)\n','')"
+mutate_sc "a list is let through" "t=t.replace('if not isinstance(app, dict):\n    sys.exit(3)\n','app = {\"id\": 1}\n')"
+mutate_sc "text before the answer is not skipped" "t=t.replace('i = m.start(1)','i = 0')"
+mutate_sc "an empty pending object is a pending one" "t=t.replace('(None, \"\", {}, [])','(None,)')"
+mutate_sc "the product ID is not passed" "t=t.replace('apps get \"\$STORE_PRODUCT_ID\"','apps get')"
+mutate_sc "the script publishes" "t=t.replace('apps get \"\$STORE_PRODUCT_ID\"','publish \"\$STORE_PRODUCT_ID\"')"
+mutate_sc "the script asks twice" "t=t.replace('  rc=\$?\n  if [ \$rc -ne 0 ]; then','  rc=\$?\n  \"\$msstore\" apps get \"\$STORE_PRODUCT_ID\" >/dev/null 2>&1\n  if [ \$rc -ne 0 ]; then',1)"
+mutate_sc "a missing credential is let through" "t=t.replace('if [ \${#missing[@]} -ne 0 ]; then','if false; then')"
+mutate_sc "an empty STORE_PRODUCT_ID is let through (app)" "t=t.replace('  [ -n \"\${STORE_PRODUCT_ID:-}\" ] || die \"STORE_PRODUCT_ID is not set\"\n','')"
+sc_say=1
 
 echo "-- publish-crates.sh: crates.io's answer faked, both cases (RFC-091 §5)"
 P=scripts/publish-crates.sh
