@@ -369,3 +369,44 @@ environment each and only printed a line (no secret read):
 
 Afterwards the branch, its run, the four deployment records and the control
 environment were deleted; the environments are again the three.
+
+### 8.9 PR 4 accepted (2026-12-24)
+
+`909c8a0`, `abf28df`. Reviewed: `release.yml` (no `approve`, no `dry_run`;
+the dry run derived from the event in one expression; the three publishing
+jobs on a tag push only, each needing every check; `store-check` before
+`release`), `scripts/store-check.sh` (one `msstore apps get`, read
+case-blind, never printed whole), the test (188 ok; 65 mutations, each
+printing what caught it), `RELEASE_CHECKLIST.md`. Runs checked at their
+heads: dry run `51593372996` (every check green; `store-check`, `release`,
+`crates`, `publish` skipped by the event), CI `51594283452`, the runner
+measurement `51593368485` (a refused sign-in ends the job, `-1` after
+20.6 s). Gates re-run here: release facts 188 ok, workflows, RFCs, the
+tag-commit test.
+
+Decisions on the dev team's questions:
+- **a. `release` needs `store-check` always**, and `store-check`, with the
+  Store off, passes at once with a notice. Right: §8.7's "when" would need
+  an `always()`-style `if`, which is the harder thing to get right. The
+  notice says the Store is not used, which is true; nothing is claimed.
+- **b. The reason is corrected:** `msstore publish` deletes a pending draft
+  and makes its own, and fails only if the delete is refused. So the check
+  protects a draft someone was preparing as well as the order. The check
+  stays; §8.7's sentence is read with this one.
+- **c. Not stricter before the first tag.** A never-published app may omit
+  both submission keys; the `id` requirement already refuses a wrong kind
+  of answer. The first tag's `store-check` is the proof, read by the
+  architect in its log.
+- **d. The CLI is pinned, and its bytes checked: PR 4b, before the tag.**
+  The action is pinned to a commit, but it installs `msstore` at `latest`
+  from a GitHub release that is not immutable, and that program is handed
+  the Store's secret. A pin to a version alone would still trust bytes that
+  can be replaced. So both jobs install `MSStoreCLI-win-x64.zip` of
+  `v0.4.5` (the version measured on the runner) themselves, check it
+  against a SHA-256 recorded in the repository, and put it on `PATH`; the
+  action goes. Mutations: another version; the hash changed; the check
+  removed; the action returned.
+- **e. ROADMAP corrected** by the architect (items 1b, "The owner's part").
+- **f. Accepted.**
+
+Order to the dev team: PR 4b, the item d above. It holds the 0.19.0 tag.

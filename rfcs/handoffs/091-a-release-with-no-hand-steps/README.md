@@ -23,3 +23,9 @@ without the click. The environments' tag rule is set by the architect, not
 in this PR. It blocks the 0.19.0 tag.
 
 Report to: `.git-exclude/review-request/091-no-click/README.md`
+
+## PR 4b — the Store CLI pinned and checked (RFC-091 §8.9 d)
+
+PR 4 accepted. The order is RFC-091 §8.9, item d. It holds the 0.19.0 tag.
+
+Report to: `.git-exclude/review-request/091-store-cli-pin/README.md`
