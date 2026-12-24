@@ -603,9 +603,9 @@ PY
 ci_has "$ci" x && ok "ci.yml has an msrv job that runs scripts/check-msrv.sh" || fail "ci.yml has no msrv job running scripts/check-msrv.sh"
 sed 's|run: bash scripts/check-msrv.sh|run: echo skipped|' "$ci" > "$tmp/ci-mutant.yml"
 ci_has "$tmp/ci-mutant.yml" x && fail "msrv job that runs nothing: NOT caught" || ok "msrv job that runs nothing: caught"
-grep -q '^rust-version *= *"1\.92"$' crates/app/Cargo.toml && ok "the app crate declares 1.92 (rfd 0.18 needs it)" || fail "the app crate does not declare 1.92"
+tr -d '\r' < crates/app/Cargo.toml | grep -q '^rust-version *= *"1\.92"$' && ok "the app crate declares 1.92 (rfd 0.18 needs it)" || fail "the app crate does not declare 1.92"
 for c in core ui; do grep -q '^rust-version.workspace *= *true' crates/$c/Cargo.toml && ok "omriss-$c takes the workspace's minimum Rust" || fail "omriss-$c has a minimum Rust of its own"; done
-grep -q '^rust-version *= *"1\.88"$' Cargo.toml && ok "the workspace's minimum is 1.88" || fail "the workspace's minimum is not 1.88"
+tr -d '\r' < Cargo.toml | grep -q '^rust-version *= *"1\.88"$' && ok "the workspace's minimum is 1.88" || fail "the workspace's minimum is not 1.88"
 ! grep -q 'RUSTSEC-2026-037[012]' deny.toml && ok "the three zbus ignores are gone from deny.toml" || fail "a zbus ignore is still in deny.toml"
 ! grep -qE '^name = "(zbus|zvariant|zbus_names|zvariant_derive)"$' Cargo.lock && ok "Cargo.lock has no zbus 5 line" || fail "Cargo.lock still has zbus"
 
