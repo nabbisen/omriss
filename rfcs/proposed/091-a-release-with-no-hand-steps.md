@@ -325,3 +325,27 @@ accounts either way, so whether it works is found by trying.
    that each publishing environment has the tag rule and no reviewer.
 4. Proof: a dry run on the branch (every publishing job skipped, by the
    event), and the self-tests red on each mutation.
+
+### 8.7 Part C done; the Store's credentials proved before anything publishes (2026-12-24)
+
+The owner made the work account and the application. Checked from outside:
+the five secrets are on `microsoft-store`, and `STORE_PUBLISH` is `true`.
+Their values cannot be read, by design, so whether they work is unproven
+until a job uses them.
+
+Decision: **prove them before the first irreversible step**, not at the
+last one. A new job, `store-check`, on `microsoft-store`:
+- runs on the tag push only, after every check and before `release`; and
+  `release` needs it when `STORE_PUBLISH` is `true`;
+- only reads: it signs in (`msstore reconfigure`) and asks for the app by
+  `STORE_PRODUCT_ID` (`msstore apps get`), and fails, naming the step, if
+  either is refused; it also fails if a submission is already pending in
+  Partner Center, since `publish` would then fail after crates.io;
+- creates nothing, submits nothing.
+
+So a wrong Key or ID stops the release before GitHub, crates.io or the Store
+has anything, and the owner hears it at once, not after crates.io is done.
+
+Order to the dev team: item 5 of PR 4, with mutations: `release` stops
+needing `store-check`; `store-check` runs on a manual run; `store-check` has
+a step that publishes.

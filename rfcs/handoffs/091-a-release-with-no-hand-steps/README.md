@@ -17,7 +17,7 @@ Files:
 
 ## PR 4 — the click withdrawn (RFC-091 §8, 2026-12-24)
 
-The order is RFC-091 §8.6: remove `approve` and the `dry_run` input; publish
+The order is RFC-091 §8.6, and item 5, §8.7 (the read-only `store-check` before `release`): remove `approve` and the `dry_run` input; publish
 only on a tag push; the wiring checked with mutations; `RELEASE_CHECKLIST.md`
 without the click. The environments' tag rule is set by the architect, not
 in this PR. It blocks the 0.19.0 tag.
