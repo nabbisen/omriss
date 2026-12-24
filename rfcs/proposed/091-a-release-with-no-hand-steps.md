@@ -349,3 +349,23 @@ has anything, and the owner hears it at once, not after crates.io is done.
 Order to the dev team: item 5 of PR 4, with mutations: `release` stops
 needing `store-check`; `store-check` runs on a manual run; `store-check` has
 a step that publishes.
+
+### 8.8 The tag rule set, and proved (2026-12-24)
+
+Set by the architect on `github-release`, `crates-io` and `microsoft-store`
+(the owner: "Yes if reasonable and after successfully verified"): deployment
+"selected branches and tags", one rule, tag `[0-9]*.[0-9]*.[0-9]*`; no
+reviewer; the five Store secrets untouched. Only `release.yml` names these
+environments, and only in jobs that a dry run skips, so a dry run is
+unchanged.
+
+Proved by a throwaway branch, `0.0.0-env-probe`, whose four jobs named an
+environment each and only printed a line (no secret read):
+- `github-release`, `crates-io`, `microsoft-store`: refused, each with
+  GitHub's "Branch "0.0.0-env-probe" is not allowed to deploy to … due to
+  environment protection rules"; nothing ran;
+- a control environment with the same pattern as a branch rule: ran, so the
+  pattern matches a version-shaped name.
+
+Afterwards the branch, its run, the four deployment records and the control
+environment were deleted; the environments are again the three.
