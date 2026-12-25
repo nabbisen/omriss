@@ -359,6 +359,14 @@ jobs:
         run: |
           echo "::notice::STORE_PUBLISH is not 'true': the Store is not used by this release, so its credentials are not checked, and publish is skipped"
 
+      # The scripts below are the tag's own: this job has no checkout by itself.
+      - name: The tag's files
+        if: ${{ vars.STORE_PUBLISH == 'true' }}
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+
       # Fail with the name of what is missing (the same refusal as `publish`'s, before anything is used).
       - name: Store credentials must be present
         if: ${{ vars.STORE_PUBLISH == 'true' }}
@@ -371,10 +379,12 @@ jobs:
           STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
         run: bash scripts/store-check.sh credentials
 
-      # Pinned to a commit SHA, as in `publish`: this action runs with the Store credentials in scope.
-      - name: Configure Microsoft Store CLI
+      # The CLI is handed the Store's secret, so it is the one version scripts/msstore-cli.pin names, and
+      # its bytes are checked against the SHA-256 recorded there before anything is unpacked (RFC-091 §8.9 d).
+      - name: Install the Microsoft Store CLI, as pinned and checked
         if: ${{ vars.STORE_PUBLISH == 'true' }}
-        uses: microsoft/microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2
+        shell: bash
+        run: bash scripts/install-msstore.sh "$RUNNER_TEMP/msstore"
 
       # Signs in: the CLI asks Microsoft for a token (three tries, ten seconds apart) and keeps the
       # credentials only if it gets one. A refused sign-in ends this step, and the release, here.
@@ -512,10 +522,19 @@ jobs:
         with:
           name: omriss-msix
 
-      # Pinned to a commit SHA: this action runs with the Store credentials in
-      # scope, and a moving tag would let it change under us. 15abd1c is v1.1.
-      - name: Configure Microsoft Store CLI
-        uses: microsoft/microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2
+      # The scripts below are the tag's own.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          persist-credentials: false
+          path: tag
+
+      # The CLI is handed the Store's secret, so it is the one version scripts/msstore-cli.pin names, and its
+      # bytes are checked against the SHA-256 recorded there before anything is unpacked (RFC-091 §8.9 d). The
+      # action that was here installed whatever `latest` was, from a release GitHub does not make immutable.
+      - name: Install the Microsoft Store CLI, as pinned and checked
+        shell: bash
+        run: bash tag/scripts/install-msstore.sh "$RUNNER_TEMP/msstore"
 
       # The secrets and the version reach PowerShell as environment variables, never
       # as expression text in the script: a value is data, not code, whatever it

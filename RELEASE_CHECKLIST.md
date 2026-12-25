@@ -80,7 +80,11 @@ product owner. No automated process may bypass this gate.
          lists all five secrets. Their values cannot be read, so whether they work is proved by the tag's own
          run: `store-check` signs in and asks for the app **before the GitHub Release, crates.io or the Store has
          anything**, and fails there if either is refused, or if a submission is already pending in Partner
-         Center (`publish` would delete it, or fail after crates.io). It only reads. 0.17.0 was tagged with
+         Center (`publish` would delete it, or fail after crates.io). It only reads. **The Store CLI is the one `scripts/msstore-cli.pin` names** (version, asset, SHA-256):
+         both Store jobs install exactly that, over https from github.com, and unpack nothing whose bytes are
+         not the pinned ones (`scripts/install-msstore.sh`, RFC-091 §8.9 d); the program that is handed the
+         Store's secret is never "whatever `latest` is today". Moving the pin is a commit of its own, by a person
+         who has looked at the release (the pin's comment says how to check the hash three ways). 0.17.0 was tagged with
          every Store secret unset: `verify` and `package` passed, the MSIX was built, and `publish` failed on a
          credential that was never there. A gate that checks the build but not the thing that ships it is only
          half a gate.

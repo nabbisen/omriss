@@ -368,16 +368,38 @@ if not problems:
     for m in re.finditer(r"\bmsstore\s+(\w+)(?:\s+(\w+))?", body):
         if m.group(1) != "reconfigure" and (m.group(1), m.group(2)) != ("apps", "get"):
             problems.append(f"store-check: runs `msstore {m.group(1)} {m.group(2) or ''}`: it may only read")
-    if re.search(r"microsoft-store-apppublisher@[0-9a-f]{40}$", body, re.M) is None:
-        problems.append("store-check: does not configure the CLI with the pinned action")
+    # RFC-091 §8.9 d: the CLI is the pinned one, its bytes checked, in the two jobs that hold the Store's secret
+    if "apppublisher" in text:
+        problems.append("an action installs the Store CLI at `latest` again (microsoft-store-apppublisher)")
+    for job, install, checkout in (("store-check", r'^        run: bash scripts/install-msstore\.sh "\$RUNNER_TEMP/msstore"$', r"^        uses: actions/checkout@[0-9a-f]{40} # v"),
+                                   ("publish", r'^        run: bash tag/scripts/install-msstore\.sh "\$RUNNER_TEMP/msstore"$', r"^      - uses: actions/checkout@[0-9a-f]{40} # v")):
+        jb = jobs[job]
+        mi, mc = re.search(install, jb, re.M), re.search(checkout, jb, re.M)
+        first = re.search(r"\bmsstore reconfigure\b", jb)
+        if not mc:
+            problems.append(f"{job}: has no pinned checkout of the tag's files (the scripts are not in the runner's workspace)")
+        if not mi:
+            problems.append(f"{job}: does not install the Store CLI through scripts/install-msstore.sh")
+        if mc and mi and not mc.start() < mi.start():
+            problems.append(f"{job}: installs the Store CLI before it has the tag's files")
+        if mi and first and not mi.start() < first.start():
+            problems.append(f"{job}: signs in before it has installed the Store CLI")
+        co = re.search(r"uses: actions/checkout@.*?(?=^      - |\Z)", jb, re.M | re.S)
+        if co and not re.search(r"^          ref: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref \}\}$", co.group(0), re.M):
+            problems.append(f"{job}: its checkout is not of the tag")
+        if co and "persist-credentials: false" not in co.group(0):
+            problems.append(f"{job}: its checkout keeps the token")
+    if not re.search(r"^          path: tag$", jobs["publish"], re.M):
+        problems.append("publish: its checkout is not into its own folder (it would delete the package it downloaded)")
     for what, pattern in (("credentials", r"^        run: bash scripts/store-check\.sh credentials$"),
                           ("the app", r"^        run: bash scripts/store-check\.sh app$"),
+                          ("a script in the tag's files", r"^        uses: actions/checkout@"),
                           ("a refused sign-in ends the job", r"if \(\$LASTEXITCODE -ne 0\) \{ throw ")):
         if not re.search(pattern, body, re.M):
             problems.append(f"store-check: does not check {what}")
     steps = re.split(r"^      - ", body.split("    steps:\n", 1)[1], flags=re.M)[1:]
-    if len(steps) != 5:
-        problems.append(f"store-check: has {len(steps)} steps, not 5")
+    if len(steps) != 6:
+        problems.append(f"store-check: has {len(steps)} steps, not 6")
     for s in steps:
         cond = re.search(r"^        if: (.*)$", s, re.M)
         if not cond or cond.group(1) not in ("${{ vars.STORE_PUBLISH == 'true' }}", "${{ vars.STORE_PUBLISH != 'true' }}"):
@@ -462,7 +484,19 @@ mutate "store-check does not check a refused sign-in" "t=job(t,'store-check','  
 mutate "store-check does not ask for the app" "t=job(t,'store-check','bash scripts/store-check.sh app','echo app')"
 mutate "store-check does not look at the credentials" "t=job(t,'store-check','bash scripts/store-check.sh credentials','echo credentials')"
 mutate "store-check does not wait for STORE_PUBLISH (sign-in)" "t=job(t,'store-check',\"      - name: Sign in to Partner Center\n        if: \${{ vars.STORE_PUBLISH == 'true' }}\n\",\"      - name: Sign in to Partner Center\n\")"
-mutate "store-check's CLI action is not pinned" "t=job(t,'store-check','microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2','microsoft-store-apppublisher@v1')"
+mutate "the Store CLI action is back in store-check" "t=job(t,'store-check','        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n','        uses: microsoft/microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2\n')"
+mutate "the Store CLI action is back in publish" "t=job(t,'publish','        shell: bash\n        run: bash tag/scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n','        uses: microsoft/microsoft-store-apppublisher@15abd1c50fcc164b19cb240fb04ef3c49bf715a2\n')"
+mutate "store-check does not install the CLI" "t=job(t,'store-check','bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"','echo installed')"
+mutate "publish does not install the CLI" "t=job(t,'publish','bash tag/scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"','echo installed')"
+mutate "store-check has no checkout" "t=job(t,'store-check',\"      - name: The tag's files\n        if: \${{ vars.STORE_PUBLISH == 'true' }}\n        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1\n        with:\n          ref: \${{ github.event.inputs.tag || github.ref }}\n          persist-credentials: false\n\n\",'')"
+mutate "publish has no checkout" "t=job(t,'publish',\"      # The scripts below are the tag's own.\n      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1\n        with:\n          ref: \${{ github.event.inputs.tag || github.ref }}\n          persist-credentials: false\n          path: tag\n\n\",'')"
+mutate "store-check's checkout is of main, not the tag" "t=job(t,'store-check','ref: \${{ github.event.inputs.tag || github.ref }}','ref: main')"
+mutate "publish's checkout is of main, not the tag" "t=job(t,'publish','ref: \${{ github.event.inputs.tag || github.ref }}','ref: main')"
+mutate "store-check's checkout keeps the token" "t=job(t,'store-check','          persist-credentials: false\n','')"
+mutate "publish's checkout keeps the token" "t=job(t,'publish','          persist-credentials: false\n','')"
+mutate "publish's checkout is over the package it downloaded" "t=job(t,'publish','          path: tag\n','')"
+mutate "store-check signs in before the CLI is installed" "t=job(t,'store-check','      - name: Install the Microsoft Store CLI, as pinned and checked','      - name: Sign in first\n        run: msstore reconfigure --tenantId x\n\n      - name: Install the Microsoft Store CLI, as pinned and checked')"
+mutate "publish reconfigures before the CLI is installed" "t=job(t,'publish','      - name: Install the Microsoft Store CLI, as pinned and checked','      - name: Reconfigure first\n        run: msstore reconfigure --tenantId x\n\n      - name: Install the Microsoft Store CLI, as pinned and checked')"
 mutate "store-check no longer says the Store is off" "t=job(t,'store-check',\"        if: \${{ vars.STORE_PUBLISH != 'true' }}\n\",\"        if: \${{ vars.STORE_PUBLISH == 'true' }}\n\")"
 mutate "the release job gets id-token: write" "t=t.replace('    environment: github-release\n    permissions:\n      contents: write','    environment: github-release\n    permissions:\n      contents: write\n      id-token: write')"
 mutate "crates loses its id-token" "t=t.replace('      id-token: write\n','')"
@@ -566,6 +600,139 @@ mutate_sc "the script asks twice" "t=t.replace('  rc=\$?\n  if [ \$rc -ne 0 ]; t
 mutate_sc "a missing credential is let through" "t=t.replace('if [ \${#missing[@]} -ne 0 ]; then','if false; then')"
 mutate_sc "an empty STORE_PRODUCT_ID is let through (app)" "t=t.replace('  [ -n \"\${STORE_PRODUCT_ID:-}\" ] || die \"STORE_PRODUCT_ID is not set\"\n','')"
 sc_say=1
+
+echo "-- install-msstore.sh: the Store CLI, pinned and checked (RFC-091 §8.9 d), the download faked, every case"
+IM=scripts/install-msstore.sh
+bash -n $IM && ok "install-msstore.sh parses" || fail "install-msstore.sh does not parse"
+# the real pin: three lines, each once, in the form the script insists on
+python3 -I - scripts/msstore-cli.pin <<'PY' && ok "msstore-cli.pin: a version, a zip and a SHA-256, once each, well formed" || fail "msstore-cli.pin is not well formed"
+import re, sys
+lines = [l.rstrip("\r\n") for l in open(sys.argv[1], encoding="utf-8") if l.strip() and not l.startswith("#")]
+keys = [l.split(" ", 1)[0] for l in lines]
+assert sorted(keys) == ["asset", "sha256", "version"], keys
+v = dict(l.split(" ", 1) for l in lines)
+assert re.fullmatch(r"\d+\.\d+\.\d+", v["version"]), v["version"]
+assert re.fullmatch(r"[A-Za-z0-9._-]+\.zip", v["asset"]), v["asset"]
+assert re.fullmatch(r"[0-9a-f]{64}", v["sha256"]), v["sha256"]
+PY
+python3 -I - "$tmp" <<'PY'
+import hashlib, os, sys, zipfile
+d = sys.argv[1]
+def make(name, files):
+    with zipfile.ZipFile(os.path.join(d, name), "w") as z:
+        for n, c in files:
+            z.writestr(n, c)
+exe = lambda v: "#!/bin/sh\necho %s\n" % v
+base = [("libSkiaSharp.dll", "dll"), ("msstore.pdb", "symbols"), ("_manifest/spdx.json", "{}")]
+make("ms-good.zip", [("msstore.exe", exe("0.4.5.3+abc123"))] + base)
+make("ms-other.zip", [("msstore.exe", exe("0.4.5.3+abc123")), ("evil.dll", "replaced")] + base)
+make("ms-noexe.zip", base)
+make("ms-slip.zip", [("msstore.exe", exe("0.4.5.3+abc123")), ("../escape.txt", "out")])
+make("ms-version.zip", [("msstore.exe", exe("9.9.9.1+abc123"))] + base)
+for n in ("good", "noexe", "slip", "version"):
+    open(os.path.join(d, f"ms-{n}.sha"), "w").write(hashlib.sha256(open(os.path.join(d, f"ms-{n}.zip"), "rb").read()).hexdigest())
+PY
+good_sha=$(cat "$tmp/ms-good.sha")
+pin_of() { printf '# a pin\nversion %s\nasset %s\nsha256 %s\n' "$1" "$2" "$3" > "$tmp/ms.pin"; }
+printf '#!/bin/sh\necho "$*" >> "$FAKE_LOG"\n[ -n "${FAKE_FAIL:-}" ] && exit 22\nout=; prev=\nfor a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done\ncp "$FAKE_ZIP" "$out"\n' > "$tmp/fake-curl-ms"
+chmod +x "$tmp/fake-curl-ms"
+ms_bad=0; ms_say=1
+# ms LABEL want(pass|fail) WORDS ENV...   (a fresh DEST and GITHUB_PATH each time; the pin is $tmp/ms.pin unless PIN is given)
+ms() {
+  local label=$1 want=$2 words=$3; shift 3
+  rm -rf "$tmp/ms-dest" "$tmp/ms-escape.txt" "$tmp/escape.txt"; : > "$tmp/ms-path"; : > "$tmp/ms-log"
+  if env PIN="$tmp/ms.pin" CURL="$tmp/fake-curl-ms" FAKE_LOG="$tmp/ms-log" FAKE_ZIP="$tmp/ms-good.zip" GITHUB_PATH="$tmp/ms-path" "$@" \
+       bash "${MS_UNDER:-$IM}" "$tmp/ms-dest" > "$tmp/ms-out" 2>&1; then got=pass; else got=fail; fi
+  local good=1
+  [ "$got" = "$want" ] || good=0
+  [ -z "$words" ] || grep -qF -- "$words" "$tmp/ms-out" || good=0
+  if [ $good = 1 ]; then [ $ms_say = 1 ] && ok "$label"; else ms_bad=$((ms_bad + 1)); [ $ms_say = 1 ] && { fail "$label (wanted $want${words:+ saying '$words'}, got $got)"; cat "$tmp/ms-out"; }; fi
+}
+ms_check() { # label, a shell test on the state the last ms left
+  if eval "$2"; then [ $ms_say = 1 ] && ok "$1"; else ms_bad=$((ms_bad + 1)); [ $ms_say = 1 ] && fail "$1"; fi
+}
+ms_cases() {
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$good_sha"
+  ms "the pinned bytes: installed" pass "as pinned"
+  ms_check "msstore.exe and the libraries are unpacked" '[ -x "$tmp/ms-dest/msstore.exe" ] && [ -f "$tmp/ms-dest/libSkiaSharp.dll" ]'
+  ms_check "debugging symbols and the build manifest are not" '[ ! -e "$tmp/ms-dest/msstore.pdb" ] && [ ! -e "$tmp/ms-dest/_manifest" ]'
+  ms_check "its folder goes onto the next steps' PATH" 'grep -q "ms-dest" "$tmp/ms-path"'
+  ms_check "it asks github.com, for this version and this asset, over https only" 'grep -q "^--fail .*--proto =https --proto-redir =https -o .* https://github.com/microsoft/msstore-cli/releases/download/v0.4.5/MSStoreCLI-win-x64.zip$" "$tmp/ms-log"'
+  ms_check "and asks once" '[ "$(wc -l < "$tmp/ms-log")" = 1 ]'
+  ms "no GITHUB_PATH (a run by hand): installed, nothing appended" pass "as pinned" GITHUB_PATH=
+  ms "other bytes at the same name: refused, and says why" fail "is not the pinned one" FAKE_ZIP="$tmp/ms-other.zip"
+  ms_check "and nothing was unpacked, no folder made, no PATH" '[ ! -e "$tmp/ms-dest" ] && [ ! -s "$tmp/ms-path" ]'
+  ms "the download fails: refused" fail "could not download" FAKE_FAIL=1
+  ms_check "and nothing was unpacked" '[ ! -e "$tmp/ms-dest" ]'
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$(printf '%s' "$good_sha" | tr a-f A-F)"
+  ms "the hash in capitals: refused as malformed" fail "64 lowercase hex digits"
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "${good_sha:0:63}"
+  ms "a short hash: refused as malformed" fail "64 lowercase hex digits"
+  last=${good_sha: -1}; other=a; [ "$last" = a ] && other=b
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "${good_sha:0:63}$other"
+  ms "a hash that differs from the file's in its last digit only: refused" fail "is not the pinned one"
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$(printf '%064d' 0)"
+  ms "a hash that is another file's: refused" fail "is not the pinned one"
+  pin_of latest MSStoreCLI-win-x64.zip "$good_sha"
+  ms "the version 'latest': refused" fail "not X.Y.Z"
+  pin_of 0.4.5 ../MSStoreCLI-win-x64.zip "$good_sha"
+  ms "an asset with a path in it: refused" fail "not the name of a zip"
+  pin_of 0.4.5 MSStoreCLI-win-x64.exe "$good_sha"
+  ms "an asset that is not a zip: refused" fail "not the name of a zip"
+  printf 'version 0.4.5\nasset MSStoreCLI-win-x64.zip\n' > "$tmp/ms.pin"
+  ms "a pin with no hash: refused" fail "has 0 lines beginning 'sha256'"
+  printf 'version 0.4.5\nversion 0.4.4\nasset MSStoreCLI-win-x64.zip\nsha256 %s\n' "$good_sha" > "$tmp/ms.pin"
+  ms "a pin that says the version twice: refused" fail "has 2 lines beginning 'version'"
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$good_sha"
+  ms "no pin file: refused" fail "no pin file" PIN="$tmp/none.pin"
+  ms "it says which version it installed" pass "msstore says 0.4.5.3+abc123"
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$(cat "$tmp/ms-version.sha")"
+  ms "pinned bytes whose msstore.exe says another version: refused" fail "says '9.9.9.1+abc123', not 0.4.5" FAKE_ZIP="$tmp/ms-version.zip"
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$(cat "$tmp/ms-noexe.sha")"
+  ms "pinned bytes with no msstore.exe: refused" fail "has no msstore.exe" FAKE_ZIP="$tmp/ms-noexe.zip"
+  pin_of 0.4.5 MSStoreCLI-win-x64.zip "$(cat "$tmp/ms-slip.sha")"
+  ms "pinned bytes with an entry outside the folder: refused" fail "outside" FAKE_ZIP="$tmp/ms-slip.zip"
+  ms_check "and nothing was written there" '[ ! -e "$tmp/escape.txt" ] && [ ! -e "$tmp/ms-dest/../escape.txt" ]'
+  if env PIN="$tmp/ms.pin" bash "${MS_UNDER:-$IM}" > "$tmp/ms-out" 2>&1 || ! grep -qF usage "$tmp/ms-out"; then ms_bad=$((ms_bad + 1)); [ $ms_say = 1 ] && fail "no folder given: usage"; else [ $ms_say = 1 ] && ok "no folder given: usage"; fi
+}
+ms_cases
+[ "$ms_bad" = 0 ] || fail "install-msstore.sh: $ms_bad cases failed (above)"
+ms_say=0
+mutate_ms() { # LABEL PYTHON-EXPRESSION-ON-t
+  python3 -I - "$2" > "$tmp/ms-mutant.sh" <<'MUT'
+import sys
+t = open("scripts/install-msstore.sh", encoding="utf-8").read()
+before = t
+exec(sys.argv[1])
+if t == before:
+    sys.stderr.write("the mutation changed nothing\n"); sys.exit(3)
+sys.stdout.write(t)
+MUT
+  local rc=$?
+  if [ $rc -ne 0 ]; then ms_say=1; fail "$1 (the mutation could not be made)"; ms_say=0; return; fi
+  ms_bad=0; MS_UNDER="$tmp/ms-mutant.sh" ms_cases; unset MS_UNDER
+  if [ "$ms_bad" -gt 0 ]; then ms_say=1; ok "$1: caught ($ms_bad cases failed)"; ms_say=0; else ms_say=1; fail "$1: NOT caught"; ms_say=0; fi
+}
+mutate_ms "the hash is not compared" "t=t.replace('if [ \"\$got\" != \"\$want\" ]; then','if false; then')"
+mutate_ms "the hash is compared the wrong way round" "t=t.replace('if [ \"\$got\" != \"\$want\" ]; then','if [ \"\$got\" = \"\$want\" ]; then')"
+mutate_ms "the hash is compared with the first characters only" "t=t.replace('if [ \"\$got\" != \"\$want\" ]; then','if [ \"\${got:0:8}\" != \"\${want:0:8}\" ]; then')"
+mutate_ms "a mismatch only warns" "t=t.replace('  die \"the downloaded \$asset is not the pinned one','  echo \"the downloaded \$asset is not the pinned one')"
+mutate_ms "a download that failed goes on" "t=t.replace('  || die \"could not download \$url\"','  || true')"
+mutate_ms "the pinned hash is not required to be well formed" "t=t.replace('[[ \"\$want\" =~ ^[0-9a-f]{64}\$ ]] || die','true || die')"
+mutate_ms "the version may be anything" "t=t.replace('[[ \"\$version\" =~ ^[0-9]+\\\\.[0-9]+\\\\.[0-9]+\$ ]] || die','true || die')"
+mutate_ms "the asset may be anything" "t=t.replace('[[ \"\$asset\" =~ ^[A-Za-z0-9._-]+\\\\.zip\$ ]] || die','true || die')"
+mutate_ms "a pin may say a thing twice" "t=t.replace('  [ \"\$n\" -eq 1 ] || die','  [ \"\$n\" -ge 1 ] || die')"
+mutate_ms "the download may leave https" "t=t.replace(\"--proto '=https' --proto-redir '=https' \",'')"
+mutate_ms "the download comes from another place" "t=t.replace('releases/download}','releases/latest/download}')"
+mutate_ms "the version is not the pinned one in the address" "t=t.replace('url=\"\$base/v\$version/\$asset\"','url=\"\$base/vlatest/\$asset\"')"
+mutate_ms "an entry outside the folder is written" "t=t.replace('            sys.exit(f\"{name} would be written outside {dest}\")','            pass')"
+mutate_ms "the debugging symbols are unpacked" "t=t.replace('name.endswith(\".pdb\") or ','')"
+mutate_ms "the build manifest is unpacked" "t=t.replace(' or name.startswith(\"_manifest/\")','')"
+mutate_ms "a missing msstore.exe is let through" "t=t.replace('[ -f \"\$dest/msstore.exe\" ] || die','true || die')"
+mutate_ms "the version msstore says is not looked at" "t=t.replace('  *) die \"msstore.exe says','  *) true; : \"msstore.exe says')"
+mutate_ms "the folder is not put on the PATH" "t=t.replace('if [ -n \"\${GITHUB_PATH:-}\" ]; then','if false; then')"
+mutate_ms "the folder is made before the hash is checked" "t=t.replace('got=\$(sha256sum','mkdir -p \"\$dest\"; got=\$(sha256sum')"
+ms_say=1
 
 echo "-- publish-crates.sh: crates.io's answer faked, both cases (RFC-091 §5)"
 P=scripts/publish-crates.sh
