@@ -200,45 +200,203 @@ assert n == 1, n
 open(sys.argv[2], "w", encoding="utf-8").write(s)
 PY
   }
-  without addr2line "$tmp/no-addr2line.md"
-  expect "addr2line taken out of our section" "^addr2line .* neither Rust's list nor" NOTICES_FILE="$tmp/no-addr2line.md"
-  without libm "$tmp/no-libm.md"
-  expect "libm taken out of our section" "^library/compiler-builtins/libm/LICENSE.txt names a holder" \
-    NOTICES_FILE="$tmp/no-libm.md"
 
-  skeleton "$tmp/fake"
-  printf '\n[[package]]\nname = "omriss-fake-crate"\nversion = "1.0.0"\nsource = "registry+x"\n' >> "$tmp/fake/Cargo.lock"
-  expect "a crate nobody names in the lock file" "^omriss-fake-crate 1.0.0 .* neither" STD_LIBRARY="$tmp/fake"
+  # THE SUBJECTS. A case needs a crate in a certain role ("Rust's list does not name it, and our text covers
+  # it"), and which crate has which role is a fact about the toolchain: 1.101.0 moved adler2, memchr and
+  # miniz_oxide into Rust's list (RFC-089 §11). So no case names a crate. This lists, from the library's lock
+  # file, Rust's list and our file, every crate that can play each role, and a role with no crate fails the
+  # self-test (and says which): a case with nothing to test must not pass.
+  #   covered  the library has it, Rust's list does not name it, we show its name with one of the licence
+  #            files its own copy ships, and its entry in our file stands alone (so it can be taken out)
+  #   listed   Rust's list names it at that version, and we do not show its name
+  #   own      a licence file in Rust's own repository that names a holder other than the Rust Project, whose
+  #            directory Rust's list does not name, quoted by exactly one entry of our standard library section
+  subjects() { # library, Rust's list, ours
+    python3 -I - "$1" "$2" "$3" <<'PY'
+import os, re, sys
 
-  local miniz
-  miniz=$(cd "$library/vendor" && ls -d miniz_oxide-*)
-  skeleton "$tmp/text"
-  mkdir -p "$tmp/text/vendor/$miniz"; cp "$library/vendor/$miniz"/LICENSE* "$tmp/text/vendor/$miniz/"
-  for f in "$tmp/text/vendor/$miniz"/LICENSE*; do printf 'one more condition\n' >> "$f"; done
-  expect "miniz_oxide's licence text differs" "^miniz_oxide .* is none of the licence files" STD_LIBRARY="$tmp/text"
+library, html_file, ours_file = sys.argv[1:4]
 
-  # The same crate at a version nobody names, with the text we show: covered.
-  skeleton "$tmp/moved"
-  mkdir -p "$tmp/moved/vendor/miniz_oxide-99.0.0"; cp "$library/vendor/$miniz"/LICENSE* "$tmp/moved/vendor/miniz_oxide-99.0.0/"
-  edit "$tmp/moved/Cargo.lock" "name = \"miniz_oxide\"
-version = \"${miniz#miniz_oxide-}\"" 'name = "miniz_oxide"
-version = "99.0.0"'
-  passes "another version of a crate we show, with the same text" STD_LIBRARY="$tmp/moved"
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
 
-  # Rust's list names a name and a version. Another version is not covered by it.
-  local gimli
-  gimli=$(cd "$library/vendor" && ls -d gimli-*)
-  skeleton "$tmp/listed"
-  edit "$tmp/listed/Cargo.lock" "name = \"gimli\"
-version = \"${gimli#gimli-}\"" 'name = "gimli"
-version = "99.0.0"'
-  expect "another version of a crate only Rust's list names" "^gimli 99.0.0 .* neither" STD_LIBRARY="$tmp/listed"
+def plain(text):
+    return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").split("\n")).strip("\n")
 
-  skeleton "$tmp/newfile"
-  mkdir -p "$tmp/newfile/core/borrowed"
-  printf 'Copyright (c) 2024 Somebody Else\n' > "$tmp/newfile/core/borrowed/LICENSE"
-  expect "a new third-party licence file in Rust's repository" "^library/core/borrowed/LICENSE names a holder" \
-    STD_LIBRARY="$tmp/newfile"
+LICENCE = re.compile(r"(licen[sc]e|copying|copyright|unlicense|notice)([-._].*)?$", re.I)
+
+def licence_files(root, skip=()):
+    for base, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if os.path.relpath(os.path.join(base, d), root) not in skip)
+        for name in sorted(names):
+            if LICENCE.match(name) and not name.endswith(".rs"):
+                yield os.path.join(base, name)
+
+html = read(html_file)
+in_html = set(re.findall(r"<h3>📦 ([^<\s]+)</h3>", html))
+html_dirs = {d.strip("/") for d in re.findall(r"<b>File/Directory:</b>\s*<code>([^<]+)</code>", html)} - {"."}
+
+ours_text = read(ours_file)
+blocks_of, entries, pending, text, heading = {}, [], [], None, ""
+for line in ours_text.split("\n"):
+    if text is not None:
+        if line == "~~~~":
+            body = plain("\n".join(text))
+            for name in pending:
+                blocks_of.setdefault(name, []).append(body)
+            entries.append((heading, list(pending), body))
+            pending, text = [], None
+        else:
+            text.append(line)
+    elif line == "~~~~text":
+        text = []
+    elif line.startswith("## "):
+        heading, pending = line, []
+    else:
+        m = re.match(r"- (\S+) \d", line)
+        if m:
+            pending.append(m.group(1))
+
+def standalone(name):  # the entry that `without` takes out, and nothing else
+    return len(re.findall(r"^- " + re.escape(name) + r" \d[^\n]*\n\n~~~~text\n.*?\n~~~~\n", ours_text, re.M | re.S)) == 1
+
+covered, listed, own = [], [], []
+for block in read(os.path.join(library, "Cargo.lock")).split("[[package]]")[1:]:
+    name = re.search(r'^name = "([^"]+)"', block, re.M).group(1)
+    version = re.search(r'^version = "([^"]+)"', block, re.M).group(1)
+    if not re.search(r"^source = ", block, re.M):
+        continue
+    nv = f"{name}-{version}"
+    if nv in in_html:
+        if name not in blocks_of:
+            listed.append((name, version))
+        continue
+    if name not in blocks_of or not standalone(name):
+        continue
+    shipped = {plain(read(f)) for f in licence_files(os.path.join(library, "vendor", nv))}
+    if any(b in shipped for b in blocks_of[name]):
+        covered.append((name, version))
+
+RUST = re.compile(r"the rust project (developers|contributors)", re.I)
+HOLDER = re.compile(r"^\s*copyright\b.*(\(c\)|©|\d{4})", re.I)
+std = [e for e in entries if e[0] == "## The Rust standard library"]
+for path in licence_files(library, skip=("vendor",)):
+    rel = os.path.relpath(path, library).replace(os.sep, "/")
+    body = read(path)
+    holders = [line for line in body.split("\n") if HOLDER.match(line)]
+    if (holders and all(RUST.search(line) for line in holders)) or (not holders and os.path.basename(path) == "LICENSE-APACHE"):
+        continue
+    if any(f"library/{rel}".startswith(d + "/") for d in html_dirs):
+        continue
+    quoting = [e for e in std if e[2] == plain(body)]
+    if len(quoting) == 1 and len(quoting[0][1]) == 1 and standalone(quoting[0][1][0]):
+        own.append((rel, quoting[0][1][0]))
+
+missing = []
+for kind, found, what in (
+        ("covered", covered, "crate that Rust's list does not name and our text covers"),
+        ("listed", listed, "crate that Rust's list names and our file does not show"),
+        ("own", own, "licence file of Rust's repository that only our section quotes")):
+    for item in found:
+        print(kind, *item, sep="\t")
+    if not found:
+        missing.append(what)
+if missing:
+    sys.stderr.write("self-test premise: this toolchain's standard library has no " + "; no ".join(missing) +
+                     ". A case with nothing to test must not pass\n")
+    sys.exit(1)
+PY
+  }
+  subject() { awk -F'\t' -v k="$1" -v n="$2" '$1 == k { print $n; exit }' "$tmp/subjects"; }  # kind, column
+
+  if ! subjects "$library" "$html" "$ours" > "$tmp/subjects" 2> "$tmp/subjects.err"; then
+    echo "FAIL  the cases' subjects: a role no crate of this toolchain plays"; cat "$tmp/subjects.err"
+    fails=$((fails + 1))
+  else
+    echo "ok    the cases' subjects, from this toolchain: $(subject covered 2) $(subject covered 3), $(subject listed 2) $(subject listed 3), $(subject own 2)"
+    local cov cov_v lis lis_v own_rel own_name
+    cov=$(subject covered 2); cov_v=$(subject covered 3)
+    lis=$(subject listed 2); lis_v=$(subject listed 3)
+    own_rel=$(subject own 2); own_name=$(subject own 3)
+
+    without "$cov" "$tmp/no-cov.md"
+    expect "$cov taken out of our section" "^$cov .* neither Rust's list nor" NOTICES_FILE="$tmp/no-cov.md"
+    without "$own_name" "$tmp/no-own.md"
+    expect "$own_name taken out of our section" "^library/$own_rel names a holder" NOTICES_FILE="$tmp/no-own.md"
+
+    skeleton "$tmp/fake"
+    ! grep -q 'omriss-fake-crate' "$library/Cargo.lock" || { echo "FAIL  the made-up crate is in the library's lock file"; fails=$((fails + 1)); }
+    printf '\n[[package]]\nname = "omriss-fake-crate"\nversion = "1.0.0"\nsource = "registry+x"\n' >> "$tmp/fake/Cargo.lock"
+    expect "a crate nobody names in the lock file" "^omriss-fake-crate 1.0.0 .* neither" STD_LIBRARY="$tmp/fake"
+
+    licences_of() { # the licence files of the library's copy of $1, to $2, as the check reads them
+      mkdir -p "$2"
+      (cd "$library/vendor/$1" && find . -type f ! -name '*.rs' \( -iname 'licen[sc]e*' -o -iname 'copying*' \
+          -o -iname 'copyright*' -o -iname 'unlicense*' -o -iname 'notice*' \) -print0 | xargs -0 cp --parents -t "$2")
+    }
+    skeleton "$tmp/text"
+    licences_of "$cov-$cov_v" "$tmp/text/vendor/$cov-$cov_v"
+    find "$tmp/text/vendor/$cov-$cov_v" -type f -exec sh -c 'printf "one more condition\n" >> "$1"' _ {} \;
+    expect "$cov's licence text differs" "^$cov .* is none of the licence files" STD_LIBRARY="$tmp/text"
+
+    # The same crate at a version nobody names, with the text we show: covered.
+    skeleton "$tmp/moved"
+    licences_of "$cov-$cov_v" "$tmp/moved/vendor/$cov-99.0.0"
+    edit "$tmp/moved/Cargo.lock" "name = \"$cov\"
+version = \"$cov_v\"" "name = \"$cov\"
+version = \"99.0.0\""
+    passes "another version of $cov, which we show, with the same text" STD_LIBRARY="$tmp/moved"
+
+    # Rust's list names a name and a version. Another version is not covered by it.
+    skeleton "$tmp/listed"
+    edit "$tmp/listed/Cargo.lock" "name = \"$lis\"
+version = \"$lis_v\"" "name = \"$lis\"
+version = \"99.0.0\""
+    expect "another version of $lis, which only Rust's list names" "^$lis 99.0.0 .* neither" STD_LIBRARY="$tmp/listed"
+
+    # The path is made up: its premise is that nothing names it, nor the directory it is in.
+    skeleton "$tmp/newfile"
+    [ ! -e "$library/core/borrowed" ] || { echo "FAIL  library/core/borrowed exists"; fails=$((fails + 1)); }
+    mkdir -p "$tmp/newfile/core/borrowed"
+    printf 'Copyright (c) 2024 Somebody Else\n' > "$tmp/newfile/core/borrowed/LICENSE"
+    expect "a new third-party licence file in Rust's repository" "^library/core/borrowed/LICENSE names a holder" \
+      STD_LIBRARY="$tmp/newfile"
+
+    # The subjects themselves: where a role has no crate, they say so, and the self-test is red.
+    python3 -I - "$library" "$tmp/all.html" <<'PY'
+import re, sys
+lock = open(sys.argv[1] + "/Cargo.lock", encoding="utf-8").read()
+names = []
+for block in lock.split("[[package]]")[1:]:
+    if re.search(r"^source = ", block, re.M):
+        names.append(re.search(r'^name = "([^"]+)"', block, re.M).group(1) + "-" + re.search(r'^version = "([^"]+)"', block, re.M).group(1))
+open(sys.argv[2], "w", encoding="utf-8").write("".join(f"<h3>📦 {n}</h3>\n" for n in names))
+PY
+    local role
+    role() { # label, a pattern the message must say, then the library, Rust's list and ours
+      local label=$1 pattern=$2; shift 2
+      if subjects "$@" > /dev/null 2> "$tmp/role.err"; then
+        echo "FAIL  $label (a subject was found)"; fails=$((fails + 1))
+      elif grep -q -- "$pattern" "$tmp/role.err"; then
+        echo "ok    $label"
+      else
+        echo "FAIL  $label (it failed, but not saying '$pattern')"; cat "$tmp/role.err"; fails=$((fails + 1))
+      fi
+    }
+    role "Rust's list names every crate: no crate is left for our text to cover" "no crate that Rust's list does not name" \
+      "$library" "$tmp/all.html" "$ours"
+    printf '<h3>📦 omriss-fake-crate-1.0.0</h3>\n' > "$tmp/one.html"
+    role "Rust's list names no crate of the library: none is left for it alone" "no crate that Rust's list names" \
+      "$library" "$tmp/one.html" "$ours"
+    skeleton "$tmp/noown"
+    while IFS= read -r f; do   # every file that only our section quotes, not just the first
+      [ -f "$tmp/noown/$f" ] || { echo "FAIL  the skeleton has no $f"; fails=$((fails + 1)); }
+      rm -f "$tmp/noown/$f"
+    done < <(awk -F'\t' '$1 == "own" { print $2 }' "$tmp/subjects")
+    role "no licence file of Rust's repository is left for our section to quote" "no licence file of Rust's repository" \
+      "$tmp/noown" "$html" "$ours"
+  fi
 
   expect "no rust-src component" "the rust-src component is needed" STD_LIBRARY="$tmp/none"
   printf '<html></html>\n' > "$tmp/empty.html"
