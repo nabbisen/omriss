@@ -564,3 +564,9 @@ not choose another way.
 Also seen in `publish`'s log: GitHub forces `actions/checkout` and
 `actions/download-artifact` (Node.js 20) onto Node.js 24 and warns. This is
 not a fault today, and it is recorded for the next pin update (RFC-089).
+
+§8.12 e, settled on 2026-12-26: the owner set 0.19.0's "What's new" text
+in Partner Center by hand, and the submission is in the Store's review.
+From the next release, PR 5 sets the text. That submission must be
+finished before the next tag: while one is pending, `store-check` refuses
+the release (§8.7), as it should.
