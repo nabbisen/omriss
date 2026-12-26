@@ -94,7 +94,7 @@ product owner. No automated process may bypass this gate.
 - [ ] **Dry run, before the tag.** Actions → Release → *Run workflow*, with
       `tag` set to `main`. **Every manual run is a dry run**: there is no switch, and nothing to tick or
       untick. Every job must be green except `store-check`, `release`, `crates` and `publish`, which the
-      event skips by design: a dry run publishes nothing, to GitHub, crates.io or the Store. **A dry run rehearses everything
+      event skips by design: a dry run publishes nothing, to GitHub, crates.io or the Store. **`package`'s step "The pinned Store CLI downloads, and its bytes are the pinned ones" must be green:** it is the rehearsal of the install the two Store jobs make (RFC-091 §8.10 a), the same script and the same pin, with no secret; a pin that rotted turns the dry run red here, not at the tag. **A dry run rehearses everything
       except the two facts that belong to the release day:** it needs `[Unreleased]`
       in the CHANGELOG to be non-empty, and reports a missing metainfo `<release>`
       as a notice. A real run keeps both strict: the dated CHANGELOG section and the

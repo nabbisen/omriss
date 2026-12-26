@@ -155,6 +155,15 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
+      # RFC-091 §8.10 a: the rehearsal of what `store-check` and `publish` will install. A dry run skips
+      # both, so without this a pin that rotted (the asset deleted, replaced) is first heard at the tag, and a
+      # tag is never moved. It is the same script and the same pin, in every run, with no secret and no
+      # condition: it downloads the Store CLI, checks its bytes against scripts/msstore-cli.pin and its version,
+      # and unpacks it, which is all it can do without the Store's credentials.
+      - name: The pinned Store CLI downloads, and its bytes are the pinned ones
+        shell: bash
+        run: bash scripts/install-msstore.sh "$RUNNER_TEMP/msstore"
+
       - name: Install Rust toolchain
         run: rustup toolchain install stable --profile minimal
 

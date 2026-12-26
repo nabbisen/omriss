@@ -389,6 +389,22 @@ if not problems:
             problems.append(f"{job}: its checkout is not of the tag")
         if co and "persist-credentials: false" not in co.group(0):
             problems.append(f"{job}: its checkout keeps the token")
+    # RFC-091 §8.10 a: `package` runs in every dry run, so it rehearses the install the two Store jobs make: the
+    # same script, after the tag's files, in every run: no condition, no secret, and nothing that lets it fail quietly
+    pk = jobs["package"]
+    pk_steps = re.split(r"^      - ", pk.split("    steps:\n", 1)[1], flags=re.M)[1:]
+    rehearsal = [s for s in pk_steps if 'run: bash scripts/install-msstore.sh "$RUNNER_TEMP/msstore"' in s]
+    if len(rehearsal) != 1:
+        problems.append(f"package: has {len(rehearsal)} steps that install the Store CLI, not one (a dry run would not rehearse the install)")
+    else:
+        s = rehearsal[0]
+        for what, bad in (("a condition", r"^        if:"), ("continue-on-error", r"continue-on-error"), ("a secret", r"secrets\.")):
+            if re.search(bad, s, re.M):
+                problems.append(f"package: the step that installs the Store CLI has {what}")
+        if not re.search(r"^        shell: bash$", s, re.M):
+            problems.append("package: the step that installs the Store CLI is not in bash")
+        if not pk_steps.index(s) > 0 or "actions/checkout@" not in pk_steps[0]:
+            problems.append("package: the step that installs the Store CLI is not after the checkout of the tag")
     if not re.search(r"^          path: tag$", jobs["publish"], re.M):
         problems.append("publish: its checkout is not into its own folder (it would delete the package it downloaded)")
     for what, pattern in (("credentials", r"^        run: bash scripts/store-check\.sh credentials$"),
@@ -495,6 +511,13 @@ mutate "publish's checkout is of main, not the tag" "t=job(t,'publish','ref: \${
 mutate "store-check's checkout keeps the token" "t=job(t,'store-check','          persist-credentials: false\n','')"
 mutate "publish's checkout keeps the token" "t=job(t,'publish','          persist-credentials: false\n','')"
 mutate "publish's checkout is over the package it downloaded" "t=job(t,'publish','          path: tag\n','')"
+mutate "the dry run does not rehearse the install (the step is gone)" "t=job(t,'package','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n        shell: bash\n        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n','')"
+mutate "the rehearsal is in the wrong job (linux, which also runs in a dry run, but is not the Store's)" "t=job(t,'package','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n        shell: bash\n        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n',''); t=job(t,'linux','      - name: Install Rust toolchain\n','      - name: The pinned Store CLI downloads\n        shell: bash\n        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n      - name: Install Rust toolchain\n')"
+mutate "the rehearsal is skipped in a dry run" "t=job(t,'package','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n        if: \${{ github.event_name == \'push\' }}\n')"
+mutate "the rehearsal may fail quietly" "t=job(t,'package','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n        continue-on-error: true\n')"
+mutate "the rehearsal holds a secret" "t=job(t,'package','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n        shell: bash\n','      - name: The pinned Store CLI downloads, and its bytes are the pinned ones\n        shell: bash\n        env:\n          X: \${{ secrets.SELLER_ID }}\n')"
+mutate "the rehearsal comes before the checkout" "t=job(t,'package','      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1\n        with:\n          ref: \${{ github.event.inputs.tag || github.ref }}\n\n      # RFC-091 §8.10 a','      # RFC-091 §8.10 a'); t=job(t,'package','        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n','        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1\n        with:\n          ref: \${{ github.event.inputs.tag || github.ref }}\n\n')"
+mutate "the rehearsal is doubled (a second install step, which could be another script)" "t=job(t,'package','        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n','        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n      - name: Again\n        shell: bash\n        run: bash scripts/install-msstore.sh \"\$RUNNER_TEMP/msstore\"\n\n')"
 mutate "store-check signs in before the CLI is installed" "t=job(t,'store-check','      - name: Install the Microsoft Store CLI, as pinned and checked','      - name: Sign in first\n        run: msstore reconfigure --tenantId x\n\n      - name: Install the Microsoft Store CLI, as pinned and checked')"
 mutate "publish reconfigures before the CLI is installed" "t=job(t,'publish','      - name: Install the Microsoft Store CLI, as pinned and checked','      - name: Reconfigure first\n        run: msstore reconfigure --tenantId x\n\n      - name: Install the Microsoft Store CLI, as pinned and checked')"
 mutate "store-check no longer says the Store is off" "t=job(t,'store-check',\"        if: \${{ vars.STORE_PUBLISH != 'true' }}\n\",\"        if: \${{ vars.STORE_PUBLISH == 'true' }}\n\")"
