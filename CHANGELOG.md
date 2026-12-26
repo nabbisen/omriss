@@ -23,7 +23,7 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **In the Flatpak** (RFC-074 §8, §16): a recent file that was opened through the system's file portal is kept in
+- **In the Flatpak** (RFC-074 §8, §16; the Flatpak is prepared and is not on Flathub yet, and it needs Flatpak 1.16.0 or later): a recent file that was opened through the system's file portal is kept in
   Open recent when it cannot be reached at the next start, and choosing it says "omriss can no longer reach this
   file. If it still exists, open it with Open, and omriss can read it again." The footer and Open recent show such a
   file by its name alone (its path is made by the system and means nothing). The preview does not offer to load
