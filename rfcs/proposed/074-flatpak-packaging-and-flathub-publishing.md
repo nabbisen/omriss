@@ -1025,3 +1025,19 @@ newer Flatpak or the download serves them.
 **Everything of RFC-074 that agents can do is done.** The submission waits for one thing: **the owner's
 manifest** (`.git-exclude/tasks/owner/flathub-manifest.md`). PR 3b, the trailer check, lands in the same
 push as that manifest.
+
+## 26. The generator's download retried (2026-12-26; does not hold a tag)
+
+`scripts/flatpak-sources.sh` fetches the pinned `flatpak-cargo-generator.py`
+from raw.githubusercontent.com with one `curl -fsSL`. It got HTTP 503
+three times on 2026-12-26: Flatpak on `f9c828d`, and two dry runs'
+`flathub-evidence`. The same URL answered 200 from outside each time.
+
+The bytes are checked against the pinned SHA-256 before anything runs, so
+a retry cannot let other bytes through. Decided:
+- `curl --proto =https --retry 5 --retry-all-errors --retry-delay 10`, with
+  the checksum check unchanged;
+- a test that requires the retry flags, with its mutation.
+
+The Flathub manifest, `flathub.json` and submission text are not touched
+(§19).

@@ -664,3 +664,25 @@ PR 5b, before the next tag:
 
 The Store's own answers stay unproved until the next tag, and the script
 says which side of the commit any failure is on. That is accepted.
+
+### 8.15 PR 5b accepted (2026-12-26)
+
+`d24ebf2` (review 141) is accepted.
+- **a.** The CLI's temp root is one empty folder under `runner.temp`. It is
+  given to both Store steps as `TMP`/`TEMP`, and to the script as
+  `STORE_UPLOAD_ROOT`, the only place the script reads it from.
+- **b.** `package` runs the notes script's cases on `windows-latest` in every
+  run, including one real `curl` call. Dry run `51935349133` passed it.
+
+The rehearsal found two defects before any tag did, both fixed:
+- Windows Python's `\r` would have left the upload address unmasked;
+- MSYS rewrote an argument that looked like a path.
+
+Nothing more of RFC-091 holds the next tag. The Store's own answers are
+proved by that tag.
+
+**b. Ordered, not holding a tag:** `lint` takes 35 minutes, mostly from the
+release scripts' mutations. Move `test-release-facts.sh --mutations` into
+its own CI job, parallel to `lint`, with the same trigger and no
+condition. `lint` keeps every other check. No test is dropped, and no
+mutation is sampled.

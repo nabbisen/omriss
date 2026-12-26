@@ -138,3 +138,11 @@ Also do RFC-089 §10.1, the guard's reach into `tao`'s direct dependents. **That
 
 PR 3b stays held. Never write or edit the Flathub manifest, `flathub.json`, or submission text.
 Report: `.git-exclude/review-request/074-pr3d/README.md`, with RFC-089 §10.1 in it.
+
+## PR 3e: the generator's download retried (2026-12-26; does not hold a tag)
+
+Do RFC-074 §26: retry flags on the generator's `curl`, the checksum check
+unchanged, a test with its mutation. PR 3b stays held. Never write or edit the
+Flathub manifest, `flathub.json`, or submission text.
+Report: `.git-exclude/review-request/074-pr3e/README.md`.
+

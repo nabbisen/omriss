@@ -64,3 +64,10 @@ It holds the next release's tag.
 
 Report to: `.git-exclude/review-request/091-store-notes-windows/README.md`
 
+## PR 5c — the release mutations in their own CI job (RFC-091 §8.15 b)
+
+PR 5b accepted (review 141). `test-release-facts.sh --mutations` moves out of `lint`
+into a parallel job of its own; nothing dropped or sampled. It does not hold a tag.
+
+Report to: `.git-exclude/review-request/091-mutations-job/README.md`
+
