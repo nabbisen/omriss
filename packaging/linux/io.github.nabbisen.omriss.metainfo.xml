@@ -37,20 +37,21 @@
   </categories>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/nabbisen/omriss/main/docs/assets/screenshot-01.png</image>
+      <image>https://raw.githubusercontent.com/nabbisen/omriss/0.19.0/docs/assets/screenshot-01.png</image>
       <caption>Editing a section, with the Document Map on the left</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/nabbisen/omriss/main/docs/assets/screenshot-02.png</image>
+      <image>https://raw.githubusercontent.com/nabbisen/omriss/0.19.0/docs/assets/screenshot-02.png</image>
       <caption>Settings: the text size and the colors, each choice shown as it will look</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/nabbisen/omriss/main/docs/assets/screenshot-03.png</image>
+      <image>https://raw.githubusercontent.com/nabbisen/omriss/0.19.0/docs/assets/screenshot-03.png</image>
       <caption>The Preview of a section, as it will read</caption>
     </screenshot>
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.19.0" date="2026-12-26"/>
     <release version="0.18.1" date="2026-12-07"/>
     <release version="0.18.0" date="2026-12-04"/>
     <release version="0.17.0" date="2026-11-03"/>

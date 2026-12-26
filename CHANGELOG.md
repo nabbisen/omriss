@@ -6,6 +6,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-26
+
 ### Added
 
 - **Keys for the parts of the window and the text size** (RFC-081 §12.1, 0.19.0 item 11, PR 3). **F1** opens Quick

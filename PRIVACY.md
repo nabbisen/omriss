@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective:** 2026-12-07
+**Effective:** 2026-12-26
 
 ## 1. Summary
 
