@@ -125,6 +125,36 @@ print("check-flatpak: the generator's %d packages are each pinned by hash" % pin
 PY
 }
 
+# The generator is downloaded with a retry (RFC-074 §26), over https only, and what arrives is still checked against the pinned
+# SHA-256 before it is run: the retry must not be what removes that check.
+check_retry() { # SCRIPT
+  python3 -I - "$1" <<'PY'
+import re, shlex, sys
+text = open(sys.argv[1], encoding="utf-8").read().replace("\\\n", " ")
+lines = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
+calls = [l for l in lines if re.match(r"\s*curl\s", l)]
+gen = [l for l in calls if "flatpak-cargo-generator.py" in l]
+def bad(msg):
+    print("check-flatpak: FAIL " + msg, file=sys.stderr); sys.exit(1)
+if len(gen) != 1 or len(calls) != 1:
+    bad("the script does not download the generator with exactly one curl (%d curl calls, %d for the generator)" % (len(calls), len(gen)))
+words = shlex.split(gen[0])
+def opt(name, value):
+    return any(words[i] == name and words[i + 1] == value for i in range(len(words) - 1))
+for name, value in (("--proto", "=https"), ("--retry", "5"), ("--retry-delay", "10")):
+    if not opt(name, value):
+        bad("the generator's curl has no %s %s" % (name, value))
+if "--retry-all-errors" not in words:
+    bad("the generator's curl has no --retry-all-errors")
+if not any(re.fullmatch(r"-[A-Za-z]*f[A-Za-z]*", w) or w == "--fail" for w in words):
+    bad("the generator's curl does not fail on an HTTP error (-f)")
+rest = lines[lines.index(gen[0]) + 1:]
+if not any(re.search(r"sha256sum\s+--check", l) and "exit 1" in l for l in rest):
+    bad("the generator is not checked against the pinned SHA-256 after its download (and refused when it differs)")
+print("check-flatpak: the generator's download is retried, over https, and still checked against the pinned SHA-256")
+PY
+}
+
 if [ "$selftest" = 1 ]; then
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
   expect() { # fail|pass NAME COMMAND...
@@ -177,6 +207,20 @@ if [ "$selftest" = 1 ]; then
   expect fail "an installer without --require-hashes" check_hashes "$t/req.txt" "$t/no.sh"
   printf 'qux==1.0\n' >> "$t/req.txt"; expect fail "a package without a hash" check_hashes "$t/req.txt" "$t/ok.sh"
   printf 'foo==1.0 \\\n    --hash=sha256:%s\nbar==2 --hash=sha256:%s\nbaz>=3 --hash=sha256:%s\n' "$h" "$h" "$h" > "$t/req.txt"; expect fail "a range, not a version" check_hashes "$t/req.txt" "$t/ok.sh"
+  good='curl --proto '"'"'=https'"'"' --retry 5 --retry-all-errors --retry-delay 10 -fsSL -o "$w/g.py" \\\n  "https://x/flatpak-cargo-generator.py"\necho "$sha  $w/g.py" | sha256sum --check --status \\\n  || { echo bad >&2; exit 1; }\n'
+  retry_script() { printf "$good" | sed "$1" > "$t/rs.sh"; }
+  retry_script 's/^$//'; expect pass "the generator's download retried, over https, and checked" check_retry "$t/rs.sh"
+  retry_script "s/ --retry 5//"; expect fail "the retry count removed" check_retry "$t/rs.sh"
+  retry_script "s/--retry 5/--retry 1/"; expect fail "the retry count lowered to 1" check_retry "$t/rs.sh"
+  retry_script "s/ --retry-all-errors//"; expect fail "--retry-all-errors removed" check_retry "$t/rs.sh"
+  retry_script "s/ --retry-delay 10//"; expect fail "the retry delay removed" check_retry "$t/rs.sh"
+  retry_script "s/ --proto '=https'//"; expect fail "--proto =https removed" check_retry "$t/rs.sh"
+  retry_script "s/-fsSL/-sSL/"; expect fail "-f removed (an error page would be taken as the file)" check_retry "$t/rs.sh"
+  retry_script "s/sha256sum --check --status/true/"; expect fail "the checksum check removed" check_retry "$t/rs.sh"
+  retry_script "s/exit 1/true/"; expect fail "the checksum's refusal removed" check_retry "$t/rs.sh"
+  retry_script 's/^curl /# curl /'; expect fail "the curl commented out" check_retry "$t/rs.sh"
+  retry_script 's/$/\ncurl -fsSL https:\/\/y\/flatpak-cargo-generator.py/'; expect fail "a second, bare curl" check_retry "$t/rs.sh"
+  expect pass "the real script" check_retry scripts/flatpak-sources.sh
   [ "$fail" = 0 ] && say "self-test ok" || exit 1
   exit 0
 fi
@@ -187,6 +231,7 @@ lint appstream "$metainfo" >/dev/null && say "the MetaInfo passes flatpak-builde
 
 check_permissions "$manifest" && say "the permissions are the four of RFC-074 §5.3, the two environment variables, and the requirement of Flatpak 1.16.0" || bad "finish-args are '$(permissions_of "$manifest" | tr '\n' ' ')', not '$want_permissions'"
 check_hashes scripts/flatpak-generator-requirements.txt scripts/flatpak-sources.sh || fail=1
+check_retry scripts/flatpak-sources.sh || fail=1
 
 if [ -n "$build" ]; then
   files="$build/files"

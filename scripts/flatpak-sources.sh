@@ -14,7 +14,9 @@ sha256=0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/generator"
-curl -fsSL -o "$work/generator/flatpak-cargo-generator.py" \
+# raw.githubusercontent.com answered 503 three times on 2026-12-26 (RFC-074 §26): the download is retried, ten seconds apart. Whatever
+# arrives is checked against the pinned SHA-256 below before anything runs, so a retry cannot let other bytes through.
+curl --proto '=https' --retry 5 --retry-all-errors --retry-delay 10 -fsSL -o "$work/generator/flatpak-cargo-generator.py" \
   "https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/$commit/cargo/flatpak-cargo-generator.py"
 echo "$sha256  $work/generator/flatpak-cargo-generator.py" | sha256sum --check --status \
   || { echo "flatpak-sources: the generator is not the one pinned ($commit)" >&2; exit 1; }
