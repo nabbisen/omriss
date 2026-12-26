@@ -3,9 +3,21 @@
 # rehearses everything except the two facts that belong to the release day, and a real run keeps
 # both strict. No network.
 #
-#   scripts/test-release-facts.sh
+#   scripts/test-release-facts.sh              every check, and every mutation (what to run by hand)
+#   scripts/test-release-facts.sh --cases      every check; no mutation
+#   scripts/test-release-facts.sh --mutations  every mutation, each with the baseline it is judged against;
+#                                              the checks that mutate nothing are not run
+# CI's `lint` runs --cases and its job `release-mutations` runs --mutations (RFC-091 §8.15 b): together,
+# every check and every mutation, in two jobs side by side. Nothing is sampled.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+  "") MODE=all ;;
+  --cases) MODE=cases ;;
+  --mutations) MODE=mutations ;;
+  *) echo "usage: test-release-facts.sh [--cases|--mutations]" >&2; exit 2 ;;
+esac
+echo "-- mode: $MODE"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -13,6 +25,7 @@ fails=0
 ok()   { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; fails=$((fails + 1)); }
 
+if [ "$MODE" != mutations ]; then   # the checks that mutate nothing: up to the wiring of release.yml
 # expect LABEL pass|fail ENV... -- COMMAND...   (the command runs with the env, output discarded)
 expect() {
   local label=$1 want=$2; shift 2
@@ -297,6 +310,8 @@ WIRING
 [ $? -eq 0 ] && ok "release.yml: the Flathub evidence runs on every run and no job waits for it" || fail "the Flathub evidence is not wired (above)"
 grep -q 'flatpak-evidence.sh' scripts/flatpak-evidence.sh && grep -qF 'Manifest-by' scripts/flatpak-evidence.sh && ok "the evidence script says who wrote the manifest" || fail "the evidence script does not say whose the manifest is"
 
+fi   # MODE != mutations
+
 echo "-- publishing with no click (RFC-091 §8): the wiring of release.yml"
 cat > "$tmp/wiring-publishing.py" <<'WIRING'
 import re, sys
@@ -525,6 +540,7 @@ python3 -I "$tmp/wiring-publishing.py" .github/workflows/release.yml > "$tmp/wir
 
 # Each mutation of the file must be caught. A mutation that changes nothing is a failure of the test.
 mutate() { # LABEL PYTHON-EXPRESSION-ON-t   (job(t, name, old, new) edits one job's text; every expression must change something)
+  [ "$MODE" != cases ] || return 0
   python3 -I - "$2" > "$tmp/mutant.yml" <<'MUT'
 import re, sys
 def job(t, name, old, new):
@@ -708,6 +724,7 @@ store_cases
 # Every mutation of the script must fail at least one case.
 sc_say=0
 mutate_sc() { # LABEL PYTHON-EXPRESSION-ON-t
+  [ "$MODE" != cases ] || return 0
   python3 -I - "$2" > "$tmp/sc-mutant.sh" <<'MUT'
 import sys
 t = open("scripts/store-check.sh", encoding="utf-8").read()
@@ -835,6 +852,7 @@ ms_cases
 [ "$ms_bad" = 0 ] || fail "install-msstore.sh: $ms_bad cases failed (above)"
 ms_say=0
 mutate_ms() { # LABEL PYTHON-EXPRESSION-ON-t
+  [ "$MODE" != cases ] || return 0
   python3 -I - "$2" > "$tmp/ms-mutant.sh" <<'MUT'
 import sys
 t = open("scripts/install-msstore.sh", encoding="utf-8").read()
@@ -870,11 +888,13 @@ mutate_ms "the folder is not put on the PATH" "t=t.replace('if [ -n \"\${GITHUB_
 mutate_ms "the folder is made before the hash is checked" "t=t.replace('got=\$(sha256sum','mkdir -p \"\$dest\"; got=\$(sha256sum')"
 ms_say=1
 
-echo "-- store-release-notes.sh: its own tests, with every mutation of the script (RFC-091 §8.12, §8.13, §8.14)"
-bash scripts/test-store-release-notes.sh --mutations > "$tmp/rn-all.out" 2>&1; rn_rc=$?
+echo "-- store-release-notes.sh: its own tests, with every mutation of the script unless --cases (RFC-091 §8.12, §8.13, §8.14)"
+if [ "$MODE" = cases ]; then rn_flag=""; else rn_flag=--mutations; fi   # --mutations is the cases, then every mutation
+bash scripts/test-store-release-notes.sh $rn_flag > "$tmp/rn-all.out" 2>&1; rn_rc=$?
 cat "$tmp/rn-all.out"
 [ "$rn_rc" = 0 ] && ok "store-release-notes.sh: all its tests passed" || fail "store-release-notes.sh: its tests failed (above)"
 
+if [ "$MODE" != mutations ]; then
 echo "-- publish-crates.sh: crates.io's answer faked, both cases (RFC-091 §5)"
 P=scripts/publish-crates.sh
 bash -n $P && ok "publish-crates.sh parses" || fail "publish-crates.sh does not parse"
@@ -899,6 +919,8 @@ grep -q 'crates.example/api/v1/crates/omriss-core/0.19.0$' "$tmp/log" && grep -q
 published FAKE_CORE=404 FAKE_UI=404 bash $P
 [ "$(cat "$tmp/rc")" != 0 ] && ok "no version: refused" || fail "no version was accepted"
 
+fi   # MODE != mutations
+
 echo "-- the published crates' minimum Rust is built, and the app's is its own (RFC-089 §9.2)"
 ci=.github/workflows/ci.yml
 ci_has() { python3 -I - "$1" "$2" <<'PY'
@@ -909,12 +931,73 @@ sys.exit(0 if m and re.search(r"^        run: bash scripts/check-msrv\.sh$", m.g
 PY
 }
 ci_has "$ci" x && ok "ci.yml has an msrv job that runs scripts/check-msrv.sh" || fail "ci.yml has no msrv job running scripts/check-msrv.sh"
+if [ "$MODE" != cases ]; then
 sed 's|run: bash scripts/check-msrv.sh|run: echo skipped|' "$ci" > "$tmp/ci-mutant.yml"
 ci_has "$tmp/ci-mutant.yml" x && fail "msrv job that runs nothing: NOT caught" || ok "msrv job that runs nothing: caught"
+fi
+# RFC-091 §8.15 b: the mutations run in a job of their own, and nothing is run in neither job
+ci_split() { python3 -I - "$1" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read().replace("\r\n", "\n")
+text = re.sub(r"^\s*#.*\n", "", text, flags=re.M)
+jobs = {m.group(1): m.group(2) for m in re.finditer(r"^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)}
+problems = []
+lint = jobs.get("lint", ""); mut = jobs.get("release-mutations")
+if not re.search(r"^          bash scripts/test-release-facts\.sh --cases$", lint, re.M):
+    problems.append("lint does not run test-release-facts.sh --cases")
+if re.search(r"test-release-facts\.sh(?! --cases$)", lint, re.M):
+    problems.append("lint runs test-release-facts.sh in another form than --cases (the mutations would be run twice, or the cases not at all)")
+if mut is None:
+    problems.append("there is no job release-mutations")
+else:
+    for what, bad in (("a condition", r"^    if:"), ("a needs", r"^    needs:"), ("continue-on-error", r"continue-on-error"), ("a matrix that could sample", r"^    strategy:")):
+        if re.search(bad, mut, re.M):
+            problems.append(f"release-mutations has {what}")
+    for what, pattern in (("ubuntu-latest", r"^    runs-on: ubuntu-latest$"), ("a timeout", r"^    timeout-minutes: [0-9]+$"),
+                          ("the checkout", r"^      - uses: actions/checkout@[0-9a-f]{40} # v"),
+                          ("--mutations as its command", r"^        run: bash scripts/test-release-facts\.sh --mutations$")):
+        if not re.search(pattern, mut, re.M):
+            problems.append(f"release-mutations has not {what}")
+for name, body in jobs.items():
+    if name not in ("lint", "release-mutations") and "test-release-facts" in body:
+        problems.append(f"{name} runs test-release-facts.sh")
+print("\n".join(problems)); sys.exit(1 if problems else 0)
+PY
+}
+ci_split "$ci" > "$tmp/ci-split.out" 2>&1 && ok "ci.yml: lint runs the cases and release-mutations runs the mutations, side by side" || { fail "ci.yml does not split the release tests as RFC-091 §8.15 b says"; cat "$tmp/ci-split.out"; }
+if [ "$MODE" != cases ]; then
+ci_split_mutant() { # LABEL PYTHON-EXPRESSION-ON-t
+  python3 -I - "$2" > "$tmp/ci-split.yml" <<'MUT'
+import sys
+t = open(".github/workflows/ci.yml", encoding="utf-8").read()
+before = t
+exec(sys.argv[1])
+if t == before:
+    sys.stderr.write("the mutation changed nothing\n"); sys.exit(3)
+sys.stdout.write(t)
+MUT
+  if [ $? -ne 0 ]; then fail "$1 (the mutation could not be made)"; return; fi
+  if ci_split "$tmp/ci-split.yml" > "$tmp/ci-split.out" 2>&1; then fail "$1: NOT caught"; else ok "$1: caught (says: $(head -n1 "$tmp/ci-split.out"))"; fi
+}
+ci_split_mutant "lint runs everything again" "t=t.replace('test-release-facts.sh --cases','test-release-facts.sh')"
+ci_split_mutant "lint runs the mutations too" "t=t.replace('bash scripts/test-release-facts.sh --cases\n','bash scripts/test-release-facts.sh --cases\n          bash scripts/test-release-facts.sh --mutations\n')"
+ci_split_mutant "the mutations job is gone" "i=t.index('  release-mutations:'); j=t.index('  test:\n    name: test'); t=t[:i]+t[j:]"
+ci_split_mutant "the mutations job runs the cases" "t=t.replace('run: bash scripts/test-release-facts.sh --mutations','run: bash scripts/test-release-facts.sh --cases')"
+ci_split_mutant "the mutations job runs nothing" "t=t.replace('run: bash scripts/test-release-facts.sh --mutations','run: echo skipped')"
+ci_split_mutant "the mutations job is conditional" "t=t.replace('  release-mutations:\n    runs-on: ubuntu-latest\n','  release-mutations:\n    if: \${{ github.event_name == \'push\' }}\n    runs-on: ubuntu-latest\n')"
+ci_split_mutant "the mutations job waits for lint" "t=t.replace('  release-mutations:\n    runs-on: ubuntu-latest\n','  release-mutations:\n    needs: lint\n    runs-on: ubuntu-latest\n')"
+ci_split_mutant "the mutations job may fail quietly" "t=t.replace('  release-mutations:\n    runs-on: ubuntu-latest\n','  release-mutations:\n    continue-on-error: true\n    runs-on: ubuntu-latest\n')"
+ci_split_mutant "the mutations job is a matrix that could sample" "t=t.replace('  release-mutations:\n    runs-on: ubuntu-latest\n','  release-mutations:\n    strategy:\n      matrix:\n        part: [1]\n    runs-on: ubuntu-latest\n')"
+ci_split_mutant "the mutations job has no timeout" "t=t.replace('    timeout-minutes: 60\n','',1)"
+ci_split_mutant "the mutations job has no checkout" "i=t.index('  release-mutations:'); j=t.index('      - uses: actions/checkout', i); k=t.index('      - name: Every mutation', j); t=t[:j]+t[k:]"
+ci_split_mutant "another job runs the release tests" "t=t.replace('  msrv:\n','  msrv:\n    env:\n      X: bash scripts/test-release-facts.sh\n',1)"
+fi
+if [ "$MODE" != mutations ]; then
 tr -d '\r' < crates/app/Cargo.toml | grep -q '^rust-version *= *"1\.92"$' && ok "the app crate declares 1.92 (rfd 0.18 needs it)" || fail "the app crate does not declare 1.92"
 for c in core ui; do grep -q '^rust-version.workspace *= *true' crates/$c/Cargo.toml && ok "omriss-$c takes the workspace's minimum Rust" || fail "omriss-$c has a minimum Rust of its own"; done
 tr -d '\r' < Cargo.toml | grep -q '^rust-version *= *"1\.88"$' && ok "the workspace's minimum is 1.88" || fail "the workspace's minimum is not 1.88"
 ! grep -q 'RUSTSEC-2026-037[012]' deny.toml && ok "the three zbus ignores are gone from deny.toml" || fail "a zbus ignore is still in deny.toml"
 ! grep -qE '^name = "(zbus|zvariant|zbus_names|zvariant_derive)"$' Cargo.lock && ok "Cargo.lock has no zbus 5 line" || fail "Cargo.lock still has zbus"
+fi   # MODE != mutations
 
 [ "$fails" -eq 0 ] && { echo "all release-facts tests passed"; exit 0; } || { echo "$fails FAILED"; exit 1; }

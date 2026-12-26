@@ -47,9 +47,11 @@ jobs:
       # 0.18.0 B.9: a dry run rehearses everything except the two facts the tag commit
       # writes (the dated CHANGELOG section, the metainfo <release>); a real run keeps
       # both strict. No network.
+      # The mutations of these scripts and of release.yml's wiring are the job `release-mutations`, beside this one
+      # (RFC-091 §8.15 b): `--cases` here, `--mutations` there, and nothing is run in neither.
       - name: Release facts
         run: |
-          bash scripts/test-release-facts.sh
+          bash scripts/test-release-facts.sh --cases
           bash scripts/test-release-tag-commit.sh
 
       # RFC-089 §9.1: THIRD-PARTY-LICENSES.md is committed and is what ships. A change of
@@ -112,6 +114,18 @@ jobs:
         run: |
           bash scripts/check-input-digest.sh --self-test
           bash scripts/check-input-digest.sh
+
+  # RFC-091 §8.15 b. Every release script's tests put one fault at a time into the script (or into release.yml) and
+  # require that some test fail. They are most of the time `lint` took (35 minutes), so they run in a job of their
+  # own, side by side with it. Same trigger as every job here, no condition, nothing it waits for, nothing dropped.
+  release-mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Every mutation of the release scripts and of release.yml's wiring
+        run: bash scripts/test-release-facts.sh --mutations
 
   test:
     name: test (${{ matrix.os }})
