@@ -470,3 +470,97 @@ Store jobs' own. Accepted.
 
 Nothing more of RFC-091 holds 0.19.0. The tag waits for the tag commit, a
 dry run of `main`, and the owner's authorization in words (§8.2).
+
+### 8.12 0.19.0 released through the pipeline; PR 5 ordered (2026-12-26)
+
+The tag `0.19.0` (signed, on `0cb4628`) ran release run `51881960378`. All
+nine jobs are green: verify, package, linux, flathub-evidence,
+windows-checks, store-check, release, crates, and publish. The tag's
+Flatpak `51881960422` is green on both architectures.
+- **The GitHub Release** is titled "0.19.0", with the tarball and its `.sha256`.
+- **crates.io** has omriss-core 0.19.0 and omriss-ui 0.19.0.
+- **`store-check`** ran for the first time and passed: the sign-in worked,
+  the Store answered for the app, and no submission was pending.
+- **`publish`** created the submission, uploaded `omriss-0.19.0.msix`, and
+  committed it (CommitStarted, then PreProcessing).
+
+The owner checked the Store side and confirmed it on 2026-12-26. This
+first run through the pipeline is the comparison §4.3 asked for. Nobody
+did anything by hand from the tag onwards.
+
+**What the pipeline still leaves stale: "What's new in this version."**
+For a packaged app, the Store builds a new submission as a copy of the
+last one, listings included. So `msstore publish` carries the previous
+submission's release notes forward, under the new version. That text
+describes another version, and the listing must not mislead. The owner
+asked on 2026-12-26 for this field to be set as well. It should name the
+version and link to the GitHub Release; nothing more.
+
+Decisions:
+- **a. The text** is the following, for version V:
+  `omriss V. Release notes: https://github.com/nabbisen/omriss/releases/tag/V`.
+  - It is built from `needs.verify.outputs.version` (the tag) and
+    `github.server_url`/`github.repository`. Nobody writes it.
+  - The same text goes in every listing language the submission has.
+  - Nothing is translated: the notes behind the link are in English.
+  - The link points at the release that `release` has already made,
+    because `publish` needs `release`.
+- **b. The way, with the pinned CLI 0.4.5** (read in its source at
+  `v0.4.5`). The CLI has no flag for release notes. For a packaged app,
+  `submission update` replaces the whole draft with the JSON it is given.
+  `submission updateMetadata` goes the same way for a packaged app.
+  1. `msstore publish <msix> -id <id> --noCommit` uploads the package and
+     leaves the draft uncommitted.
+  2. `msstore submission get <id>` writes the draft's JSON to stdout.
+  3. A script sets `Listings.<lang>.BaseListing.ReleaseNotes` to the text,
+     in every language (the keys are PascalCase, by the CLI's
+     `UpperCaseNamingPolicy`). It changes no other field.
+  4. `msstore submission update <id> -` writes the draft back.
+  5. `msstore submission get <id>` again. The job fails unless every
+     listing now reads exactly the text, and the package is still there.
+  6. `msstore submission publish <id>` commits the draft. Then
+     `submission poll` (or the status) runs until the Store is past
+     CommitStarted, as `msstore publish` did on 0.19.0.
+- **c. It fails loudly; it never goes on with the old text.**
+  - The job fails, before the commit, if any of these holds:
+    - there is no listing, or a listing has no `BaseListing`;
+    - the JSON cannot be read;
+    - the CLI's update refuses. For example, a `Pricing.PriceId` that does
+      not round-trip: the CLI stops there, by its own design.
+  - A failure leaves our own draft uncommitted. Rerunning `publish` is the
+    recovery, because `msstore publish` replaces a pending draft (§8.9 b).
+  - The job never commits a submission whose text it has not read back.
+- **d. The logic lives in a script, as `store-check` does.** That is
+  `scripts/store-release-notes.sh`, or one new mode of an existing Store
+  script. The dev team chooses the name.
+  - `test-release-facts.sh` runs it against a fake `msstore` in every case
+    above, each with a mutation:
+    - two languages;
+    - no listing;
+    - a listing without `BaseListing`;
+    - a refused update;
+    - a read-back that differs;
+    - the text, the version, and the URL.
+  - The wiring check requires `--noCommit` on `msstore publish` in
+    `publish`, the script after it, and the commit last.
+  - The dry run cannot rehearse this against the Store. The fake is the
+    rehearsal, and the next tag is the proof.
+- **e. 0.19.0's submission is not touched.** It is committed and in
+  certification. Changing its text needs a new submission, and with it
+  another certification. Whether to do that is the owner's question,
+  asked on 2026-12-26.
+
+The dev team investigates before it builds. It reports on these points,
+from the CLI's source at `v0.4.5`, and does not guess:
+- that `--noCommit` leaves the draft with the package;
+- what `submission get` prints on stdout, and in what shape;
+- that the update keeps `ApplicationPackages`, and the package's upload
+  state, as it found them;
+- what `submission publish` returns.
+
+If any of these differs from b, the dev team stops and reports. It does
+not choose another way.
+
+Also seen in `publish`'s log: GitHub forces `actions/checkout` and
+`actions/download-artifact` (Node.js 20) onto Node.js 24 and warns. This is
+not a fault today, and it is recorded for the next pin update (RFC-089).

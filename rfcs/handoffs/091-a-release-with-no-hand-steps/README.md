@@ -36,3 +36,17 @@ PR 4b accepted. One step in `package`: `install-msstore.sh`, no secret,
 with a wiring check and its mutation. It holds the 0.19.0 tag.
 
 Report to: `.git-exclude/review-request/091-dry-run-install/README.md`
+
+## PR 5 — the Store's "What's new in this version" (RFC-091 §8.12)
+
+0.19.0 was released through the pipeline with no hand step. `publish` leaves
+the listing's release notes as the previous submission had them. The order
+is §8.12 a–d:
+- `--noCommit`, then the notes set in every language, read back, then the
+  commit;
+- a script tested against a fake `msstore`, with mutations.
+
+First investigate the four points in §8.12, from the CLI's source at
+`v0.4.5`. Stop and report if any differs. It holds the next release's tag.
+
+Report to: `.git-exclude/review-request/091-store-release-notes/README.md`

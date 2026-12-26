@@ -6,7 +6,7 @@ breakdown live in the design documents:
 - RFC index: [`rfcs/README.md`](rfcs/README.md)
 - Lifecycle policy: [`rfcs/done/000-rfc-lifecycle-policy.md`](rfcs/done/000-rfc-lifecycle-policy.md)
 
-Status snapshot (**v0.18.1 released 2026-12-07**; 0.19.0's scope is below):
+Status snapshot (**v0.19.0 released 2026-12-26**, through the release pipeline with no hand step after the tag; 0.19.0's scope is below):
 0.18.0's scope — items 1–14 below and the two stretch items, RFC-072 and RFC-068 —
 is done, with RFC-078 moved to 0.19.0 (item 2 was withdrawn, and the window-close
 guard of item 5 left the scope; both are recorded where they are listed). At
