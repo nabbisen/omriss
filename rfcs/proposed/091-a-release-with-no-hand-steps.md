@@ -696,3 +696,10 @@ parallel job, `release-mutations`, runs `--mutations`.
 - `ci_split` guards the split.
 - `lint` went from 35 to 18 minutes, and `release-mutations` takes 13.5
   minutes beside it.
+
+### 8.17 The next authorization (2026-12-26)
+
+The owner authorized the tag and the publishing in words. The owner then
+made it exact: the authorization is for the next release with app changes
+(0.20.0), not a 0.19.1 that would publish the same app again. That
+release is the first real run of the Store's "What's new" step.
