@@ -29,3 +29,10 @@ Report to: `.git-exclude/review-request/091-no-click/README.md`
 PR 4 accepted. The order is RFC-091 §8.9, item d. It holds the 0.19.0 tag.
 
 Report to: `.git-exclude/review-request/091-store-cli-pin/README.md`
+
+## PR 4c — the dry run rehearses the CLI's install (RFC-091 §8.10 a)
+
+PR 4b accepted. One step in `package`: `install-msstore.sh`, no secret,
+with a wiring check and its mutation. It holds the 0.19.0 tag.
+
+Report to: `.git-exclude/review-request/091-dry-run-install/README.md`

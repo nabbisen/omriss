@@ -410,3 +410,45 @@ Decisions on the dev team's questions:
 - **f. Accepted.**
 
 Order to the dev team: PR 4b, the item d above. It holds the 0.19.0 tag.
+
+### 8.10 PR 4b accepted; a fault of PR 4 found by the dev team (2026-12-26)
+
+`3e75504`. Both Store jobs now use the CLI pinned in `scripts/msstore-cli.pin`
+(`v0.4.5`, `MSStoreCLI-win-x64.zip`). `install-msstore.sh` downloads it
+over https only and compares the SHA-256. On a mismatch it deletes the file
+and unpacks nothing. It also refuses an entry outside the folder, and
+requires `msstore.exe` to report the pinned version. The action is gone.
+Checked here:
+- the pinned hash equals GitHub's own `digest` for the asset;
+- release facts 248 ok, workflows, RFCs.
+
+Runs checked at their heads:
+- CI `51866337066`;
+- the runner proof `51866339731`. Same bytes as the old action's
+  `msstore.exe`; Authenticode `Valid`, Microsoft; the PATH reaches
+  PowerShell and bash.
+- the red run `51867004657`: one digit of the pin changed, so both jobs
+  refuse at the install.
+
+**PR 4's fault, which the architect's review 135 also missed:** `store-check`
+had no checkout, so on the tag it would have failed at its first script.
+It would have failed safe, before anything was published, but it would
+have held the release on the day. Fixed here. The wiring test now requires
+the checkout of the tag, without the token, and for `publish` beside the
+package, not over it. Each is a mutation. Lesson for the review: a job that
+calls `scripts/…` needs the files, and a dry run that skips the job cannot
+show it is missing them.
+
+Decisions on the dev team's questions:
+- **a. The dry run rehearses the install: PR 4c, before the tag.** Without
+  it, a pin that rotted is first heard at the tag. The tag is then already
+  pushed at a commit whose pin is wrong, and the fix needs either a new
+  version or a moved tag, and a tag is never moved.
+  The project's rule is that a rehearsal runs what can fail
+  (`flathub-evidence`). One step in `package`, which runs on every dry run;
+  no secret; the cost is one download per release run.
+- **b. `publish` downloads again: accepted.** A loss of the asset in the
+  minutes between is recoverable: rerun `publish`, or upload the run's
+  MSIX by hand.
+- **c. No Authenticode check.** The hash, recorded by a person who looked
+  at the file, is the stricter of the two.

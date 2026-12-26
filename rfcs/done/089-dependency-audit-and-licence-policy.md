@@ -490,3 +490,16 @@ Decision:
 
 This holds the 0.19.0 tag: `verify` runs the same self-test on `stable`.
 Order to the dev team: PR 3 of this RFC's handoff.
+
+### 11.1 PR 3 accepted (2026-12-26)
+
+`03b2411`. Each case's subject comes from the toolchain it runs on (roles
+*covered*, *listed*, *own*). A role with no subject fails the self-test with
+its premise named. The log prints the subjects. Re-run here: the self-test
+and the check are green on 1.101.0 and 1.100.1, with the same subjects on
+both (`addr2line 0.27.1`, `cc 1.4.3`, `compiler-builtins/LICENSE.txt`).
+The check's "from our texts" is as §11 says. CI `51866337066` on
+`3e75504`: green.
+
+Accepted as the dev team left it: `subjects()` repeats the check's parsing,
+and the self-test's premise cases are what notice if the two drift.
