@@ -8,7 +8,9 @@
 #   store-release-notes.sh MSIX VERSION
 #
 # Environment: STORE_PRODUCT_ID; GITHUB_SERVER_URL and GITHUB_REPOSITORY (the text names the Release);
-# TMP or TEMP (where the CLI put its Upload.zip: the step sets it, so that exactly one is there).
+# STORE_UPLOAD_ROOT: the folder the step gave the CLI as its TMP and TEMP (release.yml makes it empty, and
+# gives the same value to both steps). The CLI puts its Upload.zip under <that>/MSStore/TempUpload/<random>/;
+# this script reads the folder from here, never from TMP or TEMP, which Git Bash may rewrite.
 # Tests only: MSSTORE, CURL, PYTHON, STORE_POLL_SECONDS (default 900), STORE_POLL_DELAY (default 30).
 #
 # 1. The text for version V (§8.12 a): "omriss V. Release notes: <the Release's URL>". Nothing else.
@@ -65,10 +67,16 @@ work=$(mktemp -d) || fail "no temporary folder"
 trap 'rm -rf "$work"' EXIT
 chmod 700 "$work" 2>/dev/null || true
 masks=$work/masks; : > "$masks"
+printf '%s' "$text" > "$work/text"   # to Python as a file: an argument may be rewritten as a path by Git Bash
 
 PYLIB=$(cat <<'PY'
 import hashlib, json, os, re, sys, zipfile
 from urllib.parse import urlsplit
+
+# On Windows Python writes "\r\n" for "\n" and reads with the code page: neither may reach bash or a file it reads
+sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace", newline="\n")
+sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 
 def bail(code, msg):
     sys.stderr.write(msg + "\n"); sys.exit(code)
@@ -123,11 +131,11 @@ def dump(obj):
 mode = sys.argv[1]
 if mode == "object":              # RAW OUT MASKS: the draft, validated; its upload URL is put on the mask list
     obj = draft(sys.argv[2])
-    open(sys.argv[3], "w", encoding="ascii").write(dump(obj))
+    open(sys.argv[3], "w", encoding="ascii", newline="\n").write(dump(obj))
     _, u = kget(obj, "fileuploadurl")
     if isinstance(u, str) and u:
         vals = [u] + [q.partition("=")[2] for q in urlsplit(u).query.split("&") if len(q.partition("=")[2]) >= 4]
-        with open(sys.argv[4], "a", encoding="utf-8") as f:
+        with open(sys.argv[4], "a", encoding="utf-8", newline="\n") as f:
             for v in vals:
                 f.write(v.replace("\n", " ") + "\n")
 elif mode == "id":
@@ -135,15 +143,15 @@ elif mode == "id":
 elif mode == "start":             # OBJ: what has to be true before anything is written
     obj = draft(sys.argv[2]); listings(obj); packages(obj)
 elif mode == "notes":             # IN OUT TEXT: ReleaseNotes in every listing, nothing else
-    obj = draft(sys.argv[2]); text = sys.argv[4]
+    obj = draft(sys.argv[2]); text = open(sys.argv[4], encoding="utf-8", newline="").read()
     ls = listings(obj); packages(obj)
     for lang, l in ls.items():
         bk, b = kget(l, "baselisting")
         rk, _ = kget(b, "releasenotes")
         b[rk or "ReleaseNotes"] = text
-    open(sys.argv[3], "w", encoding="ascii").write(dump(obj))
+    open(sys.argv[3], "w", encoding="ascii", newline="\n").write(dump(obj))
 elif mode == "compare":           # BEFORE AFTER TEXT
-    a = draft(sys.argv[2]); b = draft(sys.argv[3]); text = sys.argv[4]
+    a = draft(sys.argv[2]); b = draft(sys.argv[3]); text = open(sys.argv[4], encoding="utf-8", newline="").read()
     if kget(a, "id")[1] != kget(b, "id")[1]:
         bail(7, "the Id of the draft changed (%s, then %s)" % (kget(a, "id")[1], kget(b, "id")[1]))
     la = listings(a); lb = listings(b)
@@ -160,7 +168,7 @@ elif mode == "upload":            # OBJ URLFILE: the address to send the zip to,
     _, u = kget(obj, "fileuploadurl")
     if not isinstance(u, str) or not re.fullmatch(r"https://[^\s\"\\]+", u):
         bail(11, "the draft has no https FileUploadUrl")
-    open(sys.argv[3], "w", encoding="ascii").write(u.replace("+", "%2B"))
+    open(sys.argv[3], "w", encoding="ascii", newline="\n").write(u.replace("+", "%2B"))
     sv = re.search(r"[?&]sv=([0-9]{4}-[0-9]{2}-[0-9]{2})(?:&|$)", u)
     print(sv.group(1) if sv else "")
 elif mode == "zip":               # ZIP MSIX: it holds this package, byte for byte, and is small enough for one request
@@ -241,8 +249,8 @@ pending_is() {
 }
 
 # 0. what has to be true before anything is written
-zroot=${TMP:-${TEMP:-}}
-[ -n "$zroot" ] || fail "neither TMP nor TEMP is set: nowhere to look for the CLI's Upload.zip"
+zroot=${STORE_UPLOAD_ROOT:-}
+[ -n "$zroot" ] || fail "STORE_UPLOAD_ROOT is not set: nowhere to look for the CLI's Upload.zip"
 if command -v cygpath >/dev/null 2>&1; then zroot=$(cygpath -u "$zroot"); fi
 zips=()
 while IFS= read -r z; do zips+=("$z"); done < <(find "$zroot/MSStore/TempUpload" -mindepth 2 -maxdepth 2 -type f -name Upload.zip 2>/dev/null)
@@ -258,13 +266,13 @@ pending_is "$id"
 echo "The draft is submission $id, the pending one, with its package."
 
 # 1. the text in every listing, written back
-py_ notes "$work/before" "$work/new" "$text" 2> "$work/why" || fail "$(why)"
+py_ notes "$work/before" "$work/new" "$work/text" 2> "$work/why" || fail "$(why)"
 "$msstore" submission update "$id_app" - < "$work/new" > "$work/raw" 2> "$work/err"; rc=$?
 if [ $rc -ne 0 ]; then show "$work/err"; fail "msstore submission update was refused ($rc)"; fi
 
 # 2. read back
 draft_into "$work/after"
-py_ compare "$work/before" "$work/after" "$text" 2> "$work/why" || fail "the update is not as it was written: $(why)"
+py_ compare "$work/before" "$work/after" "$work/text" 2> "$work/why" || fail "the update is not as it was written: $(why)"
 echo "Read back: every listing reads the text, the Id and the packages are as they were."
 
 # 3. the CLI's own zip, again (§8.13 D)

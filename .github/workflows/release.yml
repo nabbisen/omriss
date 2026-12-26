@@ -164,6 +164,17 @@ jobs:
         shell: bash
         run: bash scripts/install-msstore.sh "$RUNNER_TEMP/msstore"
 
+      # RFC-091 §8.14 b: the rehearsal of the Store's "What's new" script, which `publish` runs and a dry run
+      # skips. On this Windows runner, in Git Bash, in every run, with no secret and no condition: its cases run
+      # against a fake `msstore` and a fake `curl`, and one call of the real `curl`, with the script's own
+      # config and arguments, goes to an address that cannot answer and must fail at the connection. So
+      # `cygpath`, `find`, the temp folder, `curl -K -` with `-T` and Python's line ends all run before a tag
+      # reaches them. (The mutations of the script are `lint`'s: they test the script, not this machine.)
+      - name: The Store's "What's new" script runs on Windows, against fakes, and one real curl call
+        shell: bash
+        timeout-minutes: 20
+        run: bash scripts/test-store-release-notes.sh
+
       - name: Install Rust toolchain
         run: rustup toolchain install stable --profile minimal
 
@@ -563,12 +574,21 @@ jobs:
           --clientId "${env:AZURE_AD_APPLICATION_CLIENT_ID}"
           --clientSecret "${env:AZURE_AD_APPLICATION_SECRET}"
 
+      # RFC-091 §8.14 a: the CLI writes its `Upload.zip` under .NET's temp folder (TMP, then TEMP). That folder is
+      # made here, empty, and the same path is given to the CLI's step as TMP and TEMP and to the script's step as
+      # STORE_UPLOAD_ROOT, so that nothing is guessed and the one zip there is ours.
+      - name: An empty folder for the CLI's own files
+        shell: bash
+        run: mkdir "$RUNNER_TEMP/store-tmp"
+
       # RFC-091 §8.12, §8.13. The CLI makes the draft with our package and uploads it, and stops: --noCommit.
       # (`msstore publish` replaces a draft that is pending, so a rerun after any failure below starts clean.)
       - name: Publish package, not yet committed
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
+          TMP: ${{ runner.temp }}\store-tmp
+          TEMP: ${{ runner.temp }}\store-tmp
         run: >
           msstore publish
           "${env:GITHUB_WORKSPACE}/omriss-${env:VERSION}.msix"
@@ -585,4 +605,7 @@ jobs:
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
+          TMP: ${{ runner.temp }}\store-tmp
+          TEMP: ${{ runner.temp }}\store-tmp
+          STORE_UPLOAD_ROOT: ${{ runner.temp }}\store-tmp
         run: bash tag/scripts/store-release-notes.sh "omriss-${VERSION}.msix" "$VERSION"
