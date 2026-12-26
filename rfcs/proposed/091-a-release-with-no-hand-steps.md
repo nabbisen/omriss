@@ -686,3 +686,13 @@ release scripts' mutations. Move `test-release-facts.sh --mutations` into
 its own CI job, parallel to `lint`, with the same trigger and no
 condition. `lint` keeps every other check. No test is dropped, and no
 mutation is sampled.
+
+### 8.16 PR 5c accepted (2026-12-26)
+
+`b8d2a82` (review 142). `lint` runs `test-release-facts.sh --cases`, and a
+parallel job, `release-mutations`, runs `--mutations`.
+- Neither run drops anything: the distinct checks of the two together
+  equal one full run (439), and all 198 mutations are caught.
+- `ci_split` guards the split.
+- `lint` went from 35 to 18 minutes, and `release-mutations` takes 13.5
+  minutes beside it.

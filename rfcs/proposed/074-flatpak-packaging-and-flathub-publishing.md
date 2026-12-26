@@ -1041,3 +1041,10 @@ a retry cannot let other bytes through. Decided:
 
 The Flathub manifest, `flathub.json` and submission text are not touched
 (§19).
+
+### 26.1 PR 3e accepted (2026-12-26)
+
+`8b1d86e` (review 143). The generator's `curl` retries five times, ten
+seconds apart, over https only. The SHA-256 check that follows is
+unchanged. `check-flatpak.sh` requires all of this, and its self-test
+removes each flag in turn.
