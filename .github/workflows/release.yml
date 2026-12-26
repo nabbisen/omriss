@@ -563,7 +563,9 @@ jobs:
           --clientId "${env:AZURE_AD_APPLICATION_CLIENT_ID}"
           --clientSecret "${env:AZURE_AD_APPLICATION_SECRET}"
 
-      - name: Publish package
+      # RFC-091 §8.12, §8.13. The CLI makes the draft with our package and uploads it, and stops: --noCommit.
+      # (`msstore publish` replaces a draft that is pending, so a rerun after any failure below starts clean.)
+      - name: Publish package, not yet committed
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
@@ -571,3 +573,16 @@ jobs:
           msstore publish
           "${env:GITHUB_WORKSPACE}/omriss-${env:VERSION}.msix"
           -id "${env:STORE_PRODUCT_ID}"
+          --noCommit
+
+      # The listing's "What's new in this version" is the version and the link to the GitHub Release, in every
+      # language, set before the commit (a new submission is a copy of the last one, so the text of the previous
+      # release would stand). The script does all that is left, and the commit is its last act: it fails, before
+      # the commit, unless the text is read back from the draft in every listing and the package is unchanged.
+      - name: The Store's "What's new", read back, and the commit
+        shell: bash
+        timeout-minutes: 45
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
+        run: bash tag/scripts/store-release-notes.sh "omriss-${VERSION}.msix" "$VERSION"

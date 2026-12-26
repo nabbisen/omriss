@@ -120,8 +120,14 @@ product owner. No automated process may bypass this gate.
       `windows-checks`, then `store-check`, and then, in this order: **the GitHub Release**; **crates.io**,
       `omriss-core` and then `omriss-ui`, by trusted publishing from the tag's tree with `--locked`
       (`scripts/publish-crates.sh`; a published version can never be deleted, only yanked); **the Store**, when
-      `STORE_PUBLISH` is `true`. Each of the three needs every check directly. Nothing waits for a person. The
-      tag is pushed only after the architect has made the tag's own checks and a dry run of the same commit
+      `STORE_PUBLISH` is `true`. Each of the three needs every check directly. Nothing waits for a person. **The
+      Store's step sets the listing's "What's new in this version" itself** (RFC-091 §8.12, §8.13): `msstore publish
+      --noCommit` makes the draft and uploads the package, then `scripts/store-release-notes.sh` writes
+      `omriss X.Y.Z. Release notes: <the GitHub Release's link>` into every language, reads it back (the text, the
+      Id and the packages must be as written), uploads the CLI's own `Upload.zip` again, and commits last. A
+      failure before the commit leaves the draft ours: rerun the tag's run. A failure after it says so, and then
+      nothing is rerun before Partner Center has been looked at. The first release through this is the proof of it.
+      The tag is pushed only after the architect has made the tag's own checks and a dry run of the same commit
       green. A job that fails leaves the others' results standing; a rerun of the tag's run keeps its event
       and skips what crates.io already has. Then confirm the README badges resolve: crates.io, docs.rs and
       deps.rs all point at `omriss-core`, and all three 404 until it is published.
