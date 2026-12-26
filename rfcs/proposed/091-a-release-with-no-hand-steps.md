@@ -452,3 +452,21 @@ Decisions on the dev team's questions:
   MSIX by hand.
 - **c. No Authenticode check.** The hash, recorded by a person who looked
   at the file, is the stricter of the two.
+
+### 8.11 PR 4c accepted (2026-12-26)
+
+`6a92330`. `package` runs `install-msstore.sh` in every run: unconditionally,
+with no secret, no `continue-on-error`, and after the checkout. The wiring
+check requires exactly one such step, and its 7 mutations are each caught
+(255 ok). Runs checked at their heads:
+- dry run `51872043368`: green, with the step in 3 s, and the four
+  publishing jobs skipped;
+- one digit of the pin changed, run `51872046111`: `package` red at the
+  step;
+- CI `51872040675`: green.
+
+`msstore` stays on `package`'s PATH, unused, so that the command is the
+Store jobs' own. Accepted.
+
+Nothing more of RFC-091 holds 0.19.0. The tag waits for the tag commit, a
+dry run of `main`, and the owner's authorization in words (§8.2).
