@@ -627,3 +627,40 @@ Recovery is unchanged: rerun `publish`. Any failure comes before the
 commit, so the draft is ours, and `msstore publish` replaces it (§8.9 b).
 The re-upload sends bytes the CLI has already sent to the same URL, so it
 changes nothing that the documented order does not already allow.
+
+### 8.14 PR 5 accepted; PR 5b ordered (2026-12-26)
+
+`46d868a` (review 140) is accepted.
+- `publish` runs `msstore publish … --noCommit`, then
+  `scripts/store-release-notes.sh`, which does all of §8.13 and commits
+  last.
+- Tested against a fake `msstore` and a fake `curl`: 403 ok and 163
+  mutations caught, on LF and on CRLF checkouts.
+- CI is green, and so is a dry run.
+
+**§8.13 amended.** `msstore publish` has no `-o` at v0.4.5. The CLI writes
+`Upload.zip` under `<temp>/MSStore/TempUpload/<random>/`, where `<temp>`
+is .NET's `GetTempPath()` (`TMP`, then `TEMP`), and keeps it there.
+
+PR 5b, before the next tag:
+- **a. The temp root is set, not guessed.**
+  - The `publish` job creates one empty directory under `runner.temp`.
+  - Both Store steps are given that directory as `TMP` and `TEMP`. The
+    CLI's step is PowerShell, so .NET reads them there.
+  - The script is given the same directory explicitly. It does not read it
+    from `TMP` in Git Bash, where MSYS may rewrite it.
+  - The script's header then says only what is true.
+  - The wiring check requires one value in all three places, and each
+    requirement has its mutation.
+- **b. The Windows paths are rehearsed.** In `package`, on
+  `windows-latest`, in every release run and dry run, without a secret:
+  - the script's cases run against the fakes, without mutations, on Git
+    Bash;
+  - one call of the real `curl`, with the script's own config and
+    arguments, is made to an https address that cannot answer. It must
+    fail to connect, not on an option or a file it cannot read.
+  - A dry run then proves `cygpath`, `find`, the temp root and `curl -K -`
+    with `-T`, all before a tag reaches them.
+
+The Store's own answers stay unproved until the next tag, and the script
+says which side of the commit any failure is on. That is accepted.

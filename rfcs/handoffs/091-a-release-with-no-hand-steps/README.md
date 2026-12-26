@@ -54,3 +54,13 @@ Report to: `.git-exclude/review-request/091-store-release-notes/README.md`
 Investigated (review 139). Build it in the order of RFC-091 §8.13 (D): the
 CLI's own `Upload.zip` uploaded again after the notes' `PUT`, with the
 guards §8.13 lists. Report to the same path.
+
+## PR 5b — the temp root set, the Windows paths rehearsed (RFC-091 §8.14)
+
+PR 5 accepted (review 140). §8.14 a: one temp root under `runner.temp`, given
+to both Store steps as `TMP`/`TEMP` and to the script explicitly. §8.14 b:
+`package` runs the script's cases and one real `curl` call on `windows-latest`.
+It holds the next release's tag.
+
+Report to: `.git-exclude/review-request/091-store-notes-windows/README.md`
+
