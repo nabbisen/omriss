@@ -570,3 +570,60 @@ in Partner Center by hand, and the submission is in the Store's review.
 From the next release, PR 5 sets the text. That submission must be
 finished before the next tag: while one is pending, `store-check` refuses
 the release (§8.7), as it should.
+
+### 8.13 PR 5's investigation: the order amended (2026-12-26)
+
+The dev team investigated and stopped, as §8.12 asked (review 139). The
+CLI's source agrees with §8.12 b on all four points. But §8.12 b puts a
+second `PUT` of the draft **after** the zip is uploaded. Microsoft
+documents create → `PUT` → upload → commit, and does not describe a `PUT`
+after the upload. `msstore publish` makes its own `PUT` before it
+uploads. The architect's §8.12 had not seen that this order was new.
+
+A guess there would be paid for on release day, after GitHub and
+crates.io have published, and a rerun would fail the same way. So:
+
+**D. The documented order, restored.** The last three steps are `PUT`,
+upload, commit:
+1. `msstore publish <msix> -id <id> --noCommit -o <dir>`. The CLI makes
+   its draft, makes its `PUT`, uploads, and keeps `<dir>/Upload.zip`
+   (v0.4.5 deletes only its staging folder).
+2. `submission get` reads the draft. The script records its `Id` and its
+   `ApplicationPackages`, and sets `ReleaseNotes` in every listing
+   (§8.12 a).
+3. `submission update` writes it back (the `PUT`).
+4. `submission get` again. The job fails unless all of these hold:
+   - every listing reads the text;
+   - `ApplicationPackages` is unchanged;
+   - the `Id` is the same.
+5. **The CLI's own `Upload.zip` is uploaded again to `FileUploadUrl`, the
+   same bytes.** The upload is made as `AzureBlobManager` makes it: one
+   block blob, with `+` replaced by `%2B`. The dev team reads the headers
+   at v0.4.5 and matches them.
+6. `submission publish` commits, after a check that the pending
+   submission's `Id` is still ours.
+7. Our own reads of `Status` and `StatusDetails.Errors`, with a step
+   timeout. The job fails on `CommitFailed`, on `PreProcessingFailed`, or
+   on any error. The CLI's `poll` returns 0 for those, so it is not used
+   to decide.
+
+Rules:
+- **`FileUploadUrl` is a credential.** It is masked (`::add-mask::`) as soon
+  as it is read. It never reaches a log, and no output of the CLI's is
+  printed whole. The JSON is written back with `ensure_ascii`.
+- **Tests.** A fake `msstore`, and a fake upload, run every case of §8.12 d
+  and these too:
+  - a package changed by the `PUT`;
+  - a changed `Id`;
+  - a failed upload;
+  - each failing status;
+  - the URL appearing in any output.
+  
+  Each case has its mutation.
+- **The wiring check** requires `--noCommit` and `-o` in `publish`, then the
+  script, and nothing that commits before the script.
+
+Recovery is unchanged: rerun `publish`. Any failure comes before the
+commit, so the draft is ours, and `msstore publish` replaces it (§8.9 b).
+The re-upload sends bytes the CLI has already sent to the same URL, so it
+changes nothing that the documented order does not already allow.

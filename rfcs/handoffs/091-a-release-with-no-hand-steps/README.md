@@ -50,3 +50,7 @@ First investigate the four points in §8.12, from the CLI's source at
 `v0.4.5`. Stop and report if any differs. It holds the next release's tag.
 
 Report to: `.git-exclude/review-request/091-store-release-notes/README.md`
+
+Investigated (review 139). Build it in the order of RFC-091 §8.13 (D): the
+CLI's own `Upload.zip` uploaded again after the notes' `PUT`, with the
+guards §8.13 lists. Report to the same path.
