@@ -60,18 +60,11 @@ close_search() { sleep 0.5; ! gui_tree_has "[landmark] 'Search'" || { gui_press 
 # Ctrl+End in the field that has the keyboard, and **until its caret is at the end of its text** (RFC-090 §22). The key
 # reaches the page with Control held and nothing takes it, and now and then the engine still does not move the caret
 # (the page's log: `keydown End ctrl=true`, no `selectionchange`; in the other runs it follows within 2 ms). A key that
-# did not do its work is pressed again: Ctrl+End is the same pressed twice.
+# did not do its work is pressed again: Ctrl+End is the same pressed twice. `gui_key` fails at the first miss
+# (RFC-090 §23); this scenario is about the late key, not about the chord, so it is the one that presses again: `gui_key_retry`
+# reads the effect through the page, says each miss, and fails after 6.
 to_end() { # [NAME of the field, default the section's]
-  local name=${1:-Edit section text} i at
-  for i in 1 2 3 4 5 6; do
-    gui_key ctrl+End; sleep 0.3
-    at=$(gui_caret entry "$name" 2>/dev/null) || at=""
-    if [ -n "$at" ] && [ "${at% *}" = "${at#* }" ]; then
-      [ "$i" = 1 ] || gui_log "ok: the caret is at the end ($at), after $i presses of Ctrl+End"
-      return 0
-    fi
-  done
-  gui_abort "Ctrl+End did not move the caret to the end after 6 presses: caret and length '$at'"
+  gui_key_retry 6 ctrl+End
 }
 
 # Before the action: arm the injected key (KEY: q or 7).

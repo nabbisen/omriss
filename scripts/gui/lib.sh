@@ -533,7 +533,45 @@ gui__xtype() {
   unset -f _flush
 }
 
+# gui__xkey TARGET [OPTIONS] KEY... — send the keys; and after each ENGINE CHORD (Ctrl+A, Ctrl+End, Ctrl+Home) read its effect
+# through the page and abort at that key, naming the chord, if it had none (RFC-090 §23, decision 2). The engine now and
+# then takes such a chord and does nothing (RFC-090 §22), and a test that goes on after a key that did nothing misleads:
+# it fails later, somewhere else, or passes by chance. Keys that are not these chords are sent as they were, in one call.
 gui__xkey() {
+  local target=$1; shift
+  local opts=() batch=() k
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --delay|--repeat|--repeat-delay) opts+=("$1" "$2"); shift 2 ;;
+      --*) opts+=("$1"); shift ;;
+      *) break ;;
+    esac
+  done
+  for k in "$@"; do
+    batch+=("$k")
+    gui__is_chord "$k" || continue
+    gui__xkey_send "$target" "${opts[@]}" "${batch[@]}" || return
+    batch=()
+    gui__chord_check "$k" 2 \
+      || gui_abort "$GUI_CHORD_SAYS (RFC-090 §23: a key that did nothing fails the test at that key; \`gui_key_retry\` is for a scenario that is about something else)"
+    gui_log "ok: $k: $GUI_CHORD_SAYS"
+  done
+  [ "${#batch[@]}" -eq 0 ] || gui__xkey_send "$target" "${opts[@]}" "${batch[@]}"
+}
+
+# The keys that are engine chords: Ctrl+A, Ctrl+End, Ctrl+Home, with nothing else held (atspi_chord.py has the rule).
+gui__is_chord() { python3 -I "$GUI_DIR/atspi_chord.py" --is-chord "$1"; }
+
+# gui__chord_check KEY SECONDS — read what KEY did to the field that has the keyboard; wait up to SECONDS for it. Sets
+# GUI_CHORD_SAYS to the answer (the effect, or why there was none). Nonzero when it had none.
+gui__chord_check() {
+  local out rc
+  out=$(python3 -I "$GUI_DIR/atspi_chord.py" omriss "$1" --wait "$2" 2>&1); rc=$?
+  GUI_CHORD_SAYS=${out#ok }
+  return "$rc"
+}
+
+gui__xkey_send() {
   local target=$1; shift
   local to=()
   [ "$target" = - ] || to=(--window "$target")
@@ -569,11 +607,31 @@ gui__xkey() {
   return "$rc"
 }
 
-# gui_key KEY... — xdotool key names, e.g. `gui_key ctrl+s`.
+# gui_key KEY... — xdotool key names, e.g. `gui_key ctrl+s`. A Ctrl+A, Ctrl+End or Ctrl+Home is checked for its effect
+# (gui__xkey): a test fails at the key that did nothing.
 gui_key() {
   gui_require_input
   gui_focus_window
   gui__xkey "$GUI_X_WINDOW" "$@"
+}
+
+# gui_key_retry TRIES KEY — an engine chord (Ctrl+End, say) pressed again until it has its effect, at most TRIES times,
+# each miss said. For a scenario that is about something else and needs the caret at the end (RFC-090 §22: the key is the
+# same pressed twice); every other use of the chord is `gui_key`, which fails at the first miss.
+gui_key_retry() {
+  local tries=$1 key=$2 i
+  gui__is_chord "$key" || gui_abort "gui_key_retry: $key is not an engine chord (Ctrl+A, Ctrl+End, Ctrl+Home)"
+  gui_require_input
+  gui_focus_window
+  for i in $(seq 1 "$tries"); do
+    gui__xkey_send "$GUI_X_WINDOW" "$key"
+    if gui__chord_check "$key" 0.6; then
+      [ "$i" = 1 ] || gui_log "ok: $key: $GUI_CHORD_SAYS, after $i presses"
+      return 0
+    fi
+    gui_log "$key did nothing (press $i of $tries): $GUI_CHORD_SAYS"
+  done
+  gui_abort "$GUI_CHORD_SAYS, in $tries presses"
 }
 
 # The tree was read, it is this application's (its toolbar is in it), and no dialog is open. By role, not by a
