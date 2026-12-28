@@ -6,7 +6,7 @@ breakdown live in the design documents:
 - RFC index: [`rfcs/README.md`](rfcs/README.md)
 - Lifecycle policy: [`rfcs/done/000-rfc-lifecycle-policy.md`](rfcs/done/000-rfc-lifecycle-policy.md)
 
-Status snapshot (**v0.19.0 released 2026-12-26**, through the release pipeline with no hand step after the tag; 0.19.0's scope is below):
+Status snapshot (**v0.19.0 released 2026-12-26**, through the release pipeline with no hand step after the tag; **0.20.0 started 2026-12-28**; both scopes are below, 0.19.0's first):
 0.18.0's scope — items 1–14 below and the two stretch items, RFC-072 and RFC-068 —
 is done, with RFC-078 moved to 0.19.0 (item 2 was withdrawn, and the window-close
 guard of item 5 left the scope; both are recorded where they are listed). At
@@ -281,6 +281,35 @@ loses or alters the user's text is taken in at any point.
 **0.19.0 is the accessibility release.** Most of it can be seen: Settings, text
 size, palettes, and a Quick Actions that teaches its keys. Its riskiest part is
 invisible: the stylesheet pass, which must change nothing at the default size.
+
+## 0.20.0 — scope (owner approval, 2026-11-26 and 2026-12-09; started 2026-12-28)
+
+M17, "Ready for every direction", as planned below, with RFC-092 and the items
+carried from 0.19.0. The owner started it on 2026-12-28. The tag and the
+publishing are authorized already (RFC-091 §8.17).
+
+| # | Item | Why in this order |
+|---|---|---|
+| 1 | **The GUI harness checks every engine chord for its effect** (RFC-090 §23, decision 2) | First, as decided: every GUI check after it rests on its keys having worked. Small |
+| 2 | **The save off the window's thread** (RFC-093) | A window that freezes for up to 2 s looks like a hang. Investigation first; then the design is written |
+| 3 | **RFC-092**, drag and drop on the Document Map | The owner's request (2026-12-09). Designed. PR 1 is the core operation, with no UI |
+| 4 | **RFC-080 §5.6**, the large-size layout, with **the toolbar's overflow** (RFC-081 §3.3a) and **messages beside the work** (RFC-080 §5.4.8) | One layout pass, so that each is designed against the others. The architect writes it while 1–3 are built |
+| 5 | **RFC-082**, right-to-left readiness | Needs 4's layout |
+| 6 | **RFC-073 §4.2**, plurals by CLDR category | Travels with 5's locales |
+| 7 | Stretch: **Flathub** (RFC-074 §17–§18) | Waits for the owner's manifest. Flathub's queue never holds the tag |
+| 8 | Stretch: **RFC-060 F-1** | Only if `dioxus-swdir-tree` is ready |
+
+Every item has a Windows check on `windows-latest` (RFC-091 §3.2), and the
+freeze and its file-integrity exception apply as in 0.19.0.
+
+**Architect's own item:** the RFCs that shipped in 0.19.0 and are still in
+`proposed/` (RFC-078, 079, 080, 081, 083 and 090) move to `done/`. Each
+records its remainder in its Status field.
+
+**Out, with reasons:** large structures and the cheap editor (their own
+release, §"Moved out" above); RFC-055 to 058 (not a capability release);
+RFC-069 §2.2 (dioxus-desktop cannot veto a close); a Dioxus upgrade (pinned at
+0.7.9, as before).
 
 ## 0.19.0 and 0.20.0 — planned (owner approval, 2026-11-26)
 
