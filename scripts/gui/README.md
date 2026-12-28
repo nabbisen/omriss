@@ -164,8 +164,8 @@ alone is overridden and a run silently comes up in the wrong language.
 
 ## The Python tools
 
-All six register as AT-SPI clients — the same interface a screen reader uses —
-and are runnable on their own.
+All of them but `xframes.py` (which reads pixels from the X server) register as AT-SPI clients — the same
+interface a screen reader uses — and are runnable on their own.
 
 | Tool | Purpose |
 |---|---|
@@ -173,6 +173,8 @@ and are runnable on their own.
 | `atspi_text.py APP ROLE NAME` | one node's **full** text, for asserting against |
 | `atspi_caret.py APP ROLE NAME` | where one text node's caret is and how long its text is (`11 11`: at the end), so that a script waits for a key's effect instead of assuming it |
 | `atspi_chord.py APP KEY [--wait S]` | whether an engine chord (Ctrl+A, Ctrl+End, Ctrl+Home) had its effect on the field that has the keyboard: the selection covers it, the caret is at its end, or at its start (RFC-090 §23). Waits up to S seconds (default 2) for the engine; exit 1 with the chord named when it had none. `--self-test` checks its rules against numbers, with no application. What `gui_key` runs after such a chord |
+| `atspi_pulse.py APP SECONDS [--out FILE]` | asks the application one cheap accessibility question over and over and stamps each answer (monotonic ms): a gap between answers is a time its thread was held (RFC-093 §3 point 5) |
+| `xframes.py WINDOW SECONDS [--box X Y W H] [--out FILE]` | reads a small square of a window from the X server (libX11 through ctypes) every ~2 ms and stamps each change: the frames the user could see, from the ticker of `build-late-typing.sh --ticker` (RFC-093 §3 point 5). Run with `DISPLAY` set |
 | `atspi_focused.py APP [--all] [--ancestors]` | the focused node. WebKit reports a focused element's ancestors (`scroll pane`, `document web`) as focused too, so by default only the deepest is printed; `--all` prints every node with the state, `--ancestors` appends each node's ancestry. Prints nothing when nothing is focused |
 | `atspi_act.py APP ROLE NAME [--focus]` | press a node, or move focus to it |
 | `atspi_events.py SECONDS` | log the events an assistive technology would receive |
@@ -194,6 +196,7 @@ another.
 | `regress-chords.sh` | RFC-090 §23, decision 2: each engine chord is checked at its key, in a section's text and in a JSON number field; each check is shown to fail on the real tree (the opposite state, no key sent), a key that is not exactly one of the three is not checked, and a field that does not have the keyboard says so. **The red proof:** `OMRISS_BIN=OUT_DIR/omriss bash scripts/gui/regress-chords.sh` on a build from `build-late-typing.sh --drop-ctrl-end OUT_DIR` stops AT the Ctrl+End, naming it (exit 1) |
 | `regress-late-typing.sh [CASE…]` | RFC-090 §8.1: a key that lands between omriss deciding to write a field and the page writing it is not lost, for each kind of action and field, by the saved bytes; CRLF and lone-CR files see no false refusal; 30 rounds of save and undo lose nothing. **Run on a build from `build-late-typing.sh OUT_DIR`** (an injected key), and on one from `build-late-typing.sh --delay 2500 OUT_DIR` with `OMRISS_LATE=delay` (real keys). Both builds **log in the page** (`LATELOG <ms> …` in `omriss.log`: every key with its modifiers, every selection change, the write script); `--slow-save MS` stops every save MS after its fsync (a slow disk) and `--drop-ctrl-end` has the page take the first Ctrl+End: the scenarios must pass on both (RFC-090 §22) |
 | `regress-input-method.sh [CASE…]` | RFC-090 §8.2.5: Japanese typed through a private fcitx5 with Mozc arrives whole and is saved — at the start of a section, with Ctrl+S while composing, in a JSON value, in Search |
+| `measure-save-frames.sh [HOLD_MS [RUNS]]` | RFC-093 §3 point 5: does the window draw while a save holds the application's thread? A control with no save, then RUNS saves, each read from outside on one clock: the ticker's pixels (`xframes.py`), the accessibility answers (`atspi_pulse.py`) and when the file holds the text. **Run on a build from `build-late-typing.sh --slow-save 2000 --ticker OUT_DIR`** (and on `--ticker` alone for what a save costs now). A measurement, not a pass or fail |
 | `measure-external-write.sh MB [REPS]` | RFC-090 §8.2.6: what a key costs when it makes omriss write a field holding MB megabytes — opening a section, Back, Forward, undo, redo (`action_cost.py`). For reading numbers; private mode only |
 | `measure-large-input.sh MB [raw\|section]` | RFC-088 PR 2: the seconds from one real keystroke plus Ctrl+S until the file holds it, for reading numbers; not a pass or fail |
 | `measure-file-dialog.sh CASE` | RFC-089 §9.2.3: what the user sees when the file dialog can and cannot open, with `rfd` 0.18: `portal`, `no-portal-zenity-cancel`, `no-portal-zenity-picks`, `no-portal-no-zenity`. `OMRISS_GUI_PORTAL=none` (the no-portal cases set it) leaves the file-chooser portal out of the private session. For reading what happens; not a pass or fail |
