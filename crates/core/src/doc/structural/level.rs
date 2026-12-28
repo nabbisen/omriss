@@ -30,6 +30,69 @@ fn adjusted_marker(current_level: HeadingLevel, delta: i8) -> Option<String> {
     Some("#".repeat(new_depth as usize))
 }
 
+/// What each heading of `subtree` changes when its level moves by `delta` (any number of levels): where, how
+/// many bytes, and what they become. **The one rule for a level change and for a drop** (RFC-092 §4): an ATX
+/// heading's `#` run is replaced by a longer or shorter one, within H1 to H6 (`InvalidLevel` beyond); a setext
+/// heading's underline run (`===` or `---`) by the other character, the same length, within H1 and H2
+/// (`SetextHasTwoLevels` beyond them, `InvalidLevel` outside H1 to H6), and refused behind a list or quote
+/// prefix, where the underline is not found whole (`UnsupportedHeadingStyle`).
+pub(super) fn marker_edits_for(
+    outline: &Outline,
+    source: &str,
+    subtree: &[NodeId],
+    delta: i8,
+) -> Result<Vec<(usize, usize, String)>, StructuralEditError> {
+    let first = subtree.first().ok_or(StructuralEditError::InvalidLevel)?;
+    let node = outline
+        .node(*first)
+        .ok_or(StructuralEditError::StaleNode(*first))?;
+    let level = node.level.ok_or(StructuralEditError::StaleNode(*first))?;
+    adjusted_marker(level, delta).ok_or(StructuralEditError::InvalidLevel)?;
+    // A setext heading that would leave H1/H2 is refused, and nothing else on its lines is touched.
+    let mut marker_edits: Vec<(usize, usize, String)> = Vec::with_capacity(subtree.len());
+    for &node_id in subtree {
+        let n = outline
+            .node(node_id)
+            .ok_or(StructuralEditError::StaleNode(node_id))?;
+        let level = n.level.ok_or(StructuralEditError::StaleNode(node_id))?;
+        let heading_start = n.heading_range.start;
+        if starts_with_atx_heading(&source[heading_start..]) {
+            let new_marker =
+                adjusted_marker(level, delta).ok_or(StructuralEditError::InvalidLevel)?;
+            marker_edits.push((heading_start, level.as_u8() as usize, new_marker));
+        } else {
+            let heading = &source[n.heading_range.as_range()];
+            // The title line must start its line (up to three spaces) and the underline must be
+            // found whole: behind `- ` or `> ` neither is, and the level change is refused as
+            // it was before RFC-078, never guessed at.
+            let prefix = &source[line_start(source, heading_start)..heading_start];
+            if prefix.len() > 3 || prefix.bytes().any(|b| b != b' ') {
+                return Err(StructuralEditError::UnsupportedHeadingStyle);
+            }
+            let (offset, run, ch) = setext_underline_run(heading)
+                .ok_or(StructuralEditError::UnsupportedHeadingStyle)?;
+            // `===` is H1, `---` is H2: there is no setext H3, and nothing above H1.
+            let new_level = level.as_u8() as i8 + delta;
+            if !(1..=6).contains(&new_level) {
+                return Err(StructuralEditError::InvalidLevel);
+            }
+            let new_ch = match new_level {
+                1 => b'=',
+                2 => b'-',
+                _ => return Err(StructuralEditError::SetextHasTwoLevels),
+            };
+            if new_ch != ch {
+                marker_edits.push((
+                    heading_start + offset,
+                    run,
+                    (new_ch as char).to_string().repeat(run),
+                ));
+            }
+        }
+    }
+    Ok(marker_edits)
+}
+
 /// What a level change would do, worked out from the outline and the source alone, before anything is
 /// written (RFC-078 §7.3): the one rule for the operation and for the Document Map's capability.
 struct LevelPlan {
@@ -63,43 +126,7 @@ fn plan_level_change(
     // From the children, so a row costs its own section and not the document (the Map asks for every
     // row on every revision, RFC-078 §8.2).
     let subtree = outline.section_ids(id);
-    // A setext heading that would leave H1/H2 is refused, and nothing else on its lines is touched.
-    let mut marker_edits: Vec<(usize, usize, String)> = Vec::with_capacity(subtree.len());
-    for &node_id in &subtree {
-        let n = outline
-            .node(node_id)
-            .ok_or(StructuralEditError::StaleNode(node_id))?;
-        let level = n.level.ok_or(StructuralEditError::StaleNode(node_id))?;
-        let heading_start = n.heading_range.start;
-        if starts_with_atx_heading(&source[heading_start..]) {
-            let new_marker =
-                adjusted_marker(level, delta).ok_or(StructuralEditError::InvalidLevel)?;
-            marker_edits.push((heading_start, level.as_u8() as usize, new_marker));
-        } else {
-            let heading = &source[n.heading_range.as_range()];
-            // The title line must start its line (up to three spaces) and the underline must be
-            // found whole: behind `- ` or `> ` neither is, and the level change is refused as
-            // it was before RFC-078, never guessed at.
-            let prefix = &source[line_start(source, heading_start)..heading_start];
-            if prefix.len() > 3 || prefix.bytes().any(|b| b != b' ') {
-                return Err(StructuralEditError::UnsupportedHeadingStyle);
-            }
-            let (offset, run, ch) = setext_underline_run(heading)
-                .ok_or(StructuralEditError::UnsupportedHeadingStyle)?;
-            // `===` is H1, `---` is H2: there is no setext H3, and nothing above H1.
-            let new_ch = match (ch, delta) {
-                (b'-', -1) => b'=',
-                (b'=', 1) => b'-',
-                (b'=', -1) => return Err(StructuralEditError::InvalidLevel),
-                _ => return Err(StructuralEditError::SetextHasTwoLevels),
-            };
-            marker_edits.push((
-                heading_start + offset,
-                run,
-                (new_ch as char).to_string().repeat(run),
-            ));
-        }
-    }
+    let marker_edits = marker_edits_for(outline, source, &subtree, delta)?;
 
     // RFC-065 §4.3: only relocate when the node has a *real* (non-root)
     // parent. A root-parented section promoted with a following sibling
@@ -324,7 +351,7 @@ fn level_change_text(
 /// The runs of `old` (a section's text) that a level change leaves as they were, as they stand from
 /// `new_start`: the text between the edited markers, and of each marker the bytes both the old and the new one
 /// have, which includes the byte a heading starts at (RFC-090 §19). `edits` are in the order of the text.
-fn carried_between_marker_edits(
+pub(super) fn carried_between_marker_edits(
     old: ByteRange,
     new_start: usize,
     edits: &[(usize, usize, String)],

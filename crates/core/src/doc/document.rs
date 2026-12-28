@@ -504,6 +504,27 @@ impl Document {
         crate::doc::structural::move_section(self, id, target, base_revision)
     }
 
+    /// Moves the section `id`, with everything under it, to a place named by a drop on `target`: before it, after
+    /// its whole section, or inside it as its last child. Every heading of the moved section changes level by the
+    /// same number, so that it lands at the target's level (one deeper for `Into`) (RFC-092 §3).
+    ///
+    /// One change and one undo step, made only if the document comes out as intended: otherwise it is refused, and
+    /// nothing is written, the revision and the history stay as they were. A drop that leaves the section where it
+    /// is, at its level, is [`DropOutcome::NoChange`]. The refusals are the level change's and the move's own
+    /// (`InvalidLevel`, `SetextHasTwoLevels`, `UnsupportedHeadingStyle`, `CannotMoveSelf`,
+    /// `CannotMoveIntoDescendant`, `ReadsDifferently`), and [`crate::move_section_to_dry_run`] asks the same
+    /// function without changing anything.
+    pub fn move_section_to(
+        &mut self,
+        id: NodeId,
+        target: NodeId,
+        position: crate::doc::structural::DropPosition,
+        base_revision: DocumentRevision,
+    ) -> Result<crate::doc::structural::DropOutcome, crate::doc::structural::StructuralEditError>
+    {
+        crate::doc::structural::move_section_to(self, id, target, position, base_revision)
+    }
+
     /// Inserts a new heading at `offset` bytes from the start of the section's body,
     /// splitting the section at that point. `offset` may be anywhere in the section,
     /// its subsections included; `0` inserts at the top, and

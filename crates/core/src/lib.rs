@@ -56,7 +56,9 @@ pub use doc::preview::{
     section_preview,
 };
 pub use doc::revision::DocumentRevision;
-pub use doc::structural::{MoveTarget, StructuralEditError};
+pub use doc::structural::{
+    DropEffect, DropOutcome, DropPosition, MoveTarget, StructuralEditError, move_section_to_dry_run,
+};
 pub use error::{DocumentError, EditError, IndexError};
 pub use formats::DocumentFormat;
 pub use formats::adapter::{ActiveAdapter, DocumentFormatAdapter};

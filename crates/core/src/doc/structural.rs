@@ -1,4 +1,4 @@
-//! Structural editing: promote/demote, move, split, delete, merge (RFC-023..026).
+//! Structural editing: promote/demote, move, drop, split, delete, merge (RFC-023..026, RFC-092).
 //!
 //! All operations go through `apply_replacement`, so they:
 //! - roll back automatically if re-indexing fails (RFC-008 transaction shape);
@@ -11,6 +11,7 @@
 
 mod definitions;
 mod delete_split_merge;
+mod drop_move;
 mod error;
 mod level;
 mod move_ops;
@@ -22,10 +23,12 @@ use crate::doc::edit::EditResult;
 use crate::doc::history::{Carried, EditRecord, SectionMoved};
 use crate::range::ByteRange;
 
+pub use drop_move::{DropEffect, DropOutcome, DropPosition, move_section_to_dry_run};
 pub use error::StructuralEditError;
 pub use move_ops::MoveTarget;
 
 pub(crate) use delete_split_merge::{delete_section, merge_with_prev_sibling, split_section};
+pub(crate) use drop_move::move_section_to;
 pub(crate) use level::{
     demote_section, level_change_dry_run, level_change_refusal, promote_section,
 };
