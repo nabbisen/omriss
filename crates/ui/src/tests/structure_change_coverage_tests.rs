@@ -21,6 +21,9 @@ const OUTLINE_MUTATORS: &[&str] = &[
     "demote_section",
     "rename_section",
     "move_section",
+    // RFC-092 PR 1: the drop's core operation. It has no call site in the session yet (the Map still discards the
+    // drag event); the one PR 2 adds must be bracketed like the others, and this scan then counts it.
+    "move_section_to",
     "split_section",
     "delete_section",
     "merge_with_prev_sibling",
