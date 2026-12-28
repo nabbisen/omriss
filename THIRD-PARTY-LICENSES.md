@@ -4744,7 +4744,7 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 ## MIT License (`MIT`)
 
-- field-offset 0.3.6 <https://github.com/Diggsey/rust-field-offset>
+- field-offset 0.3.8 <https://github.com/Diggsey/rust-field-offset>
 
 ~~~~text
 MIT License
