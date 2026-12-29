@@ -571,8 +571,8 @@ fn the_column_has_a_maximum_in_em_only_while_the_map_is_hidden() {
     assert!(css.contains(
         ".body.map-hidden > main { padding-inline: max(1.375rem, calc((100% - 56em) / 2)); }"
     ));
-    // In a narrow window the toolbar wraps instead of breaking words (§7.5).
-    assert!(css.contains(".toolbar { flex-wrap: wrap; }"));
+    // A button's word is never broken (§7.5); where the toolbar's rules do not hold it keeps `wrap` as a net (RFC-080 §15.1).
+    assert!(css.contains(".toolbar { flex-wrap: wrap; container: toolbar / inline-size; }"));
     assert!(css.contains(".toolbar button { white-space: nowrap; }"));
 }
 
