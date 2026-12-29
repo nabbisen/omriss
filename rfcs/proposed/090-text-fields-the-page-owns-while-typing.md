@@ -754,3 +754,22 @@ three-minute window. 0 failed in 59 runs after it, quiet or loaded (load
   commands for keys that still reach it. The focus line in the evidence
   will confirm or rule this out. It joins the Sticky Keys lead (§23,
   decision 3).
+
+### 24.3 Item 1c accepted (2026-12-29)
+
+**Accepted:** `83a5e4d` (review 153). When a chord fails, by `gui_key` or by
+`gui_key_retry`, the failure carries:
+- the page's last 20 `LATELOG` lines;
+- the private X server's XKB state;
+- the focus, as both the X server and the compositor see it.
+
+`--drop-every-ctrl-end` shows the message, and `check-chord-policy.sh`
+requires it in both aborts.
+
+**Its first outing, recorded as a lead, not a finding.** In one of three
+provoked failures the private X server's **base** modifiers held Mod4.
+That is not the harness's locked Ctrl. In all three, the compositor's
+focus was the owner's terminal, while the X server's focus was omriss's
+window. So the owner's own keyboard can reach the private X server while
+another window has the compositor's focus. That fits §24.2's focus lead.
+The next real failure will show whether it is the cause.

@@ -52,3 +52,13 @@ to `t_pieces`/`SentenceText`. Add a source test that fails on a new one. List wh
 the ones that are the interface's own words and why. This does not hold the tag.
 
 Report to: `.git-exclude/review-request/092-sentence-audit/README.md`
+
+## Item 2d — a language's own name in its own language (RFC-092 §12.2; RFC-079 §9; 2026-12-29)
+
+Item 2c accepted (review 154). Add a piece kind that carries a language tag. Use it for every language's
+own name: the Settings language choices and "Same as my computer (currently: …)". Extend
+`sentence_rules.rs` or add a test, and read it in the Windows `pagelang` check (en and ja), red on the
+build before. This does not hold the tag.
+
+Report to: `.git-exclude/review-request/092-language-names/README.md`
+

@@ -255,3 +255,27 @@ name in it, but did not audit every sentence. That audit is ordered: list
 every `t_args` call whose argument can be the user's text (a path, a
 title, a file name), and move each to `t_pieces`/`SentenceText`. Add a
 source test that fails on a new one.
+
+### 12.2 Item 2c accepted; item 2d ordered (2026-12-29)
+
+**Accepted:** `4cf858b` (review 154). The audit read:
+- all 21 production calls of `t_args`;
+- `format!`, `.replace`, and every non-literal `status.set`;
+- every catalog placeholder.
+
+No call holds the user's text. The user's placeholders are filled only
+through `t_pieces` with `Arg::Theirs`. `sentence_rules.rs` keeps it so,
+with four rules and five mutations.
+
+**Its two questions, decided:**
+1. **A language's own name keeps its own language: item 2d.** "Same as my
+   computer (currently: 日本語)" and the language choices themselves (`span
+   { native_name }`) show a language's name in that language. Inside an
+   English interface, a screen reader speaks 日本語 in an English voice. The
+   name is neither the user's text (`lang=""`) nor the interface's. A third
+   kind of piece carries the name's own language (`lang="ja"`, `lang="en"`),
+   and every place that shows a language's own name uses it. That includes
+   the choices, which are not sentences. A test, and the Windows `pagelang`
+   check, read it.
+2. **The operating system's window title** has no `lang`, and the page
+   cannot give it one. Recorded, and nothing is done.
