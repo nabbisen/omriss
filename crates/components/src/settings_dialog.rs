@@ -13,7 +13,9 @@
 //! pieces of item 10 (RFC-080); a control that changes nothing is never shown.
 
 use dioxus::prelude::*;
-use omriss_ui::i18n::{Locale, t, t_args};
+use omriss_ui::i18n::{Arg, Locale, t, t_args, t_pieces};
+
+use crate::sentence::SentenceText;
 use omriss_ui::{Colors, LineSpacing, Palette, TextSize, WritingFont};
 
 /// Which language the user has chosen: one of the shipped ones, or "the same as my computer".
@@ -195,10 +197,14 @@ pub fn SettingsDialog(
         on_event.call(event);
     };
 
-    let computer_label = t_args(
+    // The detected language is named in itself, in an element of its own (RFC-092 §12.2).
+    let computer_label = t_pieces(
         lang,
         "settings.language.computer",
-        &[("language", view.detected.native_name())],
+        &[(
+            "language",
+            Arg::In(view.detected.tag(), view.detected.native_name()),
+        )],
     );
     let reset_names = view.reset_would_change();
 
@@ -239,7 +245,7 @@ pub fn SettingsDialog(
                 fieldset { class: "settings-group",
                     legend { {t(lang, "menu.language")} }
                     for entry in Locale::ALL {
-                        label { class: "settings-choice", lang: entry.tag(),
+                        label { class: "settings-choice",
                             input {
                                 r#type: "radio",
                                 name: "settings-language",
@@ -258,7 +264,7 @@ pub fn SettingsDialog(
                                 },
                             }
                             // Each language is named in itself, never translated (§4.2).
-                            span { "{entry.native_name()}" }
+                            span { SentenceText { pieces: vec![entry.named_in_itself()] } }
                         }
                     }
                     label { class: "settings-choice",
@@ -274,7 +280,7 @@ pub fn SettingsDialog(
                                 }
                             },
                         }
-                        span { "{computer_label}" }
+                        span { SentenceText { pieces: computer_label } }
                     }
                 }
 

@@ -2,7 +2,7 @@
 //! `SentenceText`, so that the user's part is an element of its own with `lang=""`. `t_args` makes a plain string and has
 //! no place for that: it is for the interface's own words and for numbers.
 //!
-//! Three rules, read from the sources (all of `crates/*/src`, test modules and test files left out):
+//! Four rules, read from the sources (all of `crates/*/src`, test modules and test files left out):
 //!
 //! 1. **Every call of `t_args` is listed here, with the reason its arguments are not the user's text.** A new call fails
 //!    this test until it is added, which is where the question is asked: can any argument be a title, a path, a file name or
@@ -12,6 +12,8 @@
 //! 3. **No placeholder that is the user's by its name (`title`, `target`, `path`, `file`, `backup`) is given as `Arg::Words`**:
 //!    in a piece call it must be `Arg::Theirs`. (`names` and `why` are not in this rule: they hold the interface's own words
 //!    there, a setting's catalog name and the catalog's words for a failure.)
+//! 4. **A language's own name is a piece in its own language** (RFC-092 §12.2): `native_name()` is only ever written inside
+//!    an `Arg::In(` or a `Piece::In(`, and the placeholder `language` is never given as `Arg::Words` or `Arg::Theirs`.
 
 use std::path::{Path, PathBuf};
 
@@ -54,8 +56,8 @@ const CALLS: &[(&str, usize, &str)] = &[
     ),
     (
         "components/src/settings_dialog.rs",
-        7,
-        "`language`: the detected language's own name, **the interface's word in another language** (a different question: it wants `lang` of its own, not `\"\"`; see the audit's note); the colors' palette name and the text size's name (catalog words) with its percent; counts of changes and of recent files",
+        6,
+        "the colors' palette name and the text size's name (catalog words) with its percent; counts of changes and of recent files (the language's own name, which was a seventh, is a `Piece::In` since RFC-092 §12.2)",
     ),
     (
         "components/src/command_palette.rs",
@@ -75,7 +77,10 @@ const CALLS: &[(&str, usize, &str)] = &[
 ];
 
 /// Placeholders that are the user's text (a title, a path, a file's or a setting's name, the system's words about a file).
-const THEIRS: &[&str] = &["title", "target", "path", "file", "backup", "names", "why"];
+/// `language` is in the list because a language's name is in **its own** language: it is `Arg::In` (RFC-092 §12.2), never a plain string.
+const THEIRS: &[&str] = &[
+    "title", "target", "path", "file", "backup", "names", "why", "language",
+];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("sources") {
@@ -201,9 +206,11 @@ fn no_call_of_t_args_fills_a_placeholder_that_is_the_users() {
     for (rel, path) in production_files() {
         for (line, call) in calls(&std::fs::read_to_string(&path).expect("a source")) {
             seen += 1;
+            // (White space out: a tuple that `rustfmt` split over lines is the same tuple.)
+            let compact: String = call.split_whitespace().collect();
             for name in THEIRS {
                 assert!(
-                    !call.contains(&format!("(\"{name}\"")),
+                    !compact.contains(&format!("(\"{name}\",")),
                     "{rel}:{line}: t_args fills `{name}`, which is the user's text by its name; use t_pieces with Arg::Theirs:\n{call}"
                 );
             }
@@ -212,27 +219,74 @@ fn no_call_of_t_args_fills_a_placeholder_that_is_the_users() {
     assert!(seen >= 20, "{seen} calls read: the scan found too little");
 }
 
+/// The production code of `text` on one line, comments gone and every run of white space one space (a call `rustfmt` has split
+/// over lines reads as it does on one).
+fn flattened(text: &str) -> String {
+    let code = omriss_source_text::without_test_modules(text);
+    let mut one = String::new();
+    for line in code.lines() {
+        one.push_str(line.split("//").next().unwrap_or(""));
+        one.push(' ');
+    }
+    let mut out = String::new();
+    for word in one.split_whitespace() {
+        if !out.is_empty() && !out.ends_with('(') && !word.starts_with(')') {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
 #[test]
 fn no_placeholder_that_is_the_users_is_given_as_the_interfaces_words() {
     let mut files = 0;
     for (rel, path) in production_files() {
-        let text = omriss_source_text::without_test_modules(
-            &std::fs::read_to_string(&path).expect("a source"),
-        );
-        for (n, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("");
-            // The placeholder and its argument may be on one line, as every call in the tree writes them.
-            for name in ["title", "target", "path", "file", "backup"] {
-                assert!(
-                    !code.contains(&format!("(\"{name}\", Arg::Words(")),
-                    "{rel}:{}: `{name}` is the user's text and is given as Arg::Words; it is Arg::Theirs",
-                    n + 1
-                );
-            }
+        let flat = flattened(&std::fs::read_to_string(&path).expect("a source"));
+        for name in ["title", "target", "path", "file", "backup"] {
+            assert!(
+                !flat.contains(&format!("(\"{name}\", Arg::Words(")),
+                "{rel}: `{name}` is the user's text and is given as Arg::Words; it is Arg::Theirs"
+            );
         }
         files += 1;
     }
     assert!(files > 100);
+}
+
+#[test]
+fn a_languages_own_name_is_only_ever_given_as_a_name_in_its_own_language() {
+    let mut seen_in = 0;
+    for (rel, path) in production_files() {
+        let flat = flattened(&std::fs::read_to_string(&path).expect("a source"));
+        for wrong in ["Arg::Words(", "Arg::Theirs("] {
+            assert!(
+                !flat.contains(&format!("(\"language\", {wrong}")),
+                "{rel}: `language` is a name in its own language: Arg::In, not {wrong}"
+            );
+        }
+        seen_in += flat.matches("(\"language\", Arg::In(").count();
+        // `native_name()` is written only inside Arg::In( or Piece::In( (its own call, as the code is written).
+        let mut rest = flat.as_str();
+        while let Some(at) = rest.find("native_name()") {
+            let before = &rest[..at];
+            let from = before.len().saturating_sub(80);
+            let near = &before[before
+                .char_indices()
+                .map(|(i, _)| i)
+                .find(|i| *i >= from)
+                .unwrap_or(0)..];
+            assert!(
+                near.contains("Arg::In(") || near.contains("Piece::In("),
+                "{rel}: a language's own name is written outside Arg::In / Piece::In, so it would be spoken in the interface's language: ...{near}native_name()"
+            );
+            rest = &rest[at + "native_name()".len()..];
+        }
+    }
+    assert!(
+        seen_in >= 1,
+        "the one place the detected language is named was not found"
+    );
 }
 
 /// The scan itself: it sees a call over several lines, does not see a definition, a comment or a longer name, and the rule

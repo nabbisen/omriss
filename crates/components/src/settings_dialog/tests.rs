@@ -919,3 +919,90 @@ fn a_changed_display_is_said_on_its_disclosure_and_reset_names_both() {
     let text = all_text(&mounted(Locale::En, v));
     assert!(text.contains("2 changed"), "{text}");
 }
+
+// ── a language's own name is in its own language (RFC-092 §12.2) ─────────────
+
+/// Every name in its own language in `html`: `(lang, name)`, in order.
+fn names_in_their_languages(html: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let open = "<span class=\"language-name\" lang=\"";
+    let mut rest = html;
+    while let Some(at) = rest.find(open) {
+        let after = &rest[at + open.len()..];
+        let tag_end = after.find('"').expect("the tag ends");
+        let body = &after[tag_end + 2..];
+        let end = body.find("</span>").expect("it closes");
+        out.push((after[..tag_end].to_string(), body[..end].to_string()));
+        rest = &body[end..];
+    }
+    out
+}
+
+/// The markup of the choice labels of the language group, one string for each `<label …>…</label>`.
+fn language_labels(html: &str) -> Vec<String> {
+    let group = html.find("settings-language").expect("the language group");
+    let from = html[..group].rfind("<fieldset").expect("its fieldset");
+    let to = from + html[from..].find("</fieldset>").expect("it closes");
+    let mut out = Vec::new();
+    let mut rest = &html[from..to];
+    while let Some(at) = rest.find("<label") {
+        let end = at + rest[at..].find("</label>").expect("a label closes");
+        out.push(rest[at..end].to_string());
+        rest = &rest[end..];
+    }
+    out
+}
+
+#[test]
+fn a_languages_name_is_an_element_of_its_own_in_its_own_language_wherever_it_is_shown() {
+    for (interface, detected, words) in [
+        (Locale::En, Locale::Ja, "Same as my computer (currently: "),
+        (Locale::Ja, Locale::En, ""),
+    ] {
+        let mut shown = view();
+        shown.detected = detected;
+        let dom = mounted(interface, shown);
+        let html = dioxus_ssr::render(&dom);
+        let labels = language_labels(&html);
+        assert_eq!(labels.len(), Locale::ALL.len() + 1, "{labels:?}");
+        // The choices: each language, named in itself, in an element with its own tag; the label has none of its own.
+        for (label, entry) in labels.iter().zip(Locale::ALL) {
+            let names = names_in_their_languages(label);
+            assert_eq!(
+                names,
+                vec![(entry.tag().to_string(), entry.native_name().to_string())],
+                "{interface:?}: {label}"
+            );
+            let opening = &label[..label.find('>').unwrap()];
+            assert!(
+                !opening.contains("lang="),
+                "the label says no language of its own: {opening}"
+            );
+        }
+        // "Same as my computer (currently: …)": the sentence is the interface's, the name is the detected language's own.
+        let computer = labels.last().unwrap();
+        assert_eq!(
+            names_in_their_languages(computer),
+            vec![(
+                detected.tag().to_string(),
+                detected.native_name().to_string()
+            )],
+            "{interface:?}: {computer}"
+        );
+        let opening = &computer[..computer.find('>').unwrap()];
+        assert!(!opening.contains("lang="), "{opening}");
+        let mut around = computer.clone();
+        while let Some(at) = around.find("<span class=\"language-name\"") {
+            let end = at + around[at..].find("</span>").unwrap() + "</span>".len();
+            around.replace_range(at..end, "");
+        }
+        assert!(
+            !around.contains("lang="),
+            "the words around the name are the interface's: {around}"
+        );
+        assert!(
+            around.contains(words) && !around.contains(detected.native_name()),
+            "{interface:?}: {around}"
+        );
+    }
+}

@@ -37,12 +37,18 @@ impl Locale {
         }
     }
 
-    /// Native display name, used by the language switcher.
+    /// Native display name, used by the language switcher. It is the language's name **in that language**: wherever it is
+    /// shown it is a piece of its own, [`Piece::In`] with this locale's [`tag`](Self::tag) (RFC-092 §12.2).
     pub fn native_name(self) -> &'static str {
         match self {
             Locale::En => "English",
             Locale::Ja => "日本語",
         }
+    }
+
+    /// The language's own name as a piece of a sentence or a label, in its own language.
+    pub fn named_in_itself(self) -> Piece {
+        Piece::In(self.tag().to_string(), self.native_name().to_string())
     }
 
     /// Parses a language tag (or its primary subtag) into a supported locale.
@@ -112,6 +118,10 @@ pub enum Arg<'a> {
     /// The user's text (a file's path, a title): it is **its own element** with `lang=""`, so a screen reader
     /// does not speak it in the interface's language.
     Theirs(&'a str),
+    /// A name in **its own language**, which is neither the sentence's nor unknown (RFC-092 §12.2): a language's name in
+    /// that language ("日本語" inside an English sentence). It is its own element with `lang` set to the tag, so a screen
+    /// reader speaks it in that voice. `(tag, name)`.
+    In(&'a str, &'a str),
 }
 
 /// A part of a sentence: the interface's words, or the user's own text.
@@ -119,13 +129,15 @@ pub enum Arg<'a> {
 pub enum Piece {
     Words(String),
     Theirs(String),
+    /// A name in its own language: `(BCP 47 tag, name)`. See [`Arg::In`].
+    In(String, String),
 }
 
 impl Piece {
     /// The text of the piece, whoever's it is.
     pub fn text(&self) -> &str {
         match self {
-            Piece::Words(text) | Piece::Theirs(text) => text,
+            Piece::Words(text) | Piece::Theirs(text) | Piece::In(_, text) => text,
         }
     }
 }
@@ -160,6 +172,12 @@ pub fn t_pieces(locale: Locale, key: &str, args: &[(&str, Arg)]) -> Vec<Piece> {
                             out.push(Piece::Words(std::mem::take(&mut words)));
                         }
                         out.push(Piece::Theirs((*value).to_string()));
+                    }
+                    Some((_, Arg::In(tag, name))) => {
+                        if !words.is_empty() {
+                            out.push(Piece::Words(std::mem::take(&mut words)));
+                        }
+                        out.push(Piece::In((*tag).to_string(), (*name).to_string()));
                     }
                     None => {
                         words.push('{');

@@ -340,3 +340,40 @@ fn the_undo_sentence_and_the_settings_note_say_what_the_program_does() {
         "ここで選んだ内容は、すぐに反映され、保存されます。"
     );
 }
+
+// ── a name in its own language is a piece of its own (RFC-092 §12.2) ──────────
+
+#[test]
+fn a_name_in_its_own_language_is_its_own_piece_with_its_tag_and_reads_in_the_sentence() {
+    use crate::i18n::{Arg, Piece, pieces_text, t_pieces};
+    for locale in [Locale::En, Locale::Ja] {
+        for detected in Locale::ALL {
+            let pieces = t_pieces(
+                locale,
+                "settings.language.computer",
+                &[("language", Arg::In(detected.tag(), detected.native_name()))],
+            );
+            let named: Vec<_> = pieces
+                .iter()
+                .filter_map(|p| match p {
+                    Piece::In(tag, name) => Some((tag.as_str(), name.as_str())),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(named, vec![(detected.tag(), detected.native_name())]);
+            // The sentence reads whole, the name in its place, and the words around it are the locale's.
+            assert!(pieces_text(&pieces).contains(detected.native_name()));
+            assert!(
+                pieces
+                    .iter()
+                    .filter(|p| matches!(p, Piece::Words(_)))
+                    .all(|p| !p.text().contains(detected.native_name())),
+                "{locale:?}: {pieces:?}"
+            );
+            assert_eq!(
+                detected.named_in_itself(),
+                Piece::In(detected.tag().into(), detected.native_name().into())
+            );
+        }
+    }
+}

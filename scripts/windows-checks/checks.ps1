@@ -14,7 +14,8 @@
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
 #   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch; section 8.1: the
 #             user's own text carries lang="" (unknown), and so do the titles in the words of a Document Map drop
-#             (RFC-092 section 12 item 4), where the words around them do not.
+#             (RFC-092 section 12 item 4), where the words around them do not; and a language's own name is in its own
+#             language in the Settings dialog (RFC-092 section 12.2).
 #   settingsdialog  RFC-083 section 15 (0.19.0 item 9): the Settings dialog, opened by its button and by Quick
 #             Actions; the language, line wrapping and recent files changed in it, saved, and kept after a restart.
 #   textsize  RFC-080 section 11.1.2, 11.2: the text size chosen in Settings: the root and a button grow together,
@@ -379,6 +380,46 @@ function Test-DropLanguage([string]$Tag) {
     Stop-Omriss
 }
 
+# RFC-092 section 12.2 and RFC-079 section 9: a language's own name is in its own language. The Settings dialog is opened in the
+# real WebView2 page, interface in $Tag, and read: each choice names its language in an element with that language's tag
+# (English as lang=en, the Japanese name as lang=ja) and its label has no lang of its own; "Same as my computer (currently: ...)"
+# holds the detected language's name in an element with that language's tag, and the words around it sit under the page's.
+function Test-LanguageNames([string]$Tag) {
+    $label = ('a language''s own name is in its own language, interface in ' + $Tag)
+    $ja = ([string][char]0x65E5) + [char]0x672C + [char]0x8A9E
+    Start-Omriss $Exe '' $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$Tag`"`n"))
+    if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+    Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+    if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+    Start-Sleep -Milliseconds 500
+    $seen = [string](Invoke-Cdp '(function(){var out=[];document.querySelectorAll("input[name=settings-language]").forEach(function(i){var l=i.closest("label");var u=l.closest("[lang]");out.push({value:i.value,own:l.getAttribute("lang"),under:(u?u.tagName+"="+u.getAttribute("lang"):"none"),names:Array.from(l.querySelectorAll(".language-name")).map(function(e){return {lang:e.getAttribute("lang"),text:e.textContent};})});});return JSON.stringify(out);})()')
+    Save-Shot $Out ('languagenames-' + $Tag)
+    $rows = @()
+    foreach ($r in (ConvertFrom-Json -InputObject $seen)) { $rows += $r }
+    $bad = @()
+    if ($rows.Count -ne 3) { $bad += ('the language group has ' + $rows.Count + ' choices, not 3: ' + $seen) }
+    else {
+        $want = @(@{ lang = 'en'; text = 'English' }, @{ lang = 'ja'; text = $ja })
+        for ($i = 0; $i -lt 2; $i++) {
+            $n = @($rows[$i].names)
+            if ($n.Count -ne 1) { $bad += ('choice ' + $rows[$i].value + ' has ' + $n.Count + ' names'); continue }
+            if ($n[0].lang -cne $want[$i].lang -or $n[0].text -cne $want[$i].text) { $bad += ('choice ' + $rows[$i].value + ' names ' + $n[0].text + ' as lang=' + $n[0].lang) }
+        }
+        $c = $rows[2]
+        $cn = @($c.names)
+        if ($cn.Count -ne 1) { $bad += ('the computer''s choice has ' + $cn.Count + ' names') }
+        elseif (($cn[0].lang -ceq 'en' -and $cn[0].text -cne 'English') -or ($cn[0].lang -ceq 'ja' -and $cn[0].text -cne $ja) -or ($cn[0].lang -cne 'en' -and $cn[0].lang -cne 'ja')) { $bad += ('the computer''s language is ' + $cn[0].text + ' as lang=' + $cn[0].lang) }
+        foreach ($r in $rows) {
+            if ($null -ne $r.own) { $bad += ('the label of ' + $r.value + ' has a lang of its own: ' + $r.own) }
+            if ($r.under -cne ('HTML=' + $Tag)) { $bad += ('the label of ' + $r.value + ' sits under ' + $r.under + ', not the page''s ' + $Tag) }
+        }
+    }
+    if ($bad.Count -eq 0) { Add-Result $label 'pass' ('en=English, ja=' + $ja + ' and the computer''s language (lang=' + $rows[2].names[0].lang + ') each in an element of its own; the words around them under HTML=' + $Tag) }
+    else { Add-Result $label 'FAIL' ($bad -join ' ; ') }
+    Send-Chord @('Escape')
+    Stop-Omriss
+}
+
 function Run-PageLang {
     try {
         foreach ($tag in 'en', 'ja') {
@@ -397,6 +438,7 @@ function Run-PageLang {
         Stop-Omriss
         foreach ($tag in 'en', 'ja') { Test-UserTextLanguage $tag }
         foreach ($tag in 'en', 'ja') { Test-DropLanguage $tag }
+        foreach ($tag in 'en', 'ja') { Test-LanguageNames $tag }
     }
     catch { Add-Result 'lang and dir on the page' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
