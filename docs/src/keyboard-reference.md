@@ -179,6 +179,12 @@ information, not actions: they are listed in Quick Actions as a list, and here.
 | Home End | Go to the first or the last section |
 | Enter | Open the section |
 
+### While dragging a row in the Document Map
+
+| Key | Action |
+|------|--------|
+| Esc | Cancel the drag; nothing is moved |
+
 ### The Writing Area
 
 | Key | Action |

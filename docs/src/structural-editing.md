@@ -47,6 +47,37 @@ differently. Give the two definitions different names, then move the section.
 
 ---
 
+## Drag and drop
+
+A section can be moved by dragging its row in the Document Map. Press the
+row, hold the button, and move over another row: the row is in three parts. The
+top part is **before** that row, the middle is **inside** it (as its last
+child), the bottom is **after** it. A line under the Map's rows, which is
+also read out, says what a release there would do: "Drop here to move "B"
+after "C"." The section goes with its whole subtree, and the move is one step
+in Undo.
+
+Where a move would not be made, the place is drawn with a dashed outline and
+the line says why: a section cannot go inside itself or one of its own
+subsections, and a move that would change where a link leads is refused as the
+buttons refuse it. A place where the section already is is drawn dotted and
+says that dropping there changes nothing. Releasing on such a place changes
+nothing, and the status line says why.
+
+After a drop the moved section is the one open in the Writing Area, selected in
+the Map, and the keyboard is back where it was; typing that was waiting is
+kept in the section it was typed in.
+
+To cancel a drag, press **Esc**, or let go of the button outside the Document
+Map. A press and a release on the same row is a click, as before. The Map
+scrolls by itself while you hold the pointer near its top or bottom edge. JSON
+documents have no sections to drag.
+
+The "…" menu of a row does the same moves from the keyboard: Move up, Move
+down, Move inside previous section, Move out one level.
+
+---
+
 ## Merge Into Previous Section Content
 
 **Merge into previous section content** removes the focused section's heading
