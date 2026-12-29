@@ -2279,9 +2279,19 @@ function Invoke-MapDrag([int]$From, [int]$To, [string]$Zone, [string]$End) {
     $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
     if (-not $host_) { throw 'no WebView2 window to drag in' }
     $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
-    $rows = Invoke-Cdp '(function(){return JSON.stringify(Array.from(document.querySelectorAll(".dx-swdir-row")).map(function(e){var r=e.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};}));})()'
-    $list = @($rows | ConvertFrom-Json)
-    if ($list.Count -lt [Math]::Max($From, $To)) { throw ('the Map has ' + $list.Count + ' rows, not ' + [Math]::Max($From, $To)) }
+    $need = [Math]::Max($From, $To)
+    $list = @()
+    $until = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $until) {
+        $rows = Invoke-Cdp '(function(){return JSON.stringify(Array.from(document.querySelectorAll(".dx-swdir-row")).map(function(e){var r=e.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};}));})()'
+        $list = @($rows | ConvertFrom-Json)
+        if ($list.Count -ge $need) { break }
+        Start-Sleep -Milliseconds 400
+    }
+    if ($list.Count -lt $need) {
+        $what = Invoke-Cdp '(function(){var t=document.querySelector(".document-map-tree");return JSON.stringify({tree:!!t,cls:t?t.className:"",rows:document.querySelectorAll(".dx-swdir-row").length,labels:Array.from(document.querySelectorAll(".dx-swdir-label")).map(function(e){return e.textContent.trim();}),html:t?t.innerHTML.slice(0,600):""});})()'
+        throw ('the Map has ' + $list.Count + ' rows, not ' + $need + ' (the page: ' + $what + ')')
+    }
     $dpr = [double](Invoke-Cdp 'window.devicePixelRatio')
     $a = $list[$From - 1]; $b = $list[$To - 1]
     $x1 = [int]($rc[0] + ($a.x + 40) * $dpr); $y1 = [int]($rc[1] + ($a.y + $a.h / 2) * $dpr)
