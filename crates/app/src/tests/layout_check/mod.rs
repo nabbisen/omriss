@@ -1086,10 +1086,26 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
             for percent in [100u16, 125, 150, 175, 200] {
                 let css = at_text_size(percent);
                 for size in MATRIX_WINDOWS {
-                    let (_, read) =
-                        measure_reading(work.path(), &markup, *locale, &css, size, script);
+                    // The window must be the size asked for when the toolbar is read. Once in five full runs, under the load of the other
+                    // tests, one cell (writing, ja, 200 %, 540) read Quick Actions at -87..201 in a window of 540; the cause was not
+                    // found (a reading taken before the window had its size is one that `vw` would show). A reading that was not
+                    // taken at that width is taken again, three times at most, and is a finding if it never is.
+                    let mut read = serde_json::Value::Null;
+                    for _ in 0..3 {
+                        read = measure_reading(work.path(), &markup, *locale, &css, size, script).1;
+                        if read["vw"] == size.0 {
+                            break;
+                        }
+                    }
                     looked += 1;
                     let cell = format!("{name} {} {percent}% {}x{}", locale.tag(), size.0, size.1);
+                    if read["vw"] != size.0 {
+                        wrong.push(format!(
+                            "{cell}: read in a window {} wide, not {}",
+                            read["vw"], size.0
+                        ));
+                        continue;
+                    }
                     if percent > 100 && read["rows"] != 1 {
                         wrong.push(format!("{cell}: {} rows", read["rows"]));
                     }
@@ -1100,8 +1116,8 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
                         || right > f64::from(size.0) + 0.5
                     {
                         wrong.push(format!(
-                            "{cell}: Quick Actions is at {left}..{right}, in a window {} wide",
-                            size.0
+                            "{cell}: Quick Actions is at {left}..{right}, in a window {} wide (the toolbar: {})",
+                            size.0, read
                         ));
                     }
                     if read["across"].as_f64().unwrap() > 1.0 {
