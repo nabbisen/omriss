@@ -229,13 +229,12 @@ body, #main { font-size: 0.875rem; }
    unsaved marker's room always counted, so that typing the first letter never moves a button) and a margin for the fonts of
    other platforms. `assert_each_threshold_is_at_least_the_width_of_what_stays` holds each to the measured width, and
    `assert_the_toolbar_is_one_row_in_every_cell` holds the rows. One rule on a line: the check reads them. */
-/* An engine that has no container queries (WebKitGTK before 2.40, Safari before 16) keeps what the toolbar did before: it takes a
-   second row, never loses a button, and never hides one. Where they are supported (WebView2, and every WebKitGTK the supported
-   systems give today, probed by hand), it is one row. */
-.toolbar { flex-wrap: wrap; }
-@supports (container-type: inline-size) {
-  .toolbar { flex-wrap: nowrap; container: toolbar / inline-size; }
-}
+/* The toolbar keeps `flex-wrap: wrap` as a net, and is a container for the rules below. Where those hold (they are held to the
+   measured widths, in every cell of the matrix) nothing ever wraps and it is one row; where a platform's fonts are wider than
+   the margin they allow, the toolbar takes a second row and Quick Actions' button is still in the window, never cut off. An
+   engine that has no container queries (WebKitGTK before 2.40, Safari before 16) ignores `container` and the rules, and keeps
+   what the toolbar did before. */
+.toolbar { flex-wrap: wrap; container: toolbar / inline-size; }
 .toolbar button { white-space: nowrap; }
 .toolbar-actions { margin-inline-start: auto; }
 /* English, and any language that is not Japanese: */

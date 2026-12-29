@@ -957,25 +957,18 @@ fn there_is_one_threshold_for_each_button_and_language_and_they_fall_with_the_or
     );
 }
 
-/// Without Chromium: where an engine has no container queries the toolbar keeps its second row (it never loses a button
-/// to a rule that is not there), so `nowrap` and the container are only ever said inside `@supports`.
+/// Without Chromium: the toolbar is a container for the rules and keeps `wrap` as a net. Where a platform's fonts are wider than
+/// the thresholds' margin it takes a second row, and Quick Actions' button stays in the window; `nowrap` would cut it off.
 #[test]
-fn the_toolbar_is_one_row_only_where_container_queries_are_supported() {
+fn the_toolbar_is_a_container_and_keeps_its_second_row_as_a_net() {
     assert!(
-        CSS.contains(
-            "@supports (container-type: inline-size) {\n  .toolbar { flex-wrap: nowrap; container: toolbar / inline-size; }\n}"
-        ),
-        "the one-row toolbar is not inside @supports"
-    );
-    let outside = CSS.replace(
-        "@supports (container-type: inline-size) {\n  .toolbar { flex-wrap: nowrap; container: toolbar / inline-size; }\n}",
-        "",
+        CSS.contains(".toolbar { flex-wrap: wrap; container: toolbar / inline-size; }"),
+        "the toolbar is not a container that may wrap"
     );
     assert!(
-        !outside.contains(".toolbar { flex-wrap: nowrap"),
-        "nowrap is said outside @supports"
+        !CSS.contains(".toolbar { flex-wrap: nowrap"),
+        "the toolbar is never allowed to wrap"
     );
-    assert!(outside.contains(".toolbar { flex-wrap: wrap; }"));
 }
 
 /// What the toolbar needs, in `rem`, for the buttons that stay: `widths[j]` with the first `j` buttons of the order gone,
@@ -1087,6 +1080,8 @@ fn assert_the_toolbar_is_one_row_in_every_cell() {
                         .iter()
                         .map(|n| n.as_u64().unwrap())
                         .collect();
+                    // Kept to see with `--nocapture`: which buttons each cell has left (the places in the order of leaving).
+                    println!("TOOLBAR_CELL {cell}: left {numbers:?}");
                     let first = numbers.first().copied().unwrap_or(11);
                     let tail: Vec<u64> = (first..=10).collect();
                     if numbers != tail {
