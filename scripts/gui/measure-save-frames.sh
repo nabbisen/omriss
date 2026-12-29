@@ -25,7 +25,7 @@ gui_launch "$file" >/dev/null
 gui_wait_until "the document is open" gui_tree_has "[landmark] 'Document Map'"
 sleep 1
 gui_focus_node entry 'Edit section text'; sleep 0.3
-gui_key ctrl+End
+gui_key_retry 3 ctrl+End
 
 summarise() { # NAME FILE KEY_MS — gaps of 100 ms or more, from the key press (ms), and the longest
   python3 -I - "$1" "$2" "$3" <<'PY'

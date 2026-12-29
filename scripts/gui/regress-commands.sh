@@ -107,7 +107,7 @@ wait_for gui_tree_has " sections" && pass "Statistics (Quick Actions)" || fail "
 fresh
 gui_wait_until "a section is open" in_section
 gui_focus_node entry 'Edit section text'; sleep 0.3
-gui_key ctrl+End
+gui_key_retry 3 ctrl+End
 type_ space A A A
 quick "Save"
 sleep 1.2

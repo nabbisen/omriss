@@ -141,6 +141,7 @@ gui_init() {
 # What a run leaves behind it: nothing. A scenario with a trap of its own calls this in it, last: a run
 # in which a process dumped core fails here.
 gui__cleanup() {
+  gui__chord_summary
   gui__stop_ours
   gui__private_stop
   gui__no_core_dumps
@@ -552,11 +553,34 @@ gui__xkey() {
     gui__is_chord "$k" || continue
     gui__xkey_send "$target" "${opts[@]}" "${batch[@]}" || return
     batch=()
-    gui__chord_check "$k" 2 \
-      || gui_abort "$GUI_CHORD_SAYS (RFC-090 §23: a key that did nothing fails the test at that key; \`gui_key_retry\` is for a scenario that is about something else)"
+    if ! gui__chord_check "$k" 2; then
+      gui__chord_note miss "$k"
+      gui_abort "$GUI_CHORD_SAYS (RFC-090 §23: a key that did nothing fails the test at that key; \`gui_key_retry\` is for a scenario that is about something else)"
+    fi
+    gui__chord_note ok "$k"
     gui_log "ok: $k: $GUI_CHORD_SAYS"
   done
   [ "${#batch[@]}" -eq 0 ] || gui__xkey_send "$target" "${opts[@]}" "${batch[@]}"
+}
+
+# The chord log (RFC-090 §24): one line for every press of an engine chord that was checked, `LABEL PID ok|miss KEY` (the label is the script, or OMRISS_GUI_CHORD_LABEL when one script is run on two builds), so
+# that a run can say how often the engine took a chord and did nothing (the evidence RFC-081 §12.3's Sticky Keys lead
+# needs). OMRISS_GUI_CHORD_LOG names a file a whole suite shares (`run-suite.sh`); without it each script keeps its own
+# and removes it when it ends. `gui__chord_summary` (at the end of every script, from the exit trap) prints this script's
+# own counts.
+gui__chord_log() { printf '%s' "${OMRISS_GUI_CHORD_LOG:-$OMRISS_GUI_WORK/chord-log.$$}"; }
+gui__chord_note() { # ok|miss KEY
+  mkdir -p "$OMRISS_GUI_WORK" 2>/dev/null
+  printf '%s %s %s %s\n' "${OMRISS_GUI_CHORD_LABEL:-$(basename "$0")}" "$$" "$1" "$2" >>"$(gui__chord_log)"
+}
+gui__chord_summary() {
+  local log; log=$(gui__chord_log)
+  [ -f "$log" ] || return 0
+  local checked missed
+  checked=$(awk -v p="$$" '$2 == p' "$log" | wc -l)
+  missed=$(awk -v p="$$" '$2 == p && $3 == "miss"' "$log" | wc -l)
+  if [ "$checked" -gt 0 ]; then gui_log "chords: $checked presses checked, $missed missed ($(awk -v p="$$" '$2 == p && $3 == "miss" { printf "%s ", $4 }' "$log" | sed 's/ $//'))"; fi
+  [ -n "${OMRISS_GUI_CHORD_LOG:-}" ] || rm -f "$log"
 }
 
 # The keys that are engine chords: Ctrl+A, Ctrl+End, Ctrl+Home, with nothing else held (atspi_chord.py has the rule).
@@ -621,14 +645,17 @@ gui_key() {
 gui_key_retry() {
   local tries=$1 key=$2 i
   gui__is_chord "$key" || gui_abort "gui_key_retry: $key is not an engine chord (Ctrl+A, Ctrl+End, Ctrl+Home)"
+  [ "$tries" -ge 1 ] && [ "$tries" -le 3 ] || gui_abort "gui_key_retry: at most three presses (RFC-090 §24), not $tries"
   gui_require_input
   gui_focus_window
   for i in $(seq 1 "$tries"); do
     gui__xkey_send "$GUI_X_WINDOW" "$key"
     if gui__chord_check "$key" 0.6; then
+      gui__chord_note ok "$key"
       [ "$i" = 1 ] || gui_log "ok: $key: $GUI_CHORD_SAYS, after $i presses"
       return 0
     fi
+    gui__chord_note miss "$key"
     gui_log "$key did nothing (press $i of $tries): $GUI_CHORD_SAYS"
   done
   gui_abort "$GUI_CHORD_SAYS, in $tries presses"
@@ -670,7 +697,9 @@ gui_type_into() {
   gui_require_input
   gui_focus_node "$role" "$name"
   gui_focus_window
-  gui__xkey "$GUI_X_WINDOW" ctrl+a
+  # Ctrl+A is not what this helper is about: pressed again, at most three times (RFC-090 §24), each miss counted.
+  # `GUI_STRICT_CHORDS=1` (regress-chords.sh, whose subject the chord is) sends it strict: the first miss is a red.
+  if [ "${GUI_STRICT_CHORDS:-}" = 1 ]; then gui__xkey "$GUI_X_WINDOW" ctrl+a; else gui_key_retry 3 ctrl+a; fi
   gui__xtype "$GUI_X_WINDOW" "$text"
   gui_wait_until "typed text reached $role '$name'" gui_text_contains "$role" "$name" "$text"
 }

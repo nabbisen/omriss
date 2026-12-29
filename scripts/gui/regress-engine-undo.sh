@@ -38,7 +38,7 @@ gui_key Escape; sleep 1
 gui_press button 'Number version'
 gui_wait_until "version is open" field_is 1.50
 gui_focus_node entry 'Number'; sleep 0.3
-gui_key ctrl+a; sleep 0.3
+gui_key_retry 3 ctrl+a; sleep 0.3
 type_ 2 5; save
 gui_wait_until "25 is saved" version_is 25
 type_ 0 0; save
@@ -53,7 +53,7 @@ echo "== 2. a Markdown section"
 gui_launch "$m"
 gui_wait_until "the section is open" gui_tree_has "Edit section text"
 gui_focus_node entry 'Edit section text'; sleep 0.3
-gui_key ctrl+End
+gui_key_retry 3 ctrl+End
 type_ space A A A; save
 gui_wait_until "AAA is saved" body_is "start
  AAA"

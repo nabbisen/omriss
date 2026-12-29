@@ -14,6 +14,9 @@
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 gui_init
+# The subject of this script is the chord: one miss is a red, in `gui_key` and in `gui_type_into` (RFC-090 §24). Every other
+# script presses a chord again, at most three times (`gui_key_retry`), and counts each miss.
+export GUI_STRICT_CHORDS=1
 
 md="$OMRISS_GUI_WORK/chords.md"
 printf '# One\n\nalpha beta\ngamma delta\n\n# Two\n\nepsilon\n' > "$md"

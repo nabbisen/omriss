@@ -62,9 +62,9 @@ close_search() { sleep 0.5; ! gui_tree_has "[landmark] 'Search'" || { gui_press 
 # (the page's log: `keydown End ctrl=true`, no `selectionchange`; in the other runs it follows within 2 ms). A key that
 # did not do its work is pressed again: Ctrl+End is the same pressed twice. `gui_key` fails at the first miss
 # (RFC-090 §23); this scenario is about the late key, not about the chord, so it is the one that presses again: `gui_key_retry`
-# reads the effect through the page, says each miss, and fails after 6.
+# reads the effect through the page, says each miss, and fails after 3 (RFC-090 §24).
 to_end() { # [NAME of the field, default the section's]
-  gui_key_retry 6 ctrl+End
+  gui_key_retry 3 ctrl+End
 }
 
 # Before the action: arm the injected key (KEY: q or 7).
@@ -322,7 +322,7 @@ json-group-move() {
   gui_press button 'Show this part as text'
   gui_wait_until "the group's text" gui_tree_has "[entry]"
   local entry; entry=$(gui_tree | grep -o "\[entry\] '[^']*'" | head -1 | sed "s/\[entry\] '//; s/'$//")
-  field "$entry"; gui_key ctrl+Home; gui_key --delay 40 Right Right Right Right Right Right Right
+  field "$entry"; gui_key_retry 3 ctrl+Home; gui_key --delay 40 Right Right Right Right Right Right Right
   search crate 'Key Document › crate'
   arm 7; gui_press button 'Key Document › crate'; late 7 "$entry"
   shows crate; not_refused

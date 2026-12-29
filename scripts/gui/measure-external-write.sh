@@ -59,7 +59,7 @@ gui_check "forward left Small on screen" gui_tree_has "[heading] 'Small"
 
 # undo and redo of a saved one-letter edit in Big.
 gui_key alt+Left; gui_wait_until "Big" gui_tree_has "[heading] 'Big"; settle
-gui_focus_node entry 'Edit section text'; gui_key ctrl+Home; gui_key x; settle
+gui_focus_node entry 'Edit section text'; gui_key_retry 3 ctrl+Home; gui_key x; settle
 before=$(stat -c %y "$file"); gui_key ctrl+s
 saved() { [ "$(stat -c %y "$file")" != "$before" ]; }
 gui_wait_until "saved" saved; settle

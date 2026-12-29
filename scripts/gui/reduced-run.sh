@@ -135,7 +135,7 @@ gui_key Escape; sleep 1.5          # the overview: one card per member
 gui_press button 'Number scale'
 gui_wait_until "scale is open" gui_tree_has "[entry] 'Number"
 gui_focus_node entry 'Number'
-gui_key --delay 40 ctrl+a 2 5 0 0
+gui_key_retry 3 ctrl+a; gui_key --delay 40 2 5 0 0
 gui_key ctrl+s
 gui_wait_until "the file holds 2500" file_has "$RR/structured-sample.json" "2500"
 gui_check "one line differs from the fixture: scale" only_edit_is "$RR/structured-sample.json" "$FIX/structured-sample.json" "2500"
