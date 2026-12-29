@@ -20,6 +20,8 @@
 #                 frame, red and blue in turn, and a `LATELOG … frame gap` line for every gap of 100 ms or more between two
 #                 frames the page was asked for. What `measure-save-frames.sh` watches from outside, to see whether the window
 #                 draws while a save holds the application's thread (RFC-093 §3 point 5). Scratch builds only.
+#   --no-close-wait  a build whose close handler does not wait for a save in flight (RFC-093 §4.5): the mutation that
+#                 `regress-save.sh` must catch
 #   --ref REV     build REV (a commit or a ref) instead of HEAD: the build a change is shown red on (RFC-093 §4.7: the save
 #                 as it was before it left the window's thread)
 #   --drop-ctrl-end  (with either) the page takes the first Ctrl+End it sees and does nothing with it, as the engine now
@@ -42,6 +44,7 @@ slow=0
 drop=0
 ticker=0
 ref=HEAD
+nowait=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --delay) delay=${2:?milliseconds}; shift 2 ;;
@@ -49,17 +52,22 @@ while [ $# -gt 0 ]; do
     --drop-ctrl-end) drop=1; shift ;;
     --ticker) ticker=1; shift ;;
     --ref) ref=${2:?a git revision}; shift 2 ;;
+    --no-close-wait) nowait=1; shift ;;
     *) break ;;
   esac
 done
-out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--ticker] [--ref REV] [--drop-ctrl-end] OUT_DIR}
+out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--ticker] [--ref REV] [--no-close-wait] [--drop-ctrl-end] OUT_DIR}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git -C "$repo" archive "$ref" | tar -x -C "$tmp"
 cd "$tmp"
+# `git archive` stamps every file with the commit's time. A build of an older revision than the last one built would look up to
+# date to cargo (its sources older than the artifacts of the newer one), and be the newer revision's code: every file is
+# touched, so that what is built is what was archived.
+find . -type f -exec touch {} +
 
-DELAY=$delay SLOW=$slow DROP=$drop TICKER=$ticker python3 - <<'PY'
+DELAY=$delay SLOW=$slow DROP=$drop TICKER=$ticker NOWAIT=$nowait python3 - <<'PY'
 import os
 
 def edit(path, old, new):
@@ -71,6 +79,11 @@ delay = int(os.environ["DELAY"])
 slow = int(os.environ["SLOW"])
 drop = os.environ["DROP"] == "1"
 ticker = os.environ["TICKER"] == "1"
+
+if os.environ["NOWAIT"] == "1":
+    # A build whose close does not wait for a save in flight: the mutation RFC-093 §4.5's check must catch.
+    edit("crates/app/src/shell/window_state.rs",
+         "crate::shell::save_flow::wait_for_saves(crate::shell::save_flow::CLOSE_WAITS);", "")
 
 LOG = "window.__lateLog && window.__lateLog("
 edit("crates/components/src/field.rs",
