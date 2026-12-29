@@ -9,6 +9,7 @@ pub mod failure_text;
 pub mod open_error;
 pub mod open_recent;
 pub mod page_head;
+pub mod save_flow;
 pub mod save_outcome;
 pub mod settings_dialog;
 pub mod settings_notice;

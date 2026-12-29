@@ -8,7 +8,13 @@ use std::path::{Path, PathBuf};
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{ContentStamp, EditorSession};
 
-use super::apply_save_outcome;
+use super::{Written, apply_save_outcome};
+
+/// What a save does when nothing was typed while it ran: it is given the text the document holds.
+fn apply(session: &mut EditorSession, outcome: SaveOutcome) -> Option<&'static str> {
+    let written = Written::of(session);
+    apply_save_outcome(session, outcome, &written)
+}
 use crate::file::durable_write::Durability;
 use crate::file::file_dialog::SaveOutcome;
 
@@ -39,7 +45,7 @@ fn scratch(label: &str) -> PathBuf {
 fn a_confirmed_save_marks_the_document_saved_and_says_saved() {
     let mut session = dirty_session(Path::new("a.md"));
     let at = ContentStamp::of(b"the bytes written");
-    let key = apply_save_outcome(
+    let key = apply(
         &mut session,
         SaveOutcome::Saved {
             path: PathBuf::from("a.md"),
@@ -56,7 +62,7 @@ fn a_confirmed_save_marks_the_document_saved_and_says_saved() {
 fn an_unconfirmed_save_is_saved_with_a_warning_not_a_failure() {
     let mut session = dirty_session(Path::new("a.md"));
     let at = ContentStamp::of(b"the bytes written");
-    let key = apply_save_outcome(
+    let key = apply(
         &mut session,
         SaveOutcome::Saved {
             path: PathBuf::from("a.md"),
@@ -82,7 +88,7 @@ fn an_unconfirmed_save_is_saved_with_a_warning_not_a_failure() {
 #[test]
 fn a_failed_save_changes_nothing_and_says_why() {
     let mut session = dirty_session(Path::new("a.md"));
-    let key = apply_save_outcome(
+    let key = apply(
         &mut session,
         SaveOutcome::Failed {
             kind: ErrorKind::PermissionDenied,
@@ -96,10 +102,7 @@ fn a_failed_save_changes_nothing_and_says_why() {
 #[test]
 fn a_cancelled_save_is_silent() {
     let mut session = dirty_session(Path::new("a.md"));
-    assert_eq!(
-        apply_save_outcome(&mut session, SaveOutcome::Cancelled),
-        None
-    );
+    assert_eq!(apply(&mut session, SaveOutcome::Cancelled), None);
     assert!(session.is_dirty());
 }
 
@@ -138,7 +141,7 @@ fn a_failed_directory_sync_through_the_real_write_is_saved_with_a_warning() {
         }
     ));
 
-    let key = apply_save_outcome(&mut session, outcome);
+    let key = apply(&mut session, outcome);
     assert_eq!(key, Some("status.saved_unconfirmed"));
     assert!(!session.is_dirty());
     assert_eq!(
@@ -177,7 +180,7 @@ fn the_warning_has_words_in_both_locales_and_says_both_things() {
 #[test]
 fn a_dialog_that_never_opened_changes_nothing_and_says_nothing_was_saved() {
     let mut session = dirty_session(Path::new("a.md"));
-    let key = apply_save_outcome(&mut session, SaveOutcome::DialogDidNotOpen);
+    let key = apply(&mut session, SaveOutcome::DialogDidNotOpen);
     assert_eq!(
         key,
         Some(crate::shell::failure_text::dialog_did_not_open_key(
@@ -191,9 +194,6 @@ fn a_dialog_that_never_opened_changes_nothing_and_says_nothing_was_saved() {
         t(Locale::En, key.unwrap())
     );
     // A cancel says nothing, as today.
-    assert_eq!(
-        apply_save_outcome(&mut session, SaveOutcome::Cancelled),
-        None
-    );
+    assert_eq!(apply(&mut session, SaveOutcome::Cancelled), None);
     assert!(session.is_dirty());
 }

@@ -11,6 +11,7 @@ use omriss_components::{OpenRecentEvent, RecentList};
 use crate::file::file_dialog;
 use crate::shell::actions::handle_load;
 use crate::shell::app_ctx::{AppCtx, Modal, change_settings, has_unsaved};
+use crate::shell::save_flow::{Deferred, defer_while_saving};
 use crate::shell::settings_dialog::open_settings;
 use crate::storage::settings::SettingChange;
 
@@ -35,6 +36,9 @@ pub(crate) fn recent_list(ctx: AppCtx) -> RecentList {
 
 /// Opens `path` the way Open does: after the question about unsaved changes, if there are any.
 pub(crate) fn open_recent_path(mut ctx: AppCtx, path: String) {
+    if defer_while_saving(ctx, Deferred::OpenRecent(path.clone())) {
+        return;
+    }
     if has_unsaved(ctx) {
         ctx.modal.set(Modal::UnsavedBeforeOpenRecent { path });
     } else {

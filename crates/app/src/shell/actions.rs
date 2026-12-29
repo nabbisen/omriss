@@ -9,12 +9,12 @@ use dioxus::prelude::*;
 use omriss_ui::{EditorSession, StructuralEditError};
 
 use crate::file::failure::OpenFailure;
-use crate::file::file_dialog::{self, DialogKind, OpenOutcome, SaveOutcome};
-use crate::shell::app_ctx::{
-    AppCtx, Modal, change_settings, commit_pending, has_unsaved, sync_draft,
-};
+use crate::file::file_dialog::{self, DialogKind, OpenOutcome};
+use crate::shell::app_ctx::{AppCtx, Modal, change_settings, has_unsaved, sync_draft};
 use crate::shell::failure_text::dialog_did_not_open_key;
-use crate::shell::save_outcome::apply_save_outcome;
+use crate::shell::save_flow::{
+    Deferred, defer_while_saving, go_on, handle_overwrite, handle_save_then,
+};
 use crate::storage::settings::SettingChange;
 use omriss_components::draft_sync::Before;
 use omriss_components::{
@@ -22,6 +22,9 @@ use omriss_components::{
 };
 
 // ── File operations ──────────────────────────────────────────────────────────
+
+/// Save and Save As: off the window's thread (RFC-093), in [`crate::shell::save_flow`].
+pub(crate) use crate::shell::save_flow::handle_save;
 
 /// What belonged to the document that was just replaced, by Open, New, Reload or a
 /// recent file. What the old text area held is moot (RFC-088; the user chose to discard
@@ -96,6 +99,10 @@ pub(crate) fn handle_load(outcome: OpenOutcome, mut ctx: AppCtx) {
 
 /// Open a file, guarded by an unsaved-changes check.
 pub(crate) fn handle_open_guarded(mut ctx: AppCtx) {
+    // A save that is running is waited for (RFC-093 §4.3): the document is never replaced under it.
+    if defer_while_saving(ctx, Deferred::Open) {
+        return;
+    }
     if has_unsaved(ctx) {
         ctx.modal.set(Modal::UnsavedBeforeOpen);
     } else {
@@ -105,54 +112,12 @@ pub(crate) fn handle_open_guarded(mut ctx: AppCtx) {
 
 /// RFC-088: `true` when the draft is what the text area holds. Otherwise the read-back has
 /// started and will run this save again once the draft is whole; this one stops.
-fn draft_sync_gate(ctx: AppCtx, force_new_path: bool) -> bool {
+pub(crate) fn draft_sync_gate(ctx: AppCtx, force_new_path: bool) -> bool {
     omriss_components::input_ledger::gate(
         ctx.draft,
         ctx.status,
         Some(Box::new(move || handle_save(ctx, force_new_path))),
     )
-}
-
-/// Save the current document (`force_new_path = true` triggers Save As).
-pub(crate) fn handle_save(mut ctx: AppCtx, force_new_path: bool) {
-    // RFC-088: a save never writes a draft that is older than the text area. On a
-    // disagreement the value is read back, and this save goes on by itself when it has it.
-    if !draft_sync_gate(ctx, force_new_path) {
-        return;
-    }
-    if !commit_pending(ctx) {
-        return;
-    }
-    let existing = if force_new_path {
-        None
-    } else {
-        ctx.session.read().file_path().map(Path::to_path_buf)
-    };
-    // External modification check (RFC-015, RFC-068 §7.6): by what the file holds, not
-    // by its timestamp.
-    if let Some(path) = existing.as_deref()
-        && file_dialog::changed_on_disk(path, ctx.session.read().disk_stamp())
-    {
-        ctx.modal.set(Modal::ExternalModified);
-        return;
-    }
-    let profile = ctx.session.read().profile().clone();
-    let outcome = file_dialog::save_markdown(
-        existing.as_deref(),
-        ctx.session.read().source(),
-        &profile,
-        &ctx.dialog_labels(),
-    );
-    finish_save(outcome, &mut ctx);
-}
-
-/// Shows a finished save: marks the document saved when the file was written, and sets
-/// the status ([`apply_save_outcome`] decides both).
-fn finish_save(outcome: SaveOutcome, ctx: &mut AppCtx) {
-    let key = apply_save_outcome(&mut ctx.session.write(), outcome);
-    if let Some(key) = key {
-        ctx.status.set(key.into());
-    }
 }
 
 /// Create a blank document, resetting all transient state.
@@ -167,6 +132,9 @@ pub(crate) fn handle_new(mut ctx: AppCtx) {
 
 /// Create a blank document, guarded by an unsaved-changes check.
 pub(crate) fn handle_new_guarded(mut ctx: AppCtx) {
+    if defer_while_saving(ctx, Deferred::New) {
+        return;
+    }
     if has_unsaved(ctx) {
         ctx.modal.set(Modal::UnsavedBeforeNew);
     } else {
@@ -181,39 +149,18 @@ pub(crate) fn handle_unsaved_choice(choice: UnsavedChoice, mut ctx: AppCtx) {
     let pending = ctx.modal.read().clone();
     match choice {
         UnsavedChoice::Save => {
-            handle_save(ctx, false);
-            // The one rule for "unsaved" (RFC-088 §10): a save that was refused, or is waiting
-            // for lost typing to be read back, leaves typing that is not in the file, and the
-            // open or new that was waiting must not go on over it.
+            // The dialog is hidden while the save runs, and what it asked for goes on from the save's end, or the
+            // dialog comes back (RFC-093 §4.3). Nothing reads the result on the next line.
+            if handle_save_then(ctx, pending.clone()) {
+                return;
+            }
+            // No job started: a save that was refused, or is waiting for lost typing to be read back, leaves typing
+            // that is not in the file, and the open or new that was waiting must not go on over it (RFC-088 §10).
             if !has_unsaved(ctx) {
-                ctx.modal.set(Modal::None);
-                match pending {
-                    Modal::UnsavedBeforeOpen => {
-                        handle_load(file_dialog::open_markdown(&ctx.dialog_labels()), ctx);
-                    }
-                    Modal::UnsavedBeforeNew => handle_new(ctx),
-                    Modal::UnsavedBeforeOpenRecent { path } => handle_load(
-                        file_dialog::open_markdown_path(std::path::Path::new(&path)),
-                        ctx,
-                    ),
-                    _ => {}
-                }
+                go_on(ctx, pending);
             }
         }
-        UnsavedChoice::Discard => {
-            ctx.modal.set(Modal::None);
-            match pending {
-                Modal::UnsavedBeforeOpen => {
-                    handle_load(file_dialog::open_markdown(&ctx.dialog_labels()), ctx)
-                }
-                Modal::UnsavedBeforeNew => handle_new(ctx),
-                Modal::UnsavedBeforeOpenRecent { path } => handle_load(
-                    file_dialog::open_markdown_path(std::path::Path::new(&path)),
-                    ctx,
-                ),
-                _ => {}
-            }
-        }
+        UnsavedChoice::Discard => go_on(ctx, pending),
         UnsavedChoice::Cancel => ctx.modal.set(Modal::None),
     }
 }
@@ -222,20 +169,7 @@ pub(crate) fn handle_unsaved_choice(choice: UnsavedChoice, mut ctx: AppCtx) {
 pub(crate) fn handle_ext_modified_choice(choice: ExtModifiedChoice, mut ctx: AppCtx) {
     ctx.modal.set(Modal::None);
     match choice {
-        ExtModifiedChoice::Overwrite => {
-            if !commit_pending(ctx) {
-                return;
-            }
-            let existing = ctx.session.read().file_path().map(Path::to_path_buf);
-            let profile = ctx.session.read().profile().clone();
-            let outcome = file_dialog::save_markdown(
-                existing.as_deref(),
-                ctx.session.read().source(),
-                &profile,
-                &ctx.dialog_labels(),
-            );
-            finish_save(outcome, &mut ctx);
-        }
+        ExtModifiedChoice::Overwrite => handle_overwrite(ctx),
         ExtModifiedChoice::Reload => handle_reload(ctx),
         ExtModifiedChoice::SaveAs => handle_save(ctx, true),
         ExtModifiedChoice::Cancel => {}
@@ -248,6 +182,9 @@ pub(crate) fn handle_ext_modified_choice(choice: ExtModifiedChoice, mut ctx: App
 /// untouched if the file cannot be read (a file that was removed, or one that is no
 /// longer UTF-8 text): the user is told why, as when opening it.
 pub(crate) fn handle_reload(mut ctx: AppCtx) {
+    if defer_while_saving(ctx, Deferred::Reload) {
+        return;
+    }
     let Some(path) = ctx.session.read().file_path().map(Path::to_path_buf) else {
         return;
     };

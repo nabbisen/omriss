@@ -1,0 +1,79 @@
+name: Windows save gap
+
+# RFC-093 section 4.7: a save does not hold the window, on Windows. A manual run only. It builds omriss from a ref with
+# every save made slow (it stops `slow-save-ms` after its fsync, as a slow disk does), and runs the `savegap` item of
+# the Windows checks: the window is asked, through the whole save, whether its thread answers (WM_NULL and UI Automation),
+# and the longest gap must be under 250 ms; then a close during a save must leave the file whole and no temporary file.
+#
+# `binary-ref` empty: the ref this runs from (the check must pass). A ref from before the save left the window's thread
+# (RFC-093 PR 1) must FAIL it: that is the proof that the check can fail (RFC-091 section 3.2). The slowed build is a scratch
+# build, never the file that ships: the release's own run of the Windows checks is a fast disk.
+
+on:
+  workflow_dispatch:
+    inputs:
+      binary-ref:
+        description: 'Git ref whose omriss.exe is built here, with a slow save (empty: the ref this runs from)'
+        type: string
+        default: ''
+      slow-save-ms:
+        description: 'Every save stops this many milliseconds after its fsync'
+        type: string
+        default: '2000'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  save-gap:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The scripts: the ref this workflow runs from, whatever binary is checked.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Check out the source of the binary to build
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ inputs.binary-ref || github.ref }}
+          path: binary-src
+
+      # The patch is this ref's, whatever ref is built: it is what makes the disk slow.
+      - name: Make every save slow
+        shell: bash
+        env:
+          SLOW_MS: ${{ inputs.slow-save-ms }}
+        run: |
+          set -euo pipefail
+          python scripts/gui/patch-slow-save.py binary-src "$SLOW_MS"
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: binary-src
+          key: windows-save-gap
+
+      - name: Build the binary to check
+        working-directory: binary-src
+        run: cargo build --release -p omriss
+
+      - name: A save does not hold the window
+        timeout-minutes: 20
+        shell: powershell
+        env:
+          EXE: binary-src/target/release/omriss.exe
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/savegap -Items savegap
+
+      - name: Upload the logs, results and screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-save-gap
+          path: out
+          if-no-files-found: warn

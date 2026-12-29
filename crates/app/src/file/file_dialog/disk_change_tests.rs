@@ -10,10 +10,8 @@ use std::time::{Duration, SystemTime};
 
 use omriss_ui::{ContentStamp, EditorSession};
 
-use super::{
-    DialogLabels, OpenOutcome, SaveOutcome, changed_on_disk, open_markdown_path, save_markdown,
-};
-use crate::shell::save_outcome::apply_save_outcome;
+use super::{OpenOutcome, SaveOutcome, changed_on_disk, open_markdown_path, save_without_check};
+use crate::shell::save_outcome::{Written, apply_save_outcome};
 
 struct Scratch(PathBuf);
 
@@ -94,12 +92,6 @@ fn type_into_first_section(session: &mut EditorSession, body: &str) {
     session
         .commit_focused_body(&base, body.to_string())
         .unwrap();
-}
-
-fn labels() -> DialogLabels {
-    DialogLabels {
-        all_supported: "All supported".into(),
-    }
 }
 
 // ── the cases the mtime check could not see ──────────────────────────────────
@@ -195,9 +187,10 @@ fn the_stamp_of_a_save_is_the_stamp_of_the_file_it_wrote() {
     fs::write(&path, "\u{feff}# A\r\n\r\nbody\r\n").unwrap(); // a BOM and CRLF
     let mut session = open(&path);
     type_into_first_section(&mut session, "\r\nedited\r\n");
-    let outcome = save_markdown(Some(&path), session.source(), session.profile(), &labels());
+    let outcome = save_without_check(&path, session.source(), session.profile());
     assert!(matches!(outcome, SaveOutcome::Saved { .. }));
-    apply_save_outcome(&mut session, outcome);
+    let written = Written::of(&session);
+    apply_save_outcome(&mut session, outcome, &written);
     assert_eq!(
         session.disk_stamp(),
         Some(ContentStamp::of(&fs::read(&path).unwrap())),
@@ -261,8 +254,9 @@ fn choosing_overwrite_after_the_ask_saves_the_users_text_and_stops_asking() {
     assert!(changed(&session));
 
     // Overwrite is the same save, taken after the question.
-    let outcome = save_markdown(Some(&path), session.source(), session.profile(), &labels());
-    apply_save_outcome(&mut session, outcome);
+    let outcome = save_without_check(&path, session.source(), session.profile());
+    let written = Written::of(&session);
+    apply_save_outcome(&mut session, outcome, &written);
     assert_eq!(fs::read_to_string(&path).unwrap(), session.source());
     assert!(!changed(&session));
     assert!(!session.is_dirty());

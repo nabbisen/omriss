@@ -23,6 +23,10 @@
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   layouts   RFC-081 sections 8 and 12.4: Z undoes and Y redoes on four layouts, and the keys the study decided
 #             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
+#   savegap   RFC-093 section 4.7: a save does not hold the window. NOT in the default items: run it on a build whose
+#             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The window is
+#             sent WM_NULL and asked its name through UI Automation through a save; the longest gap must be under 250 ms. Then
+#             a close during a save: the process ends, the file is whole, and no temporary file is left beside it.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
 #             Not in the default items (12 minutes): the workflow runs it when started with `key-study`.
@@ -2239,6 +2243,94 @@ public static class Hc
     finally { try { Stop-Omriss } catch { }; try { Write-Log ('high contrast off: ' + [Hc]::Set($false)) } catch { } }
 }
 
+# -- RFC-093 section 4.7: a save does not hold the window ---------------------
+
+# How long the window's thread goes without answering, read from outside: the window is sent WM_NULL (answered only when
+# the thread that owns it is in its message loop) and asked its name through UI Automation (the same thread answers), over and
+# over for $Seconds. The gap is the longest time between two answers. Returns the longest gap in milliseconds for each.
+function Measure-WindowGaps([int]$Seconds) {
+    $root = [Windows.Automation.AutomationElement]::FromHandle($script:Hwnd)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $lastPing = 0.0; $lastUia = 0.0; $worstPing = 0.0; $worstUia = 0.0
+    while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
+        [void][Win]::Ping($script:Hwnd, 10000)
+        $now = $clock.Elapsed.TotalMilliseconds
+        if (($now - $lastPing) -gt $worstPing) { $worstPing = $now - $lastPing }
+        $lastPing = $now
+        try { [void]$root.Current.Name } catch { }
+        $now = $clock.Elapsed.TotalMilliseconds
+        if (($now - $lastUia) -gt $worstUia) { $worstUia = $now - $lastUia }
+        $lastUia = $now
+        Start-Sleep -Milliseconds 10
+    }
+    return @([int]$worstPing, [int]$worstUia)
+}
+
+# The build to check is one whose every save stops this long after its fsync (the workflow's slow-save-ms; patched in before
+# the build). The window must answer through it: the longest gap is under 250 ms. Then a close during a save: the process
+# ends after the save, the file is whole and no temporary file is left beside it.
+function Run-SaveGap {
+    $dir = Join-Path $work 'savegap'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'savegap.md'
+    $label = 'a save does not hold the window'
+    try {
+        Write-Bytes $file ("# Save`n`nbody`n")
+        Start-Omriss $Exe $file $Out
+        Focus-Field $Section 90
+        Start-Sleep -Seconds 2
+        Send-Chord @('Ctrl', 'End')
+        Start-Sleep -Milliseconds 300
+        Send-Text 'x' 40
+        Start-Sleep -Seconds 1
+        $control = Measure-WindowGaps 3
+        Write-Log ('no save: longest gap, ping {0} ms, UI Automation {1} ms' -f $control[0], $control[1])
+        Send-Chord @('Ctrl', 'S')
+        $during = Measure-WindowGaps 6
+        Write-Log ('during a save: longest gap, ping {0} ms, UI Automation {1} ms' -f $during[0], $during[1])
+        $text = Wait-File $file { param($t) $t.Contains('x') } 30
+        Save-Shot $Out 'savegap'
+        if ($null -eq $text) { Add-Result $label 'FAIL' 'the file never held the typed text'; return }
+        $worst = [Math]::Max($during[0], $during[1])
+        if ($worst -ge 250) {
+            Add-Result $label 'FAIL' ('the window stopped answering for {0} ms during a save (ping {1} ms, UI Automation {2} ms; with no save {3} and {4} ms); it must be under 250' -f $worst, $during[0], $during[1], $control[0], $control[1])
+        }
+        else {
+            Add-Result $label 'pass' ('the longest gap during a save was {0} ms (ping {1}, UI Automation {2}); with no save {3} and {4} ms; the file holds the text' -f $worst, $during[0], $during[1], $control[0], $control[1])
+        }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+
+    # A close during a save.
+    $label = 'a close during a save leaves the file whole'
+    try {
+        Write-Bytes $file ("# Save`n`nbody`n")
+        Start-Omriss $Exe $file $Out
+        Focus-Field $Section 90
+        Start-Sleep -Seconds 2
+        Send-Chord @('Ctrl', 'End')
+        Start-Sleep -Milliseconds 300
+        Send-Text 'z' 40
+        Start-Sleep -Seconds 1
+        Send-Chord @('Ctrl', 'S')
+        Start-Sleep -Milliseconds 700
+        $closing = [Diagnostics.Stopwatch]::StartNew()
+        $app = $script:App
+        [void][Win]::PostMessage($script:Hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+        $ended = $app.WaitForExit(40000)
+        $waited = [int]$closing.Elapsed.TotalMilliseconds
+        if (-not $ended) { Add-Result $label 'FAIL' 'omriss did not end within 40 s of the close'; return }
+        $bytes = Read-Text $file
+        $left = @(Get-ChildItem -Path $dir -Force | Where-Object { $_.Name -ne 'savegap.md' } | ForEach-Object { $_.Name })
+        if (-not $bytes.Contains('z')) { Add-Result $label 'FAIL' ('the file does not hold the text typed before the save (it holds: ' + $bytes.Replace("`n", '|') + '); the close ended the process ' + $waited + ' ms after') }
+        elseif ($left.Count -gt 0) { Add-Result $label 'FAIL' ('a file was left beside the saved one: ' + ($left -join ', ')) }
+        else { Add-Result $label 'pass' ('the process ended ' + $waited + ' ms after the close; the file holds the text, whole, and nothing else is in its folder') }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # -- run ----------------------------------------------------------------------
 
 try {
@@ -2270,6 +2362,7 @@ try {
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }
             'measure' { Run-Measure }
+            'savegap' { Run-SaveGap }
             default { throw ('unknown item: ' + $item) }
         }
     }

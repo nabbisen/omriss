@@ -282,7 +282,26 @@ impl EditorSession {
 
     /// Records that the current text was written out successfully.
     pub fn mark_saved(&mut self, file_path: Option<PathBuf>) {
-        self.saved = SavedFingerprint::of(self.document.source(), self.document.revision());
+        let (revision, text) = self.text_to_write();
+        self.mark_written(file_path, revision, text);
+    }
+
+    /// The text a save is given, and the revision it is of (RFC-093 §4.2). A save that runs off the window's thread
+    /// carries this pair with it and hands it back to [`EditorSession::mark_written`].
+    pub fn text_to_write(&self) -> (DocumentRevision, Arc<str>) {
+        (self.document.revision(), self.document.source().into())
+    }
+
+    /// Records that `text`, the document's text at `revision`, was written out successfully: **what was written, not
+    /// what the document holds now** (RFC-093 §4.2). Text typed, committed or undone while the write ran leaves the
+    /// document unsaved, as it must.
+    pub fn mark_written(
+        &mut self,
+        file_path: Option<PathBuf>,
+        revision: DocumentRevision,
+        text: Arc<str>,
+    ) {
+        self.saved = SavedFingerprint { revision, text };
         self.saves += 1;
         if file_path.is_some() {
             self.file_path = file_path;

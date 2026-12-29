@@ -5,6 +5,9 @@
 //! without a window: **a file that was written is saved.** Whether the disk also
 //! confirmed it is a warning on a save, never a reason to call it a failure.
 
+use std::sync::Arc;
+
+use omriss_core::DocumentRevision;
 use omriss_ui::EditorSession;
 
 use crate::file::durable_write::Durability;
@@ -14,6 +17,10 @@ use crate::shell::failure_text::{dialog_did_not_open_key, save_failure_key};
 /// Applies `outcome` to the session, and returns the status key to show (`None` when
 /// the user cancelled and nothing happened).
 ///
+/// `written` is the document's text and revision **as the save was given them** (RFC-093 §4.2): what reached the
+/// disk, and so what is marked saved, not whatever the document holds when the write is over. Text typed,
+/// committed or undone meanwhile leaves the document unsaved.
+///
 /// - `Saved`, confirmed: the document is marked saved and the file's stamp recorded, so
 ///   the next save compares with what this one wrote; "Saved".
 /// - `Saved`, not confirmed: the same; the status says the file was saved but the disk
@@ -22,6 +29,7 @@ use crate::shell::failure_text::{dialog_did_not_open_key, save_failure_key};
 pub(crate) fn apply_save_outcome(
     session: &mut EditorSession,
     outcome: SaveOutcome,
+    written: &Written,
 ) -> Option<&'static str> {
     match outcome {
         SaveOutcome::Cancelled => None,
@@ -33,13 +41,28 @@ pub(crate) fn apply_save_outcome(
             stamp,
             durability,
         } => {
-            session.mark_saved(Some(path));
+            session.mark_written(Some(path), written.revision, written.text.clone());
             session.set_disk_stamp(Some(stamp));
             Some(match durability {
                 Durability::Confirmed => "status.saved",
                 Durability::Unconfirmed { .. } => "status.saved_unconfirmed",
             })
         }
+    }
+}
+
+/// The text a save was given, and the revision it is of: what [`apply_save_outcome`] marks saved.
+#[derive(Debug, Clone)]
+pub(crate) struct Written {
+    pub revision: DocumentRevision,
+    pub text: Arc<str>,
+}
+
+impl Written {
+    /// The session's text as it is now.
+    pub(crate) fn of(session: &EditorSession) -> Self {
+        let (revision, text) = session.text_to_write();
+        Self { revision, text }
     }
 }
 

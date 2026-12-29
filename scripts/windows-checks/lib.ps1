@@ -58,6 +58,14 @@ public static class Win
     [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string klid, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeoutMs, out IntPtr result);
+    // WM_NULL, sent to the window: answered only when the thread that owns the window is back in its message loop.
+    // True when it answered within timeoutMs. How long it took is the caller's to time (RFC-093 section 4.7).
+    public static bool Ping(IntPtr h, uint timeoutMs)
+    {
+        IntPtr result;
+        return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0, timeoutMs, out result) != IntPtr.Zero;
+    }
     public delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);

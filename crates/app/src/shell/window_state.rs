@@ -184,7 +184,14 @@ pub(crate) fn use_window_state(ctx: AppCtx, started: WindowSize, maximized_at_st
                 });
             }
             // The last chance: the window is still there to be asked.
-            WindowEvent::CloseRequested => save(ctx, monitor, &holding, true),
+            WindowEvent::CloseRequested => {
+                // dioxus-desktop cannot refuse a close (RFC-069), and this handler runs on the window's thread **before**
+                // the window is removed and the process ends. A save that is running is waited for, so that the file is
+                // whole, old or new, and the job's temporary file gone (RFC-093 §4.5). The job is on another thread and
+                // needs nothing of this one to end.
+                crate::shell::save_flow::wait_for_saves(crate::shell::save_flow::CLOSE_WAITS);
+                save(ctx, monitor, &holding, true)
+            }
             _ => {}
         }
     });

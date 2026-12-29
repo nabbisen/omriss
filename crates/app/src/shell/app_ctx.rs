@@ -102,6 +102,8 @@ pub(crate) struct AppCtx {
     pub system_palette: Signal<omriss_ui::Palette>,
     /// What the Settings dialog's Undo would put back; empty when it is closed (RFC-083 §15 items 2, 5).
     pub settings_undo: Signal<Option<crate::shell::settings_dialog::SettingsUndo>>,
+    /// The save that is running, and what waits for it (RFC-093 §4.3).
+    pub saving: Signal<crate::shell::save_flow::Saving>,
 }
 
 impl AppCtx {

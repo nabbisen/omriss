@@ -47,6 +47,7 @@ fn host() -> Element {
         line_spacing: use_signal(omriss_ui::LineSpacing::default),
         system_palette: use_signal(|| omriss_ui::Palette::Dark),
         settings_undo: use_signal(|| None),
+        saving: use_signal(Default::default),
     };
     CTX.with(|c| c.set(Some(ctx)));
     rsx! {}

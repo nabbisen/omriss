@@ -884,6 +884,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
         "status.saved_unconfirmed",
         "保存しましたが、ディスクからの確認が得られませんでした。繰り返し起こる場合は、ディスクを確認してください。",
     ),
+    ("status.saving", "保存しています\u{2026}"),
     (
         "status.structure_change.appeared.one",
         "この変更で文書の構造が変わりました \u{2014} 新しいセクションが 1 個追加されました。",

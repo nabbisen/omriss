@@ -152,6 +152,8 @@ fn the_funnel_and_the_resync_open_with_the_ledger() {
 
 #[test]
 fn save_passes_the_gate_before_it_commits() {
+    // The save is `save_flow::start_save` (RFC-093 §4.1: the gate and the commit are on the window's thread, before the
+    // job); the gate's resume is in `actions.rs`.
     let text = crate::source_scan::read_source(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/shell/actions.rs"),
     );
@@ -159,12 +161,16 @@ fn save_passes_the_gate_before_it_commits() {
         .iter()
         .map(|(_, l)| format!("{l}\n"))
         .collect();
-    let save = code
-        .split("pub(crate) fn handle_save(")
-        .nth(1)
-        .expect("handle_save");
-    let gate = save.find("draft_sync_gate(").expect("handle_save gates");
-    let commit = save.find("commit_pending(").expect("handle_save commits");
+    let flow = crate::source_scan::read_source(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/src/shell/save_flow.rs"),
+    );
+    let flow: String = production_code(&flow)
+        .iter()
+        .map(|(_, l)| format!("{l}\n"))
+        .collect();
+    let save = flow.split("fn start_save(").nth(1).expect("start_save");
+    let gate = save.find("draft_sync_gate(").expect("start_save gates");
+    let commit = save.find("commit_pending(").expect("start_save commits");
     assert!(
         gate < commit,
         "the gate comes first, so a lost input is never saved as it was"

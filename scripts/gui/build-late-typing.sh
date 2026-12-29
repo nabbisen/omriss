@@ -20,6 +20,8 @@
 #                 frame, red and blue in turn, and a `LATELOG … frame gap` line for every gap of 100 ms or more between two
 #                 frames the page was asked for. What `measure-save-frames.sh` watches from outside, to see whether the window
 #                 draws while a save holds the application's thread (RFC-093 §3 point 5). Scratch builds only.
+#   --ref REV     build REV (a commit or a ref) instead of HEAD: the build a change is shown red on (RFC-093 §4.7: the save
+#                 as it was before it left the window's thread)
 #   --drop-ctrl-end  (with either) the page takes the first Ctrl+End it sees and does nothing with it, as the engine now
 #                 and then does (RFC-090 §22: the key arrived with Control held and the caret did not move). A scenario
 #                 must press it again, until the caret is at the end.
@@ -30,7 +32,7 @@
 # selection. The lines are `LATELOG <ms> <what> ...` on the console, which WebKit prints into the application's log
 # (`omriss.log` in the harness's work directory; `regress-late-typing.sh` prints them when a case aborts).
 #
-# It builds the *committed* tree (`git archive HEAD`) in a temporary directory, so the working
+# It builds the *committed* tree (`git archive HEAD`, or --ref) in a temporary directory, so the working
 # tree is never touched, into its own target directory (the first build compiles everything:
 # minutes). Set OMRISS_SCRATCH_TARGET to keep that directory somewhere else.
 set -euo pipefail
@@ -39,20 +41,22 @@ delay=0
 slow=0
 drop=0
 ticker=0
+ref=HEAD
 while [ $# -gt 0 ]; do
   case "$1" in
     --delay) delay=${2:?milliseconds}; shift 2 ;;
     --slow-save) slow=${2:?milliseconds}; shift 2 ;;
     --drop-ctrl-end) drop=1; shift ;;
     --ticker) ticker=1; shift ;;
+    --ref) ref=${2:?a git revision}; shift 2 ;;
     *) break ;;
   esac
 done
-out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--ticker] [--drop-ctrl-end] OUT_DIR}
+out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--ticker] [--ref REV] [--drop-ctrl-end] OUT_DIR}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-git -C "$repo" archive HEAD | tar -x -C "$tmp"
+git -C "$repo" archive "$ref" | tar -x -C "$tmp"
 cd "$tmp"
 
 DELAY=$delay SLOW=$slow DROP=$drop TICKER=$ticker python3 - <<'PY'

@@ -4,7 +4,7 @@
 //! file in an external editor and confirm only the edited bytes changed.
 //! These tests replace that manual byte inspection with something
 //! `cargo test --workspace` runs on every push, on every CI platform: they
-//! drive `open_markdown_path`/`save_markdown` exactly as
+//! drive `open_markdown_path`/the save job exactly as
 //! `crates/app/src/shell/actions.rs`'s `handle_load`/`handle_save` do,
 //! against a **copy** of each fixture in a fresh temp directory — the
 //! repository's own fixtures are read-only inputs, never written to.
@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use omriss_core::NodeId;
 use omriss_ui::{EditorSession, node_id_from_raw};
 
-use super::{DialogLabels, OpenOutcome, SaveOutcome, open_markdown_path, save_markdown};
+use super::{OpenOutcome, SaveOutcome, open_markdown_path, save_without_check};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/tests/fixtures");
 
@@ -76,17 +76,10 @@ fn open_session(path: &Path) -> EditorSession {
 
 /// Saves `session` back to `path` exactly as `handle_save` does.
 fn save_session(session: &EditorSession, path: &Path) {
-    let outcome = save_markdown(
-        Some(path),
-        session.source(),
-        session.profile(),
-        &DialogLabels {
-            all_supported: "All supported".into(),
-        },
-    );
+    let outcome = save_without_check(path, session.source(), session.profile());
     assert!(
         matches!(outcome, SaveOutcome::Saved { .. }),
-        "save_markdown must succeed for {}",
+        "the save must succeed for {}",
         path.display()
     );
 }

@@ -57,6 +57,9 @@ dirs                = "6"
 # already in the tree: this adds a direct edge, not a crate.
 gio                 = "0.18"
 pulldown-cmark      = { version = "0.13", default-features = false }
+# The save runs in `spawn_blocking` (RFC-093 §4). Already in the tree through dioxus-desktop, which builds it with a multi-thread
+# runtime and every feature this names: this adds a direct edge, not a crate. Only the application names it.
+tokio               = { version = "1", default-features = false }
 
 # general
 serde               = { version = "1", features = ["derive"] }

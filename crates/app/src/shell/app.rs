@@ -135,6 +135,7 @@ pub fn App() -> Element {
         line_spacing,
         system_palette,
         settings_undo: use_signal(|| None),
+        saving: use_signal(Default::default),
     };
 
     // RFC-083 §15 item 7: the window's size and maximized state are kept, and held to the monitor.

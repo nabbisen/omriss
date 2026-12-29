@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 
 use omriss_ui::{ContentStamp, FileTextProfile};
 
-use super::durable_write::{self, Durability};
+#[cfg(test)]
+use super::durable_write;
+use super::durable_write::Durability;
 use super::failure::{MAX_FILE_BYTES, OpenFailure};
 
 const MD_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "txt"];
@@ -192,7 +194,7 @@ fn read_markdown(path: &Path) -> Result<(String, FileTextProfile, ContentStamp),
 
 /// How bytes reach the disk: the one durable write in production, a variant of it in
 /// the tests that need a step to fail.
-type Writer<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<Durability>;
+pub type Writer<'a> = &'a dyn Fn(&Path, &[u8]) -> std::io::Result<Durability>;
 
 /// Writes `source` (with its BOM, if the file had one) through `write`
 /// ([`durable_write::write_durably`], RFC-068): decided here is what the bytes are,
@@ -247,25 +249,72 @@ fn open_path(path: &Path) -> OpenOutcome {
     }
 }
 
-/// Writes `source` to the session's existing path, or prompts for one.
-pub fn save_markdown(
-    existing: Option<&Path>,
-    source: &str,
-    profile: &FileTextProfile,
-    labels: &DialogLabels,
-) -> SaveOutcome {
-    let path = match existing {
-        Some(path) => path.to_path_buf(),
-        None => match ask_dialog(markdown_dialog(labels), DialogKind::Save) {
-            DialogAnswer::File(path) => path,
-            DialogAnswer::Cancelled => return SaveOutcome::Cancelled,
-            DialogAnswer::DidNotOpen => return SaveOutcome::DialogDidNotOpen,
-        },
-    };
-    save_to_path(&path, source, profile, &durable_write::write_durably)
+/// Asks where to save (Save As, or a document that has no file yet). A native modal dialog, so it is asked on the
+/// window's thread, before the job (RFC-093 §4.1). `Err` is the outcome to show when no path came of it.
+pub fn choose_save_path(labels: &DialogLabels) -> Result<PathBuf, SaveOutcome> {
+    match ask_dialog(markdown_dialog(labels), DialogKind::Save) {
+        DialogAnswer::File(path) => Ok(path),
+        DialogAnswer::Cancelled => Err(SaveOutcome::Cancelled),
+        DialogAnswer::DidNotOpen => Err(SaveOutcome::DialogDidNotOpen),
+    }
 }
 
-/// The save itself, past the dialog: what [`save_markdown`] does with a path, with the
+/// What a save is given, by value (RFC-093 §4.1): everything of the part of a save that needs no window, so that it can
+/// run off the window's thread. Nothing in it is a borrow of the session.
+#[derive(Debug, Clone)]
+pub struct SaveJob {
+    pub path: PathBuf,
+    /// The document's text as it was when the save was asked for.
+    pub text: std::sync::Arc<str>,
+    pub profile: FileTextProfile,
+    /// `Some(stamp)`: the file must still be what `stamp` stands for (the stamp of the bytes last read from it or
+    /// written to it; `None` inside is "not made from this file", and then it is changed). `None`: no check: a Save As to
+    /// a path just chosen, and Overwrite, which is the user's answer to the question the check asks.
+    pub check: Option<Option<ContentStamp>>,
+}
+
+/// What a [`SaveJob`] came to.
+pub enum JobResult {
+    /// The file is no longer what this document was made from; nothing was written (RFC-068 §7.6).
+    Changed,
+    /// The write's outcome (`Saved` or `Failed`, never a dialog's).
+    Outcome(SaveOutcome),
+}
+
+impl SaveJob {
+    /// Checks the file when it is to be checked (the whole-file read and the stamp comparison), then writes. **The one
+    /// place the check and the write meet**, so no change can come between them unseen by this job. Off the window's thread
+    /// in the application; `write` is passed in so a test can make a step of it fail, or last.
+    pub fn run(&self, write: Writer) -> JobResult {
+        if let Some(known) = self.check
+            && changed_on_disk(&self.path, known)
+        {
+            return JobResult::Changed;
+        }
+        JobResult::Outcome(save_to_path(&self.path, &self.text, &self.profile, write))
+    }
+}
+
+/// A save of `source` to `path` as the application does it (the job, with no check): for the tests that stand for a Save.
+#[cfg(test)]
+pub(crate) fn save_without_check(
+    path: &Path,
+    source: &str,
+    profile: &FileTextProfile,
+) -> SaveOutcome {
+    let job = SaveJob {
+        path: path.to_path_buf(),
+        text: source.into(),
+        profile: profile.clone(),
+        check: None,
+    };
+    match job.run(&durable_write::write_durably) {
+        JobResult::Outcome(outcome) => outcome,
+        JobResult::Changed => unreachable!("a job with no check never says Changed"),
+    }
+}
+
+/// The save itself, past the dialog and the check: the bytes to the path, with the
 /// write passed in so a test can make a step of it fail.
 pub(crate) fn save_to_path(
     path: &Path,

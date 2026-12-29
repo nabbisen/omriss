@@ -898,6 +898,9 @@ mod one_reader_one_writer {
             vec![
                 "file/durable_write.rs",
                 "file/file_dialog.rs",
+                // The document's save runs off the window's thread and names the durable write as its default
+                // (RFC-093 §4.1); it is the document's own, as `file_dialog.rs` is.
+                "shell/save_flow.rs",
                 "storage/settings/store.rs"
             ],
             "{durable:?}"
