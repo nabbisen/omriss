@@ -17,11 +17,16 @@ use omriss_ui::TextSize;
 
 /// A constant: the percent is data, and reaches the script through the eval channel.
 ///
+/// It also names the size on the root, `data-text-size="150"`: the toolbar's buttons leave only above 100 % (RFC-080 §15.2), and
+/// the style sheet's rules for it wait for this attribute, so a root that never has it (before this runs, or in an engine that
+/// never runs it) keeps today's toolbar.
+///
 /// The factor is what the root's computed size did, which holds whatever the system's own text size is.
-const TEXT_SIZE_SCRIPT: &str = "const percent = await dioxus.recv(); \
+pub const TEXT_SIZE_SCRIPT: &str = "const percent = await dioxus.recv(); \
     const root = document.documentElement; \
     const before = parseFloat(getComputedStyle(root).fontSize); \
     root.style.setProperty('--root-size', percent + '%'); \
+    root.setAttribute('data-text-size', String(percent)); \
     const after = parseFloat(getComputedStyle(root).fontSize); \
     if (before > 0 && after > 0 && before !== after) { \
         const factor = after / before; \

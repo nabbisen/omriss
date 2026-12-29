@@ -25,10 +25,11 @@
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   layouts   RFC-081 sections 8 and 12.4: Z undoes and Y redoes on four layouts, and the keys the study decided
 #             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
-#   toolbar   RFC-080 section 15.1 item 1 and 2: the toolbar is ONE row at 100 and 150 % in both languages (in the default window),
-#             Quick Actions' button is inside the window, the buttons that are left are the end of the order of leaving, every
-#             threshold of the style sheet is at least the width WebView2 and this machine's fonts need for the buttons that
-#             stay, and Quick Actions starts with the Toolbar group in the toolbar's own order.
+#   toolbar   RFC-080 section 15.1 and 15.2: at 100 % the toolbar is today's (every button, Quick Actions' button inside the
+#             window, a second row allowed); at 150 % it is ONE row in both languages, and the buttons that are left are the end of
+#             the order of leaving; every threshold of the style sheet is at least the width WebView2 and this machine's fonts need
+#             for the buttons that stay; Quick Actions starts with the Toolbar group in the toolbar's own order; and focus is never
+#             lost to a button that leaves (the focused button leaves as the window narrows; a dialog closes after its button left).
 #   savegap   RFC-093 section 4.7 and 4.6: a save, and then a write of the settings file, do not hold the window. NOT in the default items: run it on a build whose
 #             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The
 #             application is asked, with a real click, for something only it can do (open a section's menu) through a save:
@@ -2482,11 +2483,9 @@ function Measure-RoundTrip([string]$Press, [string]$Becomes) {
 function Get-ToolbarThresholds {
     $css = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\assets\style.css'))
     $found = @{}
-    $pattern = '(?m)^@container toolbar \(max-width: ([0-9.]+)rem\) \{ \.toolbar(:not\(:lang\(ja\)\)|:lang\(ja\)) \[data-leaves="([0-9]+)"\]'
+    $pattern = '(?m)^@container toolbar \(max-width: ([0-9.]+)rem\) \{ html\[data-text-size\]:not\(\[data-text-size="100"\]\) \.toolbar:lang\(([a-z]+)\) \[data-leaves="([0-9]+)"\]'
     foreach ($m in [regex]::Matches($css, $pattern)) {
-        $lang = 'en'
-        if ($m.Groups[2].Value -eq ':lang(ja)') { $lang = 'ja' }
-        $found[$lang + ':' + $m.Groups[3].Value] = [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+        $found[$m.Groups[2].Value + ':' + $m.Groups[3].Value] = [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
     }
     return $found
 }
@@ -2513,14 +2512,17 @@ function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs,
     $inner = [double]$rows.vw
     $numbers = @($rows.numbers | ForEach-Object { [int]$_ })
     $detail = ('window ' + $inner + ' px = ' + [math]::Round($inner / $root, 1) + ' rem; root ' + $root + ' px; ' + [int]$rows.rows + ' row(s); buttons left (places in the order of leaving): ' + ($numbers -join ','))
-    if ([int]$rows.rows -ne 1) { $bad += ($rows.rows.ToString() + ' rows, not 1') }
+    # Above 100 % the toolbar is one row (RFC-080 section 15.2); at 100 % it is today's: every button, and a second row where it must.
+    if ($Percent -gt 100 -and [int]$rows.rows -ne 1) { $bad += ($rows.rows.ToString() + ' rows, not 1') }
     if ([double]$rows.qaWidth -eq 0 -or [double]$rows.qaLeft -lt 0 -or [double]$rows.qaRight -gt ($inner + 0.5)) { $bad += ('Quick Actions is at ' + $rows.qaLeft + '..' + $rows.qaRight + ' in a window ' + $inner + ' wide') }
     if ([double]$rows.across -gt 1) { $bad += ('the toolbar scrolls sideways by ' + $rows.across) }
     if ($numbers.Count -gt 0) {
         $first = $numbers[0]
+        if ($Percent -eq 100) { $first = 1 }
         $tail = @($first..10)
-        if (($numbers -join ',') -ne ($tail -join ',')) { $bad += ('the buttons left are ' + ($numbers -join ',') + ', not the end of the order') }
+        if (($numbers -join ',') -ne ($tail -join ',')) { $bad += ('the buttons left are ' + ($numbers -join ',') + ', not ' + $(if ($Percent -eq 100) { 'all ten, as today' } else { 'the end of the order' })) }
     }
+    elseif ($Percent -eq 100) { $bad += 'no button is left at 100 %' }
     # The thresholds against what WebView2 and this machine's fonts need: the margin is for exactly this.
     $least = 1000.0
     $wide = @($widths.widths | ForEach-Object { [double]$_ })
@@ -2550,6 +2552,55 @@ function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs,
     Stop-Omriss
 }
 
+# RFC-080 section 15.2: focus is never lost to a toolbar button that leaves. The real WebView2 and the real window: the window is made
+# narrower (a text size above 100 % takes buttons away by the toolbar's width), and focus must be on Quick Actions' button, both
+# when the focused button leaves and when a dialog it opened closes after its button has left.
+function Test-ToolbarFocus {
+    $md = Join-Path (Join-Path $work 'toolbar') 'toolbar.md'
+    $quick = 'document.activeElement && document.activeElement.id === "toolbar-quick-actions-btn"'
+    $now = '(document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : "none")'
+    $gone = { param($sel) ('document.querySelector("' + $sel + '").getClientRects().length === 0') }
+    function Move-Window([int]$Width) {
+        $r = New-Object Win+RECT
+        [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+        [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $Width, 700, $true)
+        Start-Sleep -Milliseconds 800
+    }
+    # 1. The focused button leaves: Search, at 125 %, in a window that is made narrower.
+    $label = 'toolbar: the focused button leaves, focus goes to Quick Actions'
+    Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`ntext_size = 125`n"))
+    if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+    Move-Window 1000
+    $search = '[data-leaves=\"6\"]'
+    if (-not (Wait-Js ('!(' + (& $gone $search) + ')') 15)) { throw 'Search is not in the toolbar at 125 % in a window of 1000' }
+    $put = [string](Invoke-Cdp ('(function(){ var b = document.querySelector("' + $search + '"); b.focus(); return document.activeElement === b; })()'))
+    if ($put -ne 'True') { throw 'Search did not take the focus' }
+    Move-Window 800
+    $bad = @()
+    if (-not (Wait-Js (& $gone $search) 15)) { $bad += 'Search did not leave in a window of 800 at 125 %' }
+    elseif (-not (Wait-Js $quick 10)) { $bad += ('Search left and focus is on ' + [string](Invoke-Cdp $now) + ', not on Quick Actions') }
+    Save-Shot $Out 'toolbar-focus-left'
+    Stop-Omriss
+    if ($bad.Count -eq 0) { Add-Result $label 'pass' 'Search at 125 %, window 1000 -> 800: focus on Quick Actions' } else { Add-Result $label 'FAIL' ($bad -join ' ; ') }
+    # 2. A dialog opened from Settings closes after Settings has left (150 %, the window made narrow while the dialog is open).
+    $label = 'toolbar: a return to a button that has left goes to Quick Actions'
+    Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`ntext_size = 150`n"))
+    if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+    Move-Window 1000
+    $settings = '#toolbar-settings-btn'
+    Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+    if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+    Move-Window 480
+    $bad = @()
+    if (-not (Wait-Js (& $gone $settings) 15)) { $bad += 'Settings did not leave in a window of 480 at 150 %' }
+    Send-Chord @('Escape')
+    if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
+    if ($bad.Count -eq 0 -and -not (Wait-Js $quick 10)) { $bad += ('the dialog closed and focus is on ' + [string](Invoke-Cdp $now) + ', not on Quick Actions') }
+    Save-Shot $Out 'toolbar-focus-return'
+    Stop-Omriss
+    if ($bad.Count -eq 0) { Add-Result $label 'pass' 'Settings at 150 %, window 1000 -> 480, dialog closed: focus on Quick Actions' } else { Add-Result $label 'FAIL' ($bad -join ' ; ') }
+}
+
 function Run-Toolbar {
     $dir = Join-Path $work 'toolbar'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -2567,6 +2618,8 @@ function Run-Toolbar {
         }
     }
     catch { Add-Result 'toolbar' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    try { Test-ToolbarFocus }
+    catch { Add-Result 'toolbar: focus' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message); try { Stop-Omriss } catch { } }
 }
 
 function Run-SaveGap {

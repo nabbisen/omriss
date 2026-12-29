@@ -29,7 +29,7 @@ use omriss_ui::Part;
 /// The installed script. A `MutationObserver` gives a newly added scope its
 /// initial focus and restores focus that was lost; a capture-phase `keydown` listener keeps Tab (and, where the
 /// scope asks, the arrow keys) inside the topmost `contain` scope.
-const FOCUS_SCRIPT: &str = r#"
+pub const FOCUS_SCRIPT: &str = r#"
 (() => {
   if (window.__omrissFocus) return;
   window.__omrissFocus = {};
@@ -115,6 +115,48 @@ const FOCUS_SCRIPT: &str = r#"
 
   const returnTarget = (s) => (s.retId ? document.getElementById(s.retId) : s.opener);
 
+  // ── A button of the toolbar that has left (RFC-080 §15.2) ────────────────
+  // Above 100 % the toolbar's buttons leave it, whole, as a text size or a window makes room short (`display: none`: no box).
+  // Focus is never lost to one that has: it goes to Quick Actions' button, where the command is now found, whether the
+  // focused button leaves (below) or focus would return to one that has (`check`, above). A box is what says it: a hidden
+  // button has no client rect, and `focus()` on it does nothing.
+  const quickActions = () => document.getElementById('toolbar-quick-actions-btn');
+  const inToolbar = (el) => !!el && !!el.closest && !!el.closest('.toolbar');
+  const hasLeft = (el) => !!el && el.isConnected && inToolbar(el) && el.getClientRects().length === 0;
+  const orQuickActions = (el) => (hasLeft(el) ? quickActions() || el : el);
+
+  // The toolbar's button that has the focus, if one has: kept from `focusin`, because a button that leaves while it is
+  // focused fires no event that says where focus was.
+  let toolbarFocus = null;
+  document.addEventListener('focusin', (e) => {
+    toolbarFocus = e.target && e.target.matches && e.target.matches('button') && inToolbar(e.target) ? e.target : null;
+  }, true);
+  // A real move away (the button still has its box) ends it; the loss by `display: none` does not.
+  document.addEventListener('focusout', (e) => {
+    if (e.target === toolbarFocus && !hasLeft(e.target)) toolbarFocus = null;
+  }, true);
+
+  const keepPlace = () => {
+    const was = toolbarFocus;
+    if (!hasLeft(was)) return;
+    const active = document.activeElement;
+    // Focus went to <body> (Chromium) or still names the button that has no box (WebKit): it is lost. Anywhere else, it is not.
+    if (active && active !== document.body && active !== was) return;
+    toolbarFocus = null;
+    const qa = quickActions();
+    if (qa) qa.focus();
+  };
+
+  // A button leaving is a box going to nothing, which a resize observer says; the toolbar's own size is watched as well.
+  // New buttons (the toolbar drawn again) are watched as they come.
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(keepPlace) : null;
+  const watchToolbar = () => {
+    const bar = document.querySelector('.toolbar');
+    if (!sizes || !bar) return;
+    sizes.observe(bar);
+    bar.querySelectorAll('button').forEach((b) => sizes.observe(b));
+  };
+
   // Focus left on <body>, one frame after a batch of mutations, and only while
   // this window is the active one. While a `contain` scope is open, focus goes to
   // that scope's first control (§12.3a: an element in it was removed by a
@@ -133,7 +175,7 @@ const FOCUS_SCRIPT: &str = r#"
       return;
     }
     const targets = [
-      closed && returnTarget(closed),
+      closed && orQuickActions(returnTarget(closed)),
       document.querySelector('[data-focus-primary]'),
       document.querySelector('.app'),
     ];
@@ -243,17 +285,26 @@ const FOCUS_SCRIPT: &str = r#"
       }
     }
     settle();
+    watchToolbar();
+    keepPlace();
     scheduleCheck();
   }).observe(document.body, {
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['disabled', 'data-focus-take', 'data-focus-go'],
   });
+  // A text size is named on the root, and it is what takes buttons away (`data-text-size`): looked at when it changes, and
+  // when the window does (a resize observer says the rest). Layout is forced by the question, so the answer is the new one.
+  new MutationObserver(keepPlace).observe(document.documentElement, {
+    attributes: true, attributeFilter: ['data-text-size', 'style'],
+  });
+  window.addEventListener('resize', keepPlace);
 
   // The script is installed after the first render, so a scope that is already
   // in the document (a dialog opened at start-up) is never "added" to the
   // observer: enter those too. Launch itself leaves focus on <body>: check it,
   // and again whenever the window gains focus.
   document.querySelectorAll('[data-focus-scope]').forEach(adopt);
+  watchToolbar();
   window.addEventListener('focus', scheduleCheck);
   scheduleCheck();
 

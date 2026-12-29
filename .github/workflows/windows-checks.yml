@@ -306,10 +306,11 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/quickactions -Items quickactions
 
-      # The toolbar is one row (RFC-080 §15.1 items 1 and 2): buttons leave whole, in a fixed order, by container queries in rem;
-      # Quick Actions' button stays in the window; each threshold is at least the width WebView2 needs for what stays; and
-      # Quick Actions starts with the Toolbar group. A build before it FAILS (the toolbar wraps).
-      - name: The toolbar is one row
+      # The toolbar (RFC-080 §15.1 and §15.2): at 100 % today's; above it one row, buttons leaving whole in a fixed order by
+      # container queries in rem; Quick Actions' button stays in the window; each threshold is at least the width WebView2 needs
+      # for what stays; Quick Actions starts with the Toolbar group; focus is never lost to a button that leaves.
+      # A build before it FAILS (above 100 % the toolbar wraps).
+      - name: The toolbar above 100 % is one row, focus is kept
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         shell: powershell

@@ -99,15 +99,10 @@ for c in "${cases[@]}"; do
     names)
       gui_launch "$W/doc.md"
       gui_wait_until "the page is there" gui_tree_has "[button] 'Save"
-      # In the default window (1080 CSS px, text at 100 %) the toolbar has no room for Forward and Back, the first two buttons to
-      # leave it (RFC-080 section 15.1 item 1): they are in Quick Actions, found by their words (regress-commands.sh).
-      for name in "Open…" "Open recent" "Save'" "Save As" "Undo" "Redo" "Search" "Settings" "Quick Actions" "Up one level"; do
+      for name in "Open…" "Open recent" "Save'" "Save As" "Undo" "Redo" "Back" "Forward" "Search" "Settings" "Quick Actions" "Up one level"; do
         gui_tree_has "[button] '$name" || fail "$c" "a button is named '$name', as the word says" "$(gui_tree | grep -F '[button]' | head -14 | tr '\n' ' ')"
       done
-      for name in "Back" "Forward"; do
-        gui_tree_has "[button] '$name" && fail "$c" "'$name' has left the toolbar in the default window, as the order says" "it is still a button"
-      done
-      result "$c" "every button the toolbar has is named by its word, as it was (Back and Forward have left it)" "pass"
+      result "$c" "every button is named by its word, as it was (at 100 % every one is in the toolbar, RFC-080 section 15.2)" "pass"
       pictures=$(gui_tree | grep -ciE '\[(image|icon|graphics-symbol|svg)\]' || true)
       [ "$pictures" = 0 ] || fail "$c" "no picture is a node of its own (aria-hidden)" "$pictures nodes: $(gui_tree | grep -iE '\[(image|icon|graphics-symbol|svg)\]' | head -3 | tr '\n' ' ')"
       result "$c" "no picture is a node of the accessibility tree (they are aria-hidden)" "pass"

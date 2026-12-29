@@ -221,44 +221,47 @@ body, #main { font-size: 0.875rem; }
   position: relative;
 }
 .toolbar .spacer { flex: 1; }
-/* RFC-080 section 15.1 item 1: the toolbar is always ONE row. A button never loses its word and is never squeezed: when there is
-   not room for it, it leaves whole, in a fixed order (the first of the ten below is the first to go), and Quick Actions, which
-   lists every one of them first under "Toolbar" (RFC-080 section 15.1 item 2), is the one that never leaves. The room is the
-   toolbar's own width (a container query on `.toolbar`), in `rem`, so it follows the text size. One threshold for each button
-   and each language, because the words are not as long: each is the width the buttons that stay need (measured, with the
-   unsaved marker's room always counted, so that typing the first letter never moves a button) and a margin for the fonts of
-   other platforms. `assert_each_threshold_is_at_least_the_width_of_what_stays` holds each to the measured width, and
-   `assert_the_toolbar_is_one_row_in_every_cell` holds the rows. One rule on a line: the check reads them. */
-/* The toolbar keeps `flex-wrap: wrap` as a net, and is a container for the rules below. Where those hold (they are held to the
-   measured widths, in every cell of the matrix) nothing ever wraps and it is one row; where a platform's fonts are wider than
-   the margin they allow, the toolbar takes a second row and Quick Actions' button is still in the window, never cut off. An
-   engine that has no container queries (WebKitGTK before 2.40, Safari before 16) ignores `container` and the rules, and keeps
-   what the toolbar did before. */
+/* RFC-080 section 15.1 item 1, as amended by section 15.2: **above 100 %** the toolbar is ONE row. A button never loses its word
+   and is never squeezed: when there is not room for it, it leaves whole, in a fixed order (the first of the ten below is the
+   first to go), and Quick Actions, which lists every one of them first under "Toolbar" (RFC-080 section 15.1 item 2), is the one
+   that never leaves. The room is the toolbar's own width (a container query on `.toolbar`), in `rem`, so it follows the text
+   size. One threshold for each button and each language, because the words are not as long: each is the width the buttons that
+   stay need (measured, with the unsaved marker's room always counted, so that typing the first letter never moves a button) and
+   a margin for the fonts of other platforms. `assert_each_threshold_is_at_least_the_width_of_what_stays` holds each to the
+   measured width, and `assert_the_toolbar_is_one_row_in_every_cell` holds the rows. One rule on a line: the check reads them.
+   **At 100 % the toolbar is today's** (the owner's ruling, section 15.2): every button, and a second row where it must. The
+   rules wait for `data-text-size` on the root, which the page script sets with the size, and are off at "100": a root without
+   the attribute (before the script runs, or in an engine that never runs it) is the safe state, and it is today's toolbar. */
+/* The toolbar is a container for the rules below and keeps `flex-wrap: wrap`: at 100 % that is the toolbar, above it a net. Where
+   the rules hold (they are held to the measured widths, in every cell of the matrix) nothing wraps there; where a platform's
+   fonts are wider than the margin they allow, the toolbar takes a second row and Quick Actions' button is still in the window,
+   never cut off. An engine that has no container queries (WebKitGTK before 2.40, Safari before 16) ignores `container` and the
+   rules, and keeps what the toolbar did before. */
 .toolbar { flex-wrap: wrap; container: toolbar / inline-size; }
 .toolbar button { white-space: nowrap; }
 .toolbar-actions { margin-inline-start: auto; }
-/* English, and any language that is not Japanese: */
-@container toolbar (max-width: 73.0rem) { .toolbar:not(:lang(ja)) [data-leaves="1"] { display: none; } } /* 1. Forward */
-@container toolbar (max-width: 68.0rem) { .toolbar:not(:lang(ja)) [data-leaves="2"] { display: none; } } /* 2. Back (with its separator) */
-@container toolbar (max-width: 63.5rem) { .toolbar:not(:lang(ja)) [data-leaves="3"] { display: none; } } /* 3. Open recent */
-@container toolbar (max-width: 56.0rem) { .toolbar:not(:lang(ja)) [data-leaves="4"] { display: none; } } /* 4. Save As */
-@container toolbar (max-width: 50.0rem) { .toolbar:not(:lang(ja)) [data-leaves="5"] { display: none; } } /* 5. Redo */
-@container toolbar (max-width: 45.0rem) { .toolbar:not(:lang(ja)) [data-leaves="6"] { display: none; } } /* 6. Search */
-@container toolbar (max-width: 38.5rem) { .toolbar:not(:lang(ja)) [data-leaves="7"] { display: none; } } /* 7. Undo (with its separator) */
-@container toolbar (max-width: 32.5rem) { .toolbar:not(:lang(ja)) [data-leaves="8"] { display: none; } } /* 8. Open */
-@container toolbar (max-width: 26.5rem) { .toolbar:not(:lang(ja)) [data-leaves="9"] { display: none; } } /* 9. Save */
-@container toolbar (max-width: 21.0rem) { .toolbar:not(:lang(ja)) [data-leaves="10"] { display: none; } } /* 10. Settings */
+/* English. Each language is named: one that is not here has no rule, and so keeps the net (a second row), never a cut button. */
+@container toolbar (max-width: 73.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="1"] { display: none; } } /* 1. Forward */
+@container toolbar (max-width: 68.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="2"] { display: none; } } /* 2. Back (with its separator) */
+@container toolbar (max-width: 63.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="3"] { display: none; } } /* 3. Open recent */
+@container toolbar (max-width: 56.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="4"] { display: none; } } /* 4. Save As */
+@container toolbar (max-width: 50.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="5"] { display: none; } } /* 5. Redo */
+@container toolbar (max-width: 45.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="6"] { display: none; } } /* 6. Search */
+@container toolbar (max-width: 38.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="7"] { display: none; } } /* 7. Undo (with its separator) */
+@container toolbar (max-width: 32.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="8"] { display: none; } } /* 8. Open */
+@container toolbar (max-width: 26.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="9"] { display: none; } } /* 9. Save */
+@container toolbar (max-width: 21.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(en) [data-leaves="10"] { display: none; } } /* 10. Settings */
 /* Japanese: */
-@container toolbar (max-width: 82.0rem) { .toolbar:lang(ja) [data-leaves="1"] { display: none; } } /* 1. Forward */
-@container toolbar (max-width: 78.5rem) { .toolbar:lang(ja) [data-leaves="2"] { display: none; } } /* 2. Back (with its separator) */
-@container toolbar (max-width: 74.0rem) { .toolbar:lang(ja) [data-leaves="3"] { display: none; } } /* 3. Open recent */
-@container toolbar (max-width: 61.0rem) { .toolbar:lang(ja) [data-leaves="4"] { display: none; } } /* 4. Save As */
-@container toolbar (max-width: 51.5rem) { .toolbar:lang(ja) [data-leaves="5"] { display: none; } } /* 5. Redo */
-@container toolbar (max-width: 45.0rem) { .toolbar:lang(ja) [data-leaves="6"] { display: none; } } /* 6. Search */
-@container toolbar (max-width: 40.0rem) { .toolbar:lang(ja) [data-leaves="7"] { display: none; } } /* 7. Undo (with its separator) */
-@container toolbar (max-width: 32.5rem) { .toolbar:lang(ja) [data-leaves="8"] { display: none; } } /* 8. Open */
-@container toolbar (max-width: 26.5rem) { .toolbar:lang(ja) [data-leaves="9"] { display: none; } } /* 9. Save */
-@container toolbar (max-width: 21.5rem) { .toolbar:lang(ja) [data-leaves="10"] { display: none; } } /* 10. Settings */
+@container toolbar (max-width: 82.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="1"] { display: none; } } /* 1. Forward */
+@container toolbar (max-width: 78.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="2"] { display: none; } } /* 2. Back (with its separator) */
+@container toolbar (max-width: 74.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="3"] { display: none; } } /* 3. Open recent */
+@container toolbar (max-width: 61.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="4"] { display: none; } } /* 4. Save As */
+@container toolbar (max-width: 51.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="5"] { display: none; } } /* 5. Redo */
+@container toolbar (max-width: 45.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="6"] { display: none; } } /* 6. Search */
+@container toolbar (max-width: 40.0rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="7"] { display: none; } } /* 7. Undo (with its separator) */
+@container toolbar (max-width: 32.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="8"] { display: none; } } /* 8. Open */
+@container toolbar (max-width: 26.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="9"] { display: none; } } /* 9. Save */
+@container toolbar (max-width: 21.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="10"] { display: none; } } /* 10. Settings */
 
 button {
   background: var(--bg);

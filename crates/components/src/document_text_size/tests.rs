@@ -114,6 +114,8 @@ fn a_window_that_opens_large_says_so_at_once() {
 fn the_script_sets_the_root_from_what_it_is_sent_and_keeps_the_place() {
     assert!(TEXT_SIZE_SCRIPT.contains("await dioxus.recv()"));
     assert!(TEXT_SIZE_SCRIPT.contains("root.style.setProperty('--root-size', percent + '%');"));
+    // The root names the size too: the toolbar's buttons leave only above 100 % (RFC-080 §15.2).
+    assert!(TEXT_SIZE_SCRIPT.contains("root.setAttribute('data-text-size', String(percent));"));
     // The factor is what the computed size did, and it multiplies each scrolled container.
     assert!(TEXT_SIZE_SCRIPT.contains("const factor = after / before;"));
     assert!(TEXT_SIZE_SCRIPT.contains("el.scrollTop = el.scrollTop * factor;"));

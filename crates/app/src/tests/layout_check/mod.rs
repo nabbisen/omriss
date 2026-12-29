@@ -18,8 +18,8 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure, measure_matrix,
-    measure_reading, page, page_with, run_script, screenshot, swatch_colors,
+    Os, Run, TEXT_SIZE_MARK, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure,
+    measure_matrix, measure_reading, page, page_with, run_script, screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, render, views};
@@ -169,7 +169,7 @@ const TEXT_SIZE_WINDOWS: [(u32, u32); 3] = [(1080, 720), (864, 576), (720, 480)]
 #[ignore = "needs Chromium: a measurement, run by hand"]
 fn report_every_text_size() {
     for percent in [100, 125, 150, 175, 200] {
-        let css = format!("{CSS}\nhtml{{font-size:{percent}%}}");
+        let css = at_text_size(percent);
         let found = findings_in(&css, &TEXT_SIZE_WINDOWS);
         let mut by_window = std::collections::BTreeMap::<String, usize>::new();
         let mut by_view = std::collections::BTreeMap::<String, usize>::new();
@@ -498,9 +498,11 @@ fn assert_every_writing_choice_fits() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// The style a text size adds: the root's size, as the page's head and the shell set it.
+/// The style a text size adds: the root's size, as the page's head and the shell set it, and the size's name on the root
+/// (`data-text-size`, which the page script sets: the toolbar's rules wait for it, RFC-080 §15.2). The one place a size is
+/// written; `browser::page_with` reads the name from the comment at the end.
 fn at_text_size(percent: u16) -> String {
-    format!("{CSS}\nhtml{{font-size:{percent}%}}")
+    format!("{CSS}\nhtml{{font-size:{percent}%}}\n{TEXT_SIZE_MARK}{percent}*/")
 }
 
 /// RFC-080 §11.1.1: **a text size is offered only if the layout check passes at it**, in the default window at
@@ -894,23 +896,31 @@ fn report_the_matrix_of_the_layout_at_large_sizes() {
     }
 }
 
-// ── RFC-080 §15.1 item 1: the toolbar is always one row ─────────────────────────────────────────────────────────────
+// ── RFC-080 §15.1 item 1, §15.2: above 100 % the toolbar is one row ────────────────────────────────────────────────
 
-/// The width, in `rem`, at which each button of the order of leaving goes, as the style sheet writes it: `(Japanese,
+/// What every threshold rule waits for: the text size is named on the root and it is not 100 % (the owner's ruling, §15.2).
+const ABOVE_100: &str = "html[data-text-size]:not([data-text-size=\"100\"])";
+
+/// The width, in `rem`, at which each button of the order of leaving goes, as the style sheet writes it: `(language tag,
 /// number of the button)` to the threshold. Read from the sheet's own lines, one rule each:
-/// `@container toolbar (max-width: 71.5rem) { .toolbar:lang(ja) [data-leaves="3"] { display: none; } }`.
-fn toolbar_thresholds(css: &str) -> std::collections::BTreeMap<(bool, usize), f64> {
+/// `@container toolbar (max-width: 71.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="3"] { display: none; } }`.
+fn toolbar_thresholds(css: &str) -> std::collections::BTreeMap<(String, usize), f64> {
     let mut found = std::collections::BTreeMap::new();
     for line in css.lines() {
         let Some(rest) = line.trim().strip_prefix("@container toolbar (max-width: ") else {
             continue;
         };
         let (rem, rest) = rest.split_once("rem)").expect("a threshold in rem");
-        let japanese = match (rest.contains(":not(:lang(ja))"), rest.contains(":lang(ja)")) {
-            (true, _) => false,
-            (false, true) => true,
-            _ => panic!("a toolbar rule that names no language: {line}"),
-        };
+        // Every language is named, by the tag it is `lang`'d with: no rule is "the others'" (`:not(:lang(..))` is not read).
+        assert!(
+            !rest.contains(":not(:lang("),
+            "a rule for every language but one: {line}"
+        );
+        let after = rest
+            .split_once(".toolbar:lang(")
+            .unwrap_or_else(|| panic!("a toolbar rule that names no language: {line}"))
+            .1;
+        let tag = after.split(')').next().expect("a tag").to_string();
         let at = rest.find("[data-leaves=\"").expect("the button") + "[data-leaves=\"".len();
         let number: usize = rest[at..]
             .split('"')
@@ -920,32 +930,40 @@ fn toolbar_thresholds(css: &str) -> std::collections::BTreeMap<(bool, usize), f6
             .expect("a number");
         let rem: f64 = rem.parse().expect("a number of rem");
         assert!(
-            found.insert((japanese, number), rem).is_none(),
-            "two thresholds for button {number}: {line}"
+            found.insert((tag.clone(), number), rem).is_none(),
+            "two thresholds for button {number} in {tag}: {line}"
         );
     }
     found
 }
 
-/// Without Chromium: one threshold for each button and language, each lower than the one before it, so that the buttons go
-/// in the order they are given and a rule cannot be left out or written twice.
+/// Without Chromium: **each language the application has** has one threshold for each button, each lower than the one before it,
+/// so that the buttons go in the order they are given and a rule cannot be left out or written twice. A language that is not
+/// in [`Locale::ALL`] has no rule, and one that is has exactly ten: a new language fails here until it has thresholds of its
+/// own, measured; until then it gets the net (a second row), never a cut button (RFC-080 §15.2).
 #[test]
-fn there_is_one_threshold_for_each_button_and_language_and_they_fall_with_the_order() {
+fn every_language_has_one_threshold_for_each_button_and_they_fall_with_the_order() {
     let found = toolbar_thresholds(CSS);
-    for japanese in [false, true] {
+    for locale in Locale::ALL {
         let mut last = f64::INFINITY;
         for number in 1..=omriss_ui::TOOLBAR_LEAVING_ORDER.len() {
             let at = *found
-                .get(&(japanese, number))
-                .unwrap_or_else(|| panic!("no threshold for button {number} (ja: {japanese})"));
+                .get(&(locale.tag().to_string(), number))
+                .unwrap_or_else(|| panic!("no threshold for button {number} ({})", locale.tag()));
             assert!(
                 at < last,
-                "button {number} (ja: {japanese}) goes at {at}rem, not below the one before ({last}rem)"
+                "button {number} ({}) goes at {at}rem, not below the one before ({last}rem)",
+                locale.tag()
             );
             last = at;
         }
     }
-    assert_eq!(found.len(), 2 * omriss_ui::TOOLBAR_LEAVING_ORDER.len());
+    assert_eq!(
+        found.len(),
+        Locale::ALL.len() * omriss_ui::TOOLBAR_LEAVING_ORDER.len(),
+        "a rule for a language the application does not have, or one too many: {:?}",
+        found.keys().collect::<Vec<_>>()
+    );
     // Quick Actions never leaves, and nothing else of the toolbar is taken away by a container query.
     let rules: Vec<&str> = CSS
         .lines()
@@ -957,10 +975,28 @@ fn there_is_one_threshold_for_each_button_and_language_and_they_fall_with_the_or
     );
 }
 
-/// Without Chromium: the toolbar is a container for the rules and keeps `wrap` as a net. Where a platform's fonts are wider than
-/// the thresholds' margin it takes a second row, and Quick Actions' button stays in the window; `nowrap` would cut it off.
+/// Without Chromium: **every rule waits for the text size to be named, and for it not to be 100 %** (the owner's ruling,
+/// RFC-080 §15.2): at 100 % the toolbar is today's, and so it is where the root has no `data-text-size` at all.
 #[test]
-fn the_toolbar_is_a_container_and_keeps_its_second_row_as_a_net() {
+fn every_rule_that_takes_a_button_away_waits_for_a_text_size_above_100() {
+    let rules: Vec<&str> = CSS
+        .lines()
+        .filter(|l| l.trim().starts_with("@container toolbar"))
+        .collect();
+    assert_eq!(rules.len(), 20, "the toolbar's rules");
+    for rule in rules {
+        assert!(
+            rule.contains(ABOVE_100),
+            "a rule that does not wait: {rule}"
+        );
+    }
+}
+
+/// Without Chromium: the toolbar is a container for the rules and keeps `wrap`: at 100 % it is the toolbar, above it a net. Where
+/// a platform's fonts are wider than the thresholds' margin it takes a second row, and Quick Actions' button stays in the window;
+/// `nowrap` would cut it off.
+#[test]
+fn the_toolbar_is_a_container_and_keeps_its_second_row() {
     assert!(
         CSS.contains(".toolbar { flex-wrap: wrap; container: toolbar / inline-size; }"),
         "the toolbar is not a container that may wrap"
@@ -1006,12 +1042,11 @@ fn assert_each_threshold_is_at_least_the_width_of_what_stays() {
     let found = toolbar_thresholds(CSS);
     let mut wrong = Vec::new();
     for locale in Locale::ALL {
-        let japanese = *locale == Locale::Ja;
         let widths = toolbar_widths(&work, *locale, CSS);
         for number in 1..=omriss_ui::TOOLBAR_LEAVING_ORDER.len() {
             // Button `number` is shown with the `number - 1` before it gone: that is what it needs to stay.
             let needs = widths[number - 1];
-            let at = found[&(japanese, number)];
+            let at = found[&(locale.tag().to_string(), number)];
             println!(
                 "TOOLBAR {} button {number}: needs {needs:.2}rem, goes at {at}rem",
                 locale.tag()
@@ -1029,12 +1064,14 @@ fn assert_each_threshold_is_at_least_the_width_of_what_stays() {
     assert_eq!(wrong, Vec::<String>::new());
 }
 
-/// RFC-080 §15.1 item 1: **the toolbar is one row in every cell of the matrix**: every text size the code knows in each of
-/// the windows RFC-080 names, both languages, with and without the unsaved marker. Quick Actions' button is in the window,
+/// RFC-080 §15.1 item 1, §15.2: **above 100 % the toolbar is one row in every cell of the matrix**: every text size above it in
+/// each of the windows RFC-080 names, both languages, with and without the unsaved marker. Quick Actions' button is in the window,
 /// nothing sideways scrolls, and the buttons that are left are the last ones of the order (they go in the order given).
+/// **At 100 % the toolbar is today's**: every one of the ten buttons is in it, Quick Actions' button is inside the window and
+/// nothing scrolls sideways; a second row is allowed, and is what the default window has.
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
-fn assert_the_toolbar_is_one_row_in_every_cell() {
+fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
     let work = Work::new();
     let script = TOOLBAR_ROWS;
     let mut wrong = Vec::new();
@@ -1053,7 +1090,7 @@ fn assert_the_toolbar_is_one_row_in_every_cell() {
                         measure_reading(work.path(), &markup, *locale, &css, size, script);
                     looked += 1;
                     let cell = format!("{name} {} {percent}% {}x{}", locale.tag(), size.0, size.1);
-                    if read["rows"] != 1 {
+                    if percent > 100 && read["rows"] != 1 {
                         wrong.push(format!("{cell}: {} rows", read["rows"]));
                     }
                     let left = read["qaLeft"].as_f64().unwrap();
@@ -1073,20 +1110,32 @@ fn assert_the_toolbar_is_one_row_in_every_cell() {
                             read["across"]
                         ));
                     }
-                    // What is left is the end of the order: m, m+1, ... 10.
+                    // What is left is the end of the order: m, m+1, ... 10; at 100 % all of it, from 1.
                     let numbers: Vec<u64> = read["numbers"]
                         .as_array()
                         .unwrap()
                         .iter()
                         .map(|n| n.as_u64().unwrap())
                         .collect();
-                    // Kept to see with `--nocapture`: which buttons each cell has left (the places in the order of leaving).
-                    println!("TOOLBAR_CELL {cell}: left {numbers:?}");
-                    let first = numbers.first().copied().unwrap_or(11);
+                    // Kept to see with `--nocapture`: the rows, and which buttons each cell has left (the places in the order of leaving).
+                    println!(
+                        "TOOLBAR_CELL {cell}: {} row(s), left {numbers:?}",
+                        read["rows"]
+                    );
+                    let first = if percent == 100 {
+                        1
+                    } else {
+                        numbers.first().copied().unwrap_or(11)
+                    };
                     let tail: Vec<u64> = (first..=10).collect();
                     if numbers != tail {
                         wrong.push(format!(
-                            "{cell}: the buttons left are {numbers:?}, not the end of the order"
+                            "{cell}: the buttons left are {numbers:?}, not {}",
+                            if percent == 100 {
+                                "all ten, as today".to_string()
+                            } else {
+                                "the end of the order".to_string()
+                            }
                         ));
                     }
                 }
@@ -1095,6 +1144,42 @@ fn assert_the_toolbar_is_one_row_in_every_cell() {
     }
     assert_eq!(looked, 80);
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §15.2: **the safe state is today's toolbar.** A root that never names a text size (the script has not run, or the
+/// engine never runs it) has every button, whatever size its font is: here 150 % in a window where the rules would take six away.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_root_that_names_no_text_size_has_todays_toolbar() {
+    let work = Work::new();
+    let css = format!("{CSS}\nhtml{{font-size:150%}}");
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    for locale in Locale::ALL {
+        let markup = render(&view, *locale, work.path());
+        let (_, read) = measure_reading(
+            work.path(),
+            &markup,
+            *locale,
+            &css,
+            (864, 576),
+            TOOLBAR_ROWS,
+        );
+        let numbers: Vec<u64> = read["numbers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_u64().unwrap())
+            .collect();
+        assert_eq!(
+            numbers,
+            (1..=10).collect::<Vec<u64>>(),
+            "{}: a button left a root that names no size",
+            locale.tag()
+        );
+    }
 }
 
 /// The windows RFC-080 §15 names, in CSS px: the default window at Windows 100 % and 150 %, 125 % between them, and the
@@ -1124,4 +1209,109 @@ fn write_the_toolbar_pages_for_another_engine() {
         )
         .expect("a page");
     }
+}
+
+// ── RFC-080 §15.2: focus is never lost to a button that leaves ──────────────────────────────────────────────────────
+
+/// The toolbar's page, as the application draws it, for a script to run in: the root says its language and a text size, the
+/// body is the view's markup without its style sheet (the page has [`CSS`]).
+fn toolbar_body(work: &Work, locale: Locale) -> String {
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = render(&view, locale, work.path());
+    let from = markup.find("<style>").expect("the style sheet");
+    let to = markup.find("</style>").expect("its end") + "</style>".len();
+    format!("{}{}", &markup[..from], &markup[to..])
+}
+
+/// Runs the application's own focus script and text-size script on the toolbar, in the window the harness has (900 px: at 125 %
+/// the toolbar's content is 42.5 rem, so Open recent and Search have left and Undo has not), and says which element has the
+/// focus afterwards. `steps` runs between the two: in the page, with `wait(ms)` and the `dialog`/`open` helpers.
+fn focus_after(work: &Work, setup: &str, steps: &str) -> String {
+    let body = toolbar_body(work, Locale::En);
+    // Headless Chromium's page is not "focused": the application's script acts only in the window that is (`document.hasFocus()`),
+    // and `focus()` there sets the active element but sends no `focusin`: `put` says it, as a focused window would. The real
+    // events are the Linux GUI script's and the Windows item's (WebKitGTK, WebView2).
+    let before = format!(
+        "{focus}; Object.defineProperty(document, 'hasFocus', {{ value: () => true }}); \
+         const wait = (ms) => new Promise((r) => setTimeout(r, ms)); \
+         const byId = (id) => document.getElementById(id); \
+         const put = (el) => {{ let seen = false; el.addEventListener('focusin', () => {{ seen = true; }}, {{ once: true }}); \
+           el.focus(); if (!seen) {{ el.dispatchEvent(new FocusEvent('focusin', {{ bubbles: true }})); }} }}; \
+         const dialog = () => {{ const d = document.createElement('div'); \
+           d.setAttribute('data-focus-scope', 'contain'); d.innerHTML = '<button id=\"inside\">inside</button>'; \
+           byId('main').appendChild(d); return d; }}; \
+         await wait(50); {setup}",
+        focus = omriss_components::FOCUS_SCRIPT,
+    );
+    let script =
+        format!("try {{ {steps}; await wait(300); }} catch (e) {{ window.__err = String(e); }}");
+    let found = run_script(
+        work.path(),
+        CSS,
+        " lang=\"en\" data-text-size=\"100\"",
+        &body,
+        &Run {
+            before: &before,
+            script: &script,
+            message: "125",
+            read: "window.__err ? 'ERROR ' + window.__err : (document.activeElement.id || document.activeElement.tagName)",
+        },
+    );
+    serde_json::from_str(&found).expect("an id")
+}
+
+/// RFC-080 §15.2: **the focused button leaves, and focus goes to Quick Actions' button** (a text size above 100 % takes it away:
+/// `display: none` would otherwise drop focus on the page body, and a keyboard user would lose their place). The same, for each
+/// of two buttons; and a button that stays keeps the focus.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_focus_goes_to_quick_actions_when_the_focused_button_leaves() {
+    let work = Work::new();
+    let text_size = omriss_components::TEXT_SIZE_SCRIPT;
+    for (button, left, want) in [
+        (
+            "#toolbar-open-recent-btn",
+            true,
+            "toolbar-quick-actions-btn",
+        ),
+        ("[data-leaves='6']", true, "toolbar-quick-actions-btn"),
+        ("[data-leaves='9']", false, "BUTTON"),
+    ] {
+        let got = focus_after(
+            &work,
+            &format!("put(document.querySelector(\"{button}\")); await wait(50)"),
+            &format!(
+                "const had = document.querySelector(\"{button}\").getClientRects().length > 0; {text_size}; await wait(50); \
+                 const gone = document.querySelector(\"{button}\").getClientRects().length === 0; \
+                 if (gone !== {left}) {{ throw new Error('the button should have left: {left}'); }}; had",
+            ),
+        );
+        assert_eq!(got, want, "focus was on {button}");
+    }
+}
+
+/// RFC-080 §15.2: **a focus return to a button that has left goes to Quick Actions' button**, not to the Writing Area (a dialog
+/// opened from Open recent, the text size made larger while it was open, the dialog closed). And a return to a button that is
+/// there still goes to it.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_return_to_a_button_that_has_left_goes_to_quick_actions() {
+    let work = Work::new();
+    let text_size = omriss_components::TEXT_SIZE_SCRIPT;
+    let opened = "put(byId('toolbar-open-recent-btn')); await wait(50); \
+                  const d = dialog(); await wait(300)";
+    let left = focus_after(
+        &work,
+        opened,
+        &format!("{text_size}; await wait(50); d.remove()"),
+    );
+    assert_eq!(left, "toolbar-quick-actions-btn", "the button had left");
+    let there = focus_after(&work, opened, "d.remove()");
+    assert_eq!(
+        there, "toolbar-open-recent-btn",
+        "the button was still there"
+    );
 }

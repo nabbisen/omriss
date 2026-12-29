@@ -644,3 +644,22 @@ fn the_shell_puts_the_request_on_its_root() {
     let app = include_str!("../../../app/src/shell/app.rs");
     assert!(app.contains("\"data-focus-go\": area_request.read().attribute(),"));
 }
+
+/// RFC-080 §15.2: focus is never lost to a toolbar button that has left. The script names Quick Actions' button by the id the
+/// toolbar gives it, tells a button that has left by its having no box, and does it on both paths: the focused button leaves
+/// (a text size or the window's size changed), and focus would return to one that has left. The behavior itself is held in
+/// Chromium, in WebKitGTK and in WebView2 (`assert_focus_goes_to_quick_actions_when_the_focused_button_leaves` and the GUI script).
+#[test]
+fn the_script_sends_focus_to_quick_actions_from_a_toolbar_button_that_has_left() {
+    let script = super::FOCUS_SCRIPT;
+    let toolbar = include_str!("../toolbar.rs");
+    assert!(toolbar.contains("id: \"toolbar-quick-actions-btn\""));
+    assert!(script.contains("document.getElementById('toolbar-quick-actions-btn')"));
+    assert!(script.contains("el.getClientRects().length === 0"));
+    // The focused button leaves: its size going to nothing, the window's size, and the size of the text.
+    assert!(script.contains("new ResizeObserver(keepPlace)"));
+    assert!(script.contains("window.addEventListener('resize', keepPlace);"));
+    assert!(script.contains("attributeFilter: ['data-text-size', 'style']"));
+    // Focus would return to one that has left.
+    assert!(script.contains("closed && orQuickActions(returnTarget(closed)),"));
+}
