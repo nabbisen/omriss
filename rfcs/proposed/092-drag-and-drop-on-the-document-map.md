@@ -235,3 +235,23 @@ the drop.
 
 **Before the tag:** `windows-checks.yml`'s `mapdrop` step has not yet run
 from `main`. A dry run of `main` runs it.
+
+### 12.1 PR 2b accepted (2026-12-29)
+
+**Accepted:** `7375a7d` (review 152).
+- The status line carries pieces through `say_pieces`. The pieces are used
+  only while the line still says that sentence, so a later message
+  needs nobody to clear them.
+- The drop's caption and status line render the titles as `lang=""`
+  elements. The caption's flat `title` attribute is gone.
+- **Level 2** reads the real markup: titles as their own elements, the
+  words without `lang`, and a title with markup or braces kept whole.
+- **Windows** `pagelang`: two `lang=""` titles under `<html lang=en|ja>`.
+  This is red on the build before.
+- 7 mutations caught.
+
+**Item 2c, small:** the dev team found no other status line with a user's
+name in it, but did not audit every sentence. That audit is ordered: list
+every `t_args` call whose argument can be the user's text (a path, a
+title, a file name), and move each to `t_pieces`/`SentenceText`. Add a
+source test that fails on a new one.

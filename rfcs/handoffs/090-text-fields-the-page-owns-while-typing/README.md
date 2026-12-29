@@ -43,3 +43,14 @@ Item 1b accepted (review 147). Explain why the caret stays at 10 of 11 in `regre
 build that shows it on demand. If text can be lost or misplaced, say so first.
 
 Report to: `.git-exclude/review-request/090-reload-caret/README.md`
+
+## Item 1c — the next chord failure carries its own evidence (RFC-090 §24.2; 2026-12-29)
+
+The investigation is accepted (review 150). When `gui_key_retry` gives up, its failure message includes:
+- the page's last 20 `LATELOG` lines (when the build has them);
+- the XKB base, latched and locked modifiers;
+- the window that has focus, according to the X server and to the compositor.
+
+The retry count stays as it is. The `--drop-ctrl-end` build shows the message. This does not hold the tag.
+
+Report to: `.git-exclude/review-request/090-chord-evidence/README.md`

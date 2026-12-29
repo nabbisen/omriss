@@ -235,3 +235,32 @@ application is held. That is the review working.
 
 PR 1b: decision 1 with its mutation, and decision 4. PR 2 (§4.6, the
 settings writer) follows; it is ordered with this.
+
+## 6. PR 1b and PR 2 accepted (2026-12-29)
+
+**Accepted:** `72275e9`, `20913eb`, `b7af0c8` (review 151).
+
+- **PR 1b.** The follow-up is `follow_up.unwrap_or(false) || force_new_path`,
+  so a Save As replaces a waiting Save and a Save behind a Save As adds
+  nothing. Both mutations are caught.
+  `windows-save-gap.yml` runs on pushes to `main` that touch the save path.
+- **PR 2 (§4.6).** The settings store's write is split into three steps:
+  `begin`, then `WriteJob::run` (off the thread, re-reading the file), then
+  `finish`. Changes are numbered and applied in order. Changes made during
+  a write become one next write, and none is taken back. The writer holds
+  the same gate as the save, so the close waits for both.
+  - After the wait, the close writes the window's state at once. A task
+    started from inside the close handler would never run.
+  - If the wait runs out, the file is not written a second time.
+  - **Level 2:** 10 tests and 11 mutations; the two that survived the first
+    set got tests.
+  - **Linux:** hiding the Map on the slow-save build holds the window for
+    18 ms, against 2023 ms on the build before. A close during the write
+    waits, and leaves whole TOML with no temp file.
+  - **Windows:** the slowest of 230 clicks is answered in 40 ms, against
+    2061 ms on the build before.
+- **Windows twin of a close during a settings write:** not added, accepted.
+  The settings job holds the same gate that PR 1's Windows close test
+  proved, and Level 2 and the Linux check hold the job to that gate.
+
+RFC-093 is built. It moves to `done/` when the tag ships it.

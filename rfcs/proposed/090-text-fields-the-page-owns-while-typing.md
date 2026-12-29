@@ -721,3 +721,36 @@ It touches late typing and a reload, so it is near file integrity.
 explained:
 - whose state is it: the page's, the engine's, or omriss's;
 - does it happen with RFC-093's save, and without it.
+
+### 24.2 The `reload` caret explained, as far as it can be; the tag is released (2026-12-29)
+
+The investigation (review 150) compared a failing run and a passing run
+of the same build, key by key:
+- the field's state, the events before the key, and omriss's handler were
+  the same in both;
+- the handler declined Ctrl+End (`defaultPrevented=false`) in both;
+- **the engine's default action, moving the caret to the end, happened in
+  one and not in the other.**
+
+No text was lost or misplaced: the case aborts at the key, and nothing is
+typed after it. 62 runs of the head build: 3 failed, all inside one
+three-minute window. 0 failed in 59 runs after it, quiet or loaded (load
+25–57). A bare WebKitGTK page with no omriss missed none of 150 keys.
+
+**Decided:**
+- **It is not omriss's defect, and the tag is no longer held by it.** What
+  cannot be named is which layer below the page failed: WebKitGTK, GTK, or
+  the private Xwayland's modifier state.
+- **The next failure carries its own evidence (item 1c).** When
+  `gui_key_retry` gives up, the failure message includes:
+  - the page's last 20 log lines;
+  - the XKB base, latched and locked modifiers;
+  - which window the X server and the compositor say has focus.
+  
+  Only the record of the failure changes; nothing is retried more.
+- **A lead, recorded:** the failing window began when a terminal opened on
+  the owner's desktop. If the private Xwayland's window lost the
+  compositor's focus, a GTK window that is not active may not run editing
+  commands for keys that still reach it. The focus line in the evidence
+  will confirm or rule this out. It joins the Sticky Keys lead (§23,
+  decision 3).

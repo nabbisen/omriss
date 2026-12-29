@@ -44,3 +44,11 @@ through `SentenceText` (`lang=""`, RFC-079 §9). The status line learns to carry
 titles are `lang=""` and the words around them are not, on Linux and in the Windows `pagelang` check.
 
 Report to: `.git-exclude/review-request/092-pr2b-lang/README.md`
+
+## Item 2c — every sentence that holds the user's text (RFC-092 §12.1; RFC-079 §9; 2026-12-29)
+
+PR 2b accepted (review 152). Audit every `t_args` call whose argument can be the user's text, and move each
+to `t_pieces`/`SentenceText`. Add a source test that fails on a new one. List what you found, including
+the ones that are the interface's own words and why. This does not hold the tag.
+
+Report to: `.git-exclude/review-request/092-sentence-audit/README.md`

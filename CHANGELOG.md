@@ -21,6 +21,8 @@ project adheres to [Semantic Versioning](https://semver.org/).
   drawing and answering. "Saving…" appears if a save takes longer than a quarter of a second. "Saved" is said
   only for the text that reached the disk: anything typed during the save stays unsaved. A save asked for during
   another runs after it, and closing the window during a save waits for it, so the file is never half written.
+  Changing a setting (the text size, the colors, the language, hiding the Document Map) no longer holds the window
+  either, and the window's own size and place are still written when it closes.
 
 ## [0.19.0] - 2026-12-26
 
