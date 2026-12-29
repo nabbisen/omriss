@@ -12,6 +12,7 @@ use omriss_ui::i18n::Locale;
 use serde_json::Value;
 
 const MEASURE: &str = include_str!("measure.js");
+const MATRIX: &str = include_str!("matrix.js");
 const RESULT: &str = "<pre id=\"omriss-layout\">";
 
 /// What `measure.js` found.
@@ -266,6 +267,87 @@ pub(super) fn measure(work: &Path, html: &str, size: (u32, u32)) -> Report {
         "the viewport asked for"
     );
     found
+}
+
+/// [`measure`], and what `matrix.js` reads from the same page (RFC-080 §15, the investigation of the layout at large sizes).
+pub(super) fn measure_matrix(
+    work: &Path,
+    markup: &str,
+    locale: Locale,
+    css: &str,
+    size: (u32, u32),
+) -> (Report, Value) {
+    let html = page(markup, locale, css).replace(
+        "</body>",
+        &format!(
+            "<script>const matrix = {MATRIX}; const m = document.createElement('pre'); m.id = 'omriss-matrix'; \
+             m.textContent = JSON.stringify(matrix); document.body.appendChild(m);</script></body>"
+        ),
+    );
+    let asked = (size.0, size.1 + height_lost(work));
+    let dom = dump(work, &html, asked);
+    let found = report(&dom);
+    assert_eq!(
+        (found.width, found.height),
+        (u64::from(size.0), u64::from(size.1)),
+        "the viewport asked for"
+    );
+    let open = "<pre id=\"omriss-matrix\">";
+    let at = dom.find(open).expect("the matrix's measurements") + open.len();
+    let json = dom[at..at + dom[at..].find("</pre>").expect("their end")]
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    (found, serde_json::from_str(&json).expect("JSON"))
+}
+
+/// A picture of the page in a viewport of `size`, written to `to` (the measuring script is left out, so that its result is not
+/// drawn on the page).
+pub(super) fn screenshot(
+    work: &Path,
+    markup: &str,
+    locale: Locale,
+    css: &str,
+    size: (u32, u32),
+    to: &Path,
+) {
+    let html = page(markup, locale, css);
+    let from = html
+        .find("<script>const found")
+        .expect("the measuring script");
+    let end = from + html[from..].find("</script>").expect("its end") + "</script>".len();
+    let html = format!("{}{}", &html[..from], &html[end..]);
+    let file = work.join("shot.html");
+    fs::write(&file, html).expect("the page");
+    // A picture is of the window as asked: its viewport is the whole of it (a page dumped is measured in a window
+    // taller by `height_lost`, which a picture does not lose).
+    let mut child = Command::new(chromium())
+        .args([
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--disable-background-networking",
+            "--hide-scrollbars",
+        ])
+        .arg(format!(
+            "--user-data-dir={}",
+            work.join("shot-profile").display()
+        ))
+        .arg(format!("--window-size={},{}", size.0, size.1))
+        .arg(format!("--screenshot={}", to.display()))
+        .arg(format!("file://{}", file.display()))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("Chromium starts");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while child.try_wait().expect("Chromium's state").is_none() {
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("Chromium did not finish a screenshot in 60 s");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// The background and the text color each swatch is drawn in, as `rgb(...)` text, in a page whose root names

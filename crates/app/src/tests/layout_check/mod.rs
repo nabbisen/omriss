@@ -18,7 +18,8 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, Run, Work, first_paint_root_size, measure, page, page_with, run_script, swatch_colors,
+    Os, Run, Work, first_paint_root_size, measure, measure_matrix, page, page_with, run_script,
+    screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, render, views};
@@ -840,4 +841,55 @@ fn compare_the_css_with_its_base() {
         moved.len(),
         &moved[..moved.len().min(40)]
     );
+}
+
+/// RFC-080 §15 point 1, 3 and 5: the matrix of the layout at large sizes. A measurement and not a rule: nothing here
+/// fails. Every text size the code knows (100–200 %) in the windows the investigation names, in both languages, in the
+/// views that have a map and the one that has its strip. One JSON line per cell (`MATRIX {...}`) to the file named by
+/// `OMRISS_MATRIX_OUT`, and a picture of each cell with a finding to the folder named by `OMRISS_MATRIX_SHOTS`.
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand"]
+fn report_the_matrix_of_the_layout_at_large_sizes() {
+    use std::io::Write;
+    let out = std::env::var("OMRISS_MATRIX_OUT").ok();
+    let shots = std::env::var("OMRISS_MATRIX_SHOTS").ok();
+    let mut file = out.map(|path| std::fs::File::create(path).expect("the matrix's file"));
+    let work = Work::new();
+    // Default window at Windows 100 % and 150 %, at 125 %, and factor 2 (what GNOME's twice-size text gives).
+    let windows = [(1080u32, 720u32), (864, 576), (720, 480), (540, 360)];
+    let wanted = ["writing", "map-hidden", "overview", "dialog-unsaved"];
+    for locale in Locale::ALL {
+        for view in views().into_iter().filter(|v| wanted.contains(&v.name)) {
+            let markup = render(&view, *locale, work.path());
+            for percent in [100u16, 125, 150, 175, 200] {
+                let css = at_text_size(percent);
+                for size in windows {
+                    let (report, matrix) =
+                        measure_matrix(work.path(), &markup, *locale, &css, size);
+                    let cell = serde_json::json!({
+                        "view": view.name, "lang": locale.tag(), "percent": percent,
+                        "window": format!("{}x{}", size.0, size.1),
+                        "findings": report.findings, "excused": report.excused.len(),
+                        "small": report.small, "least": report.least, "matrix": matrix,
+                    });
+                    if let Some(file) = file.as_mut() {
+                        writeln!(file, "MATRIX {cell}").expect("a line");
+                    } else {
+                        println!("MATRIX {cell}");
+                    }
+                    if let (Some(dir), false) = (&shots, report.findings.is_empty()) {
+                        let to = std::path::Path::new(dir).join(format!(
+                            "{}-{}-{}-{}x{}.png",
+                            view.name,
+                            locale.tag(),
+                            percent,
+                            size.0,
+                            size.1
+                        ));
+                        screenshot(work.path(), &markup, *locale, &css, size, &to);
+                    }
+                }
+            }
+        }
+    }
 }
