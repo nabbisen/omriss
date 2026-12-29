@@ -29,6 +29,10 @@
 #             the answer must come in under 250 ms. (The window's own message pump and UI Automation are logged too: on
 #             Windows they answered in 32 ms through a save that held the application, so they cannot gate.) Then a close
 #             during a save: the process ends after the save, the file is whole, and no temporary file is left beside it.
+#   mapdrop   RFC-092 section 8: a section is moved by dragging its row in the Document Map, with real mouse events
+#             (SendInput: the button goes down on a row, the pointer moves over the rows, the button goes up). The file
+#             saved afterwards is the truth; a drop on a section's own child is refused, with the reason in the status
+#             line; Esc cancels a drag. A build that discards the drop fails the first.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
 #             Not in the default items (12 minutes): the workflow runs it when started with `key-study`.
@@ -39,7 +43,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,layouts,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,layouts,mapdrop,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -2268,6 +2272,93 @@ function Measure-WindowGaps([int]$Seconds) {
     return @([int]$worstPing, [int]$worstUia)
 }
 
+# A drag over the Document Map with the real mouse: the button goes down on row $From, the pointer moves in steps to the
+# `$Zone` ('before', 'into', 'after') of row $To, and then `$End` happens: 'release' (the button goes up), or 'escape' (Esc,
+# then the button goes up). Rows are the page's `.dx-swdir-row` elements, in the order of the Map.
+function Invoke-MapDrag([int]$From, [int]$To, [string]$Zone, [string]$End) {
+    $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if (-not $host_) { throw 'no WebView2 window to drag in' }
+    $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
+    $rows = Invoke-Cdp '(function(){return JSON.stringify(Array.from(document.querySelectorAll(".dx-swdir-row")).map(function(e){var r=e.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};}));})()'
+    $list = @($rows | ConvertFrom-Json)
+    if ($list.Count -lt [Math]::Max($From, $To)) { throw ('the Map has ' + $list.Count + ' rows, not ' + [Math]::Max($From, $To)) }
+    $dpr = [double](Invoke-Cdp 'window.devicePixelRatio')
+    $a = $list[$From - 1]; $b = $list[$To - 1]
+    $x1 = [int]($rc[0] + ($a.x + 40) * $dpr); $y1 = [int]($rc[1] + ($a.y + $a.h / 2) * $dpr)
+    $x2 = [int]($rc[0] + ($b.x + 40) * $dpr)
+    switch ($Zone) {
+        'before' { $y2 = [int]($rc[1] + ($b.y + 3) * $dpr) }
+        'after' { $y2 = [int]($rc[1] + ($b.y + $b.h - 3) * $dpr) }
+        default { $y2 = [int]($rc[1] + ($b.y + $b.h / 2) * $dpr) }
+    }
+    [Win]::MoveTo($x1, $y1); Start-Sleep -Milliseconds 300
+    [Win]::Button($true); Start-Sleep -Milliseconds 300
+    for ($i = 1; $i -le 8; $i++) {
+        [Win]::MoveTo([int]($x1 + ($x2 - $x1) * $i / 8), [int]($y1 + ($y2 - $y1) * $i / 8))
+        Start-Sleep -Milliseconds 60
+    }
+    Start-Sleep -Milliseconds 400
+    if ($End -eq 'escape') { Send-Chord @('Escape'); Start-Sleep -Milliseconds 400 }
+    [Win]::Button($false)
+    Start-Sleep -Milliseconds 800
+}
+
+function Run-MapDrop {
+    $dir = Join-Path $work 'mapdrop'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'mapdrop.md'
+    $three = "# One`n`nfirst`n`n# Two`n`nsecond`n`n# Three`n`nthird`n"
+    $nested = "# A`n`nalpha`n`n## B`n`nbeta`n`n# C`n`ngamma`n"
+    function Open-Fresh([string]$Text) {
+        Write-Bytes $file $Text
+        Start-Omriss $Exe $file $Out
+        if (-not (Wait-Js 'document.querySelectorAll(".dx-swdir-row").length >= 2' 60)) { throw 'the Document Map has no rows' }
+        Start-Sleep -Seconds 1
+    }
+    function Saved-Text { Send-Chord @('Ctrl', 'S'); Start-Sleep -Milliseconds 1500; return (Read-Text $file) }
+    # 1. A drop moves the section: One goes after Three.
+    $label = 'map drop: dragging One below Three moves it, in the file'
+    try {
+        Open-Fresh $three
+        Invoke-MapDrag 1 3 'after' 'release'
+        $said = Status-Line
+        $got = Saved-Text
+        Save-Shot $Out 'mapdrop-after'
+        $want = "# Two`n`nsecond`n`n# Three`n`nthird`n# One`n`nfirst`n`n"
+        if ($got -cne $want) { Add-Result $label 'FAIL' ('the saved file is ' + $got.Replace("`n", '|') + ' (wanted ' + $want.Replace("`n", '|') + '); the status line says: ' + $said) }
+        elseif ($said -notmatch 'Moved') { Add-Result $label 'FAIL' ('the file is right but the status line says: ' + $said) }
+        else { Add-Result $label 'pass' ('the file has One after Three; the status line says: ' + $said.Trim()) }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+    # 2. A section dropped on its own child is refused, with the reason.
+    $label = 'map drop: a section dropped inside its own child is refused, and says why'
+    try {
+        Open-Fresh $nested
+        Invoke-MapDrag 1 2 'into' 'release'
+        $said = Status-Line
+        $got = Saved-Text
+        if ($got -cne $nested) { Add-Result $label 'FAIL' ('the file changed: ' + $got.Replace("`n", '|')) }
+        elseif ($said -notmatch 'descendant') { Add-Result $label 'FAIL' ('nothing moved, but the status line does not say why: ' + $said) }
+        else { Add-Result $label 'pass' ('nothing moved; the status line says: ' + $said.Trim()) }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+    # 3. Esc cancels a drag.
+    $label = 'map drop: Esc cancels a drag'
+    try {
+        Open-Fresh $three
+        Invoke-MapDrag 1 3 'after' 'escape'
+        $said = Status-Line
+        $got = Saved-Text
+        if ($got -cne $three) { Add-Result $label 'FAIL' ('the file changed: ' + $got.Replace("`n", '|')) }
+        elseif ($said -notmatch 'cancelled') { Add-Result $label 'FAIL' ('nothing moved, but the status line does not say so: ' + $said) }
+        else { Add-Result $label 'pass' ('nothing moved; the status line says: ' + $said.Trim()) }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # How long the application takes to answer one click that only it can answer: `$Press` (a JS expression for the element) is
 # pressed with the mouse (SendInput), and the page is read until `$Becomes` is true. The page is a process of its own and
 # goes on drawing while the application's thread is held, and the window's message pump goes on answering (32 ms through a
@@ -2395,6 +2486,7 @@ try {
             'keystudy' { Run-KeyStudy }
             'keydefaults' { Run-KeyDefaults }
             'measure' { Run-Measure }
+            'mapdrop' { Run-MapDrop }
             'savegap' { Run-SaveGap }
             default { throw ('unknown item: ' + $item) }
         }

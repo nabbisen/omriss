@@ -155,6 +155,29 @@ public static class Win
         if (sent != 3) throw new Exception("SendInput sent " + sent + " of 3 mouse events, error " + Marshal.GetLastWin32Error());
     }
 
+    // The left button of a mouse, for a drag: the pointer goes to a point of the screen (the button as it is), and the
+    // button goes down or up where the pointer is.
+    public static void MoveTo(int x, int y)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        INPUT[] a = new INPUT[1];
+        a[0].type = 0; // INPUT_MOUSE
+        a[0].u.mi.dx = (int)((x * 65535L) / (w - 1));
+        a[0].u.mi.dy = (int)((y * 65535L) / (h - 1));
+        a[0].u.mi.dwFlags = 0x8001;  // MOVE | ABSOLUTE
+        uint sent = SendInput(1, a, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != 1) throw new Exception("SendInput sent " + sent + " of 1 mouse events, error " + Marshal.GetLastWin32Error());
+    }
+
+    public static void Button(bool down)
+    {
+        INPUT[] a = new INPUT[1];
+        a[0].type = 0; // INPUT_MOUSE
+        a[0].u.mi.dwFlags = down ? 0x0002u : 0x0004u;  // LEFTDOWN / LEFTUP
+        uint sent = SendInput(1, a, Marshal.SizeOf(typeof(INPUT)));
+        if (sent != 1) throw new Exception("SendInput sent " + sent + " of 1 mouse events, error " + Marshal.GetLastWin32Error());
+    }
+
     // A turn of the mouse wheel at a point of the screen: negative delta scrolls down (120 is one notch).
     public static void Wheel(int x, int y, int delta)
     {
