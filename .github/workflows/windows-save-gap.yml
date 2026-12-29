@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       binary-ref:
-        description: 'Git ref whose omriss.exe is built here, with a slow save (empty: the ref this runs from)'
+        description: 'Git ref whose omriss.exe is built here, with a slow save: a branch, a tag or a full 40-character commit, not a short hash, which cannot be fetched (empty: the ref this runs from)'
         type: string
         default: ''
       slow-save-ms:
