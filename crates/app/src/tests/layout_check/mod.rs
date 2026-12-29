@@ -1229,15 +1229,18 @@ fn toolbar_body(work: &Work, locale: Locale) -> String {
 /// Runs the application's own focus script and text-size script on the toolbar, in the window the harness has (900 px: at 125 %
 /// the toolbar's content is 42.5 rem, so Open recent and Search have left and Undo has not), and says which element has the
 /// focus afterwards. `steps` runs between the two: in the page, with `wait(ms)` and the `dialog`/`open` helpers.
-fn focus_after(work: &Work, setup: &str, steps: &str) -> String {
+fn focus_after(work: &Work, prelude: &str, setup: &str, steps: &str) -> String {
     let body = toolbar_body(work, Locale::En);
     // Headless Chromium's page is not "focused": the application's script acts only in the window that is (`document.hasFocus()`),
     // and `focus()` there sets the active element but sends no `focusin`: `put` says it, as a focused window would. The real
-    // events are the Linux GUI script's and the Windows item's (WebKitGTK, WebView2).
+    // events are the Linux GUI script's and the Windows item's (WebKitGTK, WebView2). Nor does it draw frames while a script
+    // waits, so `requestAnimationFrame` is a 16 ms timer (the script's two frames of waiting, and its resize observer, need them).
     let before = format!(
-        "{focus}; Object.defineProperty(document, 'hasFocus', {{ value: () => true }}); \
+        "window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16); {prelude}; \
+         {focus}; Object.defineProperty(document, 'hasFocus', {{ value: () => true }}); \
          const wait = (ms) => new Promise((r) => setTimeout(r, ms)); \
          const byId = (id) => document.getElementById(id); \
+         const until = async (test, ms) => {{ for (let t = 0; t < ms && !test(); t += 10) {{ await wait(10); }} }}; \
          const put = (el) => {{ let seen = false; el.addEventListener('focusin', () => {{ seen = true; }}, {{ once: true }}); \
            el.focus(); if (!seen) {{ el.dispatchEvent(new FocusEvent('focusin', {{ bubbles: true }})); }} }}; \
          const dialog = () => {{ const d = document.createElement('div'); \
@@ -1246,8 +1249,14 @@ fn focus_after(work: &Work, setup: &str, steps: &str) -> String {
          await wait(50); {setup}",
         focus = omriss_components::FOCUS_SCRIPT,
     );
-    let script =
-        format!("try {{ {steps}; await wait(300); }} catch (e) {{ window.__err = String(e); }}");
+    // The end: until focus is somewhere (at most a second of the page's time), so that a slow machine is waited for and a focus that
+    // is lost stays lost (the page body is nowhere).
+    let script = format!(
+        "try {{ {steps}; await wait(50); \
+         await until(() => document.activeElement && document.activeElement !== document.body \
+           && document.activeElement.id !== 'inside', 1000); \
+         await wait(50); }} catch (e) {{ window.__err = String(e); }}"
+    );
     let found = run_script(
         work.path(),
         CSS,
@@ -1280,16 +1289,23 @@ fn assert_focus_goes_to_quick_actions_when_the_focused_button_leaves() {
         ("[data-leaves='6']", true, "toolbar-quick-actions-btn"),
         ("[data-leaves='9']", false, "BUTTON"),
     ] {
-        let got = focus_after(
-            &work,
-            &format!("put(document.querySelector(\"{button}\")); await wait(50)"),
-            &format!(
-                "const had = document.querySelector(\"{button}\").getClientRects().length > 0; {text_size}; await wait(50); \
-                 const gone = document.querySelector(\"{button}\").getClientRects().length === 0; \
-                 if (gone !== {left}) {{ throw new Error('the button should have left: {left}'); }}; had",
-            ),
-        );
-        assert_eq!(got, want, "focus was on {button}");
+        // With the resize observer, and without it: the root's `data-text-size` is a second way the script learns of a text size.
+        for (prelude, how) in [
+            ("", "with"),
+            ("window.ResizeObserver = undefined", "without"),
+        ] {
+            let got = focus_after(
+                &work,
+                prelude,
+                &format!("put(document.querySelector(\"{button}\")); await wait(50)"),
+                &format!(
+                    "{text_size}; await wait(50); \
+                     const gone = document.querySelector(\"{button}\").getClientRects().length === 0; \
+                     if (gone !== {left}) {{ throw new Error('the button should have left: {left}'); }}",
+                ),
+            );
+            assert_eq!(got, want, "focus was on {button}, {how} a resize observer");
+        }
     }
 }
 
@@ -1302,16 +1318,18 @@ fn assert_a_return_to_a_button_that_has_left_goes_to_quick_actions() {
     let work = Work::new();
     let text_size = omriss_components::TEXT_SIZE_SCRIPT;
     let opened = "put(byId('toolbar-open-recent-btn')); await wait(50); \
-                  const d = dialog(); await wait(300)";
+                  const d = dialog(); await until(() => document.activeElement === byId('inside'), 1000); \
+                  put(byId('inside')); await wait(50)";
     let left = focus_after(
         &work,
+        "",
         opened,
         &format!("{text_size}; await wait(50); d.remove()"),
     );
-    assert_eq!(left, "toolbar-quick-actions-btn", "the button had left");
-    let there = focus_after(&work, opened, "d.remove()");
+    let there = focus_after(&work, "", opened, "d.remove()");
     assert_eq!(
-        there, "toolbar-open-recent-btn",
-        "the button was still there"
+        (left.as_str(), there.as_str()),
+        ("toolbar-quick-actions-btn", "toolbar-open-recent-btn"),
+        "after the dialog closed: (the button had left, the button was still there)"
     );
 }
