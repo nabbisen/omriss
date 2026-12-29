@@ -1105,3 +1105,28 @@ fn assert_the_toolbar_is_one_row_in_every_cell() {
 /// The windows RFC-080 §15 names, in CSS px: the default window at Windows 100 % and 150 %, 125 % between them, and the
 /// default window at an operating system factor of 2.
 const MATRIX_WINDOWS: [(u32, u32); 4] = [(1080, 720), (864, 576), (720, 480), (540, 360)];
+
+/// Writes the page of the view with the unsaved marker, in each language, to the folder named by `OMRISS_PAGES_OUT`
+/// (`toolbar-en.html`, `toolbar-ja.html`), so that another engine can load them and read `toolbar_widths.js` (RFC-080 §15.1: the
+/// margin of the thresholds is for the fonts and engines the application runs in). A tool, run by hand; it asserts nothing.
+#[test]
+#[ignore = "a tool, run by hand: OMRISS_PAGES_OUT=dir"]
+fn write_the_toolbar_pages_for_another_engine() {
+    let Ok(dir) = std::env::var("OMRISS_PAGES_OUT") else {
+        return;
+    };
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "dialog-unsaved")
+        .expect("the view with the marker");
+    for locale in Locale::ALL {
+        let markup = render(&view, *locale, work.path());
+        let html = page(&markup, *locale, CSS);
+        std::fs::write(
+            std::path::Path::new(&dir).join(format!("toolbar-{}.html", locale.tag())),
+            html,
+        )
+        .expect("a page");
+    }
+}
