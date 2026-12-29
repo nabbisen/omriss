@@ -686,3 +686,55 @@ before and passes after. Two things change it before it lands.
 
 **Landing:** PR 1 and PR 1b are pushed together, after PR 1b is accepted.
 `main` on GitHub never carries the toolbar the owner ruled out.
+
+### 15.3 PR 1b accepted; PR 1c: the gate comes from the size's own source (2026-12-30; review 158)
+
+**PR 1b is accepted:** `52a6ad2`, `0201782`, `974599f`.
+- At 100 % the toolbar is today's (Windows: two rows, all ten).
+- Focus goes to Quick Actions' button when the focused button leaves, by a
+  narrower window or a text size. It does the same when focus would return
+  to a button that has left.
+- Every language is named.
+- 13 mutations are caught. The two that were first missed were traced to the
+  tests, not the code, and the tests were corrected.
+- Windows: green, and red on PR 1's build and on a broken focus.
+
+PR 1 and PR 1b land now: the toolbar the owner ruled out never reaches
+`main` on GitHub.
+
+**Corrections to §15.2:**
+- **"Ctrl++" was wrong.** omriss has no text-size key yet (RFC-081 §12.1 is
+  not built). The cases are a narrower window, and a text size changed in
+  Settings with a dialog open. Both are tested on Linux and Windows.
+- **§15.2's mechanism splits one fact across two writers.** The head sets
+  the size the window opens at (`text_size_head`). Only the later page
+  script sets `data-text-size`. So a window that opens at 125 % or 150 %
+  starts as "125 % with no gate": a wrapped toolbar that then jumps to one
+  row. That jump is the dev team's report §7.2, and its cause is the
+  design, not the build.
+  - Every launch shows it to exactly the users this item is for.
+  - It is the kind of state a clean design does not allow to exist.
+
+**PR 1c: the gate is drawn by the toolbar, from the size's one source.**
+- The `Toolbar` renders `data-text-size="<percent>"` on `.toolbar` itself,
+  from the app's text-size signal. That is the same value the head and the
+  page script take the size from.
+- The page script stops writing the attribute. The size has its writers
+  (the head and the script); the gate has one (the render).
+- The first render already has it, so no frame shows the wrong toolbar.
+- The rules read `.toolbar[data-text-size]:not([data-text-size="100"])`.
+  An attribute that is missing still means today's toolbar.
+- The focus script watches that attribute on the toolbar instead of on the
+  root.
+- **The layout check:**
+  - For an offered size, the attribute comes from the render itself: the
+    app is rendered with that size in its settings.
+  - Only 175 % and 200 %, which are not yet a `TextSize`, have it set by
+    the check's one helper, until PR 4 offers them and removes that.
+  - Level 1 holds that the toolbar renders the signal's percent for every
+    `TextSize`, and that the first render at 125 % has it. Red on PR 1b.
+- **Linux GUI:** launch at 150 % with the settings file saying so. The
+  first window the check can read has the toolbar in one row. Red on PR 1b
+  where the timing shows it; if it never does, the Level 1 test is the
+  proof.
+- A mutation for each.

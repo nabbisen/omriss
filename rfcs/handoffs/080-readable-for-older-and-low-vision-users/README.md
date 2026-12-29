@@ -46,3 +46,15 @@ Each with its mutation. The Windows item is red on today's build.
 
 Report to: `.git-exclude/review-request/080-pr1b-toolbar/README.md`
 
+## 0.20.0 item 4 — PR 1c: the toolbar draws its own gate (RFC-080 §15.3; 2026-12-30)
+
+PR 1 and PR 1b are accepted and pushed (review 158). Following §15.3:
+- `data-text-size` moves from the root, set by the page script, to `.toolbar`, rendered from the text-size signal;
+- the rules and the focus script follow it;
+- the layout check takes the attribute from the render for offered sizes;
+- Level 1 is red on PR 1b, and the Linux launch check runs at 150 %.
+
+Then PR 2 (the panel, §15.1 item 3).
+
+Report to: `.git-exclude/review-request/080-pr1c-toolbar/README.md`
+
