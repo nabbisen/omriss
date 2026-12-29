@@ -153,3 +153,51 @@ so a screen reader user who uses a mouse hears what happened.
 5. Linux and Windows checks pass on the change and fail on a build without it (§8).
 6. The keyboard reference and the user guide describe drag and drop, and the row menu as its keyboard
    equivalent. The CHANGELOG says so.
+
+## 11. PR 1 accepted; PR 2 ordered (2026-12-29)
+
+**Accepted:** `23add51` and `30aaf2d` (review 145).
+`Document::move_section_to` and `move_section_to_dry_run` share one
+planner, so the dry run and the operation cannot disagree.
+- Every (S, T, position) of 1200 generated documents was checked against a
+  model.
+- 29 + 8 mutations were caught; the one equivalent mutant was removed as
+  redundant.
+- 551 core tests passed on LF and on CRLF checkouts.
+- The structure-change guard lists the new mutator.
+
+**The dev team's questions, decided:**
+1. A no-change drop is `Ok(DropOutcome::NoChange)`. Nothing happened, and that
+   is not an error. The dry run's `NoChange` lets the zone say so.
+2. `DropPosition` belongs to core; PR 2 maps the widget's onto it.
+3. A drop on the root is refused with `StaleTarget`. The UI cannot send it
+   (D6), so its words are never shown.
+4. No change is decided before the container refusals. Calling a non-move
+   "refused" would mislead.
+5. A drop that changes only the level is made, as §3's table says.
+
+**What `dioxus-swdir-tree` 0.9.3 does differently (D1–D6), decided for PR 2.**
+omriss handles each itself, so that 0.20.0 does not wait on another
+crate's release:
+- **D1.** With drag and drop on, a click is mouse-down then mouse-up on the
+  pressed row, and the host selects. The Map selects with `Replace` only, so
+  no selection mode is lost. A test holds that a click still opens the row,
+  and that a press, a move and a release back on the same row is a click.
+- **D2.** A release anywhere outside the tree cancels the drag. omriss listens
+  at the window while a drag is on.
+- **D3.** Esc cancels a drag wherever the keyboard is.
+- **D4.** omriss scrolls the Map near its top and bottom edges while dragging.
+  It is measured, as §5 asked.
+- **D5.** A zone that omriss would refuse never looks like a drop. omriss marks
+  it with its own class and `aria-disabled`, with the reason in the tooltip
+  and the live region (§5). The dry run is asked at `Entered`, once per
+  (source, target, position, revision).
+- **D6.** Nothing to do.
+
+The dev team writes up D2–D5 as notes for `dioxus-swdir-tree`'s team in
+`.git-exclude/upstream/`. omriss keeps its own handling until a release of
+that crate makes it unnecessary.
+
+**PR 2** is the Map's drop: §5–§7, D1–D5, §8 Level 2, the Linux GUI check
+and the Windows check (RFC-091 §3.2), each red on a build that discards
+the drop.

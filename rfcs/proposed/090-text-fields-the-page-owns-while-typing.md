@@ -670,3 +670,29 @@ before the fix, 12 of 12 green after.** The gate: **`reload` 40 of 40**, and the
    item**: the durable write (RFC-068) off the window's thread, with the draft and the saved text kept one
    pair. It is not for 0.19.0. The risk of changing the save path now outweighs an occasional pause that
    loses nothing.
+
+## 24. 0.20.0 item 1 accepted: every engine chord checked (2026-12-29)
+
+**Accepted:** `43f69a1` (review 144). This changes only the harness. `gui_key`
+reads the effect of Ctrl+A, Ctrl+End and Ctrl+Home through the page's
+accessibility tree, and aborts at the key, naming the chord.
+- Red proof: the `--drop-ctrl-end` build fails at the chord.
+- The full suite, 22 scripts, was green on two runs.
+
+The check found what it exists to find. In one loaded run, three scripts
+stopped at a chord that the engine had taken without acting (§22,
+decision 3). Before this change they went on.
+
+**Decided (the dev team's question):**
+- A script whose **subject is a chord** (`regress-chords.sh`) stays strict.
+  One miss is a red.
+- A script whose subject is **something else** sends its chords with
+  `gui_key_retry`. It presses again until the effect is there, at most three
+  presses, and logs every miss. The step after the chord then always starts
+  from a state that has been checked, and no miss is hidden.
+- `gui_key` itself never retries.
+- **Every suite run prints how many chord misses it met**, script by script.
+  That count is the evidence that §22's lead for Sticky Keys (RFC-081 §12.3)
+  needs, and nobody has it today.
+
+Ordered as item 1b. It does not hold the tag.

@@ -27,3 +27,10 @@ the chord, not later. The full GUI suite stays green.
 
 Report to: `.git-exclude/review-request/090-chord-check/README.md`
 
+## 0.20.0 item 1b — chords in scripts about something else; the miss count (RFC-090 §24; 2026-12-29)
+
+Item 1 accepted (review 144). Scripts whose subject is not a chord use `gui_key_retry` (at most three
+presses, each miss logged). `regress-chords.sh` stays strict, and `gui_key` never retries. Every suite run
+prints its chord misses, script by script.
+
+Report to: `.git-exclude/review-request/090-chord-retry/README.md`

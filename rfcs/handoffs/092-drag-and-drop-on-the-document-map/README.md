@@ -28,3 +28,11 @@ Before building, read `dioxus-swdir-tree` 0.9.3's drag API (RFC-092 §2) and rep
 differs. Stop if it changes §3.
 
 Report to: `.git-exclude/review-request/092-pr1-core/README.md`
+
+## PR 2 — the Map's drop (RFC-092 §5–§8, §11; 2026-12-29)
+
+PR 1 accepted (review 145). Wire the drop as §5–§7 and §11 D1–D5 say. Write the notes for
+`dioxus-swdir-tree` (D2–D5) under `.git-exclude/upstream/`. Run §8 Level 2, the Linux GUI check and the
+Windows check, each red on a build that discards the drop.
+
+Report to: `.git-exclude/review-request/092-pr2-map-drop/README.md`
