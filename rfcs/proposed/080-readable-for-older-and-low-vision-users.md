@@ -607,3 +607,82 @@ is not a finding.
 - PR 2: the panel (3);
 - PR 3: the region (4);
 - PR 4: offering 175 % and 200 % (5), with the documents.
+
+### 15.2 PR 1 reviewed: the owner's ruling at 100 %, and PR 1b (2026-12-29; review 157)
+
+PR 1 (`7eee764` to `651fd26`) is sound. It verified the engine first, the
+thresholds come from measurements on three engines, and every rule fails
+before and passes after. Two things change it before it lands.
+
+**1. The owner's ruling (2026-12-29): at 100 % the toolbar is today's.**
+- As built, Back and Forward left the default window in English at 100 %.
+  Open recent left too in Japanese, and in Windows' 1008 px default window.
+- The owner chose today's look at 100 %: every button stays, and the toolbar
+  wraps to a second row where it must, as before.
+- One row, with buttons leaving, applies **only above 100 %**, where a
+  wrapped toolbar takes the height the writing needs (§15, 68 % at 200 %).
+- This amends §15.1 item 1 ("always one row").
+- **Mechanism:**
+  - The page script that applies the text size (`document_text_size.rs`)
+    sets `data-text-size="<percent>"` on the root, beside `--root-size`.
+  - The leaving rules apply only under
+    `html[data-text-size]:not([data-text-size="100"])`. A root without the
+    attribute (before the script runs, or on an engine that never runs it)
+    gets today's toolbar. **The safe state is the default.**
+  - The layout check writes the attribute with the size, from one helper,
+    so its two copies of `html{font-size:…}` become one.
+- **The rules follow the ruling:**
+  - At 100 %: every one of the ten buttons is in the toolbar, Quick Actions'
+    button is inside the window, and nothing scrolls sideways (a second row
+    is allowed).
+  - Above 100 %: one row, as built.
+  - The matrix, the Windows item (red on today's build at 150 %) and Level 2
+    all say this.
+  - `regress-commands.sh` presses the Back button again.
+  - `regress-icons.sh` names Back and Forward again: the coverage PR 1 had
+    to drop comes back.
+
+**2. Found in review.**
+- **Focus must never be lost to a button that leaves.** A text-size change
+  can now take buttons away (Ctrl++ from 100 % to 125 %), as can a narrower
+  window. If the focused button leaves, `display: none` drops focus to the
+  page body, and a keyboard or screen-reader user loses their place.
+  - **Rule:** when the focused button leaves, focus moves to Quick Actions'
+    button, where that command is now found.
+  - A focus return to a button that has left (a dialog closing) goes there
+    too, not to the Writing Area. It is one rule for both.
+  - The page script watches the toolbar's size and tests whether a box is
+    drawn (`getClientRects().length`), on both paths.
+  - **Linux GUI:** focus Back at 100 %, press Ctrl++ in a window where Back
+    leaves at 125 %, and focus is on Quick Actions' button. Also: open
+    Settings from its button, narrow the window until Settings leaves, close
+    with Esc, and focus is on Quick Actions' button.
+- **Every language is named; none is a silent default.**
+  - English's rules say `:lang(en)`, not `:not(:lang(ja))`.
+  - The threshold test and the one-row rule iterate `Locale::ALL`, so each
+    locale must have exactly ten rules. A new language (RFC-082) fails the
+    check until it has its own measured thresholds. Until then, it gets the
+    net (a second row), never a cut button.
+- **The comments say what is true:** the style sheet's "always ONE row"
+  becomes "one row above 100 %".
+
+**Decided from the report's §7:**
+- **The 3 rem margin stands.** It is what WebKitGTK with DejaVu Sans
+  measures to need. A margin per platform would need a platform class, which
+  is not worth it now that 100 % is today's.
+- **The Toolbar group lists each command once**, out of its area group, and
+  is the same whichever buttons have left. A stable list is the point:
+  - it says the same thing at every size;
+  - "New" is found by typing, or under File.
+- **The oldest WebKitGTK we support:**
+  - the Flatpak runtime's (RFC-074);
+  - the security-updated packages of the supported distributions.
+  
+  All measured are 2.50 or newer, and pass. An older engine ignores
+  `container` and gets today's wrapping toolbar. `known-limitations.md` says
+  so in PR 4.
+- **Windows' 1008 px default window** is not tuned for: above 100 % it loses
+  what the thresholds say, in one row.
+
+**Landing:** PR 1 and PR 1b are pushed together, after PR 1b is accepted.
+`main` on GitHub never carries the toolbar the owner ruled out.

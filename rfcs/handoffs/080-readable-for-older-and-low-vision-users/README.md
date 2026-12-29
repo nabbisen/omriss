@@ -31,3 +31,18 @@ PR 2 (the panel), PR 3 (the region) and PR 4 (175 % and 200 %) follow, in that o
 
 Report to: `.git-exclude/review-request/080-pr1-toolbar/README.md`
 
+## 0.20.0 item 4 — PR 1b: today's toolbar at 100 %, focus never lost, every language named (RFC-080 §15.2; 2026-12-29)
+
+PR 1 is reviewed (review 157). It is not pushed: PR 1b goes on top of `651fd26`, and both are pushed after PR 1b is
+accepted. §15.2 has the whole order:
+1. the owner's ruling: buttons leave only above 100 % (`data-text-size` on the root, one layout-check helper,
+   the rules at 100 % and above, GUI scripts restored);
+2. focus moves to Quick Actions' button when the focused button leaves, or when focus would return to a
+   button that has left;
+3. `:lang(en)` and `Locale::ALL` in both tests;
+4. the comments corrected.
+
+Each with its mutation. The Windows item is red on today's build.
+
+Report to: `.git-exclude/review-request/080-pr1b-toolbar/README.md`
+
