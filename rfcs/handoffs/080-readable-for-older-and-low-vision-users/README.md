@@ -18,3 +18,16 @@ the cells that fail. No product code changes.
 
 Report to: `.git-exclude/review-request/080-large-layout-investigation/README.md`
 
+## 0.20.0 item 4 — PR 1: the toolbar in one row (RFC-080 §15.1 items 1, 2, 7, 8; 2026-12-29)
+
+The investigation is accepted (review 156). First verify that container queries with `rem` lengths work on
+WebView2 and on the oldest WebKitGTK we support; stop and report if either lacks them. Then:
+- the leaving order and the per-language thresholds;
+- the layout-check rule (one row in every cell; thresholds at least the measured widths);
+- Quick Actions' "Toolbar" group;
+- Level 2, and the Windows check, red on today's build.
+
+PR 2 (the panel), PR 3 (the region) and PR 4 (175 % and 200 %) follow, in that order.
+
+Report to: `.git-exclude/review-request/080-pr1-toolbar/README.md`
+

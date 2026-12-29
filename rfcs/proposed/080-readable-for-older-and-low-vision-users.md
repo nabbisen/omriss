@@ -480,4 +480,130 @@ it reports:
 5. **What the Map needs** to be a panel: its focus and keys (F6, F9, RFC-081
    §12.1), its hidden state (RFC-087), and the drag and drop (RFC-092).
 
-The design follows as §15.1, written from that report.
+The design is §15.1, written from that report.
+
+### 15.1 The design (2026-12-29, from the investigation; review 156)
+
+The facts are the dev team's:
+`.git-exclude/review-request/080-large-layout-investigation/README.md`,
+with `matrix.md`.
+- The toolbar's natural width is about 66 rem in English and 76 rem in
+  Japanese, at every size. It is wider than the default window from 125 %
+  (English) and already at 100 % (Japanese).
+- Taking off the words still leaves 51 or 61 rem, so **the words are not the
+  problem. The number of buttons is.**
+- The Map is 16.25 rem and never yields: 48 % of the window at 200 %.
+- **Height goes first**, because the toolbar wraps: at 200 % and 720×480 it
+  takes 68 % of the window.
+- Messages that wait are in three places, and the two that need action are
+  at the bottom.
+- Hiding the Map is what makes 200 % usable today, and nothing tells the
+  user so.
+
+**1. The toolbar is always one row.**
+- **A button never loses its word** (§5.4a, rule 1). When there is not room,
+  buttons leave whole, in a fixed order. First to leave: Forward, Back,
+  Open recent, Save As, Redo, Search, Undo, Open, Save, Settings.
+  **Quick Actions never leaves** (RFC-081 §3.3a). The order puts what has
+  another way (keys, the breadcrumb's Up) before what a newcomer needs.
+- **Mechanism: CSS container queries** on the toolbar (`container-type:
+  inline-size`). The thresholds are in `rem`, one set per language, from the
+  measured widths with a margin for platform fonts. It is pure CSS, so the
+  layout check, which runs no page script, sees exactly what ships.
+- **The thresholds cannot drift.** A layout-check rule:
+  - requires one row in every cell of the matrix;
+  - requires each threshold to be at least the measured width of what stays.
+  
+  A longer word or a new button then fails the check; it never wraps
+  silently.
+- **First, before building:** verify container queries with `rem` lengths on
+  WebView2 and on WebKitGTK (the oldest version the Flatpak runtime and the
+  supported distributions give). If either lacks them, stop and report.
+
+**2. Quick Actions lists the toolbar first.** On an empty query its first
+group is "Toolbar": every toolbar command, in the toolbar's order, always.
+This does not depend on which buttons have left. A button that has left is
+found where every button is always found. Nothing else needs to know which
+ones left.
+
+**3. The Map becomes a panel in a narrow window** (§5.6).
+- **Narrow** means narrower than **44.25 rem**: the Map (16.25) plus the
+  Writing Area's least width (28 rem, about 55 characters).
+  - At 100 % that is 708 px, at 150 % 1062 px. So the default window stays
+    two-pane up to 150 %, and is narrow at 175 % and 200 %.
+  - One page script measures it (width ÷ the root's font size, on resize and
+    on a text-size change) and tells omriss over the one-way answer channel.
+    omriss sets `narrow` on the body. The layout check sets the class by the
+    same rule, which a unit test holds.
+- **In a narrow window:**
+  - The Map starts closed, showing RFC-087's strip ("Show the Document Map",
+    with its word), whatever the saved choice.
+  - The strip, F9 or "Go to Document Map" opens it as a **panel over the
+    Writing Area's start edge**, between the toolbar and the status bar.
+    Its width is the smaller of 16.25 rem and 85 % of the window. It never
+    squeezes the Writing Area.
+  - It has its own visible "Close" button with its word.
+- **Opening and closing the panel is not written to settings.** The saved
+  choice is for wide windows, and applies again when the window widens.
+  (This also means a narrow window never writes the settings file for a
+  panel.)
+- **It closes on:**
+  - Close, F9, or Esc (when no drag and no row menu is open);
+  - opening a section from it (a row's click or Enter);
+  - a click outside it while no drag is on.
+- **It stays open on:**
+  - a drop (the user is arranging);
+  - a release outside the tree, which cancels the drag (RFC-092 D2) and
+    nothing more;
+  - focus leaving it.
+- **Focus:**
+  - opening puts focus on the current row;
+  - closing returns focus to where it came from (the strip, or the Writing
+    Area when it was opened by key);
+  - F6 includes the panel while it is open.
+- **For a screen reader:** a labelled `complementary` region, not a modal
+  dialog. Nothing is trapped; it is a side panel that happens to overlap.
+
+**4. Messages that wait stand beside the work** (§5.4.8).
+- One region at the top of the Writing Area's column, under the breadcrumb,
+  holds every message that waits, newest first:
+  - the status line's errors and the unconfirmed save (items 1 and 2);
+  - the structure notice (3);
+  - the settings notices (4).
+- Each keeps its Dismiss and its role and announcement as today. Those are
+  already right; only the place changes.
+- The status bar keeps the routine line only (item 8).
+- If the region is taller than a third of the column, it scrolls within
+  itself, so it can never take the page.
+
+**5. Then 175 % and 200 % are offered.** Once 1–4 pass:
+- `TextSize::OFFERED` gains 175 and 200.
+- The held-back test becomes "every offered size fits": **0 findings in the
+  whole matrix**. That is 4 windows (540×360 included), 5 sizes and 2
+  languages, in the views `writing`, `map-hidden`, `overview` and
+  `dialog-unsaved`, plus the panel open and a waiting message.
+- `known-limitations.md` is corrected, including the two sentences the
+  measurement did not reproduce.
+
+**6. The breadcrumb's ellipsis stays.** Its whole text is in its title, and it
+is not a finding.
+
+**7. Validation:**
+- the matrix is a gate (5);
+- Level 2:
+  - the panel's state, closing rules and focus return;
+  - the narrow rule;
+  - the toolbar group in Quick Actions;
+  - the region's order and roles;
+- **Linux GUI:** open, close and the focus rules with the real keyboard and
+  pointer, and a drag inside the panel;
+- **Windows** (RFC-091 §3.2): 200 % in the default window. The toolbar is
+  one row, the Map opens from the strip as a panel, and Quick Actions shows
+  the toolbar group. Red on today's build.
+- A mutation for each rule.
+
+**8. Order, one PR each:**
+- PR 1: the toolbar (1, 2), with the engine check first;
+- PR 2: the panel (3);
+- PR 3: the region (4);
+- PR 4: offering 175 % and 200 % (5), with the documents.
