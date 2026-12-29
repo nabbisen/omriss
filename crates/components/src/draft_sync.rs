@@ -188,11 +188,31 @@ pub(crate) fn commit_and_find(
     status: &mut Signal<String>,
     id: omriss_core::NodeId,
 ) -> Option<omriss_core::NodeId> {
-    let track = session.peek().track_node(id);
+    commit_and_find_both(session, draft, status, id, id).map(|(found, _)| found)
+}
+
+/// [`commit_and_find`] for **two** sections, found across the same commit: a drop names the section dragged and
+/// the section it is dropped on (RFC-092 §6.1), and the commit can move both. Either one gone stops it, with the
+/// words and the field as [`commit_and_find`] leaves them: nothing is done to any section.
+pub(crate) fn commit_and_find_both(
+    session: &mut Signal<EditorSession>,
+    draft: &mut Signal<String>,
+    status: &mut Signal<String>,
+    first: omriss_core::NodeId,
+    second: omriss_core::NodeId,
+) -> Option<(omriss_core::NodeId, omriss_core::NodeId)> {
+    let tracks = {
+        let s = session.peek();
+        (s.track_node(first), s.track_node(second))
+    };
     if !commit_or_block(session, draft, status) {
         return None;
     }
-    let found = session.peek().tracked_node(track, id);
+    let found = {
+        let s = session.peek();
+        s.tracked_node(tracks.0, first)
+            .zip(s.tracked_node(tracks.1, second))
+    };
     if found.is_none() {
         sync(session, draft, *status, Before::moving(session));
         status.set(STALE_SECTION.into());

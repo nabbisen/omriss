@@ -757,10 +757,16 @@ fn a_script_stays_until_its_answer_is_read() {
 
 /// Files that tell the application something that is not the answer to a field, each with its reason. The
 /// guard below is about a field's answers (RFC-090); these are other channels, one script each.
-const NOT_A_FIELDS_ANSWER: &[(&str, &str)] = &[(
-    "document_colors.rs",
-    "the page tells the application which palette the computer asks for (RFC-080 §11.1.4): one watch, started with the window",
-)];
+const NOT_A_FIELDS_ANSWER: &[(&str, &str)] = &[
+    (
+        "document_colors.rs",
+        "the page tells the application which palette the computer asks for (RFC-080 §11.1.4): one watch, started with the window",
+    ),
+    (
+        "drag_window.rs",
+        "the page tells the application that a drag in the Document Map is over without a drop (RFC-092 §11 D2, D3): one watch, started with the Map",
+    ),
+];
 
 /// One mechanism: no script written in the UI layer's sources sends for itself, and no
 /// answer is received but in `answer_of`, so a new script cannot answer another way.

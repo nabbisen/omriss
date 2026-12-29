@@ -148,6 +148,8 @@ pub(super) fn NodeRowMenu(
             "data-row-menu-id": "{node.id}",
             tabindex: "-1",
             onclick: move |ev| ev.stop_propagation(),
+            // A press in the menu is not a press on its row: no drag starts from it (RFC-092).
+            onmousedown: move |ev| ev.stop_propagation(),
             onkeydown: move |ev| {
                 let activates_item = matches!(ev.key(), Key::Enter)
                     || matches!(ev.key(), Key::Character(ref ch) if ch == " ");

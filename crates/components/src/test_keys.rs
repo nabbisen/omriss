@@ -282,6 +282,22 @@ pub(crate) fn click_without_rendering(dom: &mut VirtualDom, element: ElementId) 
     dom.runtime().handle_event("click", event, element);
 }
 
+/// A mouse event of the main button on `element`, rendered: `mousedown`, `mouseup`, `mouseenter` and `mouseleave`, for a test
+/// that presses, moves and releases the pointer. `mouseenter` and `mouseleave` do not bubble, the others do.
+pub(crate) fn mouse(dom: &mut VirtualDom, element: ElementId, name: &str) {
+    mouse_without_rendering(dom, element, name);
+    settle(dom);
+}
+
+/// [`mouse`], leaving what it changed unrendered.
+pub(crate) fn mouse_without_rendering(dom: &mut VirtualDom, element: ElementId, name: &str) {
+    set_event_converter(Box::new(KeysOnly));
+    let data = PlatformEventData::new(Box::new(Clicked));
+    let bubbles = !matches!(name, "mouseenter" | "mouseleave");
+    let event: Event<dyn Any> = Event::new(Rc::new(data), bubbles);
+    dom.runtime().handle_event(name, event, element);
+}
+
 /// Focus enters `element` (`focusin`, which bubbles).
 pub(crate) fn focus_in(dom: &mut VirtualDom, element: ElementId) {
     set_event_converter(Box::new(KeysOnly));

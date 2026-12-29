@@ -15,6 +15,8 @@
 
 mod create_buttons;
 mod draft;
+mod drag_window;
+mod map_drop;
 mod node_tree;
 pub(crate) mod row_menu;
 
@@ -67,6 +69,11 @@ pub fn DocumentMapPane(
     let moved: Signal<Option<row_menu::Moved>> = use_signal(|| None);
     let mut revealed: Signal<u64> = use_signal(|| 0);
     let mut is_raw_sig = use_signal(|| false);
+    // A drag of a section, if one is on (RFC-092). Nothing in a render reads it but `look`, so a map that is not being
+    // dragged renders as it did; the zones of the rows exist only while it is on.
+    let drag: Signal<Option<map_drop::Drag>> = use_signal(|| None);
+    let look = use_memo(move || map_drop::Drag::look(drag.read().as_ref()));
+    drag_window::use_drag_window(drag, status);
     // The opening whose branch has been expanded: once each (0.18.0 D.3).
     let mut opening_shown: Signal<Option<u64>> = use_signal(|| None);
     // RFC-054 J3F-IMPL-001: the top-level "+ Add section" button below is a
@@ -297,6 +304,14 @@ pub fn DocumentMapPane(
         .and_then(|id| node_index.get(&id).copied())
         .cloned();
     let is_raw = *is_raw_sig.read();
+    // Only a Markdown document has sections to move (RFC-092 §9); the zones are there while a drag is on.
+    let drag_enabled = *format_sig.read() == Some(DocumentFormat::Markdown);
+    let dragging = !look.read().is_empty();
+    let tree_class = if dragging {
+        format!("document-map-tree {}", look.read())
+    } else {
+        "document-map-tree".to_string()
+    };
     let empty_map = session.read().empty_map();
     let unreadable_text =
         unreadable_message(lang, session.read().format(), session.read().raw_editable());
@@ -397,8 +412,10 @@ pub fn DocumentMapPane(
                 // This keeps row capabilities visually attached to the row
                 // that owns them.
                 div {
-                    class: "document-map-tree",
+                    class: "{tree_class}",
                     tabindex: "0",
+                    // A button let go in the tree, on no zone: the drag is over, and nothing was dropped.
+                    onmouseup: move |_| map_drop::end(drag),
                     // Where focus goes when the strip shows the map (rows take no focus
                     // of their own; the tree acts on the selected one).
                     "data-focus-claim-target": "true",
@@ -509,6 +526,14 @@ pub fn DocumentMapPane(
                                 key: "{raw_id}",
                                 class: "{row_class}",
                                 style: "padding-inline-start: {indent_rem}rem;",
+                                // A press starts a drag; a release on this row is the click below (RFC-092 §5).
+                                onmousedown: move |ev| {
+                                    if drag_enabled
+                                        && ev.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary)
+                                    {
+                                        map_drop::press(drag, session, map_root_sig, lang, raw_id);
+                                    }
+                                },
                                 // Clicking anywhere on the row selects it.
                                 onclick: move |ev| {
                                     ev.stop_propagation();
@@ -533,6 +558,7 @@ pub fn DocumentMapPane(
                                 if has_children {
                                     span {
                                         class: "dx-swdir-caret",
+                                        onmousedown: move |ev| ev.stop_propagation(),
                                         onclick: move |ev| {
                                             ev.stop_propagation();
                                             item_tree.write().on_toggled(SwNodeId(raw_id));
@@ -564,7 +590,10 @@ pub fn DocumentMapPane(
                                     // that was pressed may be another section's by now.
                                     "data-focus-return": menu_returns_to.clone(),
                                     "data-focus-take": takes_focus.clone(),
-                                    onmousedown: move |ev| ev.prevent_default(),
+                                    onmousedown: move |ev| {
+                                        ev.prevent_default();
+                                        ev.stop_propagation();
+                                    },
                                     onclick: move |ev| {
                                         ev.stop_propagation();
                                         toggle_menu();
@@ -580,6 +609,18 @@ pub fn DocumentMapPane(
                                         toggle_menu();
                                     },
                                     "⋯"
+                                }
+                                if dragging {
+                                    map_drop::RowZones {
+                                        row: raw_id,
+                                        drag,
+                                        session,
+                                        draft,
+                                        status,
+                                        moved,
+                                        map_root: map_root_sig,
+                                        locale,
+                                    }
                                 }
                                 if *menu_open_for.read() == Some(raw_id) {
                                     if let Some(menu_node) = menu_node_sig
@@ -604,6 +645,9 @@ pub fn DocumentMapPane(
                     })}
                 }
             }
+
+            // What a drag over a zone would do, or why it would not (RFC-092 §5): the live region of the drag.
+            map_drop::DropCaption { drag, locale }
 
             // Plain-text view toggle is anchored at the bottom of the panel.
             button {

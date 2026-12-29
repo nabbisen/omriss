@@ -145,6 +145,26 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("document_map.add_top_level", "Top"),
     ("document_map.create_actions", "Add section"),
     (
+        "document_map.drop.after",
+        "Drop here to move “{title}” after “{target}”.",
+    ),
+    (
+        "document_map.drop.before",
+        "Drop here to move “{title}” before “{target}”.",
+    ),
+    (
+        "document_map.drop.into",
+        "Drop here to move “{title}” inside “{target}”.",
+    ),
+    (
+        "document_map.drop.refused",
+        "Not a place to drop “{title}”: {reason}",
+    ),
+    (
+        "document_map.drop.same",
+        "“{title}” is already there: dropping here changes nothing.",
+    ),
+    (
         "document_map.empty",
         "No sections yet — the whole document is one layer.",
     ),
@@ -858,6 +878,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("status.crlf", "CRLF"),
     ("status.dismiss", "Dismiss"),
+    ("status.drop_cancelled", "Move cancelled."),
+    (
+        "status.drop_no_change",
+        "“{title}” is already there. Nothing was changed.",
+    ),
     (
         "status.input_recovered",
         "Your latest typing had not reached omriss; it has now been recovered. Please repeat your last action.",
@@ -872,6 +897,9 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "Mixed"),
+    ("status.moved_after", "Moved “{title}” after “{target}”."),
+    ("status.moved_before", "Moved “{title}” before “{target}”."),
+    ("status.moved_into", "Moved “{title}” inside “{target}”."),
     (
         "status.no_level_above",
         "This is the top: there is no level above the overview.",

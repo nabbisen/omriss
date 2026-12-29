@@ -96,6 +96,43 @@ impl super::EditorSession {
         Ok(result)
     }
 
+    /// Moves section `id` to the place a drop names: `position` of `target` (RFC-092 §3). One change and one undo step,
+    /// made only if the document comes out as intended; a drop that leaves the section where it is, at its level, is
+    /// [`omriss_core::DropOutcome::NoChange`] and records nothing. Unlike the row menu's moves it does not need the
+    /// section to be the focused one: the Map's drop names both sections itself (§6).
+    pub fn drop_section(
+        &mut self,
+        id: omriss_core::NodeId,
+        target: omriss_core::NodeId,
+        position: omriss_core::DropPosition,
+    ) -> Result<omriss_core::DropOutcome, omriss_core::StructuralEditError> {
+        let rev = self.document.revision();
+        let pending = self.begin_change(Operation::Reshape);
+        let outcome = self.document.move_section_to(id, target, position, rev)?;
+        if matches!(outcome, omriss_core::DropOutcome::Moved(_)) {
+            self.finish_change(pending);
+            self.prune_dead_history();
+        }
+        Ok(outcome)
+    }
+
+    /// What [`Self::drop_section`] would do, changing nothing (RFC-092 §5): the very function the operation runs.
+    /// A format that is not Markdown has no sections to move (RFC-092 §9).
+    pub fn drop_dry_run(
+        &self,
+        id: omriss_core::NodeId,
+        target: omriss_core::NodeId,
+        position: omriss_core::DropPosition,
+    ) -> Result<omriss_core::DropEffect, omriss_core::StructuralEditError> {
+        omriss_core::move_section_to_dry_run(
+            self.document.outline(),
+            self.document.source(),
+            id,
+            target,
+            position,
+        )
+    }
+
     /// Splits the focused section body at `offset_in_body` bytes (RFC-025).
     pub fn split_focused(
         &mut self,

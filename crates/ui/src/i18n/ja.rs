@@ -152,6 +152,26 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("document_map.add_top_level", "最上位"),
     ("document_map.create_actions", "セクションを追加"),
     (
+        "document_map.drop.after",
+        "ここで離すと、「{title}」を「{target}」の後ろに移動します。",
+    ),
+    (
+        "document_map.drop.before",
+        "ここで離すと、「{title}」を「{target}」の前に移動します。",
+    ),
+    (
+        "document_map.drop.into",
+        "ここで離すと、「{title}」を「{target}」の中に移動します。",
+    ),
+    (
+        "document_map.drop.refused",
+        "「{title}」はここに置けません：{reason}",
+    ),
+    (
+        "document_map.drop.same",
+        "「{title}」はすでにここにあります。ここに置いても何も変わりません。",
+    ),
+    (
         "document_map.empty",
         "セクションはまだありません — 文書全体がひとつの層です。",
     ),
@@ -856,6 +876,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("status.crlf", "CRLF"),
     ("status.dismiss", "閉じる"),
+    ("status.drop_cancelled", "移動を取りやめました。"),
+    (
+        "status.drop_no_change",
+        "「{title}」はすでにその位置にあります。何も変更していません。",
+    ),
     (
         "status.input_recovered",
         "直前の入力が omriss に届いていませんでしたが、復元しました。もう一度操作してください。",
@@ -870,6 +895,18 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("status.lf", "LF"),
     ("status.mixed_endings", "混在"),
+    (
+        "status.moved_after",
+        "「{title}」を「{target}」の後ろに移動しました。",
+    ),
+    (
+        "status.moved_before",
+        "「{title}」を「{target}」の前に移動しました。",
+    ),
+    (
+        "status.moved_into",
+        "「{title}」を「{target}」の中に移動しました。",
+    ),
     (
         "status.no_level_above",
         "ここが一番上です。これより上の階層はありません。",
