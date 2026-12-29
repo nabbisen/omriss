@@ -25,7 +25,7 @@
 #             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
 #   savegap   RFC-093 section 4.7: a save does not hold the window. NOT in the default items: run it on a build whose
 #             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The
-#             application is asked, with a real click, for something only it can do (hide the Document Map) through a save:
+#             application is asked, with a real click, for something only it can do (open a section's menu) through a save:
 #             the answer must come in under 250 ms. (The window's own message pump and UI Automation are logged too: on
 #             Windows they answered in 32 ms through a save that held the application, so they cannot gate.) Then a close
 #             during a save: the process ends after the save, the file is whole, and no temporary file is left beside it.
@@ -2290,15 +2290,18 @@ function Measure-RoundTrip([string]$Press, [string]$Becomes) {
 }
 
 # The build to check is one whose every save stops this long after its fsync (the workflow's slow-save-ms; patched in before
-# the build). The application must answer through it: a click that hides the Document Map is answered in under 250 ms. Then a
+# the build). The application must answer through it: a click that opens a section's menu is answered in under 250 ms. Then a
 # close during a save: the process ends after the save, the file is whole and no temporary file is left beside it.
 function Run-SaveGap {
     $dir = Join-Path $work 'savegap'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $file = Join-Path $dir 'savegap.md'
     $label = 'a save does not hold the window'
-    $hide = 'document.querySelector(".document-map-hide")'
-    $strip = 'document.querySelector(".map-strip")'
+    # A section's actions button opens its menu: the application's own answer, with nothing written to a disk (hiding the Map
+    # remembers the choice in the settings file, which the slowed build holds too).
+    $button = 'document.querySelector(".row-menu-btn")'
+    $opened = 'document.querySelector(".row-menu")'
+    $closed = '!document.querySelector(".row-menu")'
     try {
         Write-Bytes $file ("# Save`n`nbody`n")
         Start-Omriss $Exe $file $Out
@@ -2309,13 +2312,13 @@ function Run-SaveGap {
         Send-Text 'x' 40
         Start-Sleep -Seconds 1
         # No save: how long the answer takes on this machine.
-        $control = Measure-RoundTrip $hide $strip
-        [void](Measure-RoundTrip $strip $hide)
+        $control = Measure-RoundTrip $button $opened
+        [void](Measure-RoundTrip $button $closed)
         Write-Log ('no save: the click is answered in {0} ms' -f $control)
         Start-Sleep -Milliseconds 500
         Send-Chord @('Ctrl', 'S')
         Start-Sleep -Milliseconds 300
-        $during = Measure-RoundTrip $hide $strip
+        $during = Measure-RoundTrip $button $opened
         Write-Log ('during a save: the click is answered in {0} ms' -f $during)
         $gaps = Measure-WindowGaps 1
         Write-Log ('during a save: the window pump and UI Automation, longest gap {0} ms and {1} ms (not gating)' -f $gaps[0], $gaps[1])

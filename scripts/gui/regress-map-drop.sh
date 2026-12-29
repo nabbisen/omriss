@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# RFC-092 sections 5-8, Linux: a section is moved by dragging its row in the Document Map, with the real pointer (xdotool
+# presses, moves and releases the button on the private display). What is read is what a person gets: the bytes of the file
+# after a save, the Writing Area's heading, and the words in the status line.
+#
+#     bash scripts/gui/regress-map-drop.sh
+#
+# **Red on a build that discards the drop** (the Map before RFC-092 PR 2: `build-late-typing.sh --ref REV OUT_DIR` with REV the
+# commit before it): the first case fails, because nothing moves.
+#
+#   1. Drag One below Three: the file is the three sections in the order Two, Three, One, saved as the document was
+#      moved, and the Writing Area is on One (section 6: the session follows the drop).
+#   2. A press and a release on one row, with the pointer moved over another between them, is a click: the section opens
+#      and nothing moves (section 5, D1).
+#   3. Drag a section onto its own child: refused, with the reason in the status line; the file is as it was (section 5).
+#   4. Esc during a drag cancels it: nothing moves, and the status line says so (D3).
+#   5. Let go outside the Map: nothing moves, and the status line says so (D2).
+#   6. A long Map scrolls while the pointer is held near its bottom edge, and does not move anything (D4).
+set -uo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+gui_init
+[ "$OMRISS_GUI_MODE" = private ] || gui_abort "this check needs the private session (its own display and accessibility bus)"
+
+W="$OMRISS_GUI_WORK/map-drop"
+rm -rf "$W"; mkdir -p "$W"
+doc="$W/doc.md"
+holds() { python3 -I -c 'import sys; sys.exit(0 if open(sys.argv[1], "rb").read() == sys.argv[2].encode() else 1)' "$doc" "$1"; }
+xd() { DISPLAY=$OMRISS_GUI_DISPLAY xdotool "$@"; }
+rows() { python3 -I "$GUI_DIR/atspi_rows.py" omriss 'combo box' 'Section actions'; }
+shows() { gui_tree_has "[heading] '$1"; }
+says() { gui_tree_has "$1"; }
+
+# row_box N: "X Y W H" of the Nth row's actions button, which is as tall as its row.
+row_box() { rows | sed -n "${1}p"; }
+# point N ZONE: where the pointer goes to be in that zone of row N: left of the button, in the label's part of the row.
+point() {
+  local n=$1 zone=$2 x y w h
+  read -r x y w h < <(row_box "$n") || gui_abort "no row $n"
+  [ -n "${x:-}" ] || gui_abort "no row $n in the accessibility tree"
+  x=$((x - 40))
+  case $zone in
+    before) y=$((y + 3)) ;;
+    after)  y=$((y + h - 3)) ;;
+    *)      y=$((y + h / 2)) ;;
+  esac
+  echo "$x $y"
+}
+# press N: the button goes down on row N. over N ZONE: the pointer goes there in steps, so that every zone on the way is entered.
+press() { local x y; read -r x y < <(point "$1" into); xd mousemove "$x" "$y"; sleep 0.2; xd mousedown 1; sleep 0.2; PX=$x; PY=$y; }
+over() {
+  local x y i; read -r x y < <(point "$1" "$2")
+  for i in 1 2 3 4 5 6; do xd mousemove $((PX + (x - PX) * i / 6)) $((PY + (y - PY) * i / 6)); sleep 0.05; done
+  PX=$x; PY=$y; sleep 0.3
+}
+let_go() { xd mouseup 1; sleep 0.8; }
+save() { gui_key ctrl+s; sleep 1.5; }
+
+launch() { # TEXT
+  printf '%s' "$1" > "$doc"
+  gui_launch "$doc" >/dev/null
+  gui_wait_until "the document is open" gui_tree_has "[landmark] 'Document Map'"
+  sleep 1
+  gui_wait_until "the rows are there" bash -c "[ \"\$(python3 -I '$GUI_DIR/atspi_rows.py' omriss 'combo box' 'Section actions' | wc -l)\" -ge 2 ]"
+}
+
+THREE=$'# One\n\nfirst\n\n# Two\n\nsecond\n\n# Three\n\nthird\n'
+
+# 1. A drop moves the section, and the session follows it.
+launch "$THREE"
+press 1; over 3 after; let_go
+gui_check "the Writing Area is on the moved section" shows One
+gui_check "the status line says what was moved" says 'Moved “One” after “Three”.'
+save
+gui_check "One is after Three, in the file" holds $'# Two\n\nsecond\n\n# Three\n\nthird\n# One\n\nfirst\n\n'
+printf 'RESULT %-34s %s\n' drop-after pass
+gui_quit
+
+# 2. A click is a click, even with the pointer moved over another row and back.
+launch "$THREE"
+press 2; over 3 before; over 2 into; let_go
+gui_check "the row was opened" shows Two
+save
+gui_check "nothing was moved" holds "$THREE"
+printf 'RESULT %-34s %s\n' click-after-moving pass
+gui_quit
+
+# 3. A section cannot be dropped into its own child, and says why.
+NESTED=$'# A\n\nalpha\n\n## B\n\nbeta\n\n# C\n\ngamma\n'
+launch "$NESTED"
+press 1; over 2 into; let_go
+gui_check "the reason is in the status line" says 'Cannot move a section into its own descendant.'
+save
+gui_check "nothing was moved" holds "$NESTED"
+printf 'RESULT %-34s %s\n' refused-into-own-child pass
+gui_quit
+
+# 4. Esc cancels a drag, wherever the pointer is.
+launch "$THREE"
+press 1; over 3 after
+gui_key Escape; sleep 0.5
+let_go
+gui_check "the status line says the move was cancelled" says 'Move cancelled.'
+save
+gui_check "nothing was moved" holds "$THREE"
+printf 'RESULT %-34s %s\n' esc-cancels pass
+gui_quit
+
+# 5. A release outside the Map cancels it.
+launch "$THREE"
+press 1; over 3 after
+eval "$(xd getwindowgeometry --shell "$GUI_X_WINDOW" | grep -E '^(X|Y|WIDTH|HEIGHT)=')"
+PX0=$PX; PY0=$PY
+for i in 1 2 3 4 5 6; do xd mousemove $((PX0 + (X + WIDTH * 3 / 4 - PX0) * i / 6)) $((PY0 + (Y + HEIGHT / 2 - PY0) * i / 6)); sleep 0.05; done
+sleep 0.3
+let_go
+gui_check "the status line says the move was cancelled" says 'Move cancelled.'
+save
+gui_check "nothing was moved" holds "$THREE"
+printf 'RESULT %-34s %s\n' release-outside-cancels pass
+gui_quit
+
+# 6. A long Map scrolls while the pointer is held near its bottom edge.
+LONG=""
+for n in $(seq 1 60); do printf -v part '# Section %02d\n\ntext %02d\n\n' "$n" "$n"; LONG+=$part; done
+launch "$LONG"
+read -r x1 y1 w1 h1 < <(row_box 1)
+press 1
+# The tree's bottom edge: the last row that is on the screen; the pointer goes just above the window's bottom edge of the Map.
+eval "$(xd getwindowgeometry --shell "$GUI_X_WINDOW" | grep -E '^(X|Y|WIDTH|HEIGHT)=')"
+map_bottom=$(python3 -I "$GUI_DIR/atspi_rows.py" omriss 'button' 'Show plain file text' | awk 'NR==1 {print $2}')
+[ -n "$map_bottom" ] || gui_abort "no Show plain file text button to find the Map's bottom by"
+for i in 1 2 3 4 5 6; do xd mousemove "$PX" $((PY + (map_bottom - 8 - PY) * i / 6)); sleep 0.05; done
+sleep 2
+read -r x2 y2 w2 h2 < <(row_box 1)
+# Let go outside the Map, so that nothing is dropped on whichever row the pointer is over.
+xd mousemove $((X + WIDTH * 3 / 4)) $((Y + HEIGHT / 2)); sleep 0.3
+let_go
+gui_log "the first row was at y=$y1, and at y=$y2 after 2 s held near the bottom edge"
+gui_check "the Map scrolled while the pointer was near its bottom edge" test "$y2" -lt "$((y1 - 100))"
+save
+gui_check "nothing was moved" holds "$LONG"
+printf 'RESULT %-34s %s\n' autoscroll pass
+gui_quit
+echo "regress-map-drop: done"
