@@ -555,7 +555,8 @@ gui__xkey() {
     batch=()
     if ! gui__chord_check "$k" 2; then
       gui__chord_note miss "$k"
-      gui_abort "$GUI_CHORD_SAYS (RFC-090 §23: a key that did nothing fails the test at that key; \`gui_key_retry\` is for a scenario that is about something else)"
+      gui_abort "$GUI_CHORD_SAYS (RFC-090 §23: a key that did nothing fails the test at that key; \`gui_key_retry\` is for a scenario that is about something else)
+$(gui__chord_evidence)"
     fi
     gui__chord_note ok "$k"
     gui_log "ok: $k: $GUI_CHORD_SAYS"
@@ -585,6 +586,39 @@ gui__chord_summary() {
 
 # The keys that are engine chords: Ctrl+A, Ctrl+End, Ctrl+Home, with nothing else held (atspi_chord.py has the rule).
 gui__is_chord() { python3 -I "$GUI_DIR/atspi_chord.py" --is-chord "$1"; }
+
+# gui__chord_evidence — what to know about a chord that did nothing (RFC-090 §24.2): the page's last 20 `LATELOG` lines (a build
+# from build-late-typing.sh has them), the modifiers the X server holds (base, latched, locked), and the window that has the
+# focus, by the X server and by the compositor. Printed as the body of the failure message; each part says when it cannot be read.
+gui__chord_evidence() {
+  local log="$OMRISS_GUI_WORK/omriss.log" lines xf xn
+  lines=$(grep -a '^LATELOG ' "$log" 2>/dev/null | tail -n 20)
+  if [ -n "$lines" ]; then
+    printf 'the page'"'"'s last 20 LATELOG lines:\n'; sed 's/^/    /' <<<"$lines"
+  else
+    printf 'the page'"'"'s LATELOG lines: none (this build does not log, or the log is not at %s)\n' "$log"
+  fi
+  printf '%s\n' "$(DISPLAY=$OMRISS_GUI_DISPLAY python3 -I "$GUI_DIR/xmods.py" state 2>&1 | tail -n 1)"
+  xf=$(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowfocus 2>/dev/null) || xf=""
+  if [ -n "$xf" ]; then
+    xn=$(DISPLAY=$OMRISS_GUI_DISPLAY xdotool getwindowname "$xf" 2>/dev/null) || xn=""
+    printf 'focus, X server: window %s "%s" (omriss window: %s)\n' "$xf" "$xn" "${GUI_X_WINDOW:-unknown}"
+  else
+    printf 'focus, X server: no window has it\n'
+  fi
+  if command -v niri >/dev/null 2>&1 && [ -n "${NIRI_SOCKET:-${OMRISS_GUI_OWNER_NIRI_SOCKET:-}}" ]; then
+    printf 'focus, compositor: %s\n' "$(NIRI_SOCKET="${NIRI_SOCKET:-$OMRISS_GUI_OWNER_NIRI_SOCKET}" niri msg --json windows 2>/dev/null | python3 -I -c '
+import json, sys
+try:
+    ws = json.load(sys.stdin)
+except Exception:
+    print("not readable"); raise SystemExit
+f = [w for w in ws if w.get("is_focused")]
+print("window %s (%s) \"%s\"" % (f[0].get("id"), f[0].get("app_id"), f[0].get("title")) if f else "no window has it")' 2>/dev/null)"
+  else
+    printf 'focus, compositor: not asked (no niri, or no compositor socket in this session)\n'
+  fi
+}
 
 # gui__chord_check KEY SECONDS — read what KEY did to the field that has the keyboard; wait up to SECONDS for it. Sets
 # GUI_CHORD_SAYS to the answer (the effect, or why there was none). Nonzero when it had none.
@@ -658,7 +692,8 @@ gui_key_retry() {
     gui__chord_note miss "$key"
     gui_log "$key did nothing (press $i of $tries): $GUI_CHORD_SAYS"
   done
-  gui_abort "$GUI_CHORD_SAYS, in $tries presses"
+  gui_abort "$GUI_CHORD_SAYS, in $tries presses
+$(gui__chord_evidence)"
 }
 
 # The tree was read, it is this application's (its toolbar is in it), and no dialog is open. By role, not by a

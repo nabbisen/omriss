@@ -9,6 +9,8 @@ the modifiers around a chord and unlocks them after.
                              Shift or AltGr the key's own symbol needs on this keyboard ("A" -> 1)
     xmods.py lock MASK       lock those modifiers
     xmods.py unlock MASK     release them
+    xmods.py state           print the server's modifier state: effective, base, latched and locked masks, and the group
+                             (what a failed chord's evidence says, RFC-090 section 24.2)
 
 Needs DISPLAY. Standard library only (libX11 through ctypes).
 """
@@ -92,7 +94,37 @@ def lock(mask: int, on: bool) -> None:
     x11.XCloseDisplay(display)
 
 
+class _XkbState(ctypes.Structure):
+    _fields_ = [("group", ctypes.c_ubyte), ("locked_group", ctypes.c_ubyte), ("base_group", ctypes.c_ushort),
+                ("latched_group", ctypes.c_ushort), ("mods", ctypes.c_ubyte), ("base_mods", ctypes.c_ubyte),
+                ("latched_mods", ctypes.c_ubyte), ("locked_mods", ctypes.c_ubyte), ("compat_state", ctypes.c_ubyte),
+                ("grab_mods", ctypes.c_ubyte), ("compat_grab_mods", ctypes.c_ubyte), ("lookup_mods", ctypes.c_ubyte),
+                ("compat_lookup_mods", ctypes.c_ubyte), ("ptr_buttons", ctypes.c_ushort)]
+
+
+def state() -> str:
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XkbGetState.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.POINTER(_XkbState)]
+    x11.XkbGetState.restype = ctypes.c_int
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    display = x11.XOpenDisplay(None)
+    if not display:
+        return "XKB state: the display cannot be opened"
+    s = _XkbState()
+    ok = x11.XkbGetState(display, XKB_USE_CORE_KBD, ctypes.byref(s))
+    x11.XCloseDisplay(display)
+    if ok != 0:
+        return "XKB state: the server did not answer"
+    return (f"XKB modifiers: effective={s.mods:#04x} base={s.base_mods:#04x} latched={s.latched_mods:#04x} "
+            f"locked={s.locked_mods:#04x} group={s.group}")
+
+
 def main(argv: list) -> int:
+    if len(argv) == 2 and argv[1] == "state":
+        print(state())
+        return 0
     if len(argv) != 3 or argv[1] not in ("mask", "lock", "unlock"):
         print(__doc__, file=sys.stderr)
         return 2

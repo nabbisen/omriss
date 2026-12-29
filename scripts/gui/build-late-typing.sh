@@ -27,6 +27,8 @@
 #   --drop-ctrl-end  (with either) the page takes the first Ctrl+End it sees and does nothing with it, as the engine now
 #                 and then does (RFC-090 §22: the key arrived with Control held and the caret did not move). A scenario
 #                 must press it again, until the caret is at the end.
+#   --drop-every-ctrl-end  (instead of it) the page takes **every** Ctrl+End and does nothing with it: `gui_key_retry` gives
+#                 up after its presses, and `gui_key` at its first, and the failure shows its evidence (RFC-090 §24.2)
 #
 # Both builds **log, in the page, with times** (RFC-090 §22): every keydown (with its Control, Shift and Alt, and the field's
 # selection when the page sees it, and again after the application's handlers: was it taken), every `selectionchange`, and
@@ -50,13 +52,14 @@ while [ $# -gt 0 ]; do
     --delay) delay=${2:?milliseconds}; shift 2 ;;
     --slow-save) slow=${2:?milliseconds}; shift 2 ;;
     --drop-ctrl-end) drop=1; shift ;;
+    --drop-every-ctrl-end) drop=2; shift ;;
     --ticker) ticker=1; shift ;;
     --ref) ref=${2:?a git revision}; shift 2 ;;
     --no-close-wait) nowait=1; shift ;;
     *) break ;;
   esac
 done
-out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--ticker] [--ref REV] [--no-close-wait] [--drop-ctrl-end] OUT_DIR}
+out=${1:?usage: build-late-typing.sh [--delay MS] [--slow-save MS] [--ticker] [--ref REV] [--no-close-wait] [--drop-ctrl-end | --drop-every-ctrl-end] OUT_DIR}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -77,7 +80,8 @@ def edit(path, old, new):
 
 delay = int(os.environ["DELAY"])
 slow = int(os.environ["SLOW"])
-drop = os.environ["DROP"] == "1"
+drop = os.environ["DROP"] in ("1", "2")
+every = os.environ["DROP"] == "2"
 ticker = os.environ["TICKER"] == "1"
 
 if os.environ["NOWAIT"] == "1":
@@ -180,12 +184,12 @@ dropper = """<script>
   addEventListener('keydown', function (e) {
     // (A real key, not an injected one: it is written with `code`, which the binding-table test does not read.)
     if (dropped || e.code !== 'End' || !e.ctrlKey) return;
-    dropped = true;
+    dropped = %s;
     e.preventDefault();
-    window.__lateLog && window.__lateLog('Ctrl+End taken by the page, once');
+    window.__lateLog && window.__lateLog('Ctrl+End taken by the page, %s');
   }, true);
 })();
-</script>""" if drop else ""
+</script>""" % (("false", "every time") if every else ("true", "once")) if drop else ""
 tick = """<script>
 (function () {
   const square = document.createElement('div');

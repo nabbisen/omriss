@@ -24,6 +24,12 @@ scan() { # DIR — prints "file:line: text" for each offending line
   done
 }
 
+# RFC-090 §24.2: both ways a chord's miss ends a run (gui_key at once, gui_key_retry after its presses) put the evidence in the
+# failure message: the call `$(gui__chord_evidence)` inside a gui_abort, twice in lib.sh.
+evidence_wired() { # FILE
+  [ "$(awk '/^\$\(gui__chord_evidence\)"$/ { n++ } END { print n + 0 }' "$1")" -ge 2 ]
+}
+
 if [ "${1:-}" = --self-test ]; then
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
   printf '%s\n' 'gui_key ctrl+s' 'gui_key_retry 3 ctrl+End' 'gui_key Escape # ctrl+End in a comment' > "$t/good.sh"
@@ -32,10 +38,14 @@ if [ "${1:-}" = --self-test ]; then
     printf '%s\n' "$bad" > "$t/bad.sh"
     [ -n "$(scan "$t")" ] || { echo "self-test: not refused: $bad"; exit 1; }
   done
-  echo "check-chord-policy: self-test passed (the rule is held, and 4 forms of breaking it are each refused)"
+  evidence_wired "$dir/lib.sh" || { echo "self-test: lib.sh itself is refused"; exit 1; }
+  grep -v '^\$(gui__chord_evidence)"$' "$dir/lib.sh" > "$t/lib.sh"
+  ! evidence_wired "$t/lib.sh" || { echo "self-test: a lib.sh without the evidence was not refused"; exit 1; }
+  echo "check-chord-policy: self-test passed (the rule is held, and 4 forms of breaking it are each refused; a lib.sh without the chord's evidence is too)"
   exit 0
 fi
 
+evidence_wired "$dir/lib.sh" || { echo "check-chord-policy: lib.sh does not put gui__chord_evidence in both chord failures (RFC-090 §24.2)" >&2; exit 1; }
 found=$(scan "$dir")
 if [ -n "$found" ]; then
   echo "check-chord-policy: a chord is sent with gui_key in a script whose subject is not the chord (RFC-090 §24); use gui_key_retry 3:" >&2

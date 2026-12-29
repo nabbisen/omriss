@@ -183,6 +183,9 @@ XML
   fi
 
   # From here on this shell, and everything it starts, is in the private session.
+  # The owner's compositor socket is kept under a name nothing else reads, to ask which window has the focus when a chord
+  # fails (RFC-090 section 24.2); the session's programs do not get it.
+  export OMRISS_GUI_OWNER_NIRI_SOCKET="${NIRI_SOCKET:-}"
   unset WAYLAND_DISPLAY NIRI_SOCKET XMODIFIERS QT_IM_MODULE
   export DISPLAY="$OMRISS_GUI_DISPLAY" XDG_RUNTIME_DIR="$GUI_RT" XDG_CURRENT_DESKTOP=private
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$GUI_RT/bus"
