@@ -8,7 +8,29 @@ use dioxus::prelude::*;
 use omriss_ui::EditorSession;
 
 use crate::draft_sync;
-use omriss_ui::i18n::{Locale, t};
+use crate::sentence::SentenceText;
+use omriss_ui::i18n::{Locale, Piece, pieces_text, t};
+
+/// The pieces of the sentence the status line holds now, when it holds one with the user's own text in it (RFC-079 §9
+/// item 2, RFC-092 §12 item 4): a title that was dragged is its own element with `lang=""`, so that a screen reader does
+/// not speak it in the interface's language. The line itself is one string (a key, or a sentence made of one); the
+/// pieces are kept beside it with the sentence they make, and are used only while the line still says exactly that: a
+/// later message of any kind, from anywhere, makes them stale without anyone having to clear them.
+static SAID_WITH_THEIRS: GlobalSignal<Vec<Piece>> = Signal::global(Vec::new);
+
+/// Says a sentence that holds the user's own text on the status line: the line becomes the sentence as it reads, and
+/// the page draws the user's part as an element of its own.
+pub fn say_pieces(mut status: Signal<String>, pieces: Vec<Piece>) {
+    let text = pieces_text(&pieces);
+    *SAID_WITH_THEIRS.write() = pieces;
+    status.set(text);
+}
+
+/// The pieces of the status line's message, if it is the sentence that was said with them.
+fn pieces_of(message: &str) -> Option<Vec<Piece>> {
+    let said = SAID_WITH_THEIRS.read();
+    (!said.is_empty() && pieces_text(&said) == message).then(|| said.clone())
+}
 
 /// A save the disk did not confirm is not an error, and it needs the reader (RFC-080 §5.4.8, RFC-068 §9): it stays
 /// until it is dismissed.
@@ -95,6 +117,18 @@ pub fn StatusBar(
     } else {
         t(lang, key.as_str()).to_string()
     };
+    // A sentence with the user's own text in it keeps that text apart (it has no key, so `t` gave it back as it is).
+    let routine_pieces = if routine_msg.is_empty() {
+        None
+    } else {
+        pieces_of(&routine_msg)
+    };
+    // The line's words as one text, unless the page draws them as pieces (the same words, once).
+    let plain_msg = if routine_pieces.is_some() {
+        String::new()
+    } else {
+        routine_msg
+    };
     let waiting_msg = waiting_key
         .as_deref()
         .map(|k| t(lang, k).to_string())
@@ -170,7 +204,12 @@ pub fn StatusBar(
             }
             // The routine messages have their own line (a region of its own), so that a refused key is announced
             // and the message that waits is neither replaced nor announced again.
-            span { class: "status-routine", "aria-live": "polite", "aria-atomic": "true", {routine_msg} }
+            span { class: "status-routine", "aria-live": "polite", "aria-atomic": "true",
+                "{plain_msg}"
+                if let Some(pieces) = routine_pieces {
+                    SentenceText { pieces }
+                }
+            }
             if raw {
                 span { class: "raw-badge", {t(lang, "raw.title")} }
             }

@@ -22,11 +22,12 @@ use dioxus::prelude::*;
 use omriss_core::{
     DocumentFormat, DocumentRevision, DropEffect, DropOutcome, DropPosition, StructuralEditError,
 };
-use omriss_ui::i18n::{Arg, Locale, Piece, pieces_text, t, t_args, t_pieces};
+use omriss_ui::i18n::{Arg, Locale, Piece, t, t_pieces};
 use omriss_ui::{DocumentMapNode, EditorSession, node_id_from_raw, structural_refusal_key};
 
 use crate::draft_sync::{Before, STALE_SECTION, commit_and_find_both};
 use crate::sentence::SentenceText;
+use crate::status_bar::say_pieces;
 
 use super::draft::sync_draft;
 use super::node_tree::find_node;
@@ -300,11 +301,14 @@ pub(super) fn release(
             zone,
         }),
         Verdict::NoChange => {
-            status.set(t_args(
-                lang,
-                "status.drop_no_change",
-                &[("title", &d.source_title)],
-            ));
+            say_pieces(
+                status,
+                t_pieces(
+                    lang,
+                    "status.drop_no_change",
+                    &[("title", Arg::Theirs(&d.source_title))],
+                ),
+            );
             None
         }
         Verdict::Refused(key) => {
@@ -347,14 +351,17 @@ pub(super) fn perform(
                 let _ = session.write().focus(now);
             }
             // Before the field is shown: what `sync` says of late keys is more to the point than this, and wins.
-            status.set(t_args(
-                lang,
-                request.zone.moved_key(),
-                &[
-                    ("title", &request.source_title),
-                    ("target", &request.target_title),
-                ],
-            ));
+            say_pieces(
+                status,
+                t_pieces(
+                    lang,
+                    request.zone.moved_key(),
+                    &[
+                        ("title", Arg::Theirs(&request.source_title)),
+                        ("target", Arg::Theirs(&request.target_title)),
+                    ],
+                ),
+            );
             sync_draft(&session, &mut draft, status, editing);
             if let Some(now) = now {
                 let times = moved.peek().map_or(0, |m| m.times) + 1;
@@ -362,11 +369,14 @@ pub(super) fn perform(
             }
         }
         Ok(DropOutcome::NoChange) => {
-            status.set(t_args(
-                lang,
-                "status.drop_no_change",
-                &[("title", &request.source_title)],
-            ));
+            say_pieces(
+                status,
+                t_pieces(
+                    lang,
+                    "status.drop_no_change",
+                    &[("title", Arg::Theirs(&request.source_title))],
+                ),
+            );
         }
         Err(error) => status.set(structural_refusal_key(&error).into()),
     }
@@ -404,14 +414,12 @@ fn caption(lang: Locale, drag: Option<&Drag>) -> Vec<Piece> {
 pub(super) fn DropCaption(drag: Signal<Option<Drag>>, locale: Signal<Locale>) -> Element {
     let lang = *locale.read();
     let pieces = caption(lang, drag.read().as_ref());
-    let said = pieces_text(&pieces);
     rsx! {
         div {
             class: "map-drop-caption",
             role: "status",
             "aria-live": "polite",
             "aria-atomic": "true",
-            title: "{said}",
             SentenceText { pieces }
         }
     }

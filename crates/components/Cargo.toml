@@ -29,3 +29,4 @@ serde               = { workspace = true }
 [dev-dependencies]
 omriss-source-text  = { workspace = true }
 serde_json          = { workspace = true }
+dioxus-ssr          = "=0.7.9"

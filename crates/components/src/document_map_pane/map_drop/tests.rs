@@ -14,8 +14,9 @@ use omriss_ui::{EditorSession, FileTextProfile, ViewMode};
 
 use super::super::DocumentMapPane;
 use super::super::row_menu::Moved;
+use crate::StatusBar;
 use crate::test_keys::{click, mouse, settle};
-use crate::test_texts::{Rendered, elements_in};
+use crate::test_texts::elements_in;
 
 thread_local! {
     static CASE: Cell<(&'static str, DocumentFormat)> = const { Cell::new(("", DocumentFormat::Markdown)) };
@@ -65,17 +66,19 @@ fn page() -> Element {
             status,
         }))
     });
+    let locale = use_signal(|| Locale::En);
     rsx! {
         DocumentMapPane {
             visible: true,
             on_toggle: move |()| {},
             focus_claim: use_signal(|| false),
             session,
-            locale: use_signal(|| Locale::En),
+            locale,
             draft,
             status,
             request: use_signal(|| None),
         }
+        StatusBar { session, locale, status, draft, on_save_as: move |()| {} }
     }
 }
 
@@ -146,14 +149,98 @@ fn zones_on_screen(dom: &VirtualDom) -> usize {
         .count()
 }
 
-/// What the caption (the live region of the drag) says now: its `title` holds the sentence as a whole (its element
-/// of the user's own text is a component of its own, which the test's reading does not enter).
+/// The page as markup: what the engine is given, with the user's text as the elements it is in.
+fn markup(dom: &VirtualDom) -> String {
+    dioxus_ssr::render(dom)
+}
+
+/// The element of `tag` whose class is `class`, as markup: its opening tag, and what is inside it.
+fn element(html: &str, tag: &str, class: &str) -> (String, String) {
+    let at = html
+        .find(&format!("class=\"{class}\""))
+        .unwrap_or_else(|| panic!("no .{class} in {html}"));
+    let start = html[..at].rfind(&format!("<{tag}")).expect("its opening");
+    let open_end = start + html[start..].find('>').expect("its tag ends") + 1;
+    let (open, close) = (format!("<{tag}"), format!("</{tag}>"));
+    let mut depth = 1;
+    let mut i = open_end;
+    while depth > 0 {
+        let next_open = html[i..].find(&open).map(|n| i + n);
+        let next_close = html[i..].find(&close).map(|n| i + n).expect("it closes");
+        match next_open {
+            Some(o) if o < next_close => {
+                depth += 1;
+                i = o + open.len();
+            }
+            _ => {
+                depth -= 1;
+                if depth == 0 {
+                    return (
+                        html[start..open_end].to_string(),
+                        html[open_end..next_close].to_string(),
+                    );
+                }
+                i = next_close + close.len();
+            }
+        }
+    }
+    unreachable!()
+}
+
+/// The text of some markup, as it reads.
+fn read(inner: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for c in inner.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#x27;", "'")
+        .replace("&#39;", "'")
+        .replace("&#38;", "&")
+        .replace("&#60;", "<")
+        .replace("&#62;", ">")
+}
+
+/// The user's own text in some markup: what is in an element of its own with `lang=""`, in order.
+fn theirs(inner: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = inner;
+    let open = "<span class=\"users-text\" lang=\"\">";
+    while let Some(at) = rest.find(open) {
+        let after = &rest[at + open.len()..];
+        let end = after.find("</span>").expect("it closes");
+        out.push(read(&after[..end]));
+        rest = &after[end..];
+    }
+    out
+}
+
+/// The words around the user's text: the markup with its elements taken out.
+fn around(inner: &str) -> String {
+    let mut out = String::new();
+    let mut rest = inner;
+    let open = "<span class=\"users-text\" lang=\"\">";
+    while let Some(at) = rest.find(open) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        rest = &after[after.find("</span>").expect("it closes") + "</span>".len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// What the caption (the live region of the drag) says now, as it reads.
 fn caption(dom: &VirtualDom) -> String {
-    elements_in(dom)
-        .into_iter()
-        .find(|e| e.attr("class") == Some("map-drop-caption"))
-        .and_then(|e: Rendered| e.attr("title").map(str::to_string))
-        .expect("the caption is always there")
+    read(&element(&markup(dom), "div", "map-drop-caption").1)
 }
 
 fn tree_class(dom: &VirtualDom) -> String {
@@ -538,4 +625,87 @@ fn the_move_is_recorded_for_the_focus_return_only_when_it_was_made() {
         .any(|e| e.attr("data-focus-take").is_some());
     assert!(!taken);
     let _ = std::mem::size_of::<Moved>();
+}
+
+// ── the user's titles keep their own language in the drop's words (RFC-092 §12 item 4, RFC-079 §9) ──────────────────
+
+/// The caption, and the live region it is: each title is an element of its own with `lang=""`; the words around them are
+/// the interface's, in no element that says otherwise.
+#[test]
+fn the_captions_titles_are_their_own_language_and_its_words_are_not() {
+    let mut dom = mounted("# A\n\n## B\n\n# C\n");
+    press(&mut dom, "A");
+    enter(&mut dom, "C", "after");
+    let (open, inner) = element(&markup(&dom), "div", "map-drop-caption");
+    assert_eq!(theirs(&inner), vec!["A", "C"], "{inner}");
+    assert!(
+        !open.contains("lang="),
+        "the live region itself has no language of its own: {open}"
+    );
+    assert!(open.contains("aria-live=\"polite\""), "{open}");
+    let words = around(&inner);
+    assert_eq!(
+        words, "Drop here to move \u{201c}\u{201d} after \u{201c}\u{201d}.",
+        "{inner}"
+    );
+    assert!(!words.contains("lang="), "{words}");
+    // A refusal: the dragged title is theirs; the reason is the interface's words.
+    enter(&mut dom, "B", "into");
+    let (_, inner) = element(&markup(&dom), "div", "map-drop-caption");
+    assert_eq!(theirs(&inner), vec!["A"], "{inner}");
+    assert!(!around(&inner).contains("lang="), "{inner}");
+    // And where nothing would change.
+    enter(&mut dom, "C", "before");
+    let (_, inner) = element(&markup(&dom), "div", "map-drop-caption");
+    assert!(read(&inner).contains("already there"), "{inner}");
+    assert!(!inner.is_empty());
+}
+
+/// The status line after a drop: the same, and a message that came after it is the line's, whole.
+#[test]
+fn the_status_lines_titles_are_their_own_language_and_its_words_are_not() {
+    let mut dom = mounted(THREE);
+    press(&mut dom, "One");
+    enter(&mut dom, "Three", "before");
+    release(&mut dom, "Three", "before");
+    let (open, inner) = element(&markup(&dom), "span", "status-routine");
+    assert_eq!(theirs(&inner), vec!["One", "Three"], "{inner}");
+    assert!(!open.contains("lang="), "{open}");
+    assert_eq!(
+        around(&inner),
+        "Moved \u{201c}\u{201d} before \u{201c}\u{201d}.",
+        "{inner}"
+    );
+    assert_eq!(read(&inner), status());
+    // The line says something else, as any writer may: the pieces are not used for it.
+    let mut status = signals().status;
+    dom.in_scope(ScopeId::ROOT, || status.set("status.ready".into()));
+    settle(&mut dom);
+    let (_, inner) = element(&markup(&dom), "span", "status-routine");
+    assert!(theirs(&inner).is_empty(), "{inner}");
+    assert_eq!(read(&inner), "Ready");
+}
+
+/// A title that is not plain (markup characters, a brace, a name that looks like a placeholder) is the user's text,
+/// whole, in its element, and the words around it are unchanged.
+#[test]
+fn a_title_with_markup_or_braces_in_it_is_theirs_whole() {
+    let mut dom = mounted("# Fish & chips < {target}\n\nx\n\n# Two\n\ny\n");
+    press(&mut dom, "Fish & chips < {target}");
+    enter(&mut dom, "Two", "after");
+    release(&mut dom, "Two", "after");
+    let (_, inner) = element(&markup(&dom), "span", "status-routine");
+    assert_eq!(
+        theirs(&inner),
+        vec!["Fish & chips < {target}", "Two"],
+        "{inner}"
+    );
+    assert_eq!(
+        around(&inner),
+        "Moved \u{201c}\u{201d} after \u{201c}\u{201d}."
+    );
+    assert!(
+        !inner.contains("<b>"),
+        "the markup of a title is not the page's: {inner}"
+    );
 }

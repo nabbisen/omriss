@@ -131,7 +131,7 @@ pub use settings_dialog::{
     Disclosure, LanguageChoice, SettingsDialog, SettingsDone, SettingsEvent, SettingsView,
 };
 pub use split_dialog::{SectionTitleAction, SectionTitleChoice, SectionTitleDialog};
-pub use status_bar::StatusBar;
+pub use status_bar::{StatusBar, say_pieces};
 pub use structure_request::{
     StructureDialog, StructureRequest, dialog_for, use_structure_requests,
 };

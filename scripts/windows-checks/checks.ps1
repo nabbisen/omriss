@@ -13,7 +13,8 @@
 #             start of a section, converted with Space, Ctrl+S, and more typing. (Step 2.)
 #   language  Check H and step 22: with Japanese the display language, omriss starts in Japanese.
 #   pagelang  RFC-079 section 3.1: <html> carries lang and dir, in each language and after a switch; section 8.1: the
-#             user's own text carries lang="" (unknown).
+#             user's own text carries lang="" (unknown), and so do the titles in the words of a Document Map drop
+#             (RFC-092 section 12 item 4), where the words around them do not.
 #   settingsdialog  RFC-083 section 15 (0.19.0 item 9): the Settings dialog, opened by its button and by Quick
 #             Actions; the language, line wrapping and recent files changed in it, saved, and kept after a restart.
 #   textsize  RFC-080 section 11.1.2, 11.2: the text size chosen in Settings: the root and a button grow together,
@@ -346,6 +347,38 @@ function Test-UserTextLanguage([string]$Tag) {
     Stop-Omriss
 }
 
+# RFC-092 section 12 item 4 and RFC-079 section 9: the drop's words keep the user's titles in their own language. A section
+# is dragged in the Document Map with the real mouse, and the status line is read from the real WebView2 page: each title is
+# an element of its own with lang="", and the words around them are in the status line's own element, which has no lang of
+# its own and sits under the page's (the interface's).
+function Test-DropLanguage([string]$Tag) {
+    $label = ('lang is empty on the titles in the drop''s words, interface in ' + $Tag)
+    $file = Join-Path $work ('droplang-' + $Tag + '.md')
+    Write-Bytes $file ("# One`nx`n`n# Two`ny`n`n# Three`nz`n")
+    Start-Omriss $Exe $file $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$Tag`"`n"))
+    if (-not (Wait-Js 'document.querySelectorAll(".dx-swdir-row").length >= 3' 60)) { throw 'the Document Map has no rows' }
+    Start-Sleep -Seconds 1
+    Invoke-MapDrag 1 3 'after' 'release'
+    $seen = [string](Invoke-Cdp '(function(){var r=document.querySelector(".status-routine");if(!r){return JSON.stringify({missing:true});}var c=r.closest("[lang]");return JSON.stringify({own:r.getAttribute("lang"),under:c?c.tagName+"="+c.getAttribute("lang"):"none",theirs:Array.from(r.querySelectorAll(".users-text")).map(function(e){return {lang:e.getAttribute("lang"),text:e.textContent};}),all:r.textContent});})()')
+    Save-Shot $Out ('droplang-' + $Tag)
+    $got = $seen | ConvertFrom-Json
+    $names = @()
+    $langs = @()
+    foreach ($e in $got.theirs) { $names += $e.text; $langs += ('[' + $e.lang + ']') }
+    $bad = @()
+    if ($null -ne $got.PSObject.Properties['missing']) { $bad += 'no status line' }
+    else {
+        if ($names.Count -ne 2) { $bad += ('the titles are not two elements of their own: ' + $seen) }
+        elseif ($names[0] -cne 'One' -or $names[1] -cne 'Three') { $bad += ('the elements hold ' + ($names -join ',') + ', not One and Three') }
+        if (@($langs | Where-Object { $_ -ne '[]' }).Count -gt 0) { $bad += ('a title is not lang="": ' + ($langs -join ' ')) }
+        if ($null -ne $got.own) { $bad += ('the status line has a lang of its own: ' + $got.own) }
+        if ($got.under -cne ('HTML=' + $Tag)) { $bad += ('the words sit under ' + $got.under + ', not under the page''s ' + $Tag) }
+    }
+    if ($bad.Count -eq 0) { Add-Result $label 'pass' ('the status line is "' + $got.all + '": two titles with lang="", the words under ' + $got.under) }
+    else { Add-Result $label 'FAIL' ($bad -join ' ; ') }
+    Stop-Omriss
+}
+
 function Run-PageLang {
     try {
         foreach ($tag in 'en', 'ja') {
@@ -363,6 +396,7 @@ function Run-PageLang {
         Test-PageLanguage 'en' 'switched back to en'
         Stop-Omriss
         foreach ($tag in 'en', 'ja') { Test-UserTextLanguage $tag }
+        foreach ($tag in 'en', 'ja') { Test-DropLanguage $tag }
     }
     catch { Add-Result 'lang and dir on the page' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
