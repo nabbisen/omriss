@@ -24,9 +24,11 @@
 #   layouts   RFC-081 sections 8 and 12.4: Z undoes and Y redoes on four layouts, and the keys the study decided
 #             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
 #   savegap   RFC-093 section 4.7: a save does not hold the window. NOT in the default items: run it on a build whose
-#             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The window is
-#             sent WM_NULL and asked its name through UI Automation through a save; the longest gap must be under 250 ms. Then
-#             a close during a save: the process ends, the file is whole, and no temporary file is left beside it.
+#             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The
+#             application is asked, with a real click, for something only it can do (hide the Document Map) through a save:
+#             the answer must come in under 250 ms. (The window's own message pump and UI Automation are logged too: on
+#             Windows they answered in 32 ms through a save that held the application, so they cannot gate.) Then a close
+#             during a save: the process ends after the save, the file is whole, and no temporary file is left beside it.
 #   keystudy  RFC-081 section 11.3: what the page is told of each candidate and existing key, in five layouts,
 #             with Sticky Keys on, and with the Japanese input method idle and composing. Recorded, never judged.
 #             Not in the default items (12 minutes): the workflow runs it when started with `key-study`.
@@ -2266,14 +2268,37 @@ function Measure-WindowGaps([int]$Seconds) {
     return @([int]$worstPing, [int]$worstUia)
 }
 
+# How long the application takes to answer one click that only it can answer: `$Press` (a JS expression for the element) is
+# pressed with the mouse (SendInput), and the page is read until `$Becomes` is true. The page is a process of its own and
+# goes on drawing while the application's thread is held, and the window's message pump goes on answering (32 ms through a
+# save that held the application); what a person waits for is the application's answer.
+function Measure-RoundTrip([string]$Press, [string]$Becomes) {
+    $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
+    if (-not $host_) { throw 'no WebView2 window to click into' }
+    $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
+    $r = Get-JsRect $Press
+    if (-not $r -or $r.w -le 0) { throw ('nothing to press: ' + $Press) }
+    $px = [int]($rc[0] + $r.cx * $r.dpr)
+    $py = [int]($rc[1] + $r.cy * $r.dpr)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    [Win]::Click($px, $py)
+    while ($clock.Elapsed.TotalSeconds -lt 20) {
+        try { if ((Invoke-Cdp ('!!(' + $Becomes + ')')) -eq $true) { return [int]$clock.Elapsed.TotalMilliseconds } } catch { }
+        Start-Sleep -Milliseconds 5
+    }
+    return 20000
+}
+
 # The build to check is one whose every save stops this long after its fsync (the workflow's slow-save-ms; patched in before
-# the build). The window must answer through it: the longest gap is under 250 ms. Then a close during a save: the process
-# ends after the save, the file is whole and no temporary file is left beside it.
+# the build). The application must answer through it: a click that hides the Document Map is answered in under 250 ms. Then a
+# close during a save: the process ends after the save, the file is whole and no temporary file is left beside it.
 function Run-SaveGap {
     $dir = Join-Path $work 'savegap'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $file = Join-Path $dir 'savegap.md'
     $label = 'a save does not hold the window'
+    $hide = 'document.querySelector(".document-map-hide")'
+    $strip = 'document.querySelector(".map-strip")'
     try {
         Write-Bytes $file ("# Save`n`nbody`n")
         Start-Omriss $Exe $file $Out
@@ -2283,20 +2308,25 @@ function Run-SaveGap {
         Start-Sleep -Milliseconds 300
         Send-Text 'x' 40
         Start-Sleep -Seconds 1
-        $control = Measure-WindowGaps 3
-        Write-Log ('no save: longest gap, ping {0} ms, UI Automation {1} ms' -f $control[0], $control[1])
+        # No save: how long the answer takes on this machine.
+        $control = Measure-RoundTrip $hide $strip
+        [void](Measure-RoundTrip $strip $hide)
+        Write-Log ('no save: the click is answered in {0} ms' -f $control)
+        Start-Sleep -Milliseconds 500
         Send-Chord @('Ctrl', 'S')
-        $during = Measure-WindowGaps 6
-        Write-Log ('during a save: longest gap, ping {0} ms, UI Automation {1} ms' -f $during[0], $during[1])
+        Start-Sleep -Milliseconds 300
+        $during = Measure-RoundTrip $hide $strip
+        Write-Log ('during a save: the click is answered in {0} ms' -f $during)
+        $gaps = Measure-WindowGaps 1
+        Write-Log ('during a save: the window pump and UI Automation, longest gap {0} ms and {1} ms (not gating)' -f $gaps[0], $gaps[1])
         $text = Wait-File $file { param($t) $t.Contains('x') } 30
         Save-Shot $Out 'savegap'
         if ($null -eq $text) { Add-Result $label 'FAIL' 'the file never held the typed text'; return }
-        $worst = [Math]::Max($during[0], $during[1])
-        if ($worst -ge 250) {
-            Add-Result $label 'FAIL' ('the window stopped answering for {0} ms during a save (ping {1} ms, UI Automation {2} ms; with no save {3} and {4} ms); it must be under 250' -f $worst, $during[0], $during[1], $control[0], $control[1])
+        if ($during -ge 250) {
+            Add-Result $label 'FAIL' ('the application answered a click {0} ms after it, during a save (with no save {1} ms); it must be under 250' -f $during, $control)
         }
         else {
-            Add-Result $label 'pass' ('the longest gap during a save was {0} ms (ping {1}, UI Automation {2}); with no save {3} and {4} ms; the file holds the text' -f $worst, $during[0], $during[1], $control[0], $control[1])
+            Add-Result $label 'pass' ('a click was answered in {0} ms during a save (with no save {1} ms); the file holds the text' -f $during, $control)
         }
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }

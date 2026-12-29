@@ -2,8 +2,8 @@ name: Windows save gap
 
 # RFC-093 section 4.7: a save does not hold the window, on Windows. A manual run only. It builds omriss from a ref with
 # every save made slow (it stops `slow-save-ms` after its fsync, as a slow disk does), and runs the `savegap` item of
-# the Windows checks: the window is asked, through the whole save, whether its thread answers (WM_NULL and UI Automation),
-# and the longest gap must be under 250 ms; then a close during a save must leave the file whole and no temporary file.
+# the Windows checks: a click that only the application can answer (hide the Document Map) is made during the save, and
+# it must be answered in under 250 ms; then a close during a save must leave the file whole and no temporary file.
 #
 # `binary-ref` empty: the ref this runs from (the check must pass). A ref from before the save left the window's thread
 # (RFC-093 PR 1) must FAIL it: that is the proof that the check can fail (RFC-091 section 3.2). The slowed build is a scratch
