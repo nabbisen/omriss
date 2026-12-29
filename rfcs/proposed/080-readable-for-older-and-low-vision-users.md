@@ -445,3 +445,39 @@ commits. Answers to the reports' questions:
 
 A step that stops at its first finding is accepted. A red run names one cause, and the next run names the
 next. Item 10 is done, except what §13 records as not done.
+
+## 15. 0.20.0 item 4: the layout at large sizes, the toolbar's overflow, and messages beside the work (opened 2026-12-29)
+
+There is one layout pass for three things, designed against each other:
+- §5.6: the two panes at large sizes. Below a width measured in `em`, the
+  Map becomes a panel opened by a visible, labelled button. There is no
+  horizontal scrolling.
+- RFC-081 §3.3a: when the toolbar runs out of room, its buttons move into
+  Quick Actions. The Quick Actions button is the last to go.
+- §5.4.8: messages that need action stand beside the work, not in the
+  status bar.
+
+**The investigation comes first** (ordered 2026-12-29). The dev team
+measures and does not design. Using the layout check, in both languages,
+it reports:
+1. **The matrix:**
+   - every text size the code knows (100–200 %);
+   - the default window at Windows 100 % and 150 %, 864×576, 720×480, and
+     540×360 in CSS (factor 2).
+   
+   For each cell:
+   - does the toolbar wrap;
+   - the Map's width and the Writing Area's;
+   - does anything run off the window or scroll sideways;
+   - is the breadcrumb cut.
+2. **Which sizes are held back today, and why**, as `known-limitations.md`
+   and RFC-080 §11 record them.
+3. **The toolbar:** every button, its order, its width in `em` with and
+   without its word, and the width at which each cell first wraps.
+4. **Every message that needs the user's action:** where it shows today
+   (the status bar, a banner, a dialog), how long it stays, and how it is
+   announced.
+5. **What the Map needs** to be a panel: its focus and keys (F6, F9, RFC-081
+   §12.1), its hidden state (RFC-087), and the drag and drop (RFC-092).
+
+The design follows as §15.1, written from that report.
