@@ -279,3 +279,18 @@ with four rules and five mutations.
    check, read it.
 2. **The operating system's window title** has no `lang`, and the page
    cannot give it one. Recorded, and nothing is done.
+
+### 12.3 Item 2d accepted (2026-12-29)
+
+**Accepted:** `5913d2c` (review 155).
+- `Arg::In` and `Piece::In` carry a language tag, and `SentenceText` draws
+  them as `<span class="language-name" lang="…">`.
+- The Settings choices and "Same as my computer (currently: …)" use them.
+  The labels no longer carry a `lang` of their own.
+- `sentence_rules.rs` rule 4 holds it, and the earlier rules now read calls
+  that span lines.
+- **Level 1 and Level 2** pass; 6 mutations are caught.
+- **Windows** `pagelang`: passes in en and ja, and fails on the build before.
+
+RFC-092 is built: the drop, its words, and every sentence's language. It
+moves to `done/` when the tag ships it.
