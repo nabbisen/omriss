@@ -94,7 +94,9 @@ wait_for in_section && pass "Back (Quick Actions)" || fail "Back" "still in the 
 fresh
 gui_press button 'Up one level'
 gui_wait_until "the overview is shown" in_overview
-gui_press button 'Back'
+# Alt+Left, not the Back button: in the default window the toolbar has no room for Back, which is the second of its buttons to leave
+# (RFC-080 section 15.1 item 1). The button is not the subject of this step.
+gui_key alt+Left
 gui_wait_until "back in the section" in_section
 quick "Forward"
 wait_for in_overview && pass "Forward (Quick Actions)" || fail "Forward" "still in the section"

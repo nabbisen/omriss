@@ -2498,7 +2498,10 @@ function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs,
     $md = Join-Path (Join-Path $work 'toolbar') 'toolbar.md'
     Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$Tag`"`ntext_size = $Percent`n"))
     if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
-    Focus-Field $Section 90
+    # The text field is named in the language of the interface: "Edit section text" in Japanese is built from code points (ASCII file).
+    $field = $Section
+    if ($Tag -eq 'ja') { $field = (-join ([char[]](0x30BB, 0x30AF, 0x30B7, 0x30E7, 0x30F3, 0x30C6, 0x30AD, 0x30B9, 0x30C8, 0x3092, 0x7DE8, 0x96C6))) }
+    Focus-Field $field 90
     Send-Text 'x' 40
     if (-not (Wait-Js 'document.querySelector(".dirty-indicator")' 15)) { throw 'no unsaved marker after typing' }
     Start-Sleep -Milliseconds 800

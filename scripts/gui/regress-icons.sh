@@ -68,7 +68,17 @@ for c in "${cases[@]}"; do
         is_picture "$got" || fail "$c" "the row '$name' has the picture of its button" "its first thing is ${got% *}, gap ${got##* }"
         result "$c" "Quick Actions: the row '${name%% *}' has its picture (${got%% *} px wide)" "pass"
       done
-      for name in "Open recent… Pick" "New Start" "Save As… Save"; do
+      for name in "Open recent… Pick" "Save As… Save"; do
+        got=$(first_thing "$name") || fail "$c" "the row '$name' is drawn" "no such row"
+        is_picture "$got" && fail "$c" "the row '$name' has none (the table says none)" "its first thing is a picture: $got"
+        result "$c" "Quick Actions: the row '${name%% *}' has none, and its title is where the others' are" "pass"
+      done
+      # "New" is not a toolbar command (RFC-080 section 15.1 item 2: the toolbar's ten are the first group, and New is under File,
+      # below the first screen of the list): it is found by typing its name.
+      gui_key n e w
+      sleep 0.6
+      gui_shot "icons-now"
+      for name in "New Start"; do
         got=$(first_thing "$name") || fail "$c" "the row '$name' is drawn" "no such row"
         is_picture "$got" && fail "$c" "the row '$name' has none (the table says none)" "its first thing is a picture: $got"
         result "$c" "Quick Actions: the row '${name%% *}' has none, and its title is where the others' are" "pass"
@@ -89,10 +99,15 @@ for c in "${cases[@]}"; do
     names)
       gui_launch "$W/doc.md"
       gui_wait_until "the page is there" gui_tree_has "[button] 'Save"
-      for name in "Open…" "Open recent" "Save'" "Save As" "Undo" "Redo" "Back" "Forward" "Search" "Settings" "Quick Actions" "Up one level"; do
+      # In the default window (1080 CSS px, text at 100 %) the toolbar has no room for Forward and Back, the first two buttons to
+      # leave it (RFC-080 section 15.1 item 1): they are in Quick Actions, found by their words (regress-commands.sh).
+      for name in "Open…" "Open recent" "Save'" "Save As" "Undo" "Redo" "Search" "Settings" "Quick Actions" "Up one level"; do
         gui_tree_has "[button] '$name" || fail "$c" "a button is named '$name', as the word says" "$(gui_tree | grep -F '[button]' | head -14 | tr '\n' ' ')"
       done
-      result "$c" "every button is named by its word, as it was" "pass"
+      for name in "Back" "Forward"; do
+        gui_tree_has "[button] '$name" && fail "$c" "'$name' has left the toolbar in the default window, as the order says" "it is still a button"
+      done
+      result "$c" "every button the toolbar has is named by its word, as it was (Back and Forward have left it)" "pass"
       pictures=$(gui_tree | grep -ciE '\[(image|icon|graphics-symbol|svg)\]' || true)
       [ "$pictures" = 0 ] || fail "$c" "no picture is a node of its own (aria-hidden)" "$pictures nodes: $(gui_tree | grep -iE '\[(image|icon|graphics-symbol|svg)\]' | head -3 | tr '\n' ' ')"
       result "$c" "no picture is a node of the accessibility tree (they are aria-hidden)" "pass"
