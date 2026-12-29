@@ -11,6 +11,7 @@
 #     OMRISS_SUITE_ENGINE_UNDO_BIN   build-engine-undo.sh OUT_DIR                 -> OUT_DIR/omriss   (engine-undo)
 #     OMRISS_SUITE_LATE_INJECT_BIN   build-late-typing.sh OUT_DIR                 -> OUT_DIR/omriss   (late-inject)
 #     OMRISS_SUITE_LATE_DELAY_BIN    build-late-typing.sh --delay 2500 OUT_DIR    -> OUT_DIR/omriss   (late-delay)
+#     OMRISS_SUITE_SAVE_BIN          build-late-typing.sh --slow-save 2000 --ticker OUT_DIR -> OUT_DIR/omriss (save)
 # Every other script runs on OMRISS_BIN (target/release/omriss by default). Each script's output is OUT_DIR/NAME.out and
 # the chord log is OUT_DIR/chord-log (`LABEL PID ok|miss KEY`, one line a press). Exit status: 0 when every script that ran
 # passed. A script that needs the harness's chord, and is red because of one, is red here too: the count says why.
@@ -34,6 +35,7 @@ hints|regress-hints.sh||
 icons|regress-icons.sh||
 keys|regress-keys.sh||
 map-move|regress-map-move.sh||
+map-drop|regress-map-drop.sh||
 open-recent|regress-open-recent.sh||
 quick-actions|regress-quick-actions.sh||
 second-launch|regress-second-launch.sh||
@@ -45,7 +47,8 @@ large-input|regress-large-input.sh||
 input-method|regress-input-method.sh||
 engine-undo|regress-engine-undo.sh|OMRISS_SUITE_ENGINE_UNDO_BIN|
 late-inject|regress-late-typing.sh|OMRISS_SUITE_LATE_INJECT_BIN|
-late-delay|regress-late-typing.sh|OMRISS_SUITE_LATE_DELAY_BIN|OMRISS_LATE=delay'
+late-delay|regress-late-typing.sh|OMRISS_SUITE_LATE_DELAY_BIN|OMRISS_LATE=delay
+save|regress-save.sh|OMRISS_SUITE_SAVE_BIN|'
 
 bash "$dir/check-chord-policy.sh" || exit 1
 
