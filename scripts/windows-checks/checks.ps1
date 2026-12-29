@@ -2284,7 +2284,8 @@ function Invoke-MapDrag([int]$From, [int]$To, [string]$Zone, [string]$End) {
     $until = (Get-Date).AddSeconds(20)
     while ((Get-Date) -lt $until) {
         $rows = Invoke-Cdp '(function(){return JSON.stringify(Array.from(document.querySelectorAll(".dx-swdir-row")).map(function(e){var r=e.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};}));})()'
-        $list = @($rows | ConvertFrom-Json)
+        # (Not `$rows | ConvertFrom-Json`: Windows PowerShell 5.1 hands a JSON array down the pipe as one object.)
+        $list = @(ConvertFrom-Json -InputObject $rows)
         if ($list.Count -ge $need) { break }
         Start-Sleep -Milliseconds 400
     }
