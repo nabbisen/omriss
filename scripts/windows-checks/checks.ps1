@@ -2407,10 +2407,20 @@ function Run-SaveGap {
         [void](Measure-RoundTrip $button $closed)
         Write-Log ('no save: the click is answered in {0} ms' -f $control)
         Start-Sleep -Milliseconds 500
+        # The save starts when the key reaches the application, a little after it is sent, and the slowed build holds it for
+        # a few seconds: the menu is opened and closed, again and again, for 4 s from the key, and the slowest answer counts.
+        $sinceKey = [Diagnostics.Stopwatch]::StartNew()
         Send-Chord @('Ctrl', 'S')
-        Start-Sleep -Milliseconds 300
-        $during = Measure-RoundTrip $button $opened
-        Write-Log ('during a save: the click is answered in {0} ms' -f $during)
+        $during = 0
+        $asked = 0
+        while ($sinceKey.Elapsed.TotalSeconds -lt 4) {
+            $a = Measure-RoundTrip $button $opened
+            $b = Measure-RoundTrip $button $closed
+            $asked += 2
+            $during = [Math]::Max($during, [Math]::Max($a, $b))
+            Write-Log ('  at {0} ms from the key: answered in {1} and {2} ms' -f [int]$sinceKey.Elapsed.TotalMilliseconds, $a, $b)
+        }
+        Write-Log ('during a save: the slowest of {0} clicks was answered in {1} ms' -f $asked, $during)
         $gaps = Measure-WindowGaps 1
         Write-Log ('during a save: the window pump and UI Automation, longest gap {0} ms and {1} ms (not gating)' -f $gaps[0], $gaps[1])
         $text = Wait-File $file { param($t) $t.Contains('x') } 30
