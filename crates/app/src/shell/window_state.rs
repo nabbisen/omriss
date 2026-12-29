@@ -19,6 +19,7 @@ use dioxus::desktop::{use_wry_event_handler, window};
 use dioxus::prelude::*;
 
 use crate::shell::app_ctx::{AppCtx, change_settings};
+use crate::shell::settings_writer::change_settings_now;
 use crate::storage::settings::{AppSettings, SettingChange, WindowSize};
 
 /// The size the window opens at when none was kept.
@@ -119,7 +120,12 @@ fn save(ctx: AppCtx, monitor: Option<WindowSize>, holding: &Cell<bool>, closing:
     }
     let changes = changes_for(ctx.settings.read().settings(), monitor, now);
     for change in changes {
-        change_settings(ctx, change);
+        if closing {
+            // The window's thread is blocked in the close handler: a write handed to a task would never run (§4.6).
+            change_settings_now(ctx, change);
+        } else {
+            change_settings(ctx, change);
+        }
     }
 }
 
@@ -189,8 +195,13 @@ pub(crate) fn use_window_state(ctx: AppCtx, started: WindowSize, maximized_at_st
                 // the window is removed and the process ends. A save that is running is waited for, so that the file is
                 // whole, old or new, and the job's temporary file gone (RFC-093 §4.5). The job is on another thread and
                 // needs nothing of this one to end.
-                crate::shell::save_flow::wait_for_saves(crate::shell::save_flow::CLOSE_WAITS);
-                save(ctx, monitor, &holding, true)
+                //
+                // The settings writer's job holds the same gate (§4.6). What the window is, is then written here: if the wait
+                // ran out (a disk that has not answered in 30 s) the file is not written a second time over the one that is
+                // being written.
+                if crate::shell::save_flow::wait_for_saves(crate::shell::save_flow::CLOSE_WAITS) {
+                    save(ctx, monitor, &holding, true)
+                }
             }
             _ => {}
         }

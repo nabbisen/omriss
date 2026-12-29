@@ -280,7 +280,11 @@ pub(crate) struct SettingsStore {
     told: Vec<String>,
     /// The changes of this session that are not in the file yet (§12.1), in order. They are written,
     /// as changes, by the next write that can be. Never copied as values.
-    pending: Vec<SettingChange>,
+    pending: Vec<(u64, SettingChange)>,
+    /// The number the next change gets: a write names the changes it carries, and clears those and no others.
+    next_number: u64,
+    /// A write is running off the window's thread (`begin` made it, `finish` has not seen it end).
+    in_flight: bool,
     /// The file could not be used at start, and was left: the session runs on the starting settings and
     /// no write of it has succeeded yet (§13.2).
     started_without_the_file: bool,
@@ -289,6 +293,114 @@ pub(crate) struct SettingsStore {
     /// What writes the file: [`write_text`]. A field so that a test can make a write fail on every
     /// system and as root, where a read-only folder does not.
     writer: fn(&std::path::Path, &str) -> io::Result<()>,
+}
+
+/// What `begin` made of a change.
+pub(crate) enum Begun {
+    /// There is no settings folder: used, and not kept anywhere.
+    Nowhere,
+    /// A write is running: this change is written by the next one.
+    Queued,
+    /// Nothing is being written: this is the write for what waits.
+    Write(WriteJob),
+}
+
+/// One write of the settings file, everything it needs taken from the store on the window's thread: it reads the file
+/// again, edits it and writes it, **anywhere** (RFC-093 §4.6). It holds no store.
+pub(crate) struct WriteJob {
+    path: PathBuf,
+    set_aside: bool,
+    /// What it carries to the file, in order, each with its number.
+    changes: Vec<(u64, SettingChange)>,
+    /// What the file is, if there is none to edit.
+    whole: AppSettings,
+    writer: fn(&std::path::Path, &str) -> io::Result<()>,
+}
+
+/// What a write did, for [`SettingsStore::finish`].
+pub(crate) struct WriteRan {
+    /// The numbers of the changes it carried.
+    carried: Vec<u64>,
+    /// The file could not be used: why, and where it was moved to (`None`: it was left as it is, and not written).
+    unreadable: Option<(UnreadableWhy, Option<PathBuf>)>,
+    /// The file was read and is TOML.
+    read_the_file: bool,
+    /// The settings the file holds now and the settings it wrote, or why it could not; `None`: not written.
+    result: Option<io::Result<(AppSettings, Vec<SettingValue>)>>,
+}
+
+impl WriteRan {
+    /// A write that stopped before it could say what it did (its thread panicked): a write that failed.
+    pub(crate) fn stopped(carried: Vec<u64>) -> Self {
+        Self {
+            carried,
+            unreadable: None,
+            read_the_file: false,
+            result: Some(Err(io::Error::other("the settings writer stopped"))),
+        }
+    }
+}
+
+impl WriteJob {
+    /// The numbers of the changes this write carries.
+    pub(crate) fn carried(&self) -> Vec<u64> {
+        self.changes.iter().map(|(n, _)| *n).collect()
+    }
+
+    /// Reads the file, applies what it carries, and writes it (§11.1, §11.3, §12): the work of a settings write that
+    /// takes as long as the disk takes.
+    pub(crate) fn run(self) -> WriteRan {
+        let carried = self.carried();
+        let Loaded {
+            settings: mut current,
+            outcome,
+            text,
+        } = load_settings_file(&self.path, self.set_aside);
+        let mut ran = WriteRan {
+            carried,
+            unreadable: None,
+            read_the_file: text.is_some(),
+            result: None,
+        };
+        if let Outcome::Unreadable { why, kept_as } = outcome {
+            let left = kept_as.is_none();
+            ran.unreadable = Some((why, kept_as));
+            if left {
+                return ran;
+            }
+        }
+        let mut keys: Vec<SettingValue> = Vec::new();
+        for (_, one) in &self.changes {
+            for key in std::iter::once(one.touches()).chain(one.also_touches()) {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+        }
+        ran.result = Some(match text {
+            Some(text) => {
+                for (_, one) in &self.changes {
+                    one.apply(&mut current);
+                }
+                // Every write that leaves remembering off leaves no list (§16 item 1): a list a file still
+                // holds with it off is gone in this very write, whatever the write is for.
+                if !current.remember_recent && !current.recent_files.is_empty() {
+                    current.recent_files.clear();
+                    if !keys.contains(&SettingValue::RecentFiles) {
+                        keys.push(SettingValue::RecentFiles);
+                    }
+                }
+                edited_text(&text, &current, &keys)
+                    .and_then(|out| (self.writer)(&self.path, &out))
+                    .map(|()| (current, keys))
+            }
+            // Missing, or set aside just now: the session's settings are the user's settings, and
+            // every one of them is what the new file holds.
+            None => (self.writer)(&self.path, &new_file_text(&self.whole))
+                .map(|()| (self.whole, EVERY.to_vec())),
+        });
+        ran
+    }
 }
 
 /// A store that holds the defaults and writes nowhere: what the app has when it is started with no
@@ -300,6 +412,8 @@ impl Default for SettingsStore {
             path: None,
             told: Vec::new(),
             pending: Vec::new(),
+            next_number: 0,
+            in_flight: false,
             started_without_the_file: false,
             set_aside: false,
             writer: write_text,
@@ -354,6 +468,8 @@ impl SettingsStore {
                 path,
                 told: notices.iter().map(SettingsNotice::key).collect(),
                 pending: Vec::new(),
+                next_number: 0,
+                in_flight: false,
                 started_without_the_file,
                 set_aside,
                 writer: write_text,
@@ -366,7 +482,9 @@ impl SettingsStore {
         &self.settings
     }
 
-    /// Makes `change`, and writes it.
+    /// Makes `change`, and writes it, **here**: [`begin`](Self::begin), the write, and [`finish`](Self::finish) one after
+    /// the other. What the tests and the close of a window use; the running application writes off the window's thread
+    /// (`shell::settings_writer`) with the same three steps.
     ///
     /// The change is used at once, whatever happens to the file. The file is then read again, as at
     /// start (§11.1):
@@ -381,103 +499,116 @@ impl SettingsStore {
     ///
     /// A file is written only by a write that has just read it.
     pub(crate) fn update(&mut self, change: SettingChange) -> SettingsUpdate {
-        let mut told = SettingsUpdate::default();
+        // Whatever write was running is over (a close waited for it): this one carries what it carried.
+        self.in_flight = false;
+        let Begun::Write(job) = self.begin(change) else {
+            return SettingsUpdate::default();
+        };
+        let ran = job.run();
+        self.finish(ran).0
+    }
+
+    /// The first step of a change: it is used at once and kept until a write has written it. `Write(job)`: nothing
+    /// is being written, and this is the write for it; the caller runs it anywhere and gives what it did to
+    /// [`finish`](Self::finish). `Queued`: a write is running, and this change is written by the next one, which
+    /// `finish` hands back (§4.6: requests are written in order, and the latest value of a setting wins).
+    /// `Nowhere`: there is no settings folder, and nothing is written.
+    pub(crate) fn begin(&mut self, change: SettingChange) -> Begun {
         change.apply(&mut self.settings);
         self.remember(change);
-        let Some(path) = self.path.clone() else {
-            return told;
+        let Some(_) = self.path else {
+            return Begun::Nowhere;
         };
-        let Loaded {
-            settings: mut current,
-            outcome,
-            text,
-        } = load_settings_file(&path, self.set_aside);
-        told.found = Found::Clear;
-        if let Outcome::Unreadable { why, kept_as } = outcome {
+        if self.in_flight {
+            return Begun::Queued;
+        }
+        Begun::Write(self.job())
+    }
+
+    /// The write for what waits: the file, what to carry to it, and what the file is if there is none to edit.
+    fn job(&mut self) -> WriteJob {
+        self.in_flight = true;
+        let mut whole = self.settings.clone();
+        if !whole.remember_recent {
+            whole.recent_files.clear();
+        }
+        WriteJob {
+            path: self.path.clone().unwrap_or_default(),
+            set_aside: self.set_aside,
+            changes: self.pending.clone(),
+            whole,
+            writer: self.writer,
+        }
+    }
+
+    /// The last step: what a write did, in the store and in what the user is told. Returns the notices, and **the
+    /// next write** when changes were made while this one ran (they are written by it, in order, with anything
+    /// this one could not write).
+    pub(crate) fn finish(&mut self, ran: WriteRan) -> (SettingsUpdate, Option<WriteJob>) {
+        self.in_flight = false;
+        let mut told = SettingsUpdate {
+            found: Found::Clear,
+            ..SettingsUpdate::default()
+        };
+        if let Some((why, kept_as)) = ran.unreadable {
             match &kept_as {
                 Some(_) => self.set_aside = true,
                 None => told.found = Found::Left,
             }
+            let file = self.path.clone().unwrap_or_default();
             self.tell(
                 SettingsNotice::Unreadable {
                     why,
-                    file: path.clone(),
+                    file,
                     kept_as,
                     at_start: false,
                 },
                 &mut told,
             );
         }
-        if told.found == Found::Left {
-            return told;
-        }
-        // What was told of a file that was left is no longer so (§13.3): forgotten here too, so that
-        // the next time it is left it is told again.
-        self.told
-            .retain(|key| !key.starts_with("unreadable:") || is_set_aside_key(key));
-        let mut keys: Vec<SettingValue> = {
-            let mut keys: Vec<SettingValue> = Vec::new();
-            for one in &self.pending {
-                for key in std::iter::once(one.touches()).chain(one.also_touches()) {
-                    if !keys.contains(&key) {
-                        keys.push(key);
+        if told.found != Found::Left {
+            // What was told of a file that was left is no longer so (§13.3): forgotten here too, so that
+            // the next time it is left it is told again.
+            self.told
+                .retain(|key| !key.starts_with("unreadable:") || is_set_aside_key(key));
+            match ran.result {
+                Some(Ok((now, written))) => {
+                    self.settings = now;
+                    // What this write wrote is written; what was asked for while it ran is still to be, and is
+                    // used on top of what the file said.
+                    self.pending.retain(|(n, _)| !ran.carried.contains(n));
+                    for (_, change) in &self.pending {
+                        change.apply(&mut self.settings);
                     }
-                }
-            }
-            keys
-        };
-        let read_the_file = text.is_some();
-        let result = match text {
-            Some(text) => {
-                for one in &self.pending {
-                    one.apply(&mut current);
-                }
-                // Every write that leaves remembering off leaves no list (§16 item 1): a list a file still
-                // holds with it off is gone in this very write, whatever the write is for.
-                if !current.remember_recent && !current.recent_files.is_empty() {
-                    current.recent_files.clear();
-                    if !keys.contains(&SettingValue::RecentFiles) {
-                        keys.push(SettingValue::RecentFiles);
+                    // A success re-arms every notice: a later failure is told again.
+                    let new = std::mem::take(&mut told.notices);
+                    self.told.clear();
+                    for notice in new {
+                        self.tell(notice, &mut told);
                     }
+                    if std::mem::take(&mut self.started_without_the_file) && ran.read_the_file {
+                        self.tell(SettingsNotice::ReadAgain, &mut told);
+                    }
+                    told.saved = true;
+                    told.written = written;
                 }
-                edited_text(&text, &current, &keys)
-                    .and_then(|out| (self.writer)(&path, &out))
-                    .map(|()| (current, keys))
+                Some(Err(e)) => self.tell(
+                    SettingsNotice::CannotSave {
+                        why: SaveWhy::of(e.kind()),
+                    },
+                    &mut told,
+                ),
+                None => {}
             }
-            // Missing, or set aside just now: the session's settings are the user's settings, and
-            // every one of them is what the new file holds.
-            None => {
-                let mut whole = self.settings.clone();
-                if !whole.remember_recent {
-                    whole.recent_files.clear();
-                }
-                (self.writer)(&path, &new_file_text(&whole)).map(|()| (whole, EVERY.to_vec()))
-            }
-        };
-        match result {
-            Ok((now, written)) => {
-                self.settings = now;
-                self.pending.clear();
-                // A success re-arms every notice: a later failure is told again.
-                let new = std::mem::take(&mut told.notices);
-                self.told.clear();
-                for notice in new {
-                    self.tell(notice, &mut told);
-                }
-                if std::mem::take(&mut self.started_without_the_file) && read_the_file {
-                    self.tell(SettingsNotice::ReadAgain, &mut told);
-                }
-                told.saved = true;
-                told.written = written;
-            }
-            Err(e) => self.tell(
-                SettingsNotice::CannotSave {
-                    why: SaveWhy::of(e.kind()),
-                },
-                &mut told,
-            ),
         }
-        told
+        // Asked for while it ran: written now, whatever this one did (a failure is tried again by the next change,
+        // and this is one).
+        let next = self
+            .pending
+            .iter()
+            .any(|(n, _)| ran.carried.iter().all(|c| c < n))
+            .then(|| self.job());
+        (told, next)
     }
 
     /// Keeps `change` until a write has written it. A change that a later one makes no difference to
@@ -487,17 +618,17 @@ impl SettingsStore {
         match &change {
             SettingChange::Opened(path) => {
                 self.pending
-                    .retain(|c| !matches!(c, SettingChange::Opened(p) if p == path));
+                    .retain(|(_, c)| !matches!(c, SettingChange::Opened(p) if p == path));
             }
             // One disclosure's last choice is its choice; another's is another.
             SettingChange::Disclosure { name, .. } => {
                 self.pending.retain(
-                    |c| !matches!(c, SettingChange::Disclosure { name: n, .. } if n == name),
+                    |(_, c)| !matches!(c, SettingChange::Disclosure { name: n, .. } if n == name),
                 );
             }
             // A clear makes what was listed before it no longer matter; the changes in order do the rest.
             SettingChange::ClearRecent => {
-                self.pending.retain(|c| {
+                self.pending.retain(|(_, c)| {
                     !matches!(
                         c,
                         SettingChange::Opened(_)
@@ -513,14 +644,14 @@ impl SettingsStore {
             // off). Turned on again, the files opened in between are not listed either.
             SettingChange::RememberRecent(on) => {
                 let on = *on;
-                self.pending.retain(|c| {
+                self.pending.retain(|(_, c)| {
                     !matches!(c, SettingChange::RememberRecent(_))
                         && (on || !matches!(c, SettingChange::Opened(_)))
                 });
             }
             // Language is one setting with two changes: the later one is the choice.
             SettingChange::Language(_) | SettingChange::FollowComputer => {
-                self.pending.retain(|c| {
+                self.pending.retain(|(_, c)| {
                     !matches!(
                         c,
                         SettingChange::Language(_) | SettingChange::FollowComputer
@@ -529,20 +660,22 @@ impl SettingsStore {
             }
             other => {
                 let kind = std::mem::discriminant(other);
-                self.pending.retain(|c| std::mem::discriminant(c) != kind);
+                self.pending
+                    .retain(|(_, c)| std::mem::discriminant(c) != kind);
             }
         }
-        self.pending.push(change);
+        self.pending.push((self.next_number, change));
+        self.next_number += 1;
         let opened = self
             .pending
             .iter()
-            .filter(|c| matches!(c, SettingChange::Opened(_)))
+            .filter(|(_, c)| matches!(c, SettingChange::Opened(_)))
             .count();
         if opened > super::MAX_RECENT
             && let Some(oldest) = self
                 .pending
                 .iter()
-                .position(|c| matches!(c, SettingChange::Opened(_)))
+                .position(|(_, c)| matches!(c, SettingChange::Opened(_)))
         {
             self.pending.remove(oldest);
         }
@@ -734,6 +867,21 @@ impl SettingsStore {
             settings,
             ..Self::default()
         }
+    }
+
+    /// The store of the file at `path`, whose writes are `writer`: a test that holds a write, or fails it.
+    pub(crate) fn writing_with(
+        path: PathBuf,
+        writer: fn(&std::path::Path, &str) -> io::Result<()>,
+    ) -> Self {
+        let (mut store, _) = Self::load_at(Some(path));
+        store.writer = writer;
+        store
+    }
+
+    /// Whether a write is running (`begin` made it and `finish` has not seen it end).
+    pub(crate) fn is_writing(&self) -> bool {
+        self.in_flight
     }
 
     /// From now on every write fails (a full disk, say), whatever the system.

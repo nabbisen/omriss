@@ -90,6 +90,15 @@ fn the_shell_dismisses_by_key_and_applies_what_a_change_did() {
     let app = omriss_source_text::without_test_modules(include_str!("../app.rs"));
     assert!(app.contains("dismiss_notice(&mut notices.write(), &key);"));
     assert!(app.contains("on_dismiss: move |key: String|"));
+    // The writer is the settings writer's (RFC-093 §4.6): what a change did is applied where its write ends, and where a
+    // close writes it.
+    let writer = omriss_source_text::without_test_modules(include_str!("../settings_writer.rs"));
+    assert_eq!(
+        writer
+            .matches("apply_update(&mut ctx.notices.write(), update);")
+            .count(),
+        2
+    );
     let ctx = omriss_source_text::without_test_modules(include_str!("../app_ctx.rs"));
-    assert!(ctx.contains("apply_update(&mut ctx.notices.write(), update);"));
+    assert!(ctx.contains("settings_writer::change_settings(ctx, change)"));
 }

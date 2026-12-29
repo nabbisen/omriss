@@ -13,4 +13,5 @@ pub mod save_flow;
 pub mod save_outcome;
 pub mod settings_dialog;
 pub mod settings_notice;
+pub mod settings_writer;
 pub mod window_state;

@@ -118,10 +118,10 @@ impl AppCtx {
 
 /// Makes `change` to the settings. **The one writer** (RFC-083 §10.5, §11.1, §12): the store uses the
 /// change at once, reads the file again, and writes the change (and any earlier one that could not be)
-/// into what it read; if it cannot, it says so, once, and tries again at the next change.
-pub(crate) fn change_settings(mut ctx: AppCtx, change: SettingChange) {
-    let update = ctx.settings.write().update(change);
-    apply_update(&mut ctx.notices.write(), update);
+/// into what it read; if it cannot, it says so, once, and tries again at the next change. The write is
+/// off the window's thread (`settings_writer`, RFC-093 §4.6).
+pub(crate) fn change_settings(ctx: AppCtx, change: SettingChange) {
+    crate::shell::settings_writer::change_settings(ctx, change);
 }
 
 /// What a change did, in what the user has been told (§12.2, §12.4, §13):

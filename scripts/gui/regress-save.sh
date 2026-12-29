@@ -14,10 +14,14 @@
 #      that was saved and not the key typed after (RFC-093 4.2), until a second save.
 #   3. Closing the window during the hold leaves the file whole (the text that was saved, never half of it) and no temporary
 #      file beside it; the process ends after the write (RFC-093 4.5).
+#   4. The settings file's writes are not on the window's thread either (RFC-093 4.6): hiding the Document Map writes
+#      `settings.toml`, which the slowed build holds as it holds a save. The window keeps drawing and answering (as in 1), and
+#      the file ends holding the choice.
+#   5. A close during that write waits for it: the settings file is whole, holds the choice, and no temporary file is left.
 #
-# **Red on the build from before the save left the window's thread** (`build-late-typing.sh --slow-save 2000 --ticker
-# --ref REV OUT_DIR`, REV the commit before RFC-093 PR 1): check 1 fails with a gap of about 2000 ms, as `measure-save-frames.sh`
-# measured (2021, 2035 and 2030 ms).
+# **Red on a build from before the code it checks** (`build-late-typing.sh --slow-save 2000 --ticker --ref REV OUT_DIR`):
+# checks 1-3 on the commit before RFC-093 PR 1 (check 1 fails with a gap of about 2000 ms, as `measure-save-frames.sh`
+# measured: 2021, 2035 and 2030 ms); checks 4 and 5 on the commit before RFC-093 PR 2.
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 gui_init
@@ -25,7 +29,11 @@ gui_init
 mono() { python3 -I -c 'import time; print(time.monotonic_ns() // 10**6)'; }
 W=$OMRISS_GUI_WORK
 file="$W/save.md"
-fresh() { printf '# One\n\nalpha\n\n# Two\n\nbeta\n' > "$file"; }
+conf="$W/xdg/config/omriss/settings.toml"   # the settings file of the application under test
+# A temporary file of an earlier run (a build that did not wait for its write leaves one) is not this run's to find.
+# OMRISS_SAVE_CHECKS="4 5" runs only those checks (a mutant that fails an earlier one still has to be seen failing the later).
+want() { [ -z "${OMRISS_SAVE_CHECKS:-}" ] || [[ " $OMRISS_SAVE_CHECKS " == *" $1 "* ]]; }
+fresh() { rm -f "$W"/.save.md.*; printf '# One\n\nalpha\n\n# Two\n\nbeta\n' > "$file"; }
 
 # longest FILE — the longest gap between two stamps of FILE, in ms (the first column of each line)
 longest() {
@@ -45,6 +53,7 @@ launch() {
   gui_key_retry 3 ctrl+End
 }
 
+if want 1; then
 # ── 1. the window draws through a save ───────────────────────────────────────
 echo "== 1. the window keeps drawing and answering through a save that holds 2 s"
 launch
@@ -73,6 +82,8 @@ grep -q "changed" "$W/save.xf" || gui_abort "the ticker was not seen: this is no
 gui_log "ok: through a save that holds 2 s the window drew with no gap over $frames ms and answered with none over $answers ms"
 gui_quit
 
+fi
+if want 2; then
 # ── 2. typing during the hold ────────────────────────────────────────────────
 echo "== 2. a key typed during the hold reaches the field at once and stays unsaved until a second save"
 launch
@@ -94,6 +105,8 @@ gui_wait_until "the second save holds the rest" grep -q 9 "$file"
 gui_log "ok: a second save wrote the 9"
 gui_quit
 
+fi
+if want 3; then
 # ── 3. a close during the hold ───────────────────────────────────────────────
 echo "== 3. a close during the hold leaves the file whole and no temporary file"
 launch
@@ -114,4 +127,58 @@ others=$(ls -A "$W" | grep -c '^\.save\.md\.' || true)
 [ "$others" -eq 0 ] || gui_abort "a temporary file is left beside the file: $(ls -A "$W" | grep '^\.save\.md\.')"
 gui_log "ok: the close waited for the save ($ended ms), the file holds the text, whole, and nothing else is beside it"
 GUI_PID=""
+fi
+if want 4; then
+# ── 4. a settings write does not hold the window ─────────────────────────────
+echo "== 4. hiding the Document Map writes the settings file, held 2 s: the window keeps drawing and answering"
+# No settings file: the Map is shown at the start (an earlier run, or check 4, may have left it hidden).
+rm -f "$W"/conf.xf "$W"/conf.pulse "$conf"
+launch
+gui_key --delay 40 6; sleep 1.0
+DISPLAY=$OMRISS_GUI_DISPLAY python3 -I "$GUI_DIR/xframes.py" "$GUI_X_WINDOW" 7 --out "$W/conf.xf" > "$W/conf.xf.out" 2>&1 &
+xf=$!
+python3 -I "$GUI_DIR/atspi_pulse.py" omriss 7 --out "$W/conf.pulse" > "$W/conf.pulse.out" 2>&1 &
+pu=$!
+sleep 2.5
+gui_press button 'Hide Document Map'
+limit=$((SECONDS + 15))
+until grep -q 'document_map_visible = false' "$conf" 2>/dev/null; do
+  [ "$SECONDS" -lt "$limit" ] || break
+  sleep 0.05
+done
+wait "$xf" "$pu"
+frames=$(longest "$W/conf.xf"); answers=$(longest "$W/conf.pulse")
+gui_log "longest gap while the settings file was written: the square $frames ms, the accessibility answers $answers ms"
+grep -q 'document_map_visible = false' "$conf" 2>/dev/null || gui_abort "the settings file never held the choice: $(tr '\n' '|' <"$conf" 2>/dev/null)"
+grep -q "changed" "$W/conf.xf" || gui_abort "the ticker was not seen: this is not a build from --ticker"
+[ "$frames" -lt 100 ] || gui_abort "the window stopped drawing for $frames ms while the settings file was written (it must be under 100)"
+[ "$answers" -lt 100 ] || gui_abort "the window stopped answering for $answers ms while the settings file was written (it must be under 100)"
+gui_log "ok: while the settings file was written the window drew with no gap over $frames ms and answered with none over $answers ms"
+gui_quit
+
+fi
+if want 5; then
+# ── 5. a close during a settings write ───────────────────────────────────────
+echo "== 5. a close during a settings write leaves the settings file whole and no temporary file"
+rm -f "$conf"
+launch
+sleep 1
+gui_press button 'Hide Document Map'
+sleep 0.6                                   # the write is held: it stops 2 s after its fsync
+closed=$(mono)
+DISPLAY=$OMRISS_GUI_DISPLAY python3 -I "$GUI_DIR/x_delete_window.py" "$GUI_X_WINDOW"
+pid=$GUI_PID
+limit=$((SECONDS + 30))
+while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$limit" ]; do sleep 0.05; done
+kill -0 "$pid" 2>/dev/null && gui_abort "omriss did not end within 30 s of the close"
+ended=$(( $(mono) - closed ))
+gui_log "the process ended $ended ms after the close"
+[ "$ended" -ge 800 ] || gui_abort "the process ended after $ended ms: it did not wait for the settings write (it stops 2000 ms after the fsync, 600 ms in)"
+grep -q 'document_map_visible = false' "$conf" || gui_abort "the settings file does not hold the choice: $(tr '\n' '|' <"$conf" 2>/dev/null)"
+python3 -I -c 'import sys, tomllib; tomllib.loads(open(sys.argv[1], encoding="utf-8").read())' "$conf" || gui_abort "the settings file is not whole TOML"
+others=$(ls -A "$(dirname "$conf")" | grep -c '^\.settings\.toml\.' || true)
+[ "$others" -eq 0 ] || gui_abort "a temporary file is left beside the settings file: $(ls -A "$(dirname "$conf")" | grep '^\.settings\.toml\.')"
+gui_log "ok: the close waited for the settings write ($ended ms), the file holds the choice, whole, and nothing else is beside it"
+GUI_PID=""
+fi
 echo "regress-save: done"

@@ -83,7 +83,7 @@ ticker = os.environ["TICKER"] == "1"
 if os.environ["NOWAIT"] == "1":
     # A build whose close does not wait for a save in flight: the mutation RFC-093 §4.5's check must catch.
     edit("crates/app/src/shell/window_state.rs",
-         "crate::shell::save_flow::wait_for_saves(crate::shell::save_flow::CLOSE_WAITS);", "")
+         "if crate::shell::save_flow::wait_for_saves(crate::shell::save_flow::CLOSE_WAITS) {", "if true {")
 
 LOG = "window.__lateLog && window.__lateLog("
 edit("crates/components/src/field.rs",

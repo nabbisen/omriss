@@ -23,7 +23,7 @@
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   layouts   RFC-081 sections 8 and 12.4: Z undoes and Y redoes on four layouts, and the keys the study decided
 #             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
-#   savegap   RFC-093 section 4.7: a save does not hold the window. NOT in the default items: run it on a build whose
+#   savegap   RFC-093 section 4.7 and 4.6: a save, and then a write of the settings file, do not hold the window. NOT in the default items: run it on a build whose
 #             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The
 #             application is asked, with a real click, for something only it can do (open a section's menu) through a save:
 #             the answer must come in under 250 ms. (The window's own message pump and UI Automation are logged too: on
@@ -2447,6 +2447,38 @@ function Run-SaveGap {
         else {
             Add-Result $label 'pass' ('a click was answered in {0} ms during a save (with no save {1} ms); the file holds the text' -f $during, $control)
         }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+
+    # A settings write (RFC-093 section 4.6): hiding the Document Map remembers the choice in the settings file, which the
+    # slowed build holds as it holds a save. The Map is hidden and shown again and again for 4 s; the slowest answer
+    # counts, and the file ends holding the choice that was made last.
+    $label = 'a settings write does not hold the window'
+    try {
+        Write-Bytes $file ("# Save`n`nbody`n")
+        $conf = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+        Start-Omriss $Exe $file $Out
+        Start-Sleep -Seconds 3
+        $hideBtn = 'document.querySelector(".document-map-hide")'
+        $stripEl = 'document.querySelector(".map-strip")'
+        $sinceFirst = [Diagnostics.Stopwatch]::StartNew()
+        $slowest = 0
+        $asked = 0
+        while ($sinceFirst.Elapsed.TotalSeconds -lt 4) {
+            $a = Measure-RoundTrip $hideBtn $stripEl
+            $b = Measure-RoundTrip $stripEl $hideBtn
+            $asked += 2
+            $slowest = [Math]::Max($slowest, [Math]::Max($a, $b))
+            if ($a -ge 100 -or $b -ge 100 -or $asked -le 2) { Write-Log ('  at {0} ms: hidden in {1} ms, shown in {2} ms' -f [int]$sinceFirst.Elapsed.TotalMilliseconds, $a, $b) }
+        }
+        Write-Log ('during settings writes: the slowest of {0} clicks was answered in {1} ms' -f $asked, $slowest)
+        # An even number of clicks: the Map is shown, and the file must say so when the writes are over.
+        $held = Wait-File $conf { param($x) $x.Contains('document_map_visible = true') } 40
+        Save-Shot $Out 'settingswrite'
+        if ($null -eq $held) { Add-Result $label 'FAIL' 'the settings file never said the Map is shown, which is what was chosen last' }
+        elseif ($slowest -ge 250) { Add-Result $label 'FAIL' ('the application answered a click {0} ms after it, while the settings file was being written; it must be under 250' -f $slowest) }
+        else { Add-Result $label 'pass' ('the slowest of {0} clicks was answered in {1} ms while the settings file was written, and the file holds the last choice' -f $asked, $slowest) }
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }

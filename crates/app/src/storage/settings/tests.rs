@@ -925,18 +925,34 @@ mod one_reader_one_writer {
             vec!["storage/settings/store.rs"],
             "{write_text:?}"
         );
-        // Every change goes through `change_settings`; the store's `update` has one caller. **Any** call
-        // of a method called `update` is looked at, whatever its receiver is called, and a path call
-        // too: a second caller, spelled in any way, fails here and is decided on.
+        // Every change goes through `change_settings`, which is the settings writer's (RFC-093 §4.6): the store's
+        // three steps, `begin`, the write and `finish`, are called in one place, and `update` (the three in a row, for a
+        // close and a test) has one caller. **Any** call of a method called `update` is looked at, whatever its receiver
+        // is called, and a path call too: a second caller, spelled in any way, fails here and is decided on.
         let callers = files_with(".update(");
-        assert_eq!(callers, vec!["shell/app_ctx.rs"], "{callers:?}");
-        let ctx = app_code()
+        assert_eq!(callers, vec!["shell/settings_writer.rs"], "{callers:?}");
+        // (The store's own `update` is the three in a row.)
+        let begins = files_with(".begin(");
+        assert_eq!(
+            begins,
+            vec!["shell/settings_writer.rs", "storage/settings/store.rs"],
+            "{begins:?}"
+        );
+        let finishes = files_with(".finish(");
+        assert_eq!(
+            finishes,
+            vec!["shell/settings_writer.rs", "storage/settings/store.rs"],
+            "{finishes:?}"
+        );
+        let writer = app_code()
             .into_iter()
-            .find(|(f, _)| f == "shell/app_ctx.rs")
+            .find(|(f, _)| f == "shell/settings_writer.rs")
             .unwrap()
             .1;
-        assert_eq!(ctx.matches(".update(").count(), 1, "{ctx}");
-        assert!(ctx.contains("settings.write().update(change)"));
+        assert_eq!(writer.matches(".update(").count(), 1, "{writer}");
+        assert!(writer.contains("settings.write().update(change)"));
+        assert!(writer.contains("settings.write().begin(change)"));
+        assert!(writer.contains("settings.write().finish(ran)"));
         assert!(
             files_with("SettingsStore::update(").is_empty(),
             "the store's update is called as a method, in one place"
