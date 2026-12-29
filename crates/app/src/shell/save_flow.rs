@@ -5,8 +5,8 @@
 //! touches the session or the screen happens in the continuation, on the window's thread: the job is given its
 //! path, text, profile and stamp **by value** and gives back a result, and nothing else.
 //!
-//! * **One job at a time** (§4.3). A Save or Save As asked for during a job is remembered (one, the first asked)
-//!   and runs when the job ends, through the whole path again. Open, New, Open recent and Reload wait for it and
+//! * **One job at a time** (§4.3). A Save or Save As asked for during a job is remembered (one: a Save As replaces a
+//!   Save, and a Save behind a Save As adds nothing, §5) and runs when the job ends, through the whole path again. Open, New, Open recent and Reload wait for it and
 //!   then run as they would (the last one asked). A job that does not end in "Saved" drops the remembered save.
 //! * **The saved text is what was written** (§4.2): the job carries the document's text and revision, and the
 //!   continuation marks *that* saved. What was typed meanwhile stays unsaved.
@@ -114,7 +114,7 @@ impl Gate {
 }
 
 /// A job that is running: dropped when it ends, whatever way it ends.
-struct Running(&'static Gate);
+pub(crate) struct Running(&'static Gate);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -127,6 +127,12 @@ impl Drop for Running {
 }
 
 static SAVES: Gate = Gate::new();
+
+/// A write that the close has to wait for: the settings writer's (RFC-093 §4.6) holds the gate of a save. Taken on the
+/// window's thread, before the job starts, and dropped when it ends.
+pub(crate) fn enter_job() -> Running {
+    SAVES.enter()
+}
 
 /// Blocks until every save that is running has ended, for at most `limit`; `true` when none is. The close handler's
 /// (RFC-093 §4.5): after it the file is whole, old or new, and the job's temporary file is gone.
@@ -168,10 +174,13 @@ enum Mode {
 /// Does what [`handle_save`] says, or remembers it for after the job in flight. `true`: a job started.
 fn start_save(mut ctx: AppCtx, mode: Mode, then: Option<Modal>) -> bool {
     if ctx.saving.peek().in_flight {
-        // Remembered, not dropped and not run at once; a second one adds nothing (§4.3).
+        // Remembered, not dropped and not run at once (§4.3). A repeat adds nothing; a Save As is a different request
+        // from a Save and replaces it (§5 decision 1), while a Save behind a waiting Save As adds nothing: the Save As
+        // saves the text.
         if let Mode::Save { force_new_path } = mode {
             let mut saving = ctx.saving.write();
-            saving.follow_up.get_or_insert(force_new_path);
+            let as_new = saving.follow_up.unwrap_or(false) || force_new_path;
+            saving.follow_up = Some(as_new);
         }
         return false;
     }

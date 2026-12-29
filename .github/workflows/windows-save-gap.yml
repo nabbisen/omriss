@@ -1,15 +1,29 @@
 name: Windows save gap
 
-# RFC-093 section 4.7: a save does not hold the window, on Windows. A manual run only. It builds omriss from a ref with
+# RFC-093 section 4.7: a save does not hold the window, on Windows. A manual run, **and a run on every push to `main` that
+# touches the save path** (the paths below), so that the check cannot rot (RFC-093 section 5 decision 4). It builds omriss from a ref with
 # every save made slow (it stops `slow-save-ms` after its fsync, as a slow disk does), and runs the `savegap` item of
 # the Windows checks: a click that only the application can answer (open a section's menu) is made during the save, and
 # it must be answered in under 250 ms; then a close during a save must leave the file whole and no temporary file.
 #
-# `binary-ref` empty: the ref this runs from (the check must pass). A ref from before the save left the window's thread
+# `binary-ref` empty (and always on a push): the ref this runs from (the check must pass). A ref from before the save left the window's thread
 # (RFC-093 PR 1) must FAIL it: that is the proof that the check can fail (RFC-091 section 3.2). The slowed build is a scratch
 # build, never the file that ships: the release's own run of the Windows checks is a fast disk.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/app/src/shell/save_flow.rs'
+      - 'crates/app/src/shell/save_flow/**'
+      - 'crates/app/src/file/**'
+      - 'crates/app/src/storage/settings.rs'
+      - 'crates/app/src/storage/settings/**'
+      - 'crates/app/src/shell/settings_writer.rs'
+      - 'crates/app/src/shell/settings_writer/**'
+      - 'scripts/windows-checks/**'
+      - 'scripts/gui/patch-slow-save.py'
+      - '.github/workflows/windows-save-gap.yml'
   workflow_dispatch:
     inputs:
       binary-ref:
@@ -45,7 +59,8 @@ jobs:
       - name: Make every save slow
         shell: bash
         env:
-          SLOW_MS: ${{ inputs.slow-save-ms }}
+          # A push has no inputs: the default is the dispatch's.
+          SLOW_MS: ${{ inputs.slow-save-ms || '2000' }}
         run: |
           set -euo pipefail
           python scripts/gui/patch-slow-save.py binary-src "$SLOW_MS"

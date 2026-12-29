@@ -351,9 +351,6 @@ fn a_save_asked_for_during_a_job_is_remembered_once_and_runs_after_it_with_the_t
     stand.type_body("\nthree\n");
     stand.run(|ctx| handle_save(ctx, false));
     stand.run(|ctx| handle_save(ctx, false));
-    // Save As asked for last: it adds nothing, and the Save asked for first is the one remembered (no dialog opens: it
-    // is only remembered).
-    stand.run(|ctx| handle_save(ctx, true));
     assert_eq!(stand.ctx.saving.peek().follow_up, Some(false));
     assert_eq!(
         wire().started,
@@ -369,6 +366,45 @@ fn a_save_asked_for_during_a_job_is_remembered_once_and_runs_after_it_with_the_t
         "it wrote the text as it then was"
     );
     assert!(!stand.unsaved());
+}
+
+/// RFC-093 §5 decision 1: a Save As is a different request from a Save, and dropping it silently would mislead. It
+/// replaces a waiting Save; a Save behind a waiting Save As adds nothing, because the Save As saves the text.
+#[test]
+fn a_save_as_replaces_a_waiting_save_and_a_save_behind_a_save_as_adds_nothing() {
+    let (mut stand, _dir, path) = start("save-as-follow-up", "# A\n\none\n");
+    stand.type_body("\ntwo\n");
+    wire().hold = true;
+    stand.run(|ctx| handle_save(ctx, false));
+    stand.began(1);
+    // Only remembered: no dialog opens while the job runs.
+    stand.run(|ctx| handle_save(ctx, false));
+    assert_eq!(stand.ctx.saving.peek().follow_up, Some(false));
+    stand.run(|ctx| handle_save(ctx, true));
+    assert_eq!(
+        stand.ctx.saving.peek().follow_up,
+        Some(true),
+        "the Save As replaced the Save"
+    );
+    stand.run(|ctx| handle_save(ctx, false));
+    assert_eq!(
+        stand.ctx.saving.peek().follow_up,
+        Some(true),
+        "a Save behind a waiting Save As adds nothing"
+    );
+    stand.run(|ctx| handle_save(ctx, true));
+    assert_eq!(stand.ctx.saving.peek().follow_up, Some(true));
+    assert_eq!(wire().started, 1, "no second write began");
+    // The Save As would open the file dialog, which is a native modal: it is taken back before the job ends.
+    stand.ctx.saving.write().follow_up = None;
+    release();
+    stand.settle();
+    assert_eq!(wire().started, 1);
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "# A\n\ntwo\n",
+        "the first job wrote the text it was given"
+    );
 }
 
 #[test]
