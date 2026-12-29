@@ -2377,11 +2377,13 @@ function Measure-RoundTrip([string]$Press, [string]$Becomes) {
     $host_ = [Win]::FindChild($script:Hwnd, 'Chrome_RenderWidgetHostHWND')
     if (-not $host_) { throw 'no WebView2 window to click into' }
     $rc = $host_.Split(',') | ForEach-Object { [int]$_ }
+    # The clock starts before the page is asked where the element is: while the application is held the page is held too (its
+    # events are answered by the application, one at a time), and a person who waits, waits for that as well.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     $r = Get-JsRect $Press
     if (-not $r -or $r.w -le 0) { throw ('nothing to press: ' + $Press) }
     $px = [int]($rc[0] + $r.cx * $r.dpr)
     $py = [int]($rc[1] + $r.cy * $r.dpr)
-    $clock = [Diagnostics.Stopwatch]::StartNew()
     [Win]::Click($px, $py)
     while ($clock.Elapsed.TotalSeconds -lt 20) {
         try { if ((Invoke-Cdp ('!!(' + $Becomes + ')')) -eq $true) { return [int]$clock.Elapsed.TotalMilliseconds } } catch { }
@@ -2428,7 +2430,7 @@ function Run-SaveGap {
             $b = Measure-RoundTrip $button $closed
             $asked += 2
             $during = [Math]::Max($during, [Math]::Max($a, $b))
-            Write-Log ('  at {0} ms from the key: answered in {1} and {2} ms' -f [int]$sinceKey.Elapsed.TotalMilliseconds, $a, $b)
+            if ($a -ge 100 -or $b -ge 100 -or $asked -le 2) { Write-Log ('  at {0} ms from the key: answered in {1} and {2} ms' -f [int]$sinceKey.Elapsed.TotalMilliseconds, $a, $b) }
         }
         Write-Log ('during a save: the slowest of {0} clicks was answered in {1} ms' -f $asked, $during)
         $gaps = Measure-WindowGaps 1
