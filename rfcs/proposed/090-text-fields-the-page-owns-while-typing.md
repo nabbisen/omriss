@@ -696,3 +696,28 @@ decision 3). Before this change they went on.
   needs, and nobody has it today.
 
 Ordered as item 1b. It does not hold the tag.
+
+### 24.1 Item 1b accepted; `late-delay`'s `reload` case to be explained (2026-12-29)
+
+**Accepted:** `0ecf3bc` (review 147).
+- `gui_key_retry 3` is used where the chord is not the subject, and every
+  miss is logged.
+- `regress-chords.sh` is strict.
+- `check-chord-policy.sh` holds the rule: it was red on the old tree (9
+  lines) and is green now.
+- `run-suite.sh` prints each script's chords pressed and missed.
+
+The first count was 0 misses in 50 presses.
+
+**One red, and it is not the harness's:** `late-delay`'s `reload` case. The
+caret stops one short of the end (10 of 11) and stays there. That is a
+state, not a lost key, so pressing again does not help. The scripts from
+before this change stop there too.
+- It was red in all three runs here, under load.
+- It was green in two of three runs on 2026-12-22.
+
+It touches late typing and a reload, so it is near file integrity.
+**Ordered as an investigation, and it holds the tag** until it is
+explained:
+- whose state is it: the page's, the engine's, or omriss's;
+- does it happen with RFC-093's save, and without it.

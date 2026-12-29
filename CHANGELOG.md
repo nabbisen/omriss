@@ -6,6 +6,22 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Drag and drop on the Document Map** (RFC-092). Drag a section's row and drop it before, after or inside
+  another row. Its level follows from where it lands, and its subsections move with it. Before you let go, the
+  place under the pointer says whether a drop there will be made, and why not when it will not. A drop that
+  would change how the document reads is refused, and nothing is written. One drop is one undo step. Esc, or
+  letting go outside the Document Map, cancels; a press that does not move is still a click. Markdown only. The
+  row menu's moves remain the way to do the same with the keyboard.
+
+### Changed
+
+- **Saving no longer holds the window** (RFC-093). The file is written in the background, and the window goes on
+  drawing and answering. "Saving…" appears if a save takes longer than a quarter of a second. "Saved" is said
+  only for the text that reached the disk: anything typed during the save stays unsaved. A save asked for during
+  another runs after it, and closing the window during a save waits for it, so the file is never half written.
+
 ## [0.19.0] - 2026-12-26
 
 ### Added

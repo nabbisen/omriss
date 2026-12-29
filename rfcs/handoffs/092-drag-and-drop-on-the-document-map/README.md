@@ -36,3 +36,11 @@ PR 1 accepted (review 145). Wire the drop as §5–§7 and §11 D1–D5 say. Wri
 Windows check, each red on a build that discards the drop.
 
 Report to: `.git-exclude/review-request/092-pr2-map-drop/README.md`
+
+## PR 2b — the user's titles keep their own language in the drop's words (RFC-092 §12 item 4; 2026-12-29)
+
+PR 2 accepted (review 149). The drop's caption, its live region and the status line render the titles
+through `SentenceText` (`lang=""`, RFC-079 §9). The status line learns to carry pieces. Add a test that the
+titles are `lang=""` and the words around them are not, on Linux and in the Windows `pagelang` check.
+
+Report to: `.git-exclude/review-request/092-pr2b-lang/README.md`

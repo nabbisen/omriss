@@ -193,3 +193,45 @@ PR 2 follows PR 1 and is designed against PR 1's code.
 3. No save request is lost or run twice at once (§4.3).
 4. Closing during a save leaves the file whole and no temp file (§4.5).
 5. RFC-068's write, failure words and outcomes are unchanged.
+
+## 5. PR 1 accepted; PR 1b ordered (2026-12-29)
+
+**Accepted:** `661438c`, `624873b`, `9a3b167`, `7f905f9`, `b902ced`,
+`f35dfd6`, and the `save` row of `2472ac0` (review 148).
+
+§4.5 was verified first, on both systems:
+- the close waits: the process ended 1296 ms after the close (Linux) and
+  1233–1276 ms after it (Windows), and the file was whole;
+- without the wait, it ended in 78 ms and 71 ms, and the write was cut.
+
+The checks:
+- **Linux:** the longest frame gap was 19 ms, against 2014 ms on the build
+  before.
+- **Windows:** the slowest of 194 clicks was answered in 52 ms, against
+  1941 ms on the build before.
+- **Level 2:** 16 tests, 15 mutations caught.
+
+The Windows check was rebuilt twice, each time because a run showed it
+would have passed a broken build: the window's pump answers while the
+application is held. That is the review working.
+
+**Decided:**
+1. **Save As replaces a waiting Save.** The RFC's "a second request adds
+   nothing" was meant for a repeat. A Save As asked after a Save is a
+   different request, and dropping it silently would mislead. A Save asked
+   behind a waiting Save As adds nothing: the Save As saves the text.
+2. **Open-like requests during a job: the last one asked for runs.**
+   Accepted.
+3. `CLOSE_WAITS` (30 s) and `SAYING_AFTER` (250 ms) as constants: accepted.
+4. **`windows-save-gap.yml` must not rot.** Besides the manual run, it runs on
+   every push to `main` that touches the save path:
+   - `crates/app/src/shell/save_flow.rs`;
+   - `crates/app/src/file/`;
+   - its own scripts and workflow.
+   
+   A check that never runs proves nothing. It cannot gate the release: the
+   release's binary is not slowed.
+5. "Saving…" is interface text alone: accepted.
+
+PR 1b: decision 1 with its mutation, and decision 4. PR 2 (§4.6, the
+settings writer) follows; it is ordered with this.

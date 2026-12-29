@@ -34,3 +34,12 @@ presses, each miss logged). `regress-chords.sh` stays strict, and `gui_key` neve
 prints its chord misses, script by script.
 
 Report to: `.git-exclude/review-request/090-chord-retry/README.md`
+
+## Investigation — `late-delay`'s `reload` case (RFC-090 §24.1; 2026-12-29; holds the tag)
+
+Item 1b accepted (review 147). Explain why the caret stays at 10 of 11 in `regress-late-typing.sh`
+(`OMRISS_LATE=delay`), case `reload`. Is it the page's state, the engine's or omriss's? Run it on
+`0ecf3bc` and on today's head, quiet and loaded. Do not change product code. Report the cause, with a
+build that shows it on demand. If text can be lost or misplaced, say so first.
+
+Report to: `.git-exclude/review-request/090-reload-caret/README.md`

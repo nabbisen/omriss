@@ -201,3 +201,37 @@ that crate makes it unnecessary.
 **PR 2** is the Map's drop: §5–§7, D1–D5, §8 Level 2, the Linux GUI check
 and the Windows check (RFC-091 §3.2), each red on a build that discards
 the drop.
+
+## 12. PR 2 accepted; PR 2b ordered (2026-12-29)
+
+**Accepted:** `c9d191e`, `7f905f9`, `6c51918`, `0344358`, `780f0f1`,
+`1727612`, `e7174d9`, the `map-drop` row of `2472ac0`, and `6223a6d` (review
+149).
+- **Linux:** six cases with a real pointer, red on the build before.
+- **Windows:** three cases with SendInput, red on the build before.
+- **Level 2:** 17 tests. 17 of 19 mutations were caught; the other two are
+  the two format guards, which cover each other, and both are kept.
+
+**The dev team's deviations, decided:**
+1. **omriss's own drag instead of the widget's (D1):** accepted. The Map draws
+   its own rows, and its clicks and accessibility tree are unchanged when no
+   drag is on.
+2. **The reason is a visible caption and the live region, not a tooltip:**
+   accepted, and §5 and §11 D5 are read so. A tooltip needs a pause that a
+   drag does not have. No `title` is added.
+3. **A no-change zone is dotted, and says nothing would change:** accepted.
+4. **The titles in the caption and the status line must carry `lang=""`.**
+   RFC-079 §9's one rule is that a sentence holding the user's text renders
+   it as its own element (`SentenceText`). These are the first status-line
+   sentences with a user's title, so the status line learns pieces. Ordered:
+   PR 2b, with a test that the titles there are `lang=""` and the words
+   around them are not.
+5. The exemption for `drag_window.rs`'s one answer: accepted, as reasoned.
+6. **CHANGELOG:** written by the architect (`[Unreleased]`, 2026-12-29).
+7. Esc stopped during a drag: accepted, and documented.
+8. The release outside the Map and the auto-scroll are checked on Linux
+   only: accepted. The release's Windows run checks the drop, a refusal and
+   Esc.
+
+**Before the tag:** `windows-checks.yml`'s `mapdrop` step has not yet run
+from `main`. A dry run of `main` runs it.
