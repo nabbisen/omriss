@@ -15,7 +15,8 @@ use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t, t_args};
 use omriss_ui::{
     Area, Command, CommandSpec, Part, Platform, Situation, all_labels, areas_here, command_icon,
-    document_map_title_key, filter_commands, group_key, listed_commands, refusal, shortcut_label,
+    document_map_title_key, filter_commands, listed_commands, palette_group_key, refusal,
+    shortcut_label, toolbar_first,
 };
 
 use crate::icon::IconSlot;
@@ -80,6 +81,13 @@ pub fn CommandPalette(
     let listed = listed_commands();
     let typed = query.read().clone();
     let filtered = filter_commands(&listed, &typed, &t_fn, &keys_of);
+    // With nothing typed, the toolbar's commands are the first group, in the toolbar's order, whichever buttons have left
+    // it for want of room (RFC-080 §15.1 item 2). The arrow keys walk this same list.
+    let filtered = if typed.trim().is_empty() {
+        toolbar_first(&filtered)
+    } else {
+        filtered
+    };
     let active_index_value = (*active_index.read()).min(filtered.len().saturating_sub(1));
 
     // With nothing typed the entries sit under the name of their area; with a query they are a plain list.
@@ -87,7 +95,7 @@ pub fn CommandPalette(
     let mut rows: Vec<Row> = Vec::new();
     let mut last_group = "";
     for (idx, spec) in filtered.iter().enumerate() {
-        let group = group_key(spec);
+        let group = palette_group_key(spec);
         if grouped && group != last_group {
             rows.push(Row::Heading(group));
             last_group = group;

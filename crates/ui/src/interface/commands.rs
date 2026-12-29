@@ -157,6 +157,78 @@ pub fn group_key(spec: &CommandSpec) -> &'static str {
     }
 }
 
+/// The commands the toolbar has a button for, **in the toolbar's order** (RFC-080 §15.1 items 1 and 2): what the buttons
+/// are, left to right, before Quick Actions' own button (which is the last, and never leaves). The toolbar's markup is held
+/// to this list by a test, and Quick Actions opens with these first, under "Toolbar", whichever of the buttons have left
+/// for want of room.
+pub const TOOLBAR_COMMANDS: [Command; 10] = [
+    Command::Open,
+    Command::OpenRecent,
+    Command::Save,
+    Command::SaveAs,
+    Command::Undo,
+    Command::Redo,
+    Command::Back,
+    Command::Forward,
+    Command::Search,
+    Command::Settings,
+];
+
+/// The order in which the toolbar's buttons leave it when there is not room (RFC-080 §15.1 item 1): the first is the first to
+/// go. A button leaves whole, with its word; Quick Actions' own button is not in the list because it never leaves. What has
+/// another way (keys, the breadcrumb's Up, Quick Actions) goes before what a newcomer needs.
+pub const TOOLBAR_LEAVING_ORDER: [Command; 10] = [
+    Command::Forward,
+    Command::Back,
+    Command::OpenRecent,
+    Command::SaveAs,
+    Command::Redo,
+    Command::Search,
+    Command::Undo,
+    Command::Open,
+    Command::Save,
+    Command::Settings,
+];
+
+/// Where a toolbar command stands in the order of leaving, from 1 (the first to go): the number the toolbar's markup carries
+/// (`data-leaves`) and the style sheet's thresholds are written against.
+pub fn toolbar_leaves_at(command: Command) -> Option<usize> {
+    TOOLBAR_LEAVING_ORDER
+        .iter()
+        .position(|c| *c == command)
+        .map(|at| at + 1)
+}
+
+/// The catalog key of the group the toolbar's commands are under when Quick Actions opens with nothing typed.
+pub const TOOLBAR_GROUP_KEY: &str = "palette.group.toolbar";
+
+/// The group a listed command is under in Quick Actions' list with nothing typed: "Toolbar" for a toolbar command, the
+/// area it belongs to ([`group_key`]) for every other.
+pub fn palette_group_key(spec: &CommandSpec) -> &'static str {
+    if TOOLBAR_COMMANDS.contains(&spec.command) {
+        TOOLBAR_GROUP_KEY
+    } else {
+        group_key(spec)
+    }
+}
+
+/// `commands` as Quick Actions lists them with nothing typed (RFC-080 §15.1 item 2): the toolbar's commands first, in the
+/// toolbar's order, then every other in the order it had. Each command once: one that is on the toolbar is not also under
+/// its area.
+pub fn toolbar_first(commands: &[CommandSpec]) -> Vec<CommandSpec> {
+    let mut first: Vec<CommandSpec> = TOOLBAR_COMMANDS
+        .iter()
+        .filter_map(|c| commands.iter().find(|s| s.command == *c).copied())
+        .collect();
+    first.extend(
+        commands
+            .iter()
+            .filter(|s| !TOOLBAR_COMMANDS.contains(&s.command))
+            .copied(),
+    );
+    first
+}
+
 /// The commands Quick Actions lists, in display order.
 pub fn listed_commands() -> Vec<CommandSpec> {
     Command::ALL
@@ -378,6 +450,79 @@ mod tests {
         );
         assert!(found("recent").contains(&Command::OpenRecent));
         assert!(found("zzzzz").is_empty());
+    }
+
+    /// RFC-080 §15.1 item 2: with nothing typed, the toolbar's commands are the first group, in the toolbar's order, whatever
+    /// else is listed, and each command is listed once.
+    #[test]
+    fn the_toolbar_commands_come_first_in_the_toolbars_order_and_each_command_once() {
+        use crate::i18n::{Locale, t};
+        let all = listed_commands();
+        let ordered = toolbar_first(&all);
+        assert_eq!(ordered.len(), all.len(), "no command is lost or doubled");
+        let head: Vec<Command> = ordered
+            .iter()
+            .take(TOOLBAR_COMMANDS.len())
+            .map(|s| s.command)
+            .collect();
+        assert_eq!(head, TOOLBAR_COMMANDS.to_vec());
+        // Every command that is not on the toolbar keeps the order it had.
+        let rest: Vec<Command> = ordered
+            .iter()
+            .skip(TOOLBAR_COMMANDS.len())
+            .map(|s| s.command)
+            .collect();
+        let was: Vec<Command> = all
+            .iter()
+            .map(|s| s.command)
+            .filter(|c| !TOOLBAR_COMMANDS.contains(c))
+            .collect();
+        assert_eq!(rest, was);
+        for command in TOOLBAR_COMMANDS {
+            assert!(
+                all.iter().any(|s| s.command == command),
+                "{command:?} is listed"
+            );
+            assert_eq!(palette_group_key(&command.spec()), TOOLBAR_GROUP_KEY);
+        }
+        assert_eq!(
+            palette_group_key(&Command::New.spec()),
+            "palette.group.file"
+        );
+        for locale in [Locale::En, Locale::Ja] {
+            assert_ne!(t(locale, TOOLBAR_GROUP_KEY), TOOLBAR_GROUP_KEY);
+        }
+        // Quick Actions' own button is not one of the ten: it never leaves, and is not listed.
+        assert!(!TOOLBAR_COMMANDS.contains(&Command::QuickActions));
+    }
+
+    /// RFC-080 §15.1 item 1: the order of leaving is the order the RFC gives, holds the same ten commands as the toolbar, and
+    /// has Quick Actions' button nowhere.
+    #[test]
+    fn the_toolbar_buttons_leave_in_the_order_the_rfc_gives() {
+        assert_eq!(
+            TOOLBAR_LEAVING_ORDER,
+            [
+                Command::Forward,
+                Command::Back,
+                Command::OpenRecent,
+                Command::SaveAs,
+                Command::Redo,
+                Command::Search,
+                Command::Undo,
+                Command::Open,
+                Command::Save,
+                Command::Settings,
+            ]
+        );
+        let mut left = TOOLBAR_LEAVING_ORDER.to_vec();
+        let mut there = TOOLBAR_COMMANDS.to_vec();
+        left.sort_by_key(|c| c.spec().id);
+        there.sort_by_key(|c| c.spec().id);
+        assert_eq!(left, there, "the same ten buttons");
+        assert_eq!(toolbar_leaves_at(Command::Forward), Some(1));
+        assert_eq!(toolbar_leaves_at(Command::Settings), Some(10));
+        assert_eq!(toolbar_leaves_at(Command::QuickActions), None);
     }
 
     /// RFC-081 §8.4: Quick Actions does not list itself.

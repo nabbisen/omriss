@@ -221,13 +221,45 @@ body, #main { font-size: 0.875rem; }
   position: relative;
 }
 .toolbar .spacer { flex: 1; }
-/* In a narrow window the toolbar takes a second row. A word is never broken to fit, and
-   no control leaves the window: with RFC-087's map toggle, "the way back is always on
-   screen" has to hold at any width (and Japanese buttons had broken into one character a
-   line). The view controls keep to the right on whichever row they are. */
+/* RFC-080 section 15.1 item 1: the toolbar is always ONE row. A button never loses its word and is never squeezed: when there is
+   not room for it, it leaves whole, in a fixed order (the first of the ten below is the first to go), and Quick Actions, which
+   lists every one of them first under "Toolbar" (RFC-080 section 15.1 item 2), is the one that never leaves. The room is the
+   toolbar's own width (a container query on `.toolbar`), in `rem`, so it follows the text size. One threshold for each button
+   and each language, because the words are not as long: each is the width the buttons that stay need (measured, with the
+   unsaved marker's room always counted, so that typing the first letter never moves a button) and a margin for the fonts of
+   other platforms. `assert_each_threshold_is_at_least_the_width_of_what_stays` holds each to the measured width, and
+   `assert_the_toolbar_is_one_row_in_every_cell` holds the rows. One rule on a line: the check reads them. */
+/* An engine that has no container queries (WebKitGTK before 2.40, Safari before 16) keeps what the toolbar did before: it takes a
+   second row, never loses a button, and never hides one. Where they are supported (WebView2, and every WebKitGTK the supported
+   systems give today, probed by hand), it is one row. */
 .toolbar { flex-wrap: wrap; }
+@supports (container-type: inline-size) {
+  .toolbar { flex-wrap: nowrap; container: toolbar / inline-size; }
+}
 .toolbar button { white-space: nowrap; }
 .toolbar-actions { margin-inline-start: auto; }
+/* English, and any language that is not Japanese: */
+@container toolbar (max-width: 73.0rem) { .toolbar:not(:lang(ja)) [data-leaves="1"] { display: none; } } /* 1. Forward */
+@container toolbar (max-width: 68.0rem) { .toolbar:not(:lang(ja)) [data-leaves="2"] { display: none; } } /* 2. Back (with its separator) */
+@container toolbar (max-width: 63.5rem) { .toolbar:not(:lang(ja)) [data-leaves="3"] { display: none; } } /* 3. Open recent */
+@container toolbar (max-width: 56.0rem) { .toolbar:not(:lang(ja)) [data-leaves="4"] { display: none; } } /* 4. Save As */
+@container toolbar (max-width: 50.0rem) { .toolbar:not(:lang(ja)) [data-leaves="5"] { display: none; } } /* 5. Redo */
+@container toolbar (max-width: 45.0rem) { .toolbar:not(:lang(ja)) [data-leaves="6"] { display: none; } } /* 6. Search */
+@container toolbar (max-width: 38.5rem) { .toolbar:not(:lang(ja)) [data-leaves="7"] { display: none; } } /* 7. Undo (with its separator) */
+@container toolbar (max-width: 32.5rem) { .toolbar:not(:lang(ja)) [data-leaves="8"] { display: none; } } /* 8. Open */
+@container toolbar (max-width: 26.5rem) { .toolbar:not(:lang(ja)) [data-leaves="9"] { display: none; } } /* 9. Save */
+@container toolbar (max-width: 21.0rem) { .toolbar:not(:lang(ja)) [data-leaves="10"] { display: none; } } /* 10. Settings */
+/* Japanese: */
+@container toolbar (max-width: 82.0rem) { .toolbar:lang(ja) [data-leaves="1"] { display: none; } } /* 1. Forward */
+@container toolbar (max-width: 78.5rem) { .toolbar:lang(ja) [data-leaves="2"] { display: none; } } /* 2. Back (with its separator) */
+@container toolbar (max-width: 74.0rem) { .toolbar:lang(ja) [data-leaves="3"] { display: none; } } /* 3. Open recent */
+@container toolbar (max-width: 61.0rem) { .toolbar:lang(ja) [data-leaves="4"] { display: none; } } /* 4. Save As */
+@container toolbar (max-width: 51.5rem) { .toolbar:lang(ja) [data-leaves="5"] { display: none; } } /* 5. Redo */
+@container toolbar (max-width: 45.0rem) { .toolbar:lang(ja) [data-leaves="6"] { display: none; } } /* 6. Search */
+@container toolbar (max-width: 40.0rem) { .toolbar:lang(ja) [data-leaves="7"] { display: none; } } /* 7. Undo (with its separator) */
+@container toolbar (max-width: 32.5rem) { .toolbar:lang(ja) [data-leaves="8"] { display: none; } } /* 8. Open */
+@container toolbar (max-width: 26.5rem) { .toolbar:lang(ja) [data-leaves="9"] { display: none; } } /* 9. Save */
+@container toolbar (max-width: 21.5rem) { .toolbar:lang(ja) [data-leaves="10"] { display: none; } } /* 10. Settings */
 
 button {
   background: var(--bg);

@@ -10,8 +10,8 @@ use dioxus::dioxus_core::NoOpMutations;
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    Command, Platform, Situation, all_labels, command_icon, document_map_title_key,
-    listed_commands, shortcut_label,
+    Command, CommandSpec, Platform, Situation, TOOLBAR_COMMANDS, all_labels, command_icon,
+    document_map_title_key, listed_commands, shortcut_label, toolbar_first,
 };
 
 use crate::command_palette::{CommandPalette, PaletteStart};
@@ -69,6 +69,11 @@ fn palette() -> Element {
     }
 }
 
+/// The commands in the order the rows stand with nothing typed: the toolbar's first (RFC-080 §15.1 item 2).
+fn listed_in_rows() -> Vec<CommandSpec> {
+    toolbar_first(&listed_commands())
+}
+
 fn rows(dom: &VirtualDom) -> Vec<crate::test_texts::Rendered> {
     elements_in(dom)
         .into_iter()
@@ -106,7 +111,7 @@ fn mounted_with_part(
 fn each_row_hands_the_dispatcher_the_command_its_words_name() {
     CHOSEN.with(|c| c.borrow_mut().clear());
     let mut dom = mounted();
-    let listed = listed_commands();
+    let listed = listed_in_rows();
     let shown = rows(&dom);
     assert_eq!(shown.len(), listed.len(), "one row for each listed command");
     for (row, spec) in shown.iter().zip(&listed) {
@@ -136,7 +141,7 @@ fn each_row_has_the_picture_of_its_button_or_the_room_for_one() {
     let dom = mounted();
     let all = elements_in(&dom);
     let mut with_a_picture = 0;
-    for (row, spec) in rows(&dom).iter().zip(listed_commands()) {
+    for (row, spec) in rows(&dom).iter().zip(listed_in_rows()) {
         let at = all
             .iter()
             .position(|e| e.id.is_some() && e.id == row.id)
@@ -179,7 +184,7 @@ fn the_document_maps_row_has_the_picture_of_what_it_will_do() {
     let all = elements_in(&dom);
     let at = rows(&dom)
         .iter()
-        .zip(listed_commands())
+        .zip(listed_in_rows())
         .find(|(_, spec)| spec.command == Command::ToggleDocumentMap)
         .map(|(row, _)| {
             all.iter()
@@ -198,7 +203,7 @@ fn the_document_maps_row_has_the_picture_of_what_it_will_do() {
 #[test]
 fn the_rows_show_the_keys_the_table_has_and_quick_actions_is_not_one() {
     let dom = mounted();
-    for (row, spec) in rows(&dom).iter().zip(listed_commands()) {
+    for (row, spec) in rows(&dom).iter().zip(listed_in_rows()) {
         match shortcut_label(spec.command, Platform::current()) {
             Some(label) => assert!(row.text.contains(&label), "{}: {label}", row.text),
             None => assert!(
@@ -246,7 +251,7 @@ fn while_an_input_method_composes_quick_actions_runs_and_closes_nothing() {
 fn each_row_has_its_title_a_line_saying_what_it_does_and_its_keys() {
     let dom = mounted();
     let shown = rows(&dom);
-    for (row, spec) in shown.iter().zip(listed_commands()) {
+    for (row, spec) in shown.iter().zip(listed_in_rows()) {
         let description = t(Locale::En, spec.description_key);
         assert!(
             row.text.contains(description),
@@ -336,16 +341,58 @@ fn with_nothing_typed_the_entries_are_grouped_by_area() {
         .filter(|e| e.tag == "h3" && e.attr("class") == Some("palette-group"))
         .map(|e| e.text)
         .collect();
+    // The toolbar's commands are the first group (and are not also under their areas, so "Edit" and "Search", whose
+    // commands are all on the toolbar, have none left).
+    assert_eq!(
+        headings.first().map(String::as_str),
+        Some("Toolbar"),
+        "{headings:?}"
+    );
     for want in [
         "File",
-        "Edit",
         "Moving around",
         "View",
-        "Search",
         "The application",
         "Keys here",
     ] {
         assert!(headings.iter().any(|h| h == want), "{want} in {headings:?}");
+    }
+}
+
+/// RFC-080 §15.1 item 2: the first group is "Toolbar", with every toolbar command in the toolbar's order, always: the
+/// same rows in the same order whichever buttons have left the toolbar (the list does not know which have), and nothing
+/// else before them.
+#[test]
+fn the_first_group_is_the_toolbar_with_every_toolbar_command_in_its_order() {
+    for situation in [EVERYTHING_CAN_RUN, WELCOME] {
+        let dom = mounted_in(situation, PaletteStart::Actions);
+        let shown = rows(&dom);
+        let words: Vec<String> = TOOLBAR_COMMANDS
+            .iter()
+            .map(|c| t(Locale::En, c.spec().title_key).to_string())
+            .collect();
+        assert!(shown.len() > words.len());
+        for (row, word) in shown.iter().zip(&words) {
+            assert!(
+                row.text.starts_with(word.as_str()),
+                "{} is not {word}",
+                row.text
+            );
+        }
+        // Each is listed once: one row for each listed command, and the ten are the first ten.
+        assert_eq!(shown.len(), listed_commands().len());
+        // The heading is before the first row.
+        let all = elements_in(&dom);
+        let heading = all
+            .iter()
+            .position(|e| e.tag == "h3" && e.attr("class") == Some("palette-group"))
+            .expect("a heading");
+        assert_eq!(all[heading].text, "Toolbar");
+        let first_row = all
+            .iter()
+            .position(|e| e.id.is_some() && e.id == shown[0].id)
+            .expect("the first row");
+        assert!(heading < first_row);
     }
 }
 

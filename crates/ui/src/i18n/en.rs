@@ -531,6 +531,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.group.file", "File"),
     ("palette.group.navigation", "Moving around"),
     ("palette.group.search", "Search"),
+    ("palette.group.toolbar", "Toolbar"),
     ("palette.group.view", "View"),
     ("palette.help.title", "Help"),
     ("palette.key.file_text.leave", "Leave the plain file text"),

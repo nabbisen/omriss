@@ -306,6 +306,18 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/quickactions -Items quickactions
 
+      # The toolbar is one row (RFC-080 §15.1 items 1 and 2): buttons leave whole, in a fixed order, by container queries in rem;
+      # Quick Actions' button stays in the window; each threshold is at least the width WebView2 needs for what stays; and
+      # Quick Actions starts with the Toolbar group. A build before it FAILS (the toolbar wraps).
+      - name: The toolbar is one row
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/toolbar -Items toolbar
+
       # A section is moved by dragging its row in the Document Map (RFC-092 §8): real mouse events (SendInput), the saved
       # file compared byte for byte, the status line read, and Esc cancels a drag.
       - name: A section is moved by dragging its row in the Document Map

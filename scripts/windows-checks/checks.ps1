@@ -25,6 +25,10 @@
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
 #   layouts   RFC-081 sections 8 and 12.4: Z undoes and Y redoes on four layouts, and the keys the study decided
 #             (F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five, each judged.
+#   toolbar   RFC-080 section 15.1 item 1 and 2: the toolbar is ONE row at 100 and 150 % in both languages (in the default window),
+#             Quick Actions' button is inside the window, the buttons that are left are the end of the order of leaving, every
+#             threshold of the style sheet is at least the width WebView2 and this machine's fonts need for the buttons that
+#             stay, and Quick Actions starts with the Toolbar group in the toolbar's own order.
 #   savegap   RFC-093 section 4.7 and 4.6: a save, and then a write of the settings file, do not hold the window. NOT in the default items: run it on a build whose
 #             every save stops N ms after its fsync (the workflow's `slow-save-ms`, patched in before the build). The
 #             application is asked, with a real click, for something only it can do (open a section's menu) through a save:
@@ -45,7 +49,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,layouts,mapdrop,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,toolbar,layouts,mapdrop,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -2474,6 +2478,94 @@ function Measure-RoundTrip([string]$Press, [string]$Becomes) {
 # The build to check is one whose every save stops this long after its fsync (the workflow's slow-save-ms; patched in before
 # the build). The application must answer through it: a click that opens a section's menu is answered in under 250 ms. Then a
 # close during a save: the process ends after the save, the file is whole and no temporary file is left beside it.
+# RFC-080 section 15.1 item 1: the toolbar's thresholds, as the style sheet writes them (one rule a line): 'en:3' or 'ja:3' to rem.
+function Get-ToolbarThresholds {
+    $css = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\assets\style.css'))
+    $found = @{}
+    $pattern = '(?m)^@container toolbar \(max-width: ([0-9.]+)rem\) \{ \.toolbar(:not\(:lang\(ja\)\)|:lang\(ja\)) \[data-leaves="([0-9]+)"\]'
+    foreach ($m in [regex]::Matches($css, $pattern)) {
+        $lang = 'en'
+        if ($m.Groups[2].Value -eq ':lang(ja)') { $lang = 'ja' }
+        $found[$lang + ':' + $m.Groups[3].Value] = [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+    }
+    return $found
+}
+
+# One start of the application with `language` and `text_size`, a document with unsaved changes (the toolbar's marker is
+# shown, and the thresholds count its room), and what the toolbar is in the real WebView2.
+function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs, [string]$WidthsJs) {
+    $label = ('toolbar: ' + $Tag + ' at ' + $Percent + ' %')
+    $md = Join-Path (Join-Path $work 'toolbar') 'toolbar.md'
+    Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$Tag`"`ntext_size = $Percent`n"))
+    if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+    Focus-Field $Section 90
+    Send-Text 'x' 40
+    if (-not (Wait-Js 'document.querySelector(".dirty-indicator")' 15)) { throw 'no unsaved marker after typing' }
+    Start-Sleep -Milliseconds 800
+    $bad = @()
+    $rows = (([string](Invoke-Cdp ('JSON.stringify(' + $RowsJs + ')'))) | ConvertFrom-Json)
+    $widths = (([string](Invoke-Cdp ('JSON.stringify(' + $WidthsJs + ')'))) | ConvertFrom-Json)
+    Save-Shot $Out ('toolbar-' + $Tag + '-' + $Percent)
+    $root = [double]$widths.root
+    $inner = [double]$rows.vw
+    $numbers = @($rows.numbers | ForEach-Object { [int]$_ })
+    $detail = ('window ' + $inner + ' px = ' + [math]::Round($inner / $root, 1) + ' rem; root ' + $root + ' px; ' + [int]$rows.rows + ' row(s); buttons left (places in the order of leaving): ' + ($numbers -join ','))
+    if ([int]$rows.rows -ne 1) { $bad += ($rows.rows.ToString() + ' rows, not 1') }
+    if ([double]$rows.qaWidth -eq 0 -or [double]$rows.qaLeft -lt 0 -or [double]$rows.qaRight -gt ($inner + 0.5)) { $bad += ('Quick Actions is at ' + $rows.qaLeft + '..' + $rows.qaRight + ' in a window ' + $inner + ' wide') }
+    if ([double]$rows.across -gt 1) { $bad += ('the toolbar scrolls sideways by ' + $rows.across) }
+    if ($numbers.Count -gt 0) {
+        $first = $numbers[0]
+        $tail = @($first..10)
+        if (($numbers -join ',') -ne ($tail -join ',')) { $bad += ('the buttons left are ' + ($numbers -join ',') + ', not the end of the order') }
+    }
+    # The thresholds against what WebView2 and this machine's fonts need: the margin is for exactly this.
+    $least = 1000.0
+    $wide = @($widths.widths | ForEach-Object { [double]$_ })
+    for ($n = 1; $n -le 10; $n++) {
+        $key = $Tag + ':' + $n
+        if (-not $Thresholds.ContainsKey($key)) { $bad += ('no threshold for ' + $key); continue }
+        $margin = $Thresholds[$key] - $wide[$n - 1]
+        if ($margin -lt $least) { $least = $margin }
+        if ($margin -lt 0) { $bad += ('button ' + $n + ' goes at ' + $Thresholds[$key] + ' rem, but WebView2 needs ' + $wide[$n - 1] + ' rem to hold it') }
+    }
+    $detail = $detail + '; the least margin of a threshold over what WebView2 needs: ' + [math]::Round($least, 2) + ' rem; needs (rem) with 0..10 gone: ' + (($wide | ForEach-Object { [math]::Round($_, 2) }) -join ' ')
+    # Quick Actions lists the toolbar first, in the toolbar's order, whichever buttons have left.
+    Click-Js '(document.querySelector("#toolbar-quick-actions-btn"))' 20 'the Quick Actions button'
+    if (-not (Wait-Js 'document.querySelector(".palette-overlay")' 15)) { throw 'the button did not open Quick Actions' }
+    $palette = (([string](Invoke-Cdp 'JSON.stringify({ heading: (document.querySelector(".palette-group")||{}).innerText||"none", titles: Array.from(document.querySelectorAll(".palette-item .palette-title")).slice(0, 10).map(function(e){return e.textContent.trim();}), buttons: Array.from(document.querySelectorAll("header.toolbar button[data-leaves]")).map(function(b){return b.textContent.trim();}), places: Array.from(document.querySelectorAll("header.toolbar button[data-leaves]")).map(function(b){return b.getAttribute("data-leaves");}) })')) | ConvertFrom-Json)
+    Save-Shot $Out ('toolbar-' + $Tag + '-' + $Percent + '-quickactions')
+    $heading = 'Toolbar'
+    if ($Tag -eq 'ja') { $heading = ([string][char]0x30C4 + [char]0x30FC + [char]0x30EB + [char]0x30D0 + [char]0x30FC) }
+    if ($palette.heading -cne $heading) { $bad += ('the first group of Quick Actions is "' + $palette.heading + '", not "' + $heading + '"') }
+    $titles = @($palette.titles)
+    $buttons = @($palette.buttons)
+    if ($buttons.Count -ne 10 -or $titles.Count -ne 10) { $bad += ('Quick Actions shows ' + $titles.Count + ' of the toolbar''s commands first, the toolbar has ' + $buttons.Count + ' buttons') }
+    else { for ($i = 0; $i -lt 10; $i++) { if ($titles[$i] -cne $buttons[$i]) { $bad += ('Quick Actions row ' + ($i + 1) + ' is "' + $titles[$i] + '", the toolbar''s button is "' + $buttons[$i] + '"') } } }
+    Send-Chord @('Escape')
+    if ($bad.Count -eq 0) { Add-Result $label 'pass' ($detail + '; Quick Actions starts with the Toolbar group: ' + ($titles -join ', ')) }
+    else { Add-Result $label 'FAIL' (($bad -join ' ; ') + ' [' + $detail + ']') }
+    Stop-Omriss
+}
+
+function Run-Toolbar {
+    $dir = Join-Path $work 'toolbar'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Write-Bytes (Join-Path $dir 'toolbar.md') ("# " + $Section + "`n`nbody`n")
+    $rowsJs = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\src\tests\layout_check\toolbar_rows.js'))
+    $widthsJs = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\src\tests\layout_check\toolbar_widths.js'))
+    $thresholds = Get-ToolbarThresholds
+    try {
+        if ($thresholds.Count -ne 20) { throw ('the style sheet has ' + $thresholds.Count + ' toolbar thresholds, not 20') }
+        # The default window at the sizes that are offered, in both languages: Japanese at 100 % is already wider than the
+        # window (RFC-080 section 15), English is at 125 %.
+        foreach ($case in @(@('en', 100), @('ja', 100), @('en', 150), @('ja', 150))) {
+            try { Test-Toolbar $case[0] $case[1] $thresholds $rowsJs $widthsJs }
+            catch { Add-Result ('toolbar: ' + $case[0] + ' at ' + $case[1] + ' %') 'FAIL' ('the check itself stopped: ' + $_.Exception.Message); try { Stop-Omriss } catch { } }
+        }
+    }
+    catch { Add-Result 'toolbar' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+}
+
 function Run-SaveGap {
     $dir = Join-Path $work 'savegap'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -2620,6 +2712,7 @@ try {
             'keydefaults' { Run-KeyDefaults }
             'measure' { Run-Measure }
             'mapdrop' { Run-MapDrop }
+            'toolbar' { Run-Toolbar }
             'savegap' { Run-SaveGap }
             default { throw ('unknown item: ' + $item) }
         }

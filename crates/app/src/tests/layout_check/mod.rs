@@ -18,8 +18,8 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, Run, Work, first_paint_root_size, measure, measure_matrix, page, page_with, run_script,
-    screenshot, swatch_colors,
+    Os, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure, measure_matrix,
+    measure_reading, page, page_with, run_script, screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, render, views};
@@ -893,3 +893,215 @@ fn report_the_matrix_of_the_layout_at_large_sizes() {
         }
     }
 }
+
+// ── RFC-080 §15.1 item 1: the toolbar is always one row ─────────────────────────────────────────────────────────────
+
+/// The width, in `rem`, at which each button of the order of leaving goes, as the style sheet writes it: `(Japanese,
+/// number of the button)` to the threshold. Read from the sheet's own lines, one rule each:
+/// `@container toolbar (max-width: 71.5rem) { .toolbar:lang(ja) [data-leaves="3"] { display: none; } }`.
+fn toolbar_thresholds(css: &str) -> std::collections::BTreeMap<(bool, usize), f64> {
+    let mut found = std::collections::BTreeMap::new();
+    for line in css.lines() {
+        let Some(rest) = line.trim().strip_prefix("@container toolbar (max-width: ") else {
+            continue;
+        };
+        let (rem, rest) = rest.split_once("rem)").expect("a threshold in rem");
+        let japanese = match (rest.contains(":not(:lang(ja))"), rest.contains(":lang(ja)")) {
+            (true, _) => false,
+            (false, true) => true,
+            _ => panic!("a toolbar rule that names no language: {line}"),
+        };
+        let at = rest.find("[data-leaves=\"").expect("the button") + "[data-leaves=\"".len();
+        let number: usize = rest[at..]
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .expect("a number");
+        let rem: f64 = rem.parse().expect("a number of rem");
+        assert!(
+            found.insert((japanese, number), rem).is_none(),
+            "two thresholds for button {number}: {line}"
+        );
+    }
+    found
+}
+
+/// Without Chromium: one threshold for each button and language, each lower than the one before it, so that the buttons go
+/// in the order they are given and a rule cannot be left out or written twice.
+#[test]
+fn there_is_one_threshold_for_each_button_and_language_and_they_fall_with_the_order() {
+    let found = toolbar_thresholds(CSS);
+    for japanese in [false, true] {
+        let mut last = f64::INFINITY;
+        for number in 1..=omriss_ui::TOOLBAR_LEAVING_ORDER.len() {
+            let at = *found
+                .get(&(japanese, number))
+                .unwrap_or_else(|| panic!("no threshold for button {number} (ja: {japanese})"));
+            assert!(
+                at < last,
+                "button {number} (ja: {japanese}) goes at {at}rem, not below the one before ({last}rem)"
+            );
+            last = at;
+        }
+    }
+    assert_eq!(found.len(), 2 * omriss_ui::TOOLBAR_LEAVING_ORDER.len());
+    // Quick Actions never leaves, and nothing else of the toolbar is taken away by a container query.
+    let rules: Vec<&str> = CSS
+        .lines()
+        .filter(|l| l.trim().starts_with("@container toolbar"))
+        .collect();
+    assert!(
+        rules.iter().all(|l| !l.contains("quick-actions")),
+        "Quick Actions is hidden by a rule"
+    );
+}
+
+/// Without Chromium: where an engine has no container queries the toolbar keeps its second row (it never loses a button
+/// to a rule that is not there), so `nowrap` and the container are only ever said inside `@supports`.
+#[test]
+fn the_toolbar_is_one_row_only_where_container_queries_are_supported() {
+    assert!(
+        CSS.contains(
+            "@supports (container-type: inline-size) {\n  .toolbar { flex-wrap: nowrap; container: toolbar / inline-size; }\n}"
+        ),
+        "the one-row toolbar is not inside @supports"
+    );
+    let outside = CSS.replace(
+        "@supports (container-type: inline-size) {\n  .toolbar { flex-wrap: nowrap; container: toolbar / inline-size; }\n}",
+        "",
+    );
+    assert!(
+        !outside.contains(".toolbar { flex-wrap: nowrap"),
+        "nowrap is said outside @supports"
+    );
+    assert!(outside.contains(".toolbar { flex-wrap: wrap; }"));
+}
+
+/// What the toolbar needs, in `rem`, for the buttons that stay: `widths[j]` with the first `j` buttons of the order gone,
+/// in one row, with the unsaved marker (the view where the document has unsaved changes has it).
+fn toolbar_widths(work: &Work, locale: Locale, css: &str) -> Vec<f64> {
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "dialog-unsaved")
+        .expect("the view with the marker");
+    let markup = render(&view, locale, work.path());
+    // A window wide enough that no rule of the sheet takes a button away.
+    let (_, read) = measure_reading(
+        work.path(),
+        &markup,
+        locale,
+        css,
+        (4000, 800),
+        TOOLBAR_WIDTHS,
+    );
+    assert_eq!(read["unsaved"], true, "the marker is in the page");
+    read["widths"]
+        .as_array()
+        .expect("widths")
+        .iter()
+        .map(|w| w.as_f64().expect("a number"))
+        .collect()
+}
+
+/// RFC-080 §15.1 item 1: **the thresholds cannot drift.** Each button's threshold is at least what the toolbar needs to hold it
+/// and every button after it in the order. A longer word or a new button then fails here; it never wraps silently.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_each_threshold_is_at_least_the_width_of_what_stays() {
+    let work = Work::new();
+    let found = toolbar_thresholds(CSS);
+    let mut wrong = Vec::new();
+    for locale in Locale::ALL {
+        let japanese = *locale == Locale::Ja;
+        let widths = toolbar_widths(&work, *locale, CSS);
+        for number in 1..=omriss_ui::TOOLBAR_LEAVING_ORDER.len() {
+            // Button `number` is shown with the `number - 1` before it gone: that is what it needs to stay.
+            let needs = widths[number - 1];
+            let at = found[&(japanese, number)];
+            println!(
+                "TOOLBAR {} button {number}: needs {needs:.2}rem, goes at {at}rem",
+                locale.tag()
+            );
+            if at < needs {
+                wrong.push(format!(
+                    "{}: button {number} goes at {at}rem, but the toolbar needs {needs:.2}rem to hold it",
+                    locale.tag()
+                ));
+            }
+        }
+        // Quick Actions alone (and the marker) is what is left at the end: it has to fit the smallest window there is.
+        println!("TOOLBAR {} left alone: {:.2}rem", locale.tag(), widths[10]);
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §15.1 item 1: **the toolbar is one row in every cell of the matrix**: every text size the code knows in each of
+/// the windows RFC-080 names, both languages, with and without the unsaved marker. Quick Actions' button is in the window,
+/// nothing sideways scrolls, and the buttons that are left are the last ones of the order (they go in the order given).
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_toolbar_is_one_row_in_every_cell() {
+    let work = Work::new();
+    let script = TOOLBAR_ROWS;
+    let mut wrong = Vec::new();
+    let mut looked = 0;
+    for locale in Locale::ALL {
+        for name in ["writing", "dialog-unsaved"] {
+            let view = views()
+                .into_iter()
+                .find(|v| v.name == name)
+                .expect("a view");
+            let markup = render(&view, *locale, work.path());
+            for percent in [100u16, 125, 150, 175, 200] {
+                let css = at_text_size(percent);
+                for size in MATRIX_WINDOWS {
+                    let (_, read) =
+                        measure_reading(work.path(), &markup, *locale, &css, size, script);
+                    looked += 1;
+                    let cell = format!("{name} {} {percent}% {}x{}", locale.tag(), size.0, size.1);
+                    if read["rows"] != 1 {
+                        wrong.push(format!("{cell}: {} rows", read["rows"]));
+                    }
+                    let left = read["qaLeft"].as_f64().unwrap();
+                    let right = read["qaRight"].as_f64().unwrap();
+                    if read["qaWidth"].as_f64().unwrap() == 0.0
+                        || left < 0.0
+                        || right > f64::from(size.0) + 0.5
+                    {
+                        wrong.push(format!(
+                            "{cell}: Quick Actions is at {left}..{right}, in a window {} wide",
+                            size.0
+                        ));
+                    }
+                    if read["across"].as_f64().unwrap() > 1.0 {
+                        wrong.push(format!(
+                            "{cell}: the toolbar scrolls sideways by {}",
+                            read["across"]
+                        ));
+                    }
+                    // What is left is the end of the order: m, m+1, ... 10.
+                    let numbers: Vec<u64> = read["numbers"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|n| n.as_u64().unwrap())
+                        .collect();
+                    let first = numbers.first().copied().unwrap_or(11);
+                    let tail: Vec<u64> = (first..=10).collect();
+                    if numbers != tail {
+                        wrong.push(format!(
+                            "{cell}: the buttons left are {numbers:?}, not the end of the order"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(looked, 80);
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// The windows RFC-080 §15 names, in CSS px: the default window at Windows 100 % and 150 %, 125 % between them, and the
+/// default window at an operating system factor of 2.
+const MATRIX_WINDOWS: [(u32, u32); 4] = [(1080, 720), (864, 576), (720, 480), (540, 360)];

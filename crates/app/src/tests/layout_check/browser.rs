@@ -13,6 +13,8 @@ use serde_json::Value;
 
 const MEASURE: &str = include_str!("measure.js");
 const MATRIX: &str = include_str!("matrix.js");
+pub(super) const TOOLBAR_WIDTHS: &str = include_str!("toolbar_widths.js");
+pub(super) const TOOLBAR_ROWS: &str = include_str!("toolbar_rows.js");
 const RESULT: &str = "<pre id=\"omriss-layout\">";
 
 /// What `measure.js` found.
@@ -277,10 +279,22 @@ pub(super) fn measure_matrix(
     css: &str,
     size: (u32, u32),
 ) -> (Report, Value) {
+    measure_reading(work, markup, locale, css, size, MATRIX)
+}
+
+/// [`measure`], and the value of the expression `script`, read from the same page after the measuring.
+pub(super) fn measure_reading(
+    work: &Path,
+    markup: &str,
+    locale: Locale,
+    css: &str,
+    size: (u32, u32),
+    script: &str,
+) -> (Report, Value) {
     let html = page(markup, locale, css).replace(
         "</body>",
         &format!(
-            "<script>const matrix = {MATRIX}; const m = document.createElement('pre'); m.id = 'omriss-matrix'; \
+            "<script>const matrix = {script}; const m = document.createElement('pre'); m.id = 'omriss-matrix'; \
              m.textContent = JSON.stringify(matrix); document.body.appendChild(m);</script></body>"
         ),
     );

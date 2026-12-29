@@ -538,6 +538,7 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ("palette.group.file", "ファイル"),
     ("palette.group.navigation", "移動"),
     ("palette.group.search", "検索"),
+    ("palette.group.toolbar", "ツールバー"),
     ("palette.group.view", "表示"),
     ("palette.help.title", "ヘルプ"),
     ("palette.key.file_text.leave", "ファイルのテキストを閉じる"),

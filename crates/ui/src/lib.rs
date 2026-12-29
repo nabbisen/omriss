@@ -51,8 +51,9 @@ pub use interface::bindings::{
 };
 pub use interface::colors::{Colors, Palette};
 pub use interface::commands::{
-    Command, CommandSpec, TOGGLE_DOCUMENT_MAP, document_map_title_key, filter_commands, group_key,
-    listed_commands,
+    Command, CommandSpec, TOGGLE_DOCUMENT_MAP, TOOLBAR_COMMANDS, TOOLBAR_GROUP_KEY,
+    TOOLBAR_LEAVING_ORDER, document_map_title_key, filter_commands, group_key, listed_commands,
+    palette_group_key, toolbar_first, toolbar_leaves_at,
 };
 pub use interface::document_map::{CapabilityReasonCatalogKey, DocumentMapNode, node_id_from_raw};
 pub use interface::errors::{

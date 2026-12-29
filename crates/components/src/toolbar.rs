@@ -2,7 +2,9 @@
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
-use omriss_ui::{Command, EditorSession, Platform, Spot, aria_keyshortcuts, icon_of};
+use omriss_ui::{
+    Command, EditorSession, Platform, Spot, aria_keyshortcuts, icon_of, toolbar_leaves_at,
+};
 
 use crate::draft_sync;
 use crate::history_keys::{HistoryKey, act_on_history, surface_keydown};
@@ -52,22 +54,25 @@ pub fn Toolbar(
     let back = move |_| go(Direction::Back, session, draft, status);
     let forward = move |_| go(Direction::Forward, session, draft, status);
 
+    // Where each button stands in the order of leaving when there is not room (RFC-080 §15.1 item 1): the style sheet hides
+    // `[data-leaves="N"]` below a width in `rem`. The two separators leave with the last button of the group they close.
+    let leaves = |command: Command| toolbar_leaves_at(command).unwrap_or_default().to_string();
     let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Toolbar);
     rsx! {
         header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"), "data-focus-area": "toolbar",
             onfocusin: focus_in,
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),
-            button { "aria-keyshortcuts": keys(Command::Open), onclick: move |_| on_open.call(()), IconMark { icon: icon(Command::Open) } {t(lang, "menu.file.open")} }
-            button { id: "toolbar-open-recent-btn", "data-focus-return": "toolbar-open-recent-btn", onclick: move |_| on_open_recent.call(()), {t(lang, "menu.file.open_recent")} }
-            button { "aria-keyshortcuts": keys(Command::Save), onclick: move |_| on_save.call(()), IconMark { icon: icon(Command::Save) } {t(lang, "menu.file.save")} }
-            button { "aria-keyshortcuts": keys(Command::SaveAs), onclick: move |_| on_save_as.call(()), {t(lang, "menu.file.save_as")} }
-            div { class: "toolbar-sep" }
-            button { "aria-keyshortcuts": keys(Command::Undo), disabled: !can_undo, onclick: undo, IconMark { icon: icon(Command::Undo) } {t(lang, "toolbar.undo")} }
-            button { "aria-keyshortcuts": keys(Command::Redo), disabled: !can_redo, onclick: redo, IconMark { icon: icon(Command::Redo) } {t(lang, "toolbar.redo")} }
-            div { class: "toolbar-sep" }
-            button { "aria-keyshortcuts": keys(Command::Back), disabled: !can_back, onclick: back, {t(lang, "nav.back")} }
-            button { "aria-keyshortcuts": keys(Command::Forward), disabled: !can_forward, onclick: forward, {t(lang, "nav.forward")} }
+            button { "data-leaves": leaves(Command::Open), "aria-keyshortcuts": keys(Command::Open), onclick: move |_| on_open.call(()), IconMark { icon: icon(Command::Open) } {t(lang, "menu.file.open")} }
+            button { id: "toolbar-open-recent-btn", "data-leaves": leaves(Command::OpenRecent), "data-focus-return": "toolbar-open-recent-btn", onclick: move |_| on_open_recent.call(()), {t(lang, "menu.file.open_recent")} }
+            button { "data-leaves": leaves(Command::Save), "aria-keyshortcuts": keys(Command::Save), onclick: move |_| on_save.call(()), IconMark { icon: icon(Command::Save) } {t(lang, "menu.file.save")} }
+            button { "data-leaves": leaves(Command::SaveAs), "aria-keyshortcuts": keys(Command::SaveAs), onclick: move |_| on_save_as.call(()), {t(lang, "menu.file.save_as")} }
+            div { class: "toolbar-sep", "data-leaves": leaves(Command::Undo) }
+            button { "data-leaves": leaves(Command::Undo), "aria-keyshortcuts": keys(Command::Undo), disabled: !can_undo, onclick: undo, IconMark { icon: icon(Command::Undo) } {t(lang, "toolbar.undo")} }
+            button { "data-leaves": leaves(Command::Redo), "aria-keyshortcuts": keys(Command::Redo), disabled: !can_redo, onclick: redo, IconMark { icon: icon(Command::Redo) } {t(lang, "toolbar.redo")} }
+            div { class: "toolbar-sep", "data-leaves": leaves(Command::Back) }
+            button { "data-leaves": leaves(Command::Back), "aria-keyshortcuts": keys(Command::Back), disabled: !can_back, onclick: back, {t(lang, "nav.back")} }
+            button { "data-leaves": leaves(Command::Forward), "aria-keyshortcuts": keys(Command::Forward), disabled: !can_forward, onclick: forward, {t(lang, "nav.forward")} }
             div { class: "spacer" }
             if dirty {
                 // The marker carries a word (RFC-080 §5.4.1): the dot is for the eye, the word is the marker.
@@ -81,6 +86,7 @@ pub fn Toolbar(
                 onclick: move |event| event.stop_propagation(),
                 button {
                     class: "toolbar-icon-btn",
+                    "data-leaves": leaves(Command::Search),
                     disabled: !search_available,
                     "aria-keyshortcuts": keys(Command::Search),
                     title: "{search_title}",
@@ -98,6 +104,7 @@ pub fn Toolbar(
                 button {
                     class: "toolbar-settings-btn",
                     id: "toolbar-settings-btn",
+                    "data-leaves": leaves(Command::Settings),
                     "aria-keyshortcuts": keys(Command::Settings),
                     // Esc closes the dialog and focus returns here, even where a click does not focus a
                     // button (RFC-059 §12.2 step 2).
