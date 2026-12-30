@@ -2962,6 +2962,126 @@ function Run-MapPanel {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# -- messages that wait stand beside the work (RFC-080 section 15.1 item 4, PR 3) -------------
+
+function Run-Messages {
+    $dir = Join-Path $work 'messages'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'messages.md'
+    $moved = Join-Path $dir 'moved.md'
+    $text = "# One`n`nfirst`n`n# Two`n`nsecond`n"
+    Write-Bytes $file $text
+    $region = 'document.querySelector("main .message-region")'
+    $failed = 'document.querySelector("main .message-region .message-error")'
+    function Swap-ForAFolder {
+        # The file is replaced by a folder under the open document: the save asks about a file that changed, and Overwrite cannot replace a folder.
+        if (Test-Path $file) { Remove-Item $file -Recurse -Force }
+        New-Item -ItemType Directory -Path $file | Out-Null
+        Write-Bytes (Join-Path $file 'x.txt') 'x'
+    }
+    function Fail-ASave {
+        Focus-Field $Section 90
+        Send-Text 'typed here ' 20
+        Swap-ForAFolder
+        Send-Chord @('Ctrl', 'S')
+        if (-not (Wait-Js (Js-ByExactText 'button' 'Overwrite') 30)) { throw 'no question about the changed file after Ctrl+S' }
+        Click-Js (Js-ByExactText 'button' 'Overwrite') 20 'Overwrite'
+        if (-not (Wait-Js $failed 30)) { throw ('the failed save has no message in the Writing Area; the page says: ' + ((Page-Text) -replace '\s+', ' ')) }
+        Start-Sleep -Milliseconds 600
+    }
+    function Read-Region {
+        return (([string](Invoke-Cdp ('(function(){var r=' + $region + ';var m=document.querySelector("main");var f=document.querySelector("main textarea");var c=document.querySelector(".breadcrumb");var s=document.querySelector("footer.statusbar");var e=r&&r.querySelector(".message-error");' +
+            'var b=function(el){if(!el)return null;var q=el.getBoundingClientRect();return {top:q.top,bottom:q.bottom,left:q.left,right:q.right};};' +
+            'return JSON.stringify({region:b(r),main:b(m),field:b(f),crumb:b(c),regionLabels:r?Array.from(r.querySelectorAll("button")).map(function(x){return x.textContent.trim();}):[],' +
+            'barButtons:s?s.querySelectorAll("button").length:-1,barError:s?!!s.querySelector(".status-error"):false,' +
+            'live:e?(e.querySelector("[aria-live]")||{getAttribute:function(){return null}}).getAttribute("aria-live"):null,' +
+            'order:Array.from(document.querySelectorAll("main > *")).map(function(x){return x.className;}).join("|")});})()'))) | ConvertFrom-Json)
+    }
+    $label = 'messages'
+    $bad = @()
+    try {
+        Start-Omriss $Exe $file $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`n"))
+        if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+        # 1. A failed save: its message stands in the Writing Area, above the field and under the breadcrumb, and not in the status bar.
+        Fail-ASave
+        $r = Read-Region
+        Save-Shot $Out 'messages-failed-save'
+        if ($null -eq $r.region) { $bad += 'no region' }
+        else {
+            if ($r.region.top -lt ($r.crumb.bottom - 1)) { $bad += ('the region (' + $r.region.top + ') is above the breadcrumb''s end (' + $r.crumb.bottom + ')') }
+            if ($r.region.bottom -gt ($r.field.top + 1)) { $bad += ('the region ends at ' + $r.region.bottom + ', below the field''s start ' + $r.field.top) }
+            if ($r.region.left -lt ($r.main.left - 1) -or $r.region.right -gt ($r.main.right + 1)) { $bad += 'the region is not inside the Writing Area''s column' }
+            # Save As is offered by the one message that says to try it (error.save_failed); a refusal that names its own cause (access denied) has Dismiss alone.
+            $labels = ($r.regionLabels -join '|')
+            if ($labels -ne ('Save As' + [char]0x2026 + '|Dismiss') -and $labels -ne 'Dismiss') { $bad += ('the buttons of the region are "' + $labels + '"') }
+        }
+        if ($r.barButtons -ne 0) { $bad += ('the status bar has ' + $r.barButtons + ' button(s)') }
+        if ($r.barError) { $bad += 'the status bar holds the error' }
+        if ($r.live -ne 'assertive') { $bad += ('the message is announced as "' + $r.live + '", not assertive') }
+        Add-Result ($label + ': a failed save''s message stands under the breadcrumb, above the field, with Save As and Dismiss, announced; the status bar has none') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('region ' + $r.region.top + '..' + $r.region.bottom + ', field from ' + $r.field.top + '; buttons "' + ($r.regionLabels -join '|') + '"; the words: ' + ([string](Invoke-Cdp 'document.querySelector("main .message-region .message-error").innerText') -replace '\s+', ' '))
+        # 2. Dismiss (the real mouse) takes it away and does nothing else.
+        $bad = @()
+        Click-Js '(document.querySelector("main .message-region .status-action:last-of-type"))' 20 'Dismiss'
+        if (-not (Wait-Js ('!(' + $failed + ')') 15)) { $bad += 'Dismiss did not take the message away' }
+        if (-not (Test-Path -PathType Container $file)) { $bad += 'the folder is gone: something was written' }
+        if ((Page-Text) -notmatch 'Unsaved') { $bad += 'the document is no longer unsaved' }
+        Add-Result ($label + ': Dismiss takes the message away and does nothing else') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'Dismiss, with the pointer'
+        # 3. With the Map a panel (a narrow window), a message that arrives is announced and reached by the keyboard.
+        $bad = @()
+        $r0 = New-Object Win+RECT
+        [void][Win]::GetWindowRect($script:Hwnd, [ref]$r0)
+        [void][Win]::MoveWindow($script:Hwnd, $r0.Left, $r0.Top, 531, 700, $true)
+        Start-Sleep -Milliseconds 1500
+        Send-Chord @('F9')
+        if (-not (Wait-Js 'document.querySelector("aside.document-map-pane.as-panel")' 15)) { throw 'F9 did not open the panel' }
+        Start-Sleep -Milliseconds 600
+        Send-Chord @('Ctrl', 'S')
+        if (-not (Wait-Js (Js-ByExactText 'button' 'Overwrite') 30)) { throw 'no question about the changed file (panel open)' }
+        Click-Js (Js-ByExactText 'button' 'Overwrite') 20 'Overwrite'
+        if (-not (Wait-Js $failed 30)) { throw 'the failed save has no message while the panel is open' }
+        Start-Sleep -Milliseconds 600
+        if (-not (Wait-Js 'document.querySelector("aside.document-map-pane.as-panel")' 3)) { $bad += 'the panel closed when the message arrived' }
+        $live = [string](Invoke-Cdp '(function(){var e=document.querySelector("main .message-region .message-error [aria-live]");return e?e.getAttribute("aria-live"):"none";})()')
+        if ($live -ne 'assertive') { $bad += ('with the panel open the message is announced as "' + $live + '"') }
+        Save-Shot $Out 'messages-with-panel'
+        $reached = $false
+        for ($i = 0; $i -lt 4 -and -not $reached; $i++) {
+            Send-Chord @('F6'); Start-Sleep -Milliseconds 500
+            $reached = ((Invoke-Cdp '!!(document.activeElement && document.activeElement.closest("main") && document.activeElement.tagName==="TEXTAREA")') -eq $true)
+        }
+        if (-not $reached) { $bad += 'F6 never reached the Writing Area''s field with the panel open' }
+        else {
+            Send-Chord @('Shift', 'Tab'); Start-Sleep -Milliseconds 500
+            if ((Invoke-Cdp '!!(document.activeElement && document.activeElement.closest(".message-region"))') -ne $true) { $bad += 'Shift+Tab from the field does not reach the message' }
+        }
+        Add-Result ($label + ': with the Map a panel, the message is announced and reached by F6 and Shift+Tab, and the panel stays') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'F9, Ctrl+S, Overwrite, F6, Shift+Tab'
+        # 4. Save As from the message, through the real dialog, when the message offers it: the document is saved where it is told, and the
+        # message goes with it. Otherwise (a refusal that names its cause) Dismiss is the way out, and the message goes with it.
+        $bad = @()
+        $offered = ((Invoke-Cdp '!!(Array.from(document.querySelectorAll("main .message-region .status-action")).filter(function(e){return e.textContent.trim().indexOf("Save As")===0;})[0])') -eq $true)
+        if ($offered) {
+            Click-Js '(document.querySelector("main .message-region .status-action"))' 20 'Save As'
+            $dlg = Wait-Dialog 30
+            Save-Shot $Out 'messages-saveas-shown'
+            if (Test-Path $moved) { Remove-Item $moved -Force }
+            Set-DialogFileName $dlg $moved
+            Send-Chord @('Enter')
+            if (-not (Wait-DialogGone 30)) { throw 'Save As from the message: the dialog did not close' }
+            $got = Wait-File $moved { param($x) $x -cmatch 'typed here' } 30
+            if ($null -eq $got) { $bad += 'the document was not saved where it was told' }
+            if (-not (Wait-Js ('!(' + $failed + ')') 15)) { $bad += 'the message stayed after a successful save' }
+            Add-Result ($label + ': Save As from the message saves the document and the message goes') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'the real Save As dialog'
+        }
+        else {
+            Click-Js '(document.querySelector("main .message-region .status-action:last-of-type"))' 20 'Dismiss'
+            if (-not (Wait-Js ('!(' + $failed + ')') 15)) { $bad += 'Dismiss did not take the message away' }
+            Add-Result ($label + ': this refusal offers Dismiss alone (no Save As), and Dismiss takes it away') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'no Save As in the message'
+        }
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # -- run ----------------------------------------------------------------------
 
 try {
@@ -2998,6 +3118,7 @@ try {
             'savegap' { Run-SaveGap }
             'widepage' { Run-WidePage }
             'mappanel' { Run-MapPanel }
+            'messages' { Run-Messages }
             default { throw ('unknown item: ' + $item) }
         }
     }

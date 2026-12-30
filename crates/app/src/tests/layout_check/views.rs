@@ -53,6 +53,10 @@ pub(super) enum Step {
     /// A change of the section on screen, so that the document has unsaved changes.
     Edit,
     Run(Command),
+    /// Something said on the status line, as a refused save does: `error.save_failed`, the line a failed save leaves.
+    Say(&'static str),
+    /// An edit that hides a heading (a comment opened above it): the structure notice (RFC-071).
+    HideAHeading,
     /// What a person in a narrow window does before the Map's rows are there: opens the panel. In a window that is not narrow the Map
     /// is already open, and this does nothing (a toggle would hide it).
     Panel,
@@ -88,6 +92,19 @@ pub(crate) fn use_steps(ctx: AppCtx) {
                 draft.set(changed);
             }
             Step::Run(command) => dispatch(command, ctx),
+            Step::Say(key) => {
+                let mut status = ctx.status;
+                status.set(key.to_string());
+            }
+            Step::HideAHeading => {
+                let mut session = ctx.session;
+                let base = session.peek().current_snapshot().expect("a section");
+                let _ = session
+                    .write()
+                    .commit_focused_body(&base, "<!--".to_string());
+                let mut draft = ctx.draft;
+                draft.set("<!--".to_string());
+            }
             Step::Panel => {
                 if *ctx.narrow.peek() {
                     dispatch(Command::ToggleDocumentMap, ctx);
@@ -284,6 +301,25 @@ pub(super) fn views() -> Vec<View> {
                 Markdown,
                 Command::ToggleDocumentMap,
             )
+        },
+        // RFC-080 §15.1 item 4: what waits for the reader stands beside the work. A failed save, alone; every kind at once, the notices
+        // naming long paths (the region at its tallest: it scrolls within itself); and a failed save while the Map is a panel.
+        View {
+            steps: vec![Step::Say("error.save_failed")],
+            ..view("message-failed-save", "message-error", Markdown)
+        },
+        View {
+            notices_naming_files: true,
+            steps: vec![Step::HideAHeading, Step::Say("error.save_failed")],
+            ..view("messages-all", "message-error", Markdown)
+        },
+        View {
+            panel: true,
+            steps: vec![
+                Step::Say("error.save_failed"),
+                Step::Run(Command::ToggleDocumentMap),
+            ],
+            ..view("message-with-panel", "as-panel", Markdown)
         },
         view("json-group", "structured-group-summary", Json),
         view("json-value", "structured-kind-label", JsonValue),

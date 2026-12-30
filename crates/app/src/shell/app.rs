@@ -4,7 +4,7 @@
 //! [`dispatch`]. Modal enum and signal helpers live in [`app_ctx`].
 
 use dioxus::prelude::*;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::Locale;
 use omriss_ui::{Command, EditorSession, EmptyMap, Situation, ViewMode};
 
 use crate::file::failure::OpenFailure;
@@ -25,11 +25,11 @@ use omriss_components::draft_sync;
 use omriss_components::{
     CommandPalette, ConfirmDeleteChoice, ConfirmDeleteDialog, DocumentLanguage, DocumentMapPane,
     DocumentSurfaces, DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane,
-    NoticeBanner, NoticeLine, OpenRecentDialog, OverviewPane, RawSourceView, RootKeysEndHere,
-    SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog, SettingsDialog,
-    StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane, UnsavedChoice,
-    UnsavedDialog, WelcomeScreen, is_history_key, use_field_script, use_focus_script,
-    use_structure_requests,
+    MessageProvider, MessageRegion, NoticeLine, OpenRecentDialog, OverviewPane, RawSourceView,
+    RootKeysEndHere, SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog,
+    SettingsDialog, StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane,
+    UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
+    use_focus_script, use_structure_requests,
 };
 
 const STYLE: &str = include_str!("../../assets/style.css");
@@ -114,6 +114,17 @@ pub fn App() -> Element {
     // RFC-083 §10: the one copy of the settings, and what the user has not yet dismissed.
     let settings = use_signal(move || initial_store);
     let notices = use_signal(move || initial_notices);
+    // The notices as lines of the region: their words in the language they are read in.
+    let notice_lines = use_memo(move || {
+        notices
+            .read()
+            .iter()
+            .map(|n| NoticeLine {
+                key: n.key(),
+                text: settings_notice_pieces(*locale.read(), n),
+            })
+            .collect::<Vec<_>>()
+    });
     let search_open = use_signal(|| false);
     let search_epoch = use_signal(|| 0u32);
     // Kept while the panel is closed (RFC-080 §5.4 rule 9).
@@ -372,82 +383,78 @@ pub fn App() -> Element {
                     on_open_recent: move |()| run.call(Command::OpenRecent),
                     on_quick_actions: move |()| run.call(Command::QuickActions),
                 }
-                // RFC-083 §10.6: told once, in words, until dismissed.
-                NoticeBanner {
-                    lines: notices.read().iter().map(|n| NoticeLine {
-                        key: n.key(),
-                        text: settings_notice_pieces(*locale.read(), n),
-                    }).collect::<Vec<_>>(),
-                    dismiss_label: t(*locale.read(), "settings.notice.dismiss").to_string(),
+                // RFC-080 §15.1 item 4: every message that waits stands beside the work, in the Writing Area's column.
+                // RFC-083 §10.6: a settings notice is told once, in words, until dismissed.
+                MessageProvider {
+                    session, locale, status,
+                    notices: notice_lines,
                     // By the notice itself, never by its row (RFC-083 §11.4): one added or removed
                     // between the click and now cannot make it dismiss another.
-                    on_dismiss: move |key: String| {
+                    on_dismiss_notice: move |key: String| {
                         let mut notices = notices;
                         dismiss_notice(&mut notices.write(), &key);
                     },
-                }
-
-                if is_welcome {
-                    WelcomeScreen {
-                        locale,
-                        recent_files,
-                        on_open: move |()| run.call(Command::Open),
-                        on_new: move |()| run.call(Command::New),
-                        on_open_recent: move |path: String| {
-                            do_load.call(file_dialog::open_markdown_path(std::path::Path::new(&path)));
-                        },
-                    }
-                } else {
-                    // RFC-087: hidden, the map renders nothing and the Writing Area takes the
-                    // width, up to a readable column (`.map-hidden` in the style sheet).
-                    DocumentSurfaces {
-                        class: body_class(*narrow.read(), *map_panel.read(), *map_visible.read()),
-                        session, draft, status,
-                        // RFC-049: Document Map is the single structure-organization surface.
-                        DocumentMapPane {
-                            session, locale, draft, status,
-                            request: structure_request,
-                            visible: *map_shown.read(),
-                            narrow: *narrow.read(),
-                            strip_take: *strip_take.read(),
-                            on_open_from_strip: move |()| {
-                                let mut panel = map_panel;
-                                panel.set(MapPanel::OpenFromStrip);
-                            },
-                            on_close_panel: move |why| crate::shell::dispatch::close_map_panel(ctx, why),
-                            on_toggle: move |()| run.call(Command::ToggleDocumentMap),
-                            focus_claim: map_focus_claim,
-                        }
-                        if is_raw {
-                            RawSourceView {
-                                session,
-                                locale,
-                                draft,
-                                status,
-                                map_visible: map_shown,
-                            }
-                        } else if unreadable {
-                            // A file whose structure cannot be shown has no card and no view
-                            // to open: the map's sentence, and the way to the text (RFC-085 §7).
-                            UnreadablePane { session, locale, draft, status }
-                        } else {
-                            match mode {
-                                ViewMode::Outline | ViewMode::RawSource => rsx! {
-                                    OverviewPane { session, locale, draft, status, selected_card }
-                                },
-                                // RFC-050: FocusedContentPane has no structure controls.
-                                ViewMode::Focus(_) => rsx! {
-                                    FocusedContentPane { session, locale, draft, status, preview_open }
-                                },
-                            }
-                        }
-                    }
-                }
-
-                StatusBar {
-                    session, locale, status, draft,
                     on_save_as: move |()| run.call(Command::SaveAs),
+                    if is_welcome {
+                        MessageRegion {}
+                        WelcomeScreen {
+                            locale,
+                            recent_files,
+                            on_open: move |()| run.call(Command::Open),
+                            on_new: move |()| run.call(Command::New),
+                            on_open_recent: move |path: String| {
+                                do_load.call(file_dialog::open_markdown_path(std::path::Path::new(&path)));
+                            },
+                        }
+                    } else {
+                        // RFC-087: hidden, the map renders nothing and the Writing Area takes the
+                        // width, up to a readable column (`.map-hidden` in the style sheet).
+                        DocumentSurfaces {
+                            class: body_class(*narrow.read(), *map_panel.read(), *map_visible.read()),
+                            session, draft, status,
+                            // RFC-049: Document Map is the single structure-organization surface.
+                            DocumentMapPane {
+                                session, locale, draft, status,
+                                request: structure_request,
+                                visible: *map_shown.read(),
+                                narrow: *narrow.read(),
+                                strip_take: *strip_take.read(),
+                                on_open_from_strip: move |()| {
+                                    let mut panel = map_panel;
+                                    panel.set(MapPanel::OpenFromStrip);
+                                },
+                                on_close_panel: move |why| crate::shell::dispatch::close_map_panel(ctx, why),
+                                on_toggle: move |()| run.call(Command::ToggleDocumentMap),
+                                focus_claim: map_focus_claim,
+                            }
+                            if is_raw {
+                                RawSourceView {
+                                    session,
+                                    locale,
+                                    draft,
+                                    status,
+                                    map_visible: map_shown,
+                                }
+                            } else if unreadable {
+                                // A file whose structure cannot be shown has no card and no view
+                                // to open: the map's sentence, and the way to the text (RFC-085 §7).
+                                UnreadablePane { session, locale, draft, status }
+                            } else {
+                                match mode {
+                                    ViewMode::Outline | ViewMode::RawSource => rsx! {
+                                        OverviewPane { session, locale, draft, status, selected_card }
+                                    },
+                                    // RFC-050: FocusedContentPane has no structure controls.
+                                    ViewMode::Focus(_) => rsx! {
+                                        FocusedContentPane { session, locale, draft, status, preview_open }
+                                    },
+                                }
+                            }
+                        }
+                    }
                 }
+
+                StatusBar { session, locale, status, draft }
 
                 if *search_open.read() {
                     SearchPanel {

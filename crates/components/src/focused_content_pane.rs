@@ -56,13 +56,20 @@ pub fn FocusedContentPane(
                 "aria-label": t(lang, "focused_content.title"),
                 onfocusin: focus_in,
                 Breadcrumb { session, locale, draft, status }
+                crate::messages::MessageRegion {}
                 StructuredFocusView { session, locale, draft, status }
             }
         };
     }
 
     let Some(snapshot) = session.read().current_snapshot() else {
-        return rsx! { main { class: "focused-content-pane", "aria-label": t(lang, "focused_content.title") } };
+        return rsx! {
+            main {
+                class: "focused-content-pane",
+                "aria-label": t(lang, "focused_content.title"),
+                crate::messages::MessageRegion {}
+            }
+        };
     };
 
     let local_dirty = session.read().body_draft_differs(&draft.read());
@@ -79,6 +86,8 @@ pub fn FocusedContentPane(
             onfocusin: focus_in,
 
             Breadcrumb { session, locale, draft, status }
+            // RFC-080 §15.1 item 4: what waits for the reader stands here, under the breadcrumb.
+            crate::messages::MessageRegion {}
 
             // ── Section title ─────────────────────────────────────────────
             h1 {

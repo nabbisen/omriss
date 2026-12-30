@@ -134,6 +134,7 @@ pub fn UnreadablePane(
             "aria-label": t(lang, "focused_content.title"),
             "data-focus-area": "writing",
             onfocusin: focus_in,
+            crate::messages::MessageRegion {}
             p { class: "unreadable-sentence", "{message}" }
             button {
                 class: "unreadable-show-raw",

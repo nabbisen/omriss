@@ -103,7 +103,7 @@ fn page() -> Element {
                         FocusedContentPane { session, locale, draft, status, preview_open }
                     }
                 }
-                StatusBar { session, locale, status, draft, on_save_as: move |()| {} }
+                StatusBar { session, locale, status, draft }
             }
         }
     }

@@ -1,8 +1,9 @@
 //! Status bar (RFC-010, RFC-029).
 //!
-//! Shows: status message (polite/assertive live region) · dirty marker ·
-//! file name. Statistics and line-ending details are omitted to reduce noise
-//! for new users (less-is-more design principle).
+//! Shows: the routine status message (polite live region) · dirty marker · file name. Statistics and line-ending details are
+//! omitted to reduce noise for new users (less-is-more design principle). A message that waits for the reader (an error, a
+//! save the disk did not confirm), the structure notice and the settings notices stand beside the work (`messages.rs`,
+//! RFC-080 §15.1 item 4); this bar keeps the routine line only.
 
 use dioxus::prelude::*;
 use omriss_ui::EditorSession;
@@ -50,7 +51,7 @@ pub(crate) fn waits_for_the_reader(key: &str) -> bool {
 }
 
 /// A save that was confirmed: what a waiting message about a save was waiting for.
-fn settles_a_waiting_message(key: &str) -> bool {
+pub(crate) fn settles_a_waiting_message(key: &str) -> bool {
     key == "status.saved"
 }
 
@@ -74,7 +75,6 @@ pub fn StatusBar(
     locale: Signal<Locale>,
     status: Signal<String>,
     draft: Signal<String>,
-    on_save_as: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
     // The one rule for "unsaved" (RFC-088 §10): typing not yet in the document counts, and so
@@ -92,25 +92,6 @@ pub fn StatusBar(
     let raw = session.read().is_raw();
 
     let key = status.read().clone();
-    // The message that waits for the reader is kept here while routine messages come and go in the one status slot
-    // (RFC-081 §13 item 1): every write of the slot is seen by this effect, so no writer has to know of the rule.
-    let mut waiting: Signal<Option<String>> = use_signal(|| None);
-    use_effect(move || {
-        let said = status.read().clone();
-        if waits_for_the_reader(&said) {
-            waiting.set(Some(said));
-        } else if settles_a_waiting_message(&said) {
-            waiting.set(None);
-        }
-    });
-    // What is said as the page is drawn counts before the effect has run.
-    let waiting_key: Option<String> = if waits_for_the_reader(&key) {
-        Some(key.clone())
-    } else if settles_a_waiting_message(&key) {
-        None
-    } else {
-        waiting.read().clone()
-    };
     // "Saved" was true when it was said. Once anything is unsaved the line does not repeat it.
     let routine_msg = if waits_for_the_reader(&key) || (dirty && says_saved(&key)) {
         String::new()
@@ -129,81 +110,10 @@ pub fn StatusBar(
     } else {
         routine_msg
     };
-    let waiting_msg = waiting_key
-        .as_deref()
-        .map(|k| t(lang, k).to_string())
-        .unwrap_or_default();
-    let is_error = waiting_key.as_deref().is_some_and(is_error_key);
-    let is_save_error = waiting_key.as_deref() == Some("error.save_failed");
-
-    // RFC-071: an outline change the last edit did not intend. Non-modal — the
-    // edit succeeded and may be what the user meant. The region is always
-    // rendered and only its content changes, because a live region inserted
-    // already filled is not reliably announced.
-    let structure_notice = session
-        .read()
-        .structure_change()
-        .map(|change| change.sentences(lang))
-        .unwrap_or_default();
-
     rsx! {
-        div {
-            class: "structure-notice",
-            role: "status",
-            "aria-live": "polite",
-            "aria-atomic": "true",
-            for sentence in structure_notice.iter() {
-                span { "{sentence}" }
-            }
-            // It stays until it is dismissed or acted on (RFC-080 §5.4.8): Undo is the action, closing is the other.
-            if !structure_notice.is_empty() {
-                button {
-                    class: "status-action",
-                    onclick: move |_| session.write().dismiss_structure_change(),
-                    {t(lang, "status.dismiss")}
-                }
-            }
-        }
         footer { class: "statusbar", "aria-label": t(lang, "aria.status_bar"),
-            if is_error {
-                span {
-                    "aria-live": "assertive",
-                    "aria-atomic": "true",
-                    class: "status-error",
-                    {waiting_msg.clone()}
-                    if is_save_error {
-                        " "
-                        button {
-                            class: "status-action",
-                            onclick: move |_| on_save_as.call(()),
-                            {t(lang, "menu.file.save_as")}
-                        }
-                    }
-                    // A failed save, a refused edit: it stays until it is dismissed or acted on (RFC-080 §5.4.8).
-                    button {
-                        class: "status-action",
-                        onclick: move |_| {
-                            waiting.set(None);
-                            status.set("status.ready".into());
-                        },
-                        {t(lang, "status.dismiss")}
-                    }
-                }
-            } else if waiting_key.is_some() {
-                span { "aria-live": "assertive", "aria-atomic": "true", class: "status-attention",
-                    {waiting_msg.clone()}
-                    button {
-                        class: "status-action",
-                        onclick: move |_| {
-                            waiting.set(None);
-                            status.set("status.ready".into());
-                        },
-                        {t(lang, "status.dismiss")}
-                    }
-                }
-            }
-            // The routine messages have their own line (a region of its own), so that a refused key is announced
-            // and the message that waits is neither replaced nor announced again.
+            // The routine messages have their own line (a live region of its own), so that a refused key is announced. A message that
+            // waits is not here: it stands beside the work, and is neither replaced nor announced again by what is said here.
             span { class: "status-routine", "aria-live": "polite", "aria-atomic": "true",
                 "{plain_msg}"
                 if let Some(pieces) = routine_pieces {

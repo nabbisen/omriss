@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use super::{NoticeBanner, NoticeLine};
+use super::{NoticeLine, NoticeRow};
 use crate::test_keys::click;
 use crate::test_texts::elements_in;
 
@@ -11,7 +11,7 @@ thread_local! {
 }
 
 fn host() -> Element {
-    let lines = vec![
+    let lines = [
         NoticeLine {
             key: "first".into(),
             text: vec![omriss_ui::i18n::Piece::Words("One".into())],
@@ -22,10 +22,13 @@ fn host() -> Element {
         },
     ];
     rsx! {
-        NoticeBanner {
-            lines,
-            dismiss_label: "Dismiss".to_string(),
-            on_dismiss: |key: String| DISMISSED.with(|d| d.borrow_mut().push(key)),
+        for line in lines {
+            NoticeRow {
+                key: "{line.key}",
+                line: line.clone(),
+                dismiss_label: "Dismiss".to_string(),
+                on_dismiss: |key: String| DISMISSED.with(|d| d.borrow_mut().push(key)),
+            }
         }
     }
 }

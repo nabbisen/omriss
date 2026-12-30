@@ -87,7 +87,7 @@ fn unsaved_word() -> &'static str {
 
 fn status_bar_app() -> Element {
     let (session, draft, status, locale) = scenario();
-    rsx! { StatusBar { session, locale, status, draft, on_save_as: move |()| {} } }
+    rsx! { StatusBar { session, locale, status, draft } }
 }
 
 fn footer_app() -> Element {
@@ -266,7 +266,7 @@ fn the_status_bar_shows_the_path_as_a_directory_and_a_whole_file_name() {
         .unwrap();
         let (session, draft) = (Signal::new(session), Signal::new(String::new()));
         let (status, locale) = (Signal::new(String::new()), Signal::new(Locale::En));
-        rsx! { StatusBar { session, locale, status, draft, on_save_as: move |()| {} } }
+        rsx! { StatusBar { session, locale, status, draft } }
     }
     let elements = elements_of_settled(app);
     let class = |c: &str| {
@@ -309,7 +309,7 @@ fn the_status_bar_shows_a_portals_file_by_its_name_alone() {
         .unwrap();
         let (session, draft) = (Signal::new(session), Signal::new(String::new()));
         let (status, locale) = (Signal::new(String::new()), Signal::new(Locale::En));
-        rsx! { StatusBar { session, locale, status, draft, on_save_as: move |()| {} } }
+        rsx! { StatusBar { session, locale, status, draft } }
     }
     let elements = elements_of_settled(app);
     let text = |c: &str| {
@@ -433,13 +433,23 @@ thread_local! {
 fn status_bar_saying() -> Element {
     let session = Signal::new(EditorSession::open("# One\nbody\n".to_string(), None).unwrap());
     let status = Signal::new(KEY.with(|k| k.borrow().clone()));
+    let locale = Signal::new(Locale::En);
     rsx! {
-        StatusBar {
+        // What waits stands in the region, and the bar keeps the routine line (RFC-080 §15.1 item 4).
+        crate::MessageProvider {
             session,
-            locale: Signal::new(Locale::En),
+            locale,
             status,
-            draft: Signal::new(String::new()),
-            on_save_as: move |()| {},
+            notices: Signal::new(Vec::new()),
+            on_dismiss_notice: |_: String| {},
+            on_save_as: |()| {},
+            crate::MessageRegion {}
+            StatusBar {
+                session,
+                locale,
+                status,
+                draft: Signal::new(String::new()),
+            }
         }
     }
 }
@@ -513,13 +523,23 @@ fn status_bar_remembering() -> Element {
     let session = Signal::new(EditorSession::open("# One\nbody\n".to_string(), None).unwrap());
     let status = Signal::new(KEY.with(|k| k.borrow().clone()));
     STATUS.with(|s| s.set(Some(status)));
+    let locale = Signal::new(Locale::En);
     rsx! {
-        StatusBar {
+        // What waits stands in the region, and the bar keeps the routine line (RFC-080 §15.1 item 4).
+        crate::MessageProvider {
             session,
-            locale: Signal::new(Locale::En),
+            locale,
             status,
-            draft: Signal::new(String::new()),
-            on_save_as: move |()| {},
+            notices: Signal::new(Vec::new()),
+            on_dismiss_notice: |_: String| {},
+            on_save_as: |()| {},
+            crate::MessageRegion {}
+            StatusBar {
+                session,
+                locale,
+                status,
+                draft: Signal::new(String::new()),
+            }
         }
     }
 }

@@ -78,7 +78,7 @@ fn page() -> Element {
             status,
             request: use_signal(|| None),
         }
-        StatusBar { session, locale, status, draft, on_save_as: move |()| {} }
+        StatusBar { session, locale, status, draft }
     }
 }
 

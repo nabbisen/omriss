@@ -85,7 +85,9 @@ def dump(node, depth=0, limit=400, counter=None):
             ti = node.get_text_iface() if hasattr(node, "get_text_iface") else None
             if ti is None:
                 ti = node
-            n_chars = Atspi.Text.get_character_count(node)
+            # Only an object that lists the Text interface is asked for its characters: asking one that does not (a GTK
+            # filler) makes the toolkit print a CRITICAL of its own for each such question (task 034).
+            n_chars = Atspi.Text.get_character_count(node) if "Text" in node.get_interfaces() else 0
             if n_chars:
                 text = Atspi.Text.get_text(node, 0, min(n_chars, 160))
         except Exception:  # noqa: BLE001

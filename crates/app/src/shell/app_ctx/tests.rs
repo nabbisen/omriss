@@ -83,13 +83,13 @@ fn dismissing_names_the_notice_not_its_row() {
     assert_eq!(notices, vec![unreadable()]);
 }
 
-/// The shell's banner dismisses through `dismiss_notice` with the key the banner hands back, and the
+/// The shell's region dismisses through `dismiss_notice` with the key the region hands back, and the
 /// writer applies what a change did through `apply_update`.
 #[test]
 fn the_shell_dismisses_by_key_and_applies_what_a_change_did() {
     let app = omriss_source_text::without_test_modules(include_str!("../app.rs"));
     assert!(app.contains("dismiss_notice(&mut notices.write(), &key);"));
-    assert!(app.contains("on_dismiss: move |key: String|"));
+    assert!(app.contains("on_dismiss_notice: move |key: String|"));
     // The writer is the settings writer's (RFC-093 §4.6): what a change did is applied where its write ends, and where a
     // close writes it.
     let writer = omriss_source_text::without_test_modules(include_str!("../settings_writer.rs"));

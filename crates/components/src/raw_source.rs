@@ -78,6 +78,7 @@ pub fn RawSourceView(
     let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Writing);
     rsx! {
         main { class: "main-pane raw-source", "aria-label": t(lang, "focused_content.title"), onfocusin: focus_in,
+            crate::messages::MessageRegion {}
             div { class: "raw-toolbar",
                 h2 { {t(lang, "raw.title")} }
                 if editable {

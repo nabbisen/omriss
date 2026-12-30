@@ -61,9 +61,14 @@ if app is None:
 for node in walk(app):
     if node.get_role_name() == role and (node.get_name() or "").startswith(name):
         try:
-            n_chars = Atspi.Text.get_character_count(node)
-            text = Atspi.Text.get_text(node, 0, n_chars) if n_chars else ""
-        except Exception:  # noqa: BLE001 — a node without a text interface has no text
+            # Only an object that lists the Text interface is asked for its characters (task 034): asking one that does not
+            # makes the toolkit print a CRITICAL of its own. Such a node has no text.
+            if "Text" in node.get_interfaces():
+                n_chars = Atspi.Text.get_character_count(node)
+                text = Atspi.Text.get_text(node, 0, n_chars) if n_chars else ""
+            else:
+                text = ""
+        except Exception:  # noqa: BLE001 — a node that cannot be read has no text
             text = ""
         sys.stdout.write(text)
         sys.exit(0)

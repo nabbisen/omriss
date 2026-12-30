@@ -19,9 +19,9 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    MAP_PANEL, Os, PAGE_SCROLL, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size,
-    measure, measure_matrix, measure_reading, measure_reading_after, page, page_with, run_script,
-    screenshot, swatch_colors,
+    MAP_PANEL, MESSAGE_REGION, Os, PAGE_SCROLL, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work,
+    first_paint_root_size, measure, measure_matrix, measure_reading, measure_reading_after, page,
+    page_with, run_script, screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, markup_in, views};
@@ -72,7 +72,10 @@ fn every_check_is_given_the_markup_of_the_window_it_measures_in() {
     windows.dedup();
     let (mut narrow_pages, mut wide_pages) = (0, 0);
     each_view(&work, &windows, |view, locale, size, markup| {
-        if !has_class(markup, "body") || view.name == "map-panel" {
+        if !has_class(markup, "body")
+            || view.name == "map-panel"
+            || view.name == "message-with-panel"
+        {
             return;
         }
         let says = has_class(markup, "narrow");
@@ -800,6 +803,187 @@ fn assert_the_map_panel_overlays_the_writing_area_and_never_squeezes_it() {
         "both kinds of cell are read"
     );
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §15.1 item 4, §15.9: **messages that wait stand beside the work.** In every cell of the matrix (both languages, every text
+/// size, every window): the region is in the Writing Area's column, under the breadcrumb where the page has one, at the start of the
+/// column; it is a third of the column at most, and when what it holds is taller it scrolls within itself (`overflow-y`), so that it can
+/// never take the page; its rows stand in the page in the order they are drawn, newest first (a failed save, the structure notice, the
+/// settings notices); each row is whole in the column's width, and nothing makes the page scroll sideways. A failed save's Save As and
+/// Dismiss are in the region, not in the status bar.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_messages_that_wait_stand_in_one_region_beside_the_work() {
+    let work = Work::new();
+    let pick = |name: &str| {
+        views()
+            .into_iter()
+            .find(|v| v.name == name)
+            .expect("a view")
+    };
+    let (one, all, with_panel) = (
+        pick("message-failed-save"),
+        pick("messages-all"),
+        pick("message-with-panel"),
+    );
+    let mut wrong = Vec::new();
+    let (mut cells, mut scrolled_cells) = (0, 0);
+    for locale in Locale::ALL {
+        for percent in [100u16, 125, 150] {
+            let css = at_text_size(percent);
+            for size in MATRIX_WINDOWS {
+                let cell_of = |name: &str| {
+                    format!("{name} {} {percent}% {}x{}", locale.tag(), size.0, size.1)
+                };
+                for view in [&one, &all, &with_panel] {
+                    let cell = cell_of(view.name);
+                    let markup = markup_in(view, *locale, work.path(), percent, size);
+                    let read =
+                        measure_reading(work.path(), &markup, *locale, &css, size, MESSAGE_REGION)
+                            .1;
+                    cells += 1;
+                    let f = |v: &serde_json::Value| v.as_f64().unwrap();
+                    let (region, column) = (&read["region"], &read["column"]);
+                    if region.is_null() || column.is_null() {
+                        wrong.push(format!("{cell}: no region, or no column"));
+                        continue;
+                    }
+                    // In the column, at its start, under the breadcrumb.
+                    if f(&region["left"]) < f(&column["left"]) - 0.5
+                        || f(&region["right"]) > f(&column["right"]) + 0.5
+                    {
+                        wrong.push(format!(
+                            "{cell}: the region {}..{} is not inside the column {}..{}",
+                            region["left"], region["right"], column["left"], column["right"]
+                        ));
+                    }
+                    if f(&region["top"]) < f(&column["top"]) - 0.5 {
+                        wrong.push(format!("{cell}: the region starts above the column"));
+                    }
+                    if !read["crumbBottom"].is_null()
+                        && f(&region["top"]) < f(&read["crumbBottom"]) - 0.5
+                    {
+                        wrong.push(format!(
+                            "{cell}: the region ({}) is above the breadcrumb's end ({})",
+                            region["top"], read["crumbBottom"]
+                        ));
+                    }
+                    // A third of the column at most; taller, it scrolls within itself.
+                    if f(&region["height"]) > f(&column["height"]) / 3.0 + 1.0 {
+                        wrong.push(format!(
+                            "{cell}: the region is {} tall in a column {} tall: more than a third",
+                            region["height"], column["height"]
+                        ));
+                    }
+                    let taller = read["scrollHeight"].as_f64().unwrap()
+                        > read["clientHeight"].as_f64().unwrap() + 1.0;
+                    if taller {
+                        scrolled_cells += 1;
+                        if !matches!(read["overflowY"].as_str(), Some("auto" | "scroll")) {
+                            wrong.push(format!(
+                                "{cell}: the region is taller than itself and does not scroll within itself"
+                            ));
+                        }
+                    }
+                    // Rows: whole in the region's width, in the order they are drawn, with their words and buttons.
+                    let rows = read["rows"].as_array().unwrap();
+                    let shown: Vec<&serde_json::Value> =
+                        rows.iter().filter(|r| r["empty"] != true).collect();
+                    for r in &shown {
+                        let b = &r["box"];
+                        if f(&b["left"]) < f(&region["left"]) - 0.5
+                            || f(&b["right"]) > f(&region["right"]) + 0.5
+                        {
+                            wrong.push(format!("{cell}: a row is wider than the region: {b}"));
+                        }
+                    }
+                    let tops: Vec<f64> = shown.iter().map(|r| f(&r["box"]["top"])).collect();
+                    if tops.windows(2).any(|w| w[0] > w[1]) {
+                        wrong.push(format!(
+                            "{cell}: the rows are not in the order they are drawn: {tops:?}"
+                        ));
+                    }
+                    if view.name != "messages-all" && shown.len() != 1 {
+                        wrong.push(format!("{cell}: {} rows, not 1", shown.len()));
+                    }
+                    if view.name == "messages-all" {
+                        // A failed save, the structure notice, and the two settings notices, newest first.
+                        let kinds: Vec<String> = shown
+                            .iter()
+                            .map(|r| r["cls"].as_str().unwrap_or("").to_string())
+                            .collect();
+                        let want = [
+                            "message message-error",
+                            "structure-notice",
+                            "settings-notice",
+                            "settings-notice",
+                        ];
+                        if kinds != want {
+                            wrong.push(format!("{cell}: the rows are {kinds:?}, not {want:?}"));
+                        }
+                    }
+                    if view.name == "message-failed-save" {
+                        let labels: Vec<&str> = shown[0]["buttons"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|b| b["text"].as_str().unwrap())
+                            .collect();
+                        let want = [
+                            omriss_ui::i18n::t(*locale, "menu.file.save_as"),
+                            omriss_ui::i18n::t(*locale, "status.dismiss"),
+                        ];
+                        if labels != want {
+                            wrong.push(format!("{cell}: the failed save's buttons are {labels:?}"));
+                        }
+                    }
+                    if percent <= 150 && f(&read["across"]) > 1.0 {
+                        wrong.push(format!(
+                            "{cell}: the page scrolls sideways by {}",
+                            read["across"]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!("MESSAGE_REGION cells: {cells}, {scrolled_cells} that scroll within themselves");
+    assert!(cells > 60, "the cells are read");
+    assert!(
+        scrolled_cells > 0,
+        "a region tall enough to scroll within itself is read"
+    );
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// The rule can fail: a region with no bound is seen where it takes more than a third of the column.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_region_that_has_no_bound_is_seen() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "messages-all")
+        .expect("a view");
+    let markup = markup_in(&view, Locale::En, work.path(), 150, (540, 360));
+    let css = format!(
+        "{}\n.message-region{{max-height:none!important}}",
+        at_text_size(150)
+    );
+    let read = measure_reading(
+        work.path(),
+        &markup,
+        Locale::En,
+        &css,
+        (540, 360),
+        MESSAGE_REGION,
+    )
+    .1;
+    assert!(
+        read["region"]["height"].as_f64().unwrap()
+            > read["column"]["height"].as_f64().unwrap() / 3.0 + 1.0,
+        "a region without a bound takes more than a third, and the reading shows it: {read}"
+    );
 }
 
 /// The rule can fail: with the panel a column again (the Writing Area pushed over by it), the check says so.

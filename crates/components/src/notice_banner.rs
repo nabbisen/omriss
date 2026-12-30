@@ -1,4 +1,5 @@
-//! A notice the user reads and dismisses (RFC-083 §10.6): near the top, in words, until dismissed.
+//! A notice the user reads and dismisses (RFC-083 §10.6): in words, until dismissed. Since RFC-080 §15.1 item 4 it stands in the
+//! region beside the work (`messages.rs`), not under the toolbar.
 //!
 //! It does not fit RFC-071's structure notice, which is a status line driven by the document's last
 //! edit and cleared by the next one: this one must stay until the user has read it, whatever they
@@ -21,26 +22,25 @@ pub struct NoticeLine {
     pub text: Vec<Piece>,
 }
 
+/// One notice as a row of the region (RFC-080 §15.1 item 4): its words, and its Dismiss, which dismisses **this** notice by its key.
 #[component]
-pub fn NoticeBanner(
-    lines: Vec<NoticeLine>,
+pub fn NoticeRow(
+    line: NoticeLine,
     dismiss_label: String,
     on_dismiss: EventHandler<String>,
 ) -> Element {
     rsx! {
-        for line in lines {
-            div { key: "{line.key}", class: "settings-notice", role: "alert",
-                span { class: "settings-notice-text",
-                    SentenceText { pieces: line.text.clone() }
-                }
-                button {
-                    class: "settings-notice-dismiss",
-                    onclick: {
-                        let key = line.key.clone();
-                        move |_| on_dismiss.call(key.clone())
-                    },
-                    "{dismiss_label}"
-                }
+        div { class: "settings-notice", role: "alert",
+            span { class: "settings-notice-text",
+                SentenceText { pieces: line.text.clone() }
+            }
+            button {
+                class: "settings-notice-dismiss",
+                onclick: {
+                    let key = line.key.clone();
+                    move |_| on_dismiss.call(key.clone())
+                },
+                "{dismiss_label}"
             }
         }
     }

@@ -202,7 +202,8 @@ fails for a landmark without one.
 | `<aside>` | `DocumentMapPane` | "Document Map" |
 | `<main>` | `WelcomeScreen`, `OverviewPane`, `FocusedContentPane`, `RawSourceView`, `UnreadablePane` | "Writing Area", always — the section's own name is its heading, inside |
 | `<nav>` | `Breadcrumb` | "Section path" |
-| `<footer>` | `StatusBar` | "Status bar"; its messages are live regions |
+| `<footer>` | `StatusBar` | "Status bar"; its routine line is a live region |
+| a `div` at the top of each `<main>` | `MessageRegion` | messages that wait for the reader (a failed save, the structure notice, the settings notices), newest first, each with its Dismiss; assertive for errors (RFC-080 §15.1 item 4) |
 
 Status updates use `aria-live="polite"` for informational messages and
 `aria-live="assertive"` for errors, so screen readers interrupt for failures

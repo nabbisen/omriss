@@ -39,6 +39,7 @@ pub fn OverviewPane(
 
     rsx! {
         main { class: "main-pane", "aria-label": t(lang, "focused_content.title"), "data-focus-area": "writing", onfocusin: focus_in,
+            crate::messages::MessageRegion {}
             if items.is_empty() {
                 p { class: "outline-empty", {t(lang, "outline.empty")} }
                 p { class: "outline-hint", {t(lang, "outline.no-headings.hint")} }

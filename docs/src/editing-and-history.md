@@ -51,7 +51,7 @@ when its text carries one of those openers.
 
 Nothing is lost — your bytes are exactly as you wrote them — but a section you
 did not touch may stop appearing in the Document Map. When that happens omriss
-shows a notice above the status bar saying how many sections appeared or
+shows a notice at the top of the Writing Area, under the path of the section, saying how many sections appeared or
 disappeared, what usually causes it, and that **Ctrl+Z** undoes it. The notice
 is informational: the edit has been applied and may be what you meant. Ordinary
 edits, and operations whose whole purpose is to add or remove sections (adding,

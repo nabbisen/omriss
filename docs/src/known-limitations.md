@@ -270,7 +270,7 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
 
 - **Unsigned macOS builds**: Gatekeeper will warn. Right-click → Open to bypass.
 - **Linux Wayland**: Runs via XWayland; native Wayland support follows upstream.
-- **File dialogs on headless Linux**: with no desktop file-chooser portal and no `zenity`, the dialog cannot open. omriss says so in the status line when that is known at once (the usual case: it is known within a third of a second), and for Save As says that nothing was saved. A dialog that fails more slowly than that, for instance a portal that has to time out first, still looks like a cancel and shows no message. Opening a file by giving its path to `omriss` does not need the dialog.
+- **File dialogs on headless Linux**: with no desktop file-chooser portal and no `zenity`, the dialog cannot open. omriss says so in a message at the top of the Writing Area when that is known at once (the usual case: it is known within a third of a second), and for Save As says that nothing was saved. A dialog that fails more slowly than that, for instance a portal that has to time out first, still looks like a cancel and shows no message. Opening a file by giving its path to `omriss` does not need the dialog.
 - **Linux: omriss may open your Markdown files without your having chosen it, once its
   desktop entry is installed.** 0.18.0 installs no desktop entry itself: the release
   tarball carries one, and a package that installs it (the planned Flatpak) or you, by
@@ -402,7 +402,7 @@ the program (not a setting: a limit you could raise would not protect).
   lost: the text showed, Save wrote the old text and said "Saved". 0.18.0 fixes
   that, and does not rely on the fix alone: omriss checks that what you type
   reaches it. If something ever keeps typing from arriving, omriss reads it
-  back and keeps it; if it cannot, **nothing is saved**, the status line says
+  back and keeps it; if it cannot, **nothing is saved**, a message at the top of the Writing Area says
   so, and the box still holds your text. Select it (Ctrl+A) and copy it
   (Ctrl+C) before you leave. omriss never shows "Saved", or hides "Unsaved
   changes", while typing is not in the file.

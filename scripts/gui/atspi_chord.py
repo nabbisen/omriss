@@ -175,6 +175,13 @@ def main(argv):
                     break
                 time.sleep(0.1)
                 continue
+            if "Text" not in node.get_interfaces():
+                # Only an object that lists the Text interface is asked for its characters (task 034).
+                last = f"{label} has no Text interface"
+                if time.time() >= end:
+                    break
+                time.sleep(0.1)
+                continue
             try:
                 caret = Atspi.Text.get_caret_offset(node)
                 length = Atspi.Text.get_character_count(node)

@@ -44,6 +44,13 @@ fn collect(dom: &VirtualDom, node: &VNode, out: &mut Vec<String>) {
     }
 }
 
+/// Every text a mounted `dom` shows now, in document order, components entered.
+pub(crate) fn texts_in(dom: &VirtualDom) -> Vec<String> {
+    let mut out = Vec::new();
+    collect(dom, dom.base_scope().root_node(), &mut out);
+    out
+}
+
 /// Mounts `app` and returns every text it shows.
 pub(crate) fn texts_of(app: fn() -> Element) -> Vec<String> {
     let mut dom = VirtualDom::new(app);

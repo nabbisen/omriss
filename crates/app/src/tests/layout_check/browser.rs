@@ -16,6 +16,7 @@ const MATRIX: &str = include_str!("matrix.js");
 pub(super) const TOOLBAR_WIDTHS: &str = include_str!("toolbar_widths.js");
 pub(super) const TOOLBAR_ROWS: &str = include_str!("toolbar_rows.js");
 pub(super) const MAP_PANEL: &str = include_str!("map_panel.js");
+pub(super) const MESSAGE_REGION: &str = include_str!("message_region.js");
 pub(super) const PAGE_SCROLL: &str = include_str!("page_scroll.js");
 /// Where the layout check leaves what it read, and how it ends. The result is a `<script type="application/json">`, never an element
 /// with a box: the page it measured is then exactly the page (RFC-080 section 15.6, PR 1f). The dump keeps a script's text as it is.

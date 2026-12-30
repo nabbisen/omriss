@@ -83,6 +83,7 @@ mod field_name;
 mod focused_content_pane;
 mod history_keys;
 mod icon;
+mod messages;
 mod navigation;
 mod notice_banner;
 mod open_recent_dialog;
@@ -125,8 +126,9 @@ pub use history_keys::{
     DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,
     is_history_key,
 };
+pub use messages::{MessageProvider, MessageRegion};
 pub use navigation::{Direction, go};
-pub use notice_banner::{NoticeBanner, NoticeLine};
+pub use notice_banner::NoticeLine;
 pub use open_recent_dialog::{OpenRecentDialog, OpenRecentEvent, RecentList};
 pub use overview_keys::{OverviewKey, act_on_overview, overview_key};
 pub use overview_pane::OverviewPane;

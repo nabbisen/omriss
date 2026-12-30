@@ -54,6 +54,10 @@ if app is None:
 
 for node in walk(app):
     if node.get_role_name() == role and (node.get_name() or "").startswith(name):
+        # Only an object that lists the Text interface is asked for its caret and characters (task 034).
+        if "Text" not in node.get_interfaces():
+            print(f"NO TEXT: role={role!r} name {name!r} is not a text object", file=sys.stderr)
+            sys.exit(1)
         print(Atspi.Text.get_caret_offset(node), Atspi.Text.get_character_count(node))
         sys.exit(0)
 

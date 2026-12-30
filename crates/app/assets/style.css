@@ -533,6 +533,26 @@ textarea.body-editor:focus { outline: none; border-color: var(--accent); }
 .settings-notice-text { flex: 1 1 24em; overflow-wrap: anywhere; user-select: text; }
 .settings-notice-dismiss { font-size: 0.8125rem; padding: 0.1875rem 0.625rem; }
 .structure-notice > span + span { margin-inline-start: 0.5em; }
+/* RFC-080 §15.1 item 4: every message that waits stands in one region at the top of the Writing Area's column, under the breadcrumb,
+   newest first. It stays at the column's top while the column scrolls (a short window scrolls its column to the field that has the
+   keyboard, and a message that waits must not be scrolled out of sight by it), and when it is taller than a third of the column it
+   scrolls within itself, so that it can never take the page. The column is a container of its height (`cqh` is a hundredth of it), so
+   "a third of the column" is what is said, whatever the toolbar and the bars take; the first line is the third of the window that a page
+   without a column is left with. It takes no room while it is empty (the structure notice's live region is always there, and empty). */
+.body > main { container: writing-column / size; }
+.message-region {
+  position: sticky; top: 0; z-index: 5; flex: 0 0 auto;
+  max-height: calc(100vh / 3); max-height: 33.3cqh; overflow-y: auto;
+  background: var(--bg);
+}
+.message-region > * { margin-bottom: 0.375rem; }
+.message-region > :empty { margin: 0; }
+/* What the status bar showed, now a row of its own: the same words in the same color (RFC-029), on the panel's color. */
+.message {
+  padding: 0.375rem 0.75rem; font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere;
+  background: var(--panel); border-inline-start: 3px solid var(--danger);
+}
+.message-attention { border-inline-start-color: var(--accent); }
 .toolbar-actions {
   display: inline-flex;
   align-items: center;
