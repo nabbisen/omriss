@@ -51,7 +51,7 @@ pub(super) fn page_with(
         "<!DOCTYPE html><html lang=\"{}\" dir=\"{}\"{}><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\
          <style>{css}</style></head><body><div id=\"main\">{body}</div><script>\
-         const found = {MEASURE};\
+         window.scrollTo(0, 0); const found = {MEASURE};\
          const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
          pre.textContent = found; document.body.appendChild(pre);</script></body></html>",
         locale.tag(),
@@ -282,7 +282,9 @@ pub(super) fn measure_matrix(
     measure_reading(work, markup, locale, css, size, MATRIX)
 }
 
-/// [`measure`], and the value of the expression `script`, read from the same page after the measuring.
+/// [`measure`], and the value of the expression `script`, read from the same page after the measuring. Every reading starts from a
+/// page scrolled to its start (RFC-080 §15.4): a page that scrolled itself while it loaded (a field with the focus, a long line) is
+/// not what is read.
 pub(super) fn measure_reading(
     work: &Path,
     markup: &str,
@@ -291,10 +293,23 @@ pub(super) fn measure_reading(
     size: (u32, u32),
     script: &str,
 ) -> (Report, Value) {
+    measure_reading_after(work, markup, locale, css, size, "", script)
+}
+
+/// The same, with `before` run in the page first, as something the page does by itself (a test of the start, not a reading).
+pub(super) fn measure_reading_after(
+    work: &Path,
+    markup: &str,
+    locale: Locale,
+    css: &str,
+    size: (u32, u32),
+    before: &str,
+    script: &str,
+) -> (Report, Value) {
     let html = page(markup, locale, css).replace(
         "</body>",
         &format!(
-            "<script>const matrix = {script}; const m = document.createElement('pre'); m.id = 'omriss-matrix'; \
+            "<script>{before}</script><script>window.scrollTo(0, 0); const matrix = {script}; const m = document.createElement('pre'); m.id = 'omriss-matrix'; \
              m.textContent = JSON.stringify(matrix); document.body.appendChild(m);</script></body>"
         ),
     );

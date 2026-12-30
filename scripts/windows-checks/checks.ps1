@@ -2516,10 +2516,14 @@ function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs,
     $root = [double]$widths.root
     $inner = [double]$rows.vw
     $numbers = @($rows.numbers | ForEach-Object { [int]$_ })
-    $detail = ('window ' + $inner + ' px = ' + [math]::Round($inner / $root, 1) + ' rem; root ' + $root + ' px; ' + [int]$rows.rows + ' row(s); buttons left (places in the order of leaving): ' + ($numbers -join ','))
+    $detail = ('window ' + $inner + ' px = ' + [math]::Round($inner / $root, 1) + ' rem; toolbar ' + $rows.barWidth + ' px; root ' + $root + ' px; ' + [int]$rows.rows + ' row(s); buttons left (places in the order of leaving): ' + ($numbers -join ','))
     # Above 100 % the toolbar is one row (RFC-080 section 15.2); at 100 % it is today's: every button, and a second row where it must.
     if ($Percent -gt 100 -and [int]$rows.rows -ne 1) { $bad += ($rows.rows.ToString() + ' rows, not 1') }
-    if ([double]$rows.qaWidth -eq 0 -or [double]$rows.qaLeft -lt 0 -or [double]$rows.qaRight -gt ($inner + 0.5)) { $bad += ('Quick Actions is at ' + $rows.qaLeft + '..' + $rows.qaRight + ' in a window ' + $inner + ' wide') }
+    # The toolbar is judged in its own terms (RFC-080 section 15.4): the reading is taken from its left edge, so where the page is scrolled to
+    # is not in it; Quick Actions' button is inside its box, and the box is the window's width (less a scrollbar's).
+    $barWidth = [double]$rows.barWidth
+    if ([double]$rows.qaWidth -eq 0 -or [double]$rows.qaLeft -lt 0 -or [double]$rows.qaRight -gt ($barWidth + 0.5)) { $bad += ('Quick Actions is at ' + $rows.qaLeft + '..' + $rows.qaRight + ' in a toolbar ' + $barWidth + ' wide') }
+    if ($barWidth -gt ($inner + 0.5) -or $barWidth -lt ($inner - 20)) { $bad += ('the toolbar is ' + $barWidth + ' wide in a window ' + $inner + ' wide') }
     if ([double]$rows.across -gt 1) { $bad += ('the toolbar scrolls sideways by ' + $rows.across) }
     if ($numbers.Count -gt 0) {
         $first = $numbers[0]

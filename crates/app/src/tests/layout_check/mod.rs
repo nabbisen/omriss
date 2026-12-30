@@ -19,7 +19,7 @@ use omriss_ui::i18n::Locale;
 
 use browser::{
     Os, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure, measure_matrix,
-    measure_reading, page, page_with, run_script, screenshot, swatch_colors,
+    measure_reading, measure_reading_after, page, page_with, run_script, screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, render, render_at, views};
@@ -1142,19 +1142,11 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
                 let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in MATRIX_WINDOWS {
-                    // The window must be the size asked for when the toolbar is read. Once in five full runs, under the load of the other
-                    // tests, one cell (writing, ja, 200 %, 540) read Quick Actions at -87..201 in a window of 540; the cause was not
-                    // found (a reading taken before the window had its size is one that `vw` would show). A reading that was not
-                    // taken at that width is taken again, three times at most, and is a finding if it never is.
-                    let mut read = serde_json::Value::Null;
-                    for _ in 0..3 {
-                        read = measure_reading(work.path(), &markup, *locale, &css, size, script).1;
-                        if read["vw"] == size.0 {
-                            break;
-                        }
-                    }
+                    let read = measure_reading(work.path(), &markup, *locale, &css, size, script).1;
                     looked += 1;
                     let cell = format!("{name} {} {percent}% {}x{}", locale.tag(), size.0, size.1);
+                    // The window is the size asked for (the harness asserts the viewport too). No reading is taken again: when one was not
+                    // what it should be, the cause was a page scrolled sideways (RFC-080 §15.4), which is now judged out, not retried.
                     if read["vw"] != size.0 {
                         wrong.push(format!(
                             "{cell}: read in a window {} wide, not {}",
@@ -1165,17 +1157,11 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
                     if percent > 100 && read["rows"] != 1 {
                         wrong.push(format!("{cell}: {} rows", read["rows"]));
                     }
-                    let left = read["qaLeft"].as_f64().unwrap();
-                    let right = read["qaRight"].as_f64().unwrap();
-                    if read["qaWidth"].as_f64().unwrap() == 0.0
-                        || left < 0.0
-                        || right > f64::from(size.0) + 0.5
-                    {
-                        wrong.push(format!(
-                            "{cell}: Quick Actions is at {left}..{right}, in a window {} wide (the toolbar: {})",
-                            size.0, read
-                        ));
-                    }
+                    wrong.extend(
+                        judge_the_toolbar(&read, size.0)
+                            .into_iter()
+                            .map(|f| format!("{cell}: {f}")),
+                    );
                     if read["across"].as_f64().unwrap() > 1.0 {
                         wrong.push(format!(
                             "{cell}: the toolbar scrolls sideways by {}",
@@ -1216,6 +1202,160 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
     }
     assert_eq!(looked, 80);
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// The toolbar judged in its own terms (RFC-080 §15.4): as wide as the window, and Quick Actions' button inside its box. The reading is
+/// taken from the toolbar's left edge, so where the page is scrolled to is not in it.
+fn judge_the_toolbar(read: &serde_json::Value, window: u32) -> Vec<String> {
+    let (left, right, bar) = (
+        read["qaLeft"].as_f64().unwrap(),
+        read["qaRight"].as_f64().unwrap(),
+        read["barWidth"].as_f64().unwrap(),
+    );
+    let mut wrong = Vec::new();
+    if (bar - f64::from(window)).abs() > 0.5 {
+        wrong.push(format!(
+            "the toolbar is {bar} wide, in a window {window} wide (page: {})",
+            read["page"]
+        ));
+    }
+    if read["qaWidth"].as_f64().unwrap() == 0.0 || left < 0.0 || right > bar + 0.5 {
+        wrong.push(format!(
+            "Quick Actions is at {left}..{right}, in a toolbar {bar} wide (page: {})",
+            read["page"]
+        ));
+    }
+    wrong
+}
+
+/// Without Chromium: the judgement can fail, and a page scrolled somewhere is not what it judges.
+#[test]
+fn the_toolbars_judgement_fails_a_button_outside_its_box_and_a_narrow_toolbar() {
+    let read = |left: f64, right: f64, width: f64, bar: f64| serde_json::json!({ "qaLeft": left, "qaRight": right, "qaWidth": width, "barWidth": bar, "page": { "scrollX": 319 } });
+    assert_eq!(
+        judge_the_toolbar(&read(329.0, 540.0, 211.0, 540.0), 540),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        judge_the_toolbar(&read(-10.5, 201.0, 211.5, 540.0), 540).len(),
+        1,
+        "left of the box"
+    );
+    assert_eq!(
+        judge_the_toolbar(&read(329.0, 541.0, 212.0, 540.0), 540).len(),
+        1,
+        "right of the box"
+    );
+    assert_eq!(
+        judge_the_toolbar(&read(0.0, 0.0, 0.0, 540.0), 540).len(),
+        1,
+        "no box at all"
+    );
+    assert_eq!(
+        judge_the_toolbar(&read(100.0, 400.0, 300.0, 400.0), 540).len(),
+        1,
+        "a toolbar narrower than the window"
+    );
+    assert_eq!(
+        judge_the_toolbar(&read(300.0, 640.0, 340.0, 640.0), 540).len(),
+        1,
+        "a toolbar wider than the window"
+    );
+}
+
+/// A wide thing in the page, and the page scrolled sideways by it: what a page with a long line and a field that has the focus does by itself
+/// while it loads (RFC-080 §15.4: the red cell on `main` was `html` scrolled by 319 px at 200 %).
+const SCROLLED_PAGE: &str = "const wide = document.createElement('div'); wide.style.cssText = 'width:3000px;height:1px'; \
+     document.body.appendChild(wide); window.scrollTo(1500, 0);";
+
+/// RFC-080 §15.4: **every reading starts from a page scrolled to its start.** A page that has scrolled itself sideways before the reading
+/// (here by 1500 px) is read at scroll 0, so no reading depends on what the page did while it loaded.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_page_that_scrolled_itself_is_read_from_its_start() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    let (_, read) = measure_reading_after(
+        work.path(),
+        &markup,
+        Locale::En,
+        &at_text_size(150),
+        (864, 576),
+        SCROLLED_PAGE,
+        TOOLBAR_ROWS,
+    );
+    assert_eq!(
+        read["page"]["scrollX"], 0,
+        "the page is read from its start: {}",
+        read["page"]
+    );
+}
+
+/// The same for the measuring of every view: a page that scrolled itself before it is measured has the boxes of one that did not.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_page_that_scrolled_itself_has_the_boxes_of_one_that_did_not() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    let plain = page(&markup, Locale::En, &at_text_size(150));
+    let measuring = "</div><script>";
+    assert_eq!(plain.matches(measuring).count(), 1, "the measuring script");
+    let scrolled = plain.replacen(
+        measuring,
+        &format!("</div><script>{SCROLLED_PAGE}</script><script>"),
+        1,
+    );
+    let a = measure(work.path(), &plain, (864, 576));
+    let b = measure(work.path(), &scrolled, (864, 576));
+    assert_eq!(a.boxes, b.boxes);
+    assert_eq!(a.findings, b.findings);
+}
+
+/// RFC-080 §15.4: **the toolbar is judged in its own terms.** Where the page is scrolled to when it is read, Quick Actions' button is inside
+/// the toolbar's box and the toolbar is as wide as the window: the reading is taken from the toolbar's left edge.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_toolbar_is_read_from_its_own_edge_whatever_the_page_is_scrolled_to() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    // After the start has been made, the page is scrolled again, inside the reading.
+    let scrolled = format!("(window.scrollTo(1500, 0), {TOOLBAR_ROWS})");
+    let (_, read) = measure_reading_after(
+        work.path(),
+        &markup,
+        Locale::En,
+        &at_text_size(150),
+        (864, 576),
+        SCROLLED_PAGE,
+        &scrolled,
+    );
+    assert_eq!(
+        read["page"]["scrollX"], 1500,
+        "the page is scrolled: {}",
+        read["page"]
+    );
+    let (left, right, bar) = (
+        read["qaLeft"].as_f64().unwrap(),
+        read["qaRight"].as_f64().unwrap(),
+        read["barWidth"].as_f64().unwrap(),
+    );
+    assert!(
+        left >= 0.0 && right <= bar + 0.5,
+        "{left}..{right} in {bar}"
+    );
+    assert!((bar - 864.0).abs() <= 0.5, "the toolbar is {bar} wide");
 }
 
 /// RFC-080 §15.2, §15.3: **the safe state is today's toolbar.** A toolbar that draws no text size has every button, whatever size
