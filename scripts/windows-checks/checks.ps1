@@ -2934,6 +2934,9 @@ function Run-MapPanel {
         Add-Result ($label + ': a click outside closes it') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'a click in the Writing Area'
         # 8. A drop inside it moves the section, and it stays open; a release outside the tree cancels the drag, and it stays open.
         $bad = @()
+        # A taller window of the same width (it is as narrow): the panel is as tall as the body, and a short one scrolls its rows, as a person would
+        # have it scroll; the drag is made with the three rows in view.
+        Move-Win 531 700
         Send-Chord @('F9')
         if (-not (Wait-Js $panel 15)) { $bad += 'F9 did not open the panel' }
         else {
