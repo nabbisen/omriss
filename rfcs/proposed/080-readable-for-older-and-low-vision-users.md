@@ -738,3 +738,68 @@ PR 1 and PR 1b land now: the toolbar the owner ruled out never reaches
   where the timing shows it; if it never does, the Level 1 test is the
   proof.
 - A mutation for each.
+
+### 15.4 PR 1c accepted; PR 1d: the red toolbar cell on `main` (2026-12-30; review 159)
+
+**PR 1c is accepted:** `229949f`.
+- The gate is drawn by the `Toolbar` from the text-size signal, in the first
+  render. Nothing else writes it.
+- The rules and the focus script read it on `.toolbar`.
+- The layout check takes it from the render for every offered size. Only
+  175 % and 200 % set it through one helper, which goes in PR 4.
+- Level 1 is red on PR 1b (Q1, Q2, Q6).
+- Windows is green `52650316498`, and red on PR 1b's build `52650318704`.
+
+**Decided from the report's §6:**
+- **The focus fallback stays.** When the engine itself says focus left a
+  toolbar button that has no box (`focusout`), `keepPlace` looks again. The
+  engine's own event is the surest signal there is, so this is the right
+  place for the rule, not a patch on it. Why the attribute's observer alone
+  sometimes saw the button still drawn under load is not established, and it
+  is recorded so.
+- **The size's two writers** (the head, then the script on a change) stay as
+  they are. The one-frame mismatch is possible only while the user changes
+  the size in Settings. That is a re-layout they asked for, under a modal
+  dialog, with nothing to act on in between. Rendering the root's size from
+  the app would move the scroll-keeping, which needs the size before and
+  after. That costs more than a frame nobody can use.
+
+**`main` is red** (CI `52631178186`, on `175f00f`, layout job).
+`assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell`
+read Quick Actions at −10.5..201 in a window 540 wide:
+- the cells were `writing` and `dialog-unsaved`, English, 200 %, 540×360;
+- `vw` was 540, the toolbar had one row, and it had no sideways scroll of its
+  own.
+
+This is the "flake" of PR 1b's report (§6, ja, −87.6), now with the right
+window width. So **the retry PR 1b added (taken again when `vw` is not the
+window's) did not find its cause**. A button shifted about 320 px left,
+with a toolbar that does not scroll, points at an ancestor scrolled sideways,
+probably the page. That cell is a held-back size, where the page is known to
+overflow (§15, +81 px) until PR 2 and PR 4.
+
+**PR 1d, before anything else is pushed:**
+1. **Find the cause** and do not mask it. At each reading, record:
+   - the page's `scrollX` and `scrollWidth`;
+   - the toolbar's box;
+   - the focused element;
+   - which view was read before it in the same page.
+   
+   Reproduce under load, the way CI runs.
+2. **If an ancestor is scrolled sideways:**
+   - The toolbar rule judges the toolbar in its own terms: Quick Actions
+     inside the toolbar's box, and the toolbar as wide as the window.
+   - The page's sideways scroll stays a finding of the matrix and of "every
+     offered size fits" (PR 4), where it belongs.
+   - The check starts every reading from a page scrolled to its start, so
+     no reading depends on what was read before.
+3. **If it is anything else,** report before changing a rule.
+4. **The retry.** If the cause explains PR 1b's −87.6 reading, the retry is
+   removed. If it does not, the report says what a wrong `vw` was, or the
+   retry is removed anyway. No retry stays whose reason is not known.
+5. **Proof:**
+   - the layout job green on CI three times;
+   - the failing state reproduced locally before the change, and not after.
+
+PR 1c and PR 1d are pushed together after PR 1d is accepted. `main` stays
+red until then, which is the true state.

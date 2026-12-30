@@ -58,3 +58,14 @@ Then PR 2 (the panel, §15.1 item 3).
 
 Report to: `.git-exclude/review-request/080-pr1c-toolbar/README.md`
 
+## 0.20.0 item 4 — PR 1d: the red toolbar cell on main (RFC-080 §15.4; 2026-12-30) — FIRST
+
+PR 1c is accepted (review 159) and held locally. CI is red on `175f00f` (run `52631178186`, layout job). The
+one-row rule read Quick Actions at -10.5..201 in a 540 px window (en, 200 %, 540x360, `vw` 540). §15.4 points
+1–5: find the cause, judge the toolbar in its own terms if an ancestor is scrolled, start every reading at
+scroll 0, remove any retry whose reason is not known, and show the layout job green three times on CI.
+
+Then PR 2 (the panel).
+
+Report to: `.git-exclude/review-request/080-pr1d-toolbar-cell/README.md`
+
