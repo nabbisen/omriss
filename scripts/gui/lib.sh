@@ -130,7 +130,7 @@ gui_init() {
            "$OMRISS_GUI_WORK"/xdg/cache "$OMRISS_GUI_WORK"/xdg/data "$OMRISS_GUI_EVIDENCE"
   trap 'gui__cleanup' EXIT
   rm -f "$OMRISS_GUI_WORK/.ctrl-checked"
-  if gui__private; then gui__private_start; fi
+  if gui__private; then gui__private_start; gui__hold_client; fi
   # What marks a process as this run's in a core dump's record: it was started with this.
   GUI__STARTED=$(date +%s)
   if gui__private; then GUI__MARK="OMRISS_GUI_SESSION=$GUI_PRIVATE"
@@ -143,8 +143,29 @@ gui_init() {
 gui__cleanup() {
   gui__chord_summary
   gui__stop_ours
+  gui__release_client
   gui__private_stop
   gui__no_core_dumps
+}
+
+# ── one accessibility client for the whole run (task 033) ────────────────────
+# A session with an assistive technology has a client on the accessibility bus; this harness's own readers (atspi_*.py) come and go, and
+# between two of them there is none. GTK 3 then crashes now and then while a key is dispatched: its bridge removes the key listener when the
+# last client leaves, in the middle of a key press (task 032: 13 of 60 launches with the readers coming and going, 0 of 60 with one held).
+# So a private run holds one, from before the application starts to after it has stopped (atspi_hold.py). OMRISS_GUI_HOLD_CLIENT=0 runs
+# without it: scripts/gui/measure-launch-crash.sh does, to reproduce the crash. In `session` mode the owner's own session is not touched.
+GUI__HOLDER=""
+gui__hold_client() {
+  gui__private || return 0
+  [ "${OMRISS_GUI_HOLD_CLIENT:-1}" = 1 ] || { gui_log "no accessibility client is held (OMRISS_GUI_HOLD_CLIENT=0)"; return 0; }
+  : >"$GUI_PRIVATE/hold.log"
+  python3 -I "$GUI_DIR/atspi_hold.py" >"$GUI_PRIVATE/hold.log" 2>&1 &
+  GUI__HOLDER=$!
+  gui_wait_until "the held accessibility client" grep -q '^held' "$GUI_PRIVATE/hold.log"
+}
+gui__release_client() {
+  [ -z "$GUI__HOLDER" ] || { kill "$GUI__HOLDER" 2>/dev/null; wait "$GUI__HOLDER" 2>/dev/null; }
+  GUI__HOLDER=""
 }
 
 # ── core dumps (RFC-087 §10) ─────────────────────────────────────────────────

@@ -8,8 +8,8 @@
 # wait for the editor, focus it, Ctrl+End, Up, End, type twenty letters, quit.
 #   typed    only that.                                                          (the rate of the harness as it is)
 #   held     the same as clients, with one more accessibility client started before the editor is touched and kept until the run
-#            ends (atspi_events.py: it registers for events and stays), so that the application is never left without one. (is it the
-#            LAST client going away?)
+#            ends (atspi_hold.py, the one the harness holds for every run since task 033), so that the application is never left
+#            without one. (is it the LAST client going away?)
 #   clients  the same, and while the letters are typed, short-lived accessibility clients (the harness's own read, atspi_text.py)
 #            start and exit one after the other, as they do between the harness's steps. (is it the clients going away?)
 # Each launch is one line: "RUN n: ok" or "RUN n: crashed (...)", and the end prints the count. The system's coredump record of
@@ -19,6 +19,9 @@ set -uo pipefail
 
 runs=${1:-50}; mode=${2:-typed}
 case "$mode" in typed|clients|held) ;; *) gui_abort "mode: typed, clients or held" ;; esac
+# The harness holds one accessibility client for a whole run now (task 033); this script is the reproduction of the crash that holding one
+# prevents, so it asks for none: `held` starts its own, `typed` and `clients` run with no client at all between the readers.
+export OMRISS_GUI_HOLD_CLIENT=0
 gui_init
 W="$OMRISS_GUI_WORK/launch-crash"
 CONF="$OMRISS_GUI_WORK/xdg/config/omriss"
@@ -40,7 +43,7 @@ for n in $(seq 1 "$runs"); do
   (
     gui_launch "$W/wide.md"
     if [ "$mode" = held ]; then
-      python3 -I "$GUI_DIR/atspi_events.py" 600 >/dev/null 2>&1 &
+      python3 -I "$GUI_DIR/atspi_hold.py" >/dev/null 2>&1 &
       holder=$!; echo "$holder" > "$W/holder.pid"
       sleep 2
     fi

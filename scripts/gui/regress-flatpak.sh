@@ -57,8 +57,28 @@ gui__omriss_windows() {
   done
   printf '%s' "$found"
 }
-gui__stop_ours() { flatpak kill "$APP" >/dev/null 2>&1 || true; GUI_PID=""; GUI_X_WINDOW=""; }
-trap 'gui__cleanup' EXIT
+# The application's own words and how it ended (task 033). What it writes to its standard error, and the exit status of what ran it, go to
+# run.log of this run; the end of this script prints them (so that a CI run's log has them: sandbox-run.log). A window that never came and
+# an application that died are then told apart: the first has no status, or one of 0; the second ends with "killed by signal 11".
+# The harness's own stop is marked in the file, so that an end by that is not read as a crash.
+FP_STATUS='s=$?; if [ "$s" -gt 128 ]; then echo "[exit status $s: killed by signal $((s - 128))]" >>"$0"; else echo "[exit status $s]" >>"$0"; fi'
+gui__stop_ours() {
+  if [ -f "$W/run.log" ] && [ "$(gui__process_count)" -gt 0 ] && ! grep -q '^\[exit status' "$W/run.log"; then
+    echo "[the harness stops the application]" >>"$W/run.log"
+  fi
+  flatpak kill "$APP" >/dev/null 2>&1 || true; GUI_PID=""; GUI_X_WINDOW=""
+}
+fp_report_run_log() {
+  [ -s "$W/run.log" ] || { echo "--- the application's standard error and exit status: none was written (it was never started) ---"; return 0; }
+  local i
+  for i in $(seq 30); do grep -q '^\[exit status' "$W/run.log" && break; sleep 0.2; done
+  echo "--- the application's standard error and exit status (what ran it was: flatpak run, or the desktop file's Exec line) ---"
+  tail -n 40 "$W/run.log"
+  grep -q '^\[exit status' "$W/run.log" || echo "[no exit status: what ran it had not ended]"
+  echo "--- end ---"
+}
+fp_exit() { gui__stop_ours; fp_report_run_log; gui__cleanup; }
+trap 'fp_exit' EXIT
 
 fp_config() { # settings.toml of the application's own: English, and what the case adds
   local dir="$GUI_PRIVATE/home/.var/app/$APP/config/omriss"
@@ -78,9 +98,10 @@ fp_export() {
 # fp_launch [ARGUMENT...] — the application, as the installed launcher runs it, in this private session.
 fp_launch() {
   gui__no_process || gui_abort "an instance of $APP is already running"
+  : >"$W/run.log"
   env -u WAYLAND_DISPLAY -u LC_ALL -u LC_MESSAGES -u LANGUAGE HOME="$GUI_PRIVATE/home" DISPLAY="$OMRISS_GUI_DISPLAY" \
-    setsid flatpak run ${OMRISS_FLATPAK_RUN_ARGS:-} --env=GDK_BACKEND=x11 --env=LANG="$OMRISS_GUI_LANG" --env="GTK_THEME=Adwaita:$OMRISS_GUI_THEME" "$APP" "$@" \
-    >"$W/run.log" 2>&1 &
+    setsid bash -c '"$@" >"$0" 2>&1; '"$FP_STATUS" "$W/run.log" \
+    flatpak run ${OMRISS_FLATPAK_RUN_ARGS:-} --env=GDK_BACKEND=x11 --env=LANG="$OMRISS_GUI_LANG" --env="GTK_THEME=Adwaita:$OMRISS_GUI_THEME" "$APP" "$@" &
   gui_wait_until "one window of $APP" gui__one_window
   # The window is named, not assumed: a window that is gone again, or two, is a finding with what the launcher said.
   gui_wait_until "the window of $APP is found" fp_window_found
@@ -155,7 +176,9 @@ for c in "${cases[@]}"; do
       result "$c" "the installed desktop file forwards a file as a path: ...--file-forwarding $APP @@ %f @@" "pass"
       file=$(host_doc notes.md '# One\n\nbody of the first section\n')
       # Run as a file manager runs it: the Exec line with the file for %f.
-      env -u WAYLAND_DISPLAY HOME="$GUI_PRIVATE/home" DISPLAY="$OMRISS_GUI_DISPLAY" setsid bash -c "${exec_line//%f/$file}" >"$W/run.log" 2>&1 &
+      : >"$W/run.log"
+      env -u WAYLAND_DISPLAY HOME="$GUI_PRIVATE/home" DISPLAY="$OMRISS_GUI_DISPLAY" \
+        setsid bash -c 'bash -c "$1" >"$0" 2>&1; '"$FP_STATUS" "$W/run.log" "${exec_line//%f/$file}" &
       gui_wait_until "one window of $APP" gui__one_window
       GUI_X_WINDOW=$(gui__omriss_windows)
       gui_wait_until "the window is titled by the document" fp_titled_by notes.md

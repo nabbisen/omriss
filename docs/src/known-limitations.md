@@ -309,6 +309,32 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
   markup rather than hide that a menu opens; this is a mapping on the platform's
   side. Windows and macOS were not checked.
 
+### On Linux, omriss Can Close at Once if an Assistive Technology Stops or Restarts While You Type
+
+If a screen reader or another assistive technology stops, starts or restarts at the
+moment a key is pressed in omriss, omriss can close at once, without a message. It is
+rare: it needs the last assistive technology to go away in the few milliseconds in
+which a key press is being handled.
+
+- **What is lost:** what you typed since you last saved (Ctrl+S). omriss does not
+  save a copy of your work by itself.
+- **What is not lost:** a file you saved is never damaged. A save writes a new file and
+  puts it in place only when it is whole, so after a close at that moment the file is
+  either the old one or the new one.
+- **What may be left beside it:** a hidden file in the document's folder (for `notes.md`,
+  one named `.notes.md.omriss-` and some digits and letters, ending in `.tmp`). It holds
+  the text that was being saved, whole. omriss does not remove it later. You can delete it.
+- **What to do:** save often while you change, start or stop assistive technologies.
+  Opening omriss again is enough; nothing needs repairing.
+
+**Why:** it is a defect in GTK 3, the toolkit omriss runs on in Linux. While GTK is
+handing a key press to the accessibility bridge, the bridge can take its own
+listener away, because the last assistive technology has gone, and GTK then reads a
+list that no longer exists. It was reproduced in a small GTK 3 program of a text
+entry with nothing of omriss in it. Windows and macOS do not use GTK.
+
+**Upstream** — omriss cannot change it; no change in omriss is planned.
+
 ---
 
 ## Size Limits
