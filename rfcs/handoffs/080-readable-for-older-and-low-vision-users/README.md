@@ -69,3 +69,16 @@ Then PR 2 (the panel).
 
 Report to: `.git-exclude/review-request/080-pr1d-toolbar-cell/README.md`
 
+## 0.20.0 item 4 — PR 1e: investigation, a page 80,540 px wide (RFC-080 §15.5; 2026-12-30)
+
+PR 1c and PR 1d are accepted and pushed (review 160). Measure, do not fix. §15.5 points 1–5:
+- the element that makes `html` 80,540 px wide;
+- where it happens, and why §15's matrix read +81 in the same cell;
+- whether the real app scrolls sideways at an offered size (Linux and Windows, with screenshots);
+- why 319 px, only as far as 1–3 show it;
+- whether `measure.js` would see a wide page at an offered size.
+
+Then PR 2 (the panel). Its design may depend on what this finds.
+
+Report to: `.git-exclude/review-request/080-wide-page-investigation/README.md`
+

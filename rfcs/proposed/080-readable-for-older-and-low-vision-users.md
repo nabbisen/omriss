@@ -803,3 +803,60 @@ overflow (§15, +81 px) until PR 2 and PR 4.
 
 PR 1c and PR 1d are pushed together after PR 1d is accepted. `main` stays
 red until then, which is the true state.
+
+### 15.5 PR 1d accepted; an investigation: a page 80,000 px wide (2026-12-30; review 160)
+
+**PR 1d is accepted:** `c7b5883`, `833111e`.
+- **The cause is found.** The page (`html`) was scrolled sideways by 319 px.
+  The toolbar was whole and one row, and it was read in page coordinates.
+  - The same scroll gives PR 1b's −87.578125 in Japanese and CI's −10.5 in
+    English: one cause for all three.
+  - Before the fix: 26 of 60 readings bad under load locally, and 3 of 3 CI
+    jobs red (`52655711027`). After: 0 of 60, and 3 of 3 green
+    (`52656316130`).
+- **The toolbar is judged in its own terms:** Quick Actions inside the
+  toolbar's box, and the toolbar as wide as the window. Windows uses the same
+  rule.
+- **Every reading starts at scroll 0**, in the same script as the reading.
+- **PR 1b's retry is removed.** Its stated reason (`vw`) was wrong, and the
+  scroll explains its reading exactly.
+- Five mutations are caught. One was first not caught and one was falsely
+  caught, and both tests were corrected.
+
+**Not accepted: the report's §5.1, "that is already the known overflow".**
+The page's `scrollWidth` was **80,540 px** in English and 66,710 px in
+Japanese. The overflow §15 measured in the same cell (200 %, 540×360,
+`writing`) was **+81 px**. Tens of thousands of pixels is not that overflow.
+Something in the page is as wide as a long line, and it is outside the Writing
+Area's own scrolling. In the product, a page that wide could slide the whole
+window sideways, toolbar included, while the user types a long line with
+Wrap long lines off. Before PR 4 offers 200 %, and before anyone relies on
+150 % in a small window (offered today), it must be known.
+
+**PR 1e: investigation. Measure, do not fix.**
+1. **What element** makes `html` 80,540 px wide: its selector, its box, and
+   why it is not contained by the Writing Area's scrolling.
+2. **Where it happens:**
+   - every offered size and the held-back ones;
+   - the four windows, both languages;
+   - Wrap long lines on and off;
+   - the views of the matrix.
+   
+   Why did §15's matrix read +81 in this cell, and 80,540 now? Is it a change
+   since §15 (PR 1c renders the app at the size in its settings), or a
+   difference in what was read?
+3. **Whether the product scrolls sideways:**
+   - on Linux (WebKitGTK, scripts/gui) and Windows (WebView2), at an offered
+     size, in the smallest window it is offered in;
+   - type a long line with Wrap long lines off;
+   - read the page's `scrollX` and the toolbar's box, with a screenshot.
+4. **Why the page scrolled by 319 px:** the focused field, the caret, or
+   something else. Only if it follows from 1–3; it is not the subject.
+5. **Whether `measure.js` would see it:** does a page wider than the window
+   count as a finding at an offered size, and for `html` and `body` as well
+   as inside the panes? Reading every reading from scroll 0 (PR 1d) must not
+   have made a wide page invisible.
+
+**Also recorded (report §5.2):** the layout job takes 13 to 28 minutes on CI,
+against about 3 minutes locally. That is watched, not acted on now. PR 4
+adds cells, and the job's time is judged there.
