@@ -143,6 +143,14 @@ for c in "${cases[@]}"; do
       gui_focus_node entry 'Edit section text'
       open_with_f9; gui_wait_until "the keyboard is in the panel" in_map
       sleep 0.5
+      # A press inside the panel that is not on a row (its title, the middle of its empty part) is not "outside": the panel stays.
+      click heading 'Document Map' || fail "$c" "press the panel's title" "no title"
+      sleep 0.5
+      panel_open || fail "$c" "a press on the panel's title closes it" "it closed"
+      read -r bx by bw bh < <(box button 'Show plain file text')
+      xd mousemove $((bx + bw / 2)) $((by - 120)); sleep 0.2; xd click 1; sleep 0.8
+      panel_open || fail "$c" "a press on the panel's empty part closes it" "it closed"
+      result "$c" "a press inside the panel that is not on a row (its title, its empty part) leaves it open" pass
       # Esc during a drag cancels the drag, and the panel stays; the next Esc closes the panel. (This one is first: on today's build a drag
       # that was ended by a release outside the tree leaves the next drag without its Esc, in a window of any width: see the report.)
       read -r x1 y1 w1 h1 < <(rows | sed -n 1p); read -r x3 y3 w3 h3 < <(rows | sed -n 3p)
