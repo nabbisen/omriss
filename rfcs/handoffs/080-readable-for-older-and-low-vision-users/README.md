@@ -94,3 +94,21 @@ Then PR 2 (the panel).
 
 Report to: `.git-exclude/review-request/080-pr1f-result-out-of-the-page/README.md`
 
+## 0.20.0 item 4 — PR 2: the Document Map as a panel in a narrow window (RFC-080 §15.1 item 3, §15.7; 2026-12-30)
+
+PR 1 is complete (review 163). **Task 033 comes first** (`.git-exclude/tasks/dev-team/033-the-gtk-key-snooper-crash-follow-up.md`),
+because its harness change touches every GUI run that PR 2 makes. Then PR 2, as §15.1 item 3 says:
+- narrow below 44.25 rem, measured by the page script, told to omriss; the layout check sets the class by the same rule;
+- the Map starts closed, and the strip, F9 or "Go to Document Map" opens it as a panel over the Writing Area's start edge;
+- the panel has its own Close. Its open state is never written to settings;
+- it closes and stays open exactly as §15.1 lists, including during and after a drag (RFC-092);
+- focus goes in and comes back. It is a labelled `complementary` region, not modal.
+
+Validation (§15.1 item 7):
+- Level 2: the panel state, closing rules, focus return, and the narrow rule;
+- Linux GUI: open, close and focus with the real keyboard and pointer, and a drag inside the panel;
+- Windows: 200 % in the default window, the Map opening from the strip as a panel, red on today's build;
+- a mutation for each rule, from clean builds.
+
+Report to: `.git-exclude/review-request/080-pr2-map-panel/README.md`
+

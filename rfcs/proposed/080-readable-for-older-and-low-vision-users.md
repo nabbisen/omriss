@@ -925,3 +925,38 @@ Linux runs. It is a call through a null function pointer, from
 It happened once in about 36 launches. The Flatpak `forward` failure of
 `52631174055` may be the same. The investigation is
 `.git-exclude/tasks/dev-team/032-investigate-a-crash-at-launch-in-gtk.md`.
+
+### 15.7 PR 1f accepted (2026-12-30; review 163)
+
+**PR 1f is accepted:** `db2a031`, `69b746a`, `cd6f1ec`.
+- **The check's result is data, never a box.** One `leave()` writes it as
+  `<script type="application/json">`, with `<` escaped. One `left()` reads it.
+  The take-out code is gone.
+  - A test holds that it has no box and that the page is as wide as its
+    window.
+  - A test holds that a result containing `</script>` comes back whole.
+- **`measure.js` judges `html`'s own width (`wider html +N`).**
+  - A wide box outside `#main` is now a finding, scrolled or not.
+  - In the 1,640-cell sweep it appears in exactly the 74 wide cells, and
+    adds no finding anywhere else (507 before and after). The sweep asserts
+    this cell by cell.
+- **The mutations of PR 1, 1b and 1c were re-run from clean builds.**
+  - 32 caught.
+  - **P12 / C1b was not caught, and PR 1c's "caught" was most likely the
+    stale build.** In Chromium the engine's own `focusout` (Q7's path) also
+    tells the script, so the gate's observer was never the only path a test
+    could see.
+  - **The third form of the focus test is accepted** (`69b746a`): no resize
+    observer, and the engine's `focusout` stopped. There, only the gate's
+    observer can move focus. That is the case for an engine that says no
+    `focusout`, which WebKitGTK may be. It is caught now (C1c).
+  - M11, P10, Q4 and the old P12 no longer exist in the code. They became
+    C2, Q6 and Q4b, and the report says so.
+- **Windows:** green `52710989237`; red `52711047255` (PR 1's build) and
+  `52711050622` (focus broken). Every item that runs `measure.js` in the real
+  WebView2 passes: 122 pass (`52714625466`).
+
+**PR 1 is complete.** The toolbar is one row above 100 % and today's at 100 %,
+and no button is ever squeezed or cut. Focus is never lost. The check measures
+the page and only the page. Next is **PR 2: the Map as a panel in a narrow
+window** (§15.1 item 3), which is unchanged by PR 1's rounds.
