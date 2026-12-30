@@ -388,7 +388,7 @@ pub(super) fn fields_with_no_words_in_sight(markup: &str) -> Vec<String> {
 fn unmarked() -> Vec<String> {
     let work = super::browser::Work::new();
     let mut all = Vec::new();
-    each_view(&work, |view, locale, markup| {
+    each_view(&work, &super::WINDOWS[..1], |view, locale, _, markup| {
         let page = super::browser::page(markup, locale, "");
         // The page's own `<html lang>` is the interface's; what is under `<body>` is what is read.
         let body = &page[page.find("<body>").expect("a body")..];
@@ -411,7 +411,7 @@ fn interface_words_under_unknown_in_the_views() -> Vec<String> {
     let work = super::browser::Work::new();
     let mut all = Vec::new();
     let mut fields = 0;
-    each_view(&work, |view, locale, markup| {
+    each_view(&work, &super::WINDOWS[..1], |view, locale, _, markup| {
         let page = super::browser::page(markup, locale, "");
         let body = &page[page.find("<body>").expect("a body")..];
         fields += body.matches("lang=\"\"").count();
@@ -437,7 +437,7 @@ fn an_empty_field_of_the_users_text_has_words_in_sight_in_every_view() {
     let work = super::browser::Work::new();
     let mut all = Vec::new();
     let mut empty_body = false;
-    each_view(&work, |view, locale, markup| {
+    each_view(&work, &super::WINDOWS[..1], |view, locale, _, markup| {
         let page = super::browser::page(markup, locale, "");
         let body = &page[page.find("<body>").expect("a body")..];
         for place in fields_with_no_words_in_sight(body) {

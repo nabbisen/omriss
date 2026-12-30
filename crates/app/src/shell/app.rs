@@ -71,10 +71,16 @@ pub fn App() -> Element {
     let map_was_visible = initial_store.settings().document_map_visible;
     let map_visible = use_signal(move || map_was_visible);
     // RFC-080 §15.1 item 3: narrower than 44.25 rem the Map is a panel, closed until asked for, and never remembered. The page says
-    // whether the window is narrow (until it does, it is not; the layout check, whose page runs no script, says it through
-    // `NarrowAtStart`).
-    let narrow_at_start =
-        try_use_context::<omriss_components::NarrowAtStart>().is_some_and(|start| start.0);
+    // whether the window is narrow (the layout check, whose page runs no script, says it through `NarrowAtStart`).
+    // The first frame is the rule's answer for the size the window is asked for and the text size (§15.8 item 3), not "wide until the page
+    // says"; the page's first answer corrects it if the shell could not see something (Windows' own text size).
+    let narrow_at_start = match try_use_context::<omriss_components::NarrowAtStart>() {
+        Some(start) => start.0,
+        None => crate::shell::window_state::narrow_at_start(
+            initial_store.settings(),
+            crate::shell::window_state::monitor_now(),
+        ),
+    };
     let narrow = use_signal(move || narrow_at_start);
     let map_panel = use_signal(MapPanel::default);
     let strip_take = use_signal(|| 0u32);

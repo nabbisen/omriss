@@ -79,3 +79,61 @@ fn an_open_panel_is_closed_when_the_window_changes_and_only_then() {
         );
     }
 }
+
+/// The first frame of a window is drawn by the rule (RFC-080 §15.8 item 3): `App`, with no word from the page and none from the check,
+/// opens with the Map as a strip when the size the window is asked for is narrow at the text size, and as a column when it is not.
+#[test]
+fn the_first_frame_of_a_window_is_narrow_by_the_rule_without_the_page_saying_so() {
+    use crate::cli::StartupArg;
+    use crate::storage::settings::{AppSettings, SettingsStore, WindowSize};
+    use omriss_ui::TextSize;
+    use omriss_ui::i18n::Locale;
+
+    let dir = std::env::temp_dir().join(format!("omriss-first-frame-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("doc.md");
+    std::fs::write(&file, "# One\n\ntext\n").unwrap();
+    let first_frame = |width: u32, percent: i64| {
+        let settings = AppSettings {
+            window_size: Some(WindowSize { width, height: 700 }),
+            text_size: TextSize::from_percent(percent).unwrap(),
+            ..AppSettings::default()
+        };
+        let mut dom = VirtualDom::new(super::App)
+            .with_root_context(StartupArg::Path(file.clone()))
+            .with_root_context(SettingsStore::holding(settings))
+            .with_root_context(Locale::En);
+        dom.rebuild_in_place();
+        for _ in 0..20 {
+            dom.render_immediate(&mut NoOpMutations);
+        }
+        dioxus_ssr::render(&dom)
+    };
+    let body = |html: &str| {
+        let at = html
+            .find("class=\"body")
+            .unwrap_or_else(|| panic!("no body in {}", html.rsplit("</style>").next().unwrap()));
+        html[at..].split('"').nth(1).unwrap().to_string()
+    };
+    for (width, percent, narrow) in [
+        (707, 100, true),
+        (708, 100, false),
+        (1080, 100, false),
+        (1061, 150, true),
+        (1062, 150, false),
+        (1080, 150, false),
+        (884, 125, true),
+        (885, 125, false),
+    ] {
+        assert_eq!(
+            body(&first_frame(width, percent)),
+            if narrow {
+                "body map-hidden narrow"
+            } else {
+                "body"
+            },
+            "{width} px at {percent} %"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

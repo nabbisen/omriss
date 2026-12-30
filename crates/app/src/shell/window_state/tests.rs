@@ -1,7 +1,7 @@
 //! RFC-083 §15 item 7: the window's size and maximized state are kept, held to the monitor, and never
 //! written for a window that is as it was started. The real window is the GUI and Windows checks'.
 
-use super::{DEFAULT_SIZE, Now, changes_for, start_window};
+use super::{DEFAULT_SIZE, Now, changes_for, narrow_at_start, start_window};
 use crate::storage::settings::{AppSettings, SettingChange, WindowSize};
 
 fn size(width: u32, height: u32) -> WindowSize {
@@ -166,4 +166,67 @@ fn a_size_is_held_to_the_monitor_and_never_below_the_smallest_window() {
         WindowSize::SMALLEST
     );
     assert_eq!(size(10, 10).limited_to(None), WindowSize::SMALLEST);
+}
+
+// ── the first frame is the rule's answer (RFC-080 §15.8 item 3) ─────────────
+
+/// The rule, applied by hand to a width and a text size: 44.25 rem is 708 px at 100 %, 885 at 125 % and 1062 at 150 %
+/// (the sizes that are offered; 175 and 200 % are PR 4's).
+fn the_rule(width: u32, percent: i64) -> bool {
+    let narrow_below = 44.25 * 16.0 * percent as f64 / 100.0;
+    f64::from(width) < narrow_below
+}
+
+fn at(width: u32, percent: i64, maximized: bool) -> AppSettings {
+    AppSettings {
+        window_size: Some(size(width, 600)),
+        window_maximized: maximized,
+        text_size: omriss_ui::TextSize::from_percent(percent).unwrap(),
+        ..AppSettings::default()
+    }
+}
+
+/// The start state is the rule's answer for the size the window is asked for and the text size, at every size, size of text and
+/// side of the edge: one pixel either way of it.
+#[test]
+fn the_start_state_is_the_rules_answer_for_the_saved_size_and_text_size() {
+    for percent in [100, 125, 150] {
+        let edge = (44.25 * 16.0 * percent as f64 / 100.0).round() as u32;
+        for width in [500, edge - 1, edge, edge + 1, 1080, 1920, 3840] {
+            assert_eq!(
+                narrow_at_start(&at(width, percent, false), BIG),
+                the_rule(width, percent),
+                "{width} px at {percent} %"
+            );
+        }
+    }
+    // Nothing kept: the default window, by the rule.
+    for percent in [100, 125, 150] {
+        let settings = AppSettings {
+            text_size: omriss_ui::TextSize::from_percent(percent).unwrap(),
+            ..AppSettings::default()
+        };
+        assert_eq!(
+            narrow_at_start(&settings, BIG),
+            the_rule(DEFAULT_SIZE.width, percent),
+            "the default window at {percent} %"
+        );
+    }
+}
+
+/// A window is held to the monitor it opens on, and a maximized one is as wide as the monitor: that is the width the page will have.
+#[test]
+fn the_start_state_is_for_the_window_as_it_is_held_to_the_monitor() {
+    let small = Some(size(640, 480));
+    // 1600 kept, a monitor of 640: the window is 640 wide, which is narrow at 100 %.
+    assert!(narrow_at_start(&at(1600, 100, false), small));
+    assert!(!narrow_at_start(&at(1600, 100, false), BIG));
+    // Maximized: the monitor's width, whatever the size that is kept for un-maximizing.
+    assert!(narrow_at_start(&at(1600, 100, true), small));
+    assert!(!narrow_at_start(&at(300, 100, true), BIG));
+    assert!(narrow_at_start(&at(1600, 150, true), Some(size(1000, 700))));
+    // The monitor is not known and the window is maximized: the shell cannot tell, and it is not narrow (the page answers).
+    assert!(!narrow_at_start(&at(300, 100, true), None));
+    // A window that is not maximized has its own size, with or without a monitor.
+    assert!(narrow_at_start(&at(600, 100, false), None));
 }

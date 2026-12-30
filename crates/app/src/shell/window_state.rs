@@ -39,6 +39,29 @@ pub(crate) fn start_window(settings: &AppSettings) -> (WindowSize, bool) {
     )
 }
 
+/// Whether the window the shell asks for is **narrow** (RFC-080 §15.8 item 3): the first frame is drawn by the same rule the page
+/// applies afterwards (`omriss_ui::is_narrow`), for the saved size and the text size, so a window that opens narrow never draws the
+/// two panes and then collapses them (PR 1c's principle). The page stays the authority: its first answer corrects this one.
+///
+/// The width is the one the window is asked for, held to `monitor` as `hold_to_monitor` holds it; a maximized window is as wide as
+/// the monitor. Where the monitor is not known the shell cannot tell, and the answer is today's (not narrow). What the shell cannot
+/// see is Windows' own text size, which zooms the page (RFC-080 §10): there the page's answer comes within its first.
+pub(crate) fn narrow_at_start(settings: &AppSettings, monitor: Option<WindowSize>) -> bool {
+    let (size, maximized) = start_window(settings);
+    let width = if maximized {
+        monitor.map(|m| m.width)
+    } else {
+        Some(size.limited_to(monitor).width)
+    };
+    width.is_some_and(|width| omriss_ui::is_narrow(f64::from(width), settings.text_size.root_px()))
+}
+
+/// The size of the monitor the window is on, where there is a window to ask (the tests render `App` on its own).
+pub(crate) fn monitor_now() -> Option<WindowSize> {
+    try_consume_context::<std::rc::Rc<dioxus::desktop::DesktopService>>()?;
+    monitor_size()
+}
+
 /// The window as it is now, as `changes_for` reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Now {

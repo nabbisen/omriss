@@ -493,18 +493,14 @@ fn settle(dom: &mut VirtualDom) {
     }
 }
 
-/// The view's markup as the server-side renderer writes it.
-pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
-    render_at(view, locale, dir, None, None)
-}
-
 /// The view as the application draws it with `size` in its settings: the toolbar's gate, `data-text-size`, is drawn by the toolbar
 /// from that size (RFC-080 §15.3), so the markup is the one the size makes, as the first render of a window that opens at it.
 ///
 /// `window` is the window the page is to be measured in, as `(width in CSS pixels, text size in percent)`: the page is then narrow when
 /// `omriss_ui::is_narrow` says it is, which is what the page's own script says to the application (RFC-080 §15.1 item 3), and the
-/// panel's view is narrow in any. With `None` the window is not narrow.
-pub(super) fn render_at(
+/// panel's view is narrow in any. With `None` the window is not narrow. **Private: a check gets a page from [`markup_in`] alone**
+/// (RFC-080 §15.8 item 4), so that none can measure markup that is not its window's.
+fn render_at(
     view: &View,
     locale: Locale,
     dir: &Path,
@@ -575,4 +571,41 @@ pub(super) fn render_at(
         settle(&mut dom);
     }
     dioxus_ssr::render(&dom)
+}
+
+/// The view's markup as the application draws it **for the window it is to be measured in** (`window`, in CSS pixels) at `percent` of the
+/// text size: the page is narrow, and the Document Map a panel, when `omriss_ui::is_narrow` says so for that width at that size, as the
+/// page's own script says it to the application (RFC-080 §15.1 item 3). **The one way a check gets a page** (§15.8 item 4: every check
+/// renders each window's own markup): no other function of the check renders a view, so there is no markup to measure in a window that is
+/// not that window's. For a size the application offers it is the application's own render with that size in its settings: the toolbar
+/// has drawn its gate in the first render. A size that is not yet a `TextSize` (175 and 200 %, until RFC-080 §15.1 PR 4 offers them and
+/// this goes) is rendered at the normal size (whatever size the view's own settings have) and the gate is set by this one function, on the
+/// toolbar, to the value the toolbar would draw.
+pub(super) fn markup_in(
+    view: &View,
+    locale: Locale,
+    dir: &Path,
+    percent: u16,
+    window: (u32, u32),
+) -> String {
+    let window = Some((window.0, percent));
+    match omriss_ui::TextSize::from_percent(i64::from(percent)) {
+        Some(size) => render_at(view, locale, dir, Some(size), window),
+        None => {
+            let markup = render_at(view, locale, dir, Some(omriss_ui::TextSize::NORMAL), window);
+            // The page's own style sheet is in the markup and names the gate; the toolbar is after it.
+            let (sheet, page) = markup.split_once("</style>").expect("the style sheet");
+            let normal = "data-text-size=\"100\"";
+            assert_eq!(
+                page.matches(normal).count(),
+                1,
+                "the toolbar's gate in {}",
+                view.name
+            );
+            format!(
+                "{sheet}</style>{}",
+                page.replacen(normal, &format!("data-text-size=\"{percent}\""), 1)
+            )
+        }
+    }
 }

@@ -2081,8 +2081,8 @@ mod round_four {
         );
         assert_eq!(
             count(&app),
-            9,
-            "the map, the recent list, the language choice, line wrapping, the text size, the colors, the font, the spacing and the window's size, at start"
+            10,
+            "the map, the recent list, the language choice, line wrapping, the text size, the colors, the font, the spacing and the window's size, and the first frame's narrow-or-not (the window's size and the text size), at start"
         );
         assert_eq!(count(&actions), 1, "the recent list, after an open");
         assert_eq!(count(&dispatch), 0);

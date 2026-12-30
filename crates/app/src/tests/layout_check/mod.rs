@@ -11,6 +11,7 @@
 //! Both need Chromium and are ignored by `cargo test`; `scripts/check-layout.sh` runs them.
 
 mod browser;
+mod by_construction;
 mod clicks;
 mod user_text;
 mod views;
@@ -23,7 +24,7 @@ use browser::{
     screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
-use views::{View, render, render_at, views};
+use views::{View, markup_in, views};
 
 const CSS: &str = include_str!("../../../assets/style.css");
 const WINDOWS: [(u32, u32); 2] = [(1280, 900), (640, 480)];
@@ -31,12 +32,19 @@ const WINDOWS: [(u32, u32); 2] = [(1280, 900), (640, 480)];
 const SPACING: &str = "*{line-height:1.5!important;letter-spacing:0.12em!important;\
 word-spacing:0.16em!important}p{margin-bottom:2em!important}";
 
-/// Every view in each language, as markup.
-fn each_view(work: &Work, mut seen: impl FnMut(&View, Locale, &str)) {
+/// Every view in each language and each of `windows`, as markup **for that window** (RFC-080 §15.8 item 4): a check that measures a page in
+/// a window is given the page the application draws in it, narrow where the rule says narrow, and not one page for every window.
+fn each_view(
+    work: &Work,
+    windows: &[(u32, u32)],
+    mut seen: impl FnMut(&View, Locale, (u32, u32), &str),
+) {
     for locale in Locale::ALL {
         for view in views() {
-            let markup = render(&view, *locale, work.path());
-            seen(&view, *locale, &markup);
+            for &window in windows {
+                let markup = markup_in(&view, *locale, work.path(), 100, window);
+                seen(&view, *locale, window, &markup);
+            }
         }
     }
 }
@@ -49,11 +57,52 @@ fn has_class(markup: &str, class: &str) -> bool {
     })
 }
 
+/// RFC-080 §15.8 item 4: **every check measures the markup of the window it measures in.** The page a check is given is the page the
+/// application draws in that window: narrow where the rule says narrow (the panel's own view, which is a panel in any window, apart), at
+/// every window of every check and every text size. (Without Chromium. A check that rendered one wide page for all its windows would have
+/// a Map beside the Writing Area in a window where the product has a strip.)
+#[test]
+fn every_check_is_given_the_markup_of_the_window_it_measures_in() {
+    let work = Work::new();
+    let mut windows: Vec<(u32, u32)> = WINDOWS.to_vec();
+    windows.extend(MATRIX_WINDOWS);
+    windows.extend(TEXT_SIZE_WINDOWS);
+    windows.push((4000, 800));
+    windows.sort_unstable();
+    windows.dedup();
+    let (mut narrow_pages, mut wide_pages) = (0, 0);
+    each_view(&work, &windows, |view, locale, size, markup| {
+        if !has_class(markup, "body") || view.name == "map-panel" {
+            return;
+        }
+        let says = has_class(markup, "narrow");
+        assert_eq!(
+            says,
+            omriss_ui::is_narrow(f64::from(size.0), 16.0),
+            "{} ({}) in {}x{}: the page says {}",
+            view.name,
+            locale.tag(),
+            size.0,
+            size.1,
+            if says { "narrow" } else { "wide" }
+        );
+        if says {
+            narrow_pages += 1;
+        } else {
+            wide_pages += 1;
+        }
+    });
+    assert!(
+        narrow_pages > 40 && wide_pages > 40,
+        "{narrow_pages} narrow, {wide_pages} wide"
+    );
+}
+
 /// Runs without Chromium: a view that is no longer reached fails `cargo test`.
 #[test]
 fn every_view_is_reached() {
     let work = Work::new();
-    each_view(&work, |view, locale, markup| {
+    each_view(&work, &WINDOWS, |view, locale, _, markup| {
         assert!(
             has_class(markup, view.marker),
             "{} ({}): no .{} on the page",
@@ -73,7 +122,7 @@ fn every_view_is_reached_in_a_narrow_window_too() {
     for locale in Locale::ALL {
         for view in views() {
             for percent in [100u16, 150] {
-                let markup = markup_in(&view, *locale, work.path(), percent, Some(540));
+                let markup = markup_in(&view, *locale, work.path(), percent, (540, 360));
                 assert!(
                     has_class(&markup, view.marker),
                     "{} ({}, {percent} %, 540 wide): no .{} on the page",
@@ -117,7 +166,7 @@ fn the_layout_check_says_narrow_where_the_rule_says_narrow() {
                 narrow,
                 "{width} px at {percent} %: the rule"
             );
-            let markup = markup_in(&view, Locale::En, work.path(), percent, Some(width));
+            let markup = markup_in(&view, Locale::En, work.path(), percent, (width, 480));
             assert_eq!(
                 has_class(&markup, "narrow"),
                 narrow,
@@ -134,7 +183,7 @@ fn the_layout_check_says_narrow_where_the_rule_says_narrow() {
 fn an_empty_section_to_the_eye_shows_its_hint_and_its_guidance_and_one_with_text_neither() {
     let work = Work::new();
     let mut seen = 0;
-    each_view(&work, |view, _, markup| {
+    each_view(&work, &WINDOWS[..1], |view, _, _, markup| {
         if view.name == "writing-empty" {
             seen += 1;
             assert!(has_class(markup, "field-hint"), "the hint");
@@ -163,7 +212,7 @@ fn a_cut_off_card_says_all_of_its_name() {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = render(&writing, Locale::En, work.path());
+    let markup = markup_in(&writing, Locale::En, work.path(), 100, WINDOWS[0]);
     assert!(
         markup.contains(
             "title=\"A section inside with a rather long heading that does not fit the map\""
@@ -182,7 +231,7 @@ fn findings_in(css: &str, windows: &[(u32, u32)]) -> Vec<String> {
     findings_with(None, css, windows)
 }
 
-/// The same at a text size: the views as the window draws them at `percent` ([`markup_at`]), with its style ([`at_text_size`]).
+/// The same at a text size: the views as the window draws them at `percent` ([`markup_in`]), with its style ([`at_text_size`]).
 fn findings_at(percent: u16, windows: &[(u32, u32)]) -> Vec<String> {
     findings_with(Some(percent), &at_text_size(percent), windows)
 }
@@ -196,10 +245,7 @@ fn findings_with(percent: Option<u16>, css: &str, windows: &[(u32, u32)]) -> Vec
         for view in views() {
             for &size in windows {
                 // The page as the window draws it in this window: narrow, with the Map a panel, when the rule says so (§15.1 item 3).
-                let markup = match percent {
-                    Some(percent) => markup_in(&view, locale, work.path(), percent, Some(size.0)),
-                    None => render_at(&view, locale, work.path(), None, Some((size.0, 100))),
-                };
+                let markup = markup_in(&view, locale, work.path(), percent.unwrap_or(100), size);
                 let (view, markup) = (&view, markup.as_str());
                 let report = measure(work.path(), &page(markup, locale, css), size);
                 assert!(
@@ -281,9 +327,11 @@ fn report_every_text_size() {
 fn assert_every_palette_fits() {
     let work = Work::new();
     let mut found = Vec::new();
-    each_view(&work, |view, locale, markup| {
-        for palette in omriss_ui::Palette::ALL {
-            for size in [(1080, 720), WINDOWS[1]] {
+    each_view(
+        &work,
+        &[(1080, 720), WINDOWS[1]],
+        |view, locale, size, markup| {
+            for palette in omriss_ui::Palette::ALL {
                 let report = measure(
                     work.path(),
                     &page_with(markup, locale, CSS, &[("data-colors", palette.attr())]),
@@ -300,8 +348,8 @@ fn assert_every_palette_fits() {
                     )
                 }));
             }
-        }
-    });
+        },
+    );
     assert_eq!(found, Vec::<String>::new());
 }
 
@@ -539,14 +587,16 @@ fn assert_every_writing_choice_fits() {
     let work = Work::new();
     let mut found = Vec::new();
     let mut looked_at = 0;
-    each_view(&work, |view, locale, markup| {
-        let writing = ["writing", "file-text", "json", "toml", "raw", "settings"];
-        if !writing.iter().any(|w| view.name.starts_with(w)) {
-            return;
-        }
-        for font in omriss_ui::WritingFont::ALL {
-            for spacing in omriss_ui::LineSpacing::ALL {
-                for size in [(1080, 720), WINDOWS[1]] {
+    each_view(
+        &work,
+        &[(1080, 720), WINDOWS[1]],
+        |view, locale, size, markup| {
+            let writing = ["writing", "file-text", "json", "toml", "raw", "settings"];
+            if !writing.iter().any(|w| view.name.starts_with(w)) {
+                return;
+            }
+            for font in omriss_ui::WritingFont::ALL {
+                for spacing in omriss_ui::LineSpacing::ALL {
                     looked_at += 1;
                     let report = measure(
                         work.path(),
@@ -574,55 +624,16 @@ fn assert_every_writing_choice_fits() {
                     }));
                 }
             }
-        }
-    });
+        },
+    );
     assert!(looked_at > 100, "only {looked_at} pages were looked at");
     assert_eq!(found, Vec::<String>::new());
 }
 
 /// The style a text size adds: the root's size, as the page's head and the shell set it. The toolbar's gate is not in it: the toolbar
-/// draws `data-text-size` itself (RFC-080 §15.3), so the markup is the one the size makes ([`markup_at`]).
+/// draws `data-text-size` itself (RFC-080 §15.3), so the markup is the one the size makes ([`markup_in`]).
 fn at_text_size(percent: u16) -> String {
     format!("{CSS}\nhtml{{font-size:{percent}%}}")
-}
-
-/// The view's markup as the window draws it at `percent`. For a size the application offers it is **the application's own render
-/// with that size in its settings**: the toolbar has drawn its gate in the first render. A size that is not yet a `TextSize`
-/// (175 and 200 %, until RFC-080 §15.1 PR 4 offers them and this goes) is rendered at the normal size (whatever size the view's own settings
-/// have) and the gate is set by this one function, on the toolbar, to the value the toolbar would draw.
-fn markup_at(view: &View, locale: Locale, dir: &std::path::Path, percent: u16) -> String {
-    markup_in(view, locale, dir, percent, None)
-}
-
-/// The same, as drawn for a window `width` wide (`None`: one that is not narrow): the page is narrow, and the Document Map a panel, when
-/// `omriss_ui::is_narrow` says so for that width at that size, as the page's own script says it to the application (RFC-080 §15.1 item 3).
-fn markup_in(
-    view: &View,
-    locale: Locale,
-    dir: &std::path::Path,
-    percent: u16,
-    width: Option<u32>,
-) -> String {
-    let window = width.map(|width| (width, percent));
-    match omriss_ui::TextSize::from_percent(i64::from(percent)) {
-        Some(size) => render_at(view, locale, dir, Some(size), window),
-        None => {
-            let markup = render_at(view, locale, dir, Some(omriss_ui::TextSize::NORMAL), window);
-            // The page's own style sheet is in the markup and names the gate; the toolbar is after it.
-            let (sheet, page) = markup.split_once("</style>").expect("the style sheet");
-            let normal = "data-text-size=\"100\"";
-            assert_eq!(
-                page.matches(normal).count(),
-                1,
-                "the toolbar's gate in {}",
-                view.name
-            );
-            format!(
-                "{sheet}</style>{}",
-                page.replacen(normal, &format!("data-text-size=\"{percent}\""), 1)
-            )
-        }
-    }
 }
 
 /// RFC-080 §11.1.1: **a text size is offered only if the layout check passes at it**, in the default window at
@@ -689,7 +700,7 @@ fn assert_the_map_panel_overlays_the_writing_area_and_never_squeezes_it() {
                     omriss_ui::is_narrow(f64::from(size.0), f64::from(percent) * 16.0 / 100.0);
                 let cell = format!("{} {percent}% {}x{}", locale.tag(), size.0, size.1);
                 let read = |view: &View| {
-                    let markup = markup_in(view, *locale, work.path(), percent, Some(size.0));
+                    let markup = markup_in(view, *locale, work.path(), percent, size);
                     measure_reading(work.path(), &markup, *locale, &css, size, MAP_PANEL).1
                 };
                 let (shut, shown) = (read(&closed), read(&open));
@@ -800,7 +811,7 @@ fn assert_a_panel_that_squeezes_the_writing_area_is_seen() {
         .into_iter()
         .find(|v| v.name == "map-panel")
         .expect("a view");
-    let markup = markup_in(&view, Locale::En, work.path(), 100, Some(540));
+    let markup = markup_in(&view, Locale::En, work.path(), 100, (540, 360));
     let css = format!(
         "{}\n.document-map-pane.as-panel{{position:static!important;width:16.25rem!important}}",
         at_text_size(100)
@@ -854,7 +865,7 @@ fn assert_a_target_under_the_least_is_seen_and_the_least_grows_with_the_text_siz
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("writing");
-    let markup = render(&view, Locale::En, work.path());
+    let markup = markup_in(&view, Locale::En, work.path(), 100, TEXT_SIZE_WINDOWS[0]);
     let least = |css: &str| {
         measure(
             work.path(),
@@ -863,7 +874,13 @@ fn assert_a_target_under_the_least_is_seen_and_the_least_grows_with_the_text_siz
         )
     };
     let least_at = |percent: u16| {
-        let markup = markup_at(&view, Locale::En, work.path(), percent);
+        let markup = markup_in(
+            &view,
+            Locale::En,
+            work.path(),
+            percent,
+            TEXT_SIZE_WINDOWS[0],
+        );
         measure(
             work.path(),
             &page(&markup, Locale::En, &at_text_size(percent)),
@@ -900,7 +917,7 @@ fn assert_text_spacing_breaks_nothing() {
 fn narrow(name: &str, css: &str) -> Vec<String> {
     let work = Work::new();
     let view = views().into_iter().find(|v| v.name == name).expect(name);
-    let markup = render(&view, Locale::En, work.path());
+    let markup = markup_in(&view, Locale::En, work.path(), 100, WINDOWS[1]);
     measure(work.path(), &page(&markup, Locale::En, css), WINDOWS[1]).findings
 }
 
@@ -997,7 +1014,7 @@ fn assert_wrap_wraps_and_no_wrap_scrolls() {
         for locale in Locale::ALL {
             let measured = |name: &str| {
                 let view = views().into_iter().find(|v| v.name == name).expect(name);
-                let markup = render(&view, *locale, work.path());
+                let markup = markup_in(&view, *locale, work.path(), 100, WINDOWS[1]);
                 measure(work.path(), &page(&markup, *locale, CSS), WINDOWS[1])
             };
             let on = measured(wrapping);
@@ -1023,8 +1040,21 @@ fn assert_wrap_wraps_and_no_wrap_scrolls() {
 // ── compare ────────────────────────────────────────────────────────────────
 
 /// Where a page is kept by `dump_the_pages`: `<view>.<language>.html`.
-fn dumped(dir: &std::path::Path, view: &View, locale: Locale) -> std::path::PathBuf {
-    dir.join(format!("{}.{}.html", view.name, locale.tag()))
+fn dumped(
+    dir: &std::path::Path,
+    view: &View,
+    locale: Locale,
+    window: Option<(u32, u32)>,
+) -> std::path::PathBuf {
+    match window {
+        Some((width, height)) => dir.join(format!(
+            "{}.{}.{width}x{height}.html",
+            view.name,
+            locale.tag()
+        )),
+        // How a base before RFC-080 §15.8 dumped: one page for every window.
+        None => dir.join(format!("{}.{}.html", view.name, locale.tag())),
+    }
 }
 
 /// What stands in a dumped page for the run's own temporary folder, which differs from run to run.
@@ -1041,13 +1071,18 @@ fn dump_the_pages() {
     std::fs::create_dir_all(&dir).expect("the dump folder");
     let work = Work::new();
     let mut written = 0;
-    each_view(&work, |view, locale, markup| {
+    let mut names = std::collections::BTreeSet::new();
+    each_view(&work, &WINDOWS, |view, locale, size, markup| {
         let kept = markup.replace(work.path().to_string_lossy().as_ref(), WORK);
-        std::fs::write(dumped(&dir, view, locale), kept).expect("a page");
+        let file = dumped(&dir, view, locale, Some(size));
+        std::fs::write(&file, kept).expect("a page");
+        names.insert(file);
         written += 1;
     });
     println!("dumped {written} pages to {}", dir.display());
-    assert!(written >= 40, "only {written} pages");
+    assert!(written >= 80, "only {written} pages");
+    // One file for each view, language and window: a page that took another's name would be lost.
+    assert_eq!(names.len(), written, "two pages in one file");
 }
 
 /// No tolerance (§7.1): a 16 px root makes every pixel value of the sheet an exact fraction of a rem.
@@ -1076,41 +1111,65 @@ fn compare_the_css_with_its_base() {
     let mut moved = Vec::new();
     let mut only_here = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
-    each_view(&work, |view, locale, markup| {
+    let mut base_has_one_page_per_view = std::collections::BTreeSet::new();
+    each_view(&work, &WINDOWS, |view, locale, size, markup| {
         let before_markup = match &pages_dir {
             None => markup.to_string(),
-            Some(dir) => match std::fs::read_to_string(dumped(dir, view, locale)) {
+            Some(dir) => match std::fs::read_to_string(dumped(dir, view, locale, Some(size))) {
                 Ok(kept) => kept.replace(WORK, work.path().to_string_lossy().as_ref()),
-                Err(_) => {
-                    only_here.push(format!("{} {}", view.name, locale.tag()));
-                    return;
-                }
+                // A base from before RFC-080 §15.8 dumped one page for every window, and it is wide: said, below, for what it is.
+                Err(_) => match std::fs::read_to_string(dumped(dir, view, locale, None)) {
+                    Ok(kept) => {
+                        base_has_one_page_per_view.insert(format!(
+                            "{}.{}.html",
+                            view.name,
+                            locale.tag()
+                        ));
+                        kept.replace(WORK, work.path().to_string_lossy().as_ref())
+                    }
+                    Err(_) => {
+                        only_here.push(format!("{} {}", view.name, locale.tag()));
+                        return;
+                    }
+                },
             },
         };
+        seen.insert(format!(
+            "{}.{}.{}x{}.html",
+            view.name,
+            locale.tag(),
+            size.0,
+            size.1
+        ));
         seen.insert(format!("{}.{}.html", view.name, locale.tag()));
-        for size in WINDOWS {
-            let before = measure(work.path(), &page(&before_markup, locale, &base), size).boxes;
-            let after = measure(work.path(), &page(markup, locale, CSS), size).boxes;
-            let at = format!("{} {} {}x{}", view.name, locale.tag(), size.0, size.1);
-            pages += 1;
-            boxes += before.len().max(after.len());
-            if before.len() != after.len() {
-                moved.push(format!(
-                    "{at}: another number of boxes, {} -> {}",
-                    before.len(),
-                    after.len()
-                ));
-                continue;
-            }
-            moved.extend(
-                before
-                    .iter()
-                    .zip(&after)
-                    .filter(|(b, a)| b != a)
-                    .map(|(b, a)| format!("{at}: {b}  ->  {a}")),
-            );
+        let before = measure(work.path(), &page(&before_markup, locale, &base), size).boxes;
+        let after = measure(work.path(), &page(markup, locale, CSS), size).boxes;
+        let at = format!("{} {} {}x{}", view.name, locale.tag(), size.0, size.1);
+        pages += 1;
+        boxes += before.len().max(after.len());
+        if before.len() != after.len() {
+            moved.push(format!(
+                "{at}: another number of boxes, {} -> {}",
+                before.len(),
+                after.len()
+            ));
+            return;
         }
+        moved.extend(
+            before
+                .iter()
+                .zip(&after)
+                .filter(|(b, a)| b != a)
+                .map(|(b, a)| format!("{at}: {b}  ->  {a}")),
+        );
     });
+    if !base_has_one_page_per_view.is_empty() {
+        println!(
+            "WARNING: the base dumped one page for every window ({} views and languages): in a window where this commit's page is narrow, the \
+             two sides are not the same markup, and what differs there is the Map's panel as much as the style sheet",
+            base_has_one_page_per_view.len()
+        );
+    }
     let only_there: Vec<String> = pages_dir
         .iter()
         .flat_map(|dir| std::fs::read_dir(dir).expect("the pages").flatten())
@@ -1162,9 +1221,9 @@ fn report_the_matrix_of_the_layout_at_large_sizes() {
     for locale in Locale::ALL {
         for view in views().into_iter().filter(|v| wanted.contains(&v.name)) {
             for percent in [100u16, 125, 150, 175, 200] {
-                let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in windows {
+                    let markup = markup_in(&view, *locale, work.path(), percent, size);
                     let (report, matrix) =
                         measure_matrix(work.path(), &markup, *locale, &css, size);
                     let cell = serde_json::json!({
@@ -1314,7 +1373,7 @@ fn toolbar_widths(work: &Work, locale: Locale, css: &str) -> Vec<f64> {
         .into_iter()
         .find(|v| v.name == "dialog-unsaved")
         .expect("the view with the marker");
-    let markup = render(&view, locale, work.path());
+    let markup = markup_in(&view, locale, work.path(), 100, (4000, 800));
     // A window wide enough that no rule of the sheet takes a button away.
     let (_, read) = measure_reading(
         work.path(),
@@ -1383,9 +1442,9 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
                 .find(|v| v.name == name)
                 .expect("a view");
             for percent in [100u16, 125, 150, 175, 200] {
-                let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in MATRIX_WINDOWS {
+                    let markup = markup_in(&view, *locale, work.path(), percent, size);
                     let read = measure_reading(work.path(), &markup, *locale, &css, size, script).1;
                     looked += 1;
                     let cell = format!("{name} {} {percent}% {}x{}", locale.tag(), size.0, size.1);
@@ -1522,7 +1581,7 @@ fn assert_a_page_that_scrolled_itself_is_read_from_its_start() {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    let markup = markup_in(&view, Locale::En, work.path(), 150, (864, 576));
     let (_, read) = measure_reading_after(
         work.path(),
         &markup,
@@ -1550,7 +1609,7 @@ fn assert_a_page_that_scrolled_itself_has_the_boxes_of_one_that_did_not() {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    let markup = markup_in(&view, Locale::En, work.path(), 150, (864, 576));
     let plain = page(&markup, Locale::En, &at_text_size(150));
     let measuring = "</div><script>";
     assert_eq!(plain.matches(measuring).count(), 1, "the measuring script");
@@ -1589,7 +1648,7 @@ fn assert_the_toolbar_is_read_from_its_own_edge_whatever_the_page_is_scrolled_to
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    let markup = markup_in(&view, Locale::En, work.path(), 150, (864, 576));
     // After the start has been made, the page is scrolled again, inside the reading.
     let scrolled = format!("(window.scrollTo(1500, 0), {TOOLBAR_ROWS})");
     let (_, read) = measure_reading_after(
@@ -1630,7 +1689,7 @@ fn assert_a_toolbar_that_draws_no_text_size_has_todays_toolbar() {
         .find(|v| v.name == "writing")
         .expect("a view");
     for locale in Locale::ALL {
-        let drawn = render(&view, *locale, work.path());
+        let drawn = markup_in(&view, *locale, work.path(), 100, (864, 576));
         let (sheet, page) = drawn.split_once("</style>").expect("the style sheet");
         let page = page.replacen(" data-text-size=\"100\"", "", 1);
         let markup = format!("{sheet}</style>{page}");
@@ -1677,7 +1736,7 @@ fn write_the_toolbar_pages_for_another_engine() {
         .find(|v| v.name == "dialog-unsaved")
         .expect("the view with the marker");
     for locale in Locale::ALL {
-        let markup = render(&view, *locale, work.path());
+        let markup = markup_in(&view, *locale, work.path(), 100, WINDOWS[0]);
         let html = page(&markup, *locale, CSS);
         std::fs::write(
             std::path::Path::new(&dir).join(format!("toolbar-{}.html", locale.tag())),
@@ -1696,7 +1755,7 @@ fn toolbar_body(work: &Work, locale: Locale) -> String {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = render(&view, locale, work.path());
+    let markup = markup_in(&view, locale, work.path(), 100, (900, 700));
     let from = markup.find("<style>").expect("the style sheet");
     let to = markup.find("</style>").expect("its end") + "</style>".len();
     format!("{}{}", &markup[..from], &markup[to..])
@@ -1704,7 +1763,7 @@ fn toolbar_body(work: &Work, locale: Locale) -> String {
 
 /// Without Chromium: **the application's first render at an offered size already has the toolbar's gate** (RFC-080 §15.3): the whole app
 /// rendered with that size in its settings, as a window that opens at it, has `data-text-size="<percent>"` on the toolbar, and the root
-/// names no size (nothing but the toolbar draws the gate). The sizes not yet offered (175, 200 %) have it from [`markup_at`] alone.
+/// names no size (nothing but the toolbar draws the gate). The sizes not yet offered (175, 200 %) have it from [`markup_in`] alone.
 #[test]
 fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_names_it() {
     let work = Work::new();
@@ -1713,7 +1772,7 @@ fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_na
         .find(|v| v.name == "writing")
         .expect("a view");
     for size in omriss_ui::TextSize::OFFERED {
-        let markup = render_at(&view, Locale::En, work.path(), Some(size), None);
+        let markup = markup_in(&view, Locale::En, work.path(), size.percent(), WINDOWS[0]);
         let gate = format!("data-text-size=\"{}\"", size.percent());
         let page = markup.split_once("</style>").expect("the style sheet").1;
         assert_eq!(page.matches("data-text-size").count(), 1, "one gate");
@@ -1730,7 +1789,7 @@ fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_na
     }
     // 175 and 200 % are set by the one helper, on the toolbar, to what the toolbar would draw.
     for percent in [175u16, 200] {
-        let markup = markup_at(&view, Locale::En, work.path(), percent);
+        let markup = markup_in(&view, Locale::En, work.path(), percent, WINDOWS[0]);
         let page = markup.split_once("</style>").expect("the style sheet").1;
         assert!(page.contains(&format!("data-text-size=\"{percent}\"")));
         assert_eq!(page.matches("data-text-size").count(), 1);
@@ -1870,9 +1929,9 @@ fn report_the_width_of_the_page_in_every_view() {
     for view in views() {
         for locale in Locale::ALL {
             for percent in [100u16, 125, 150, 175, 200] {
-                let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in windows {
+                    let markup = markup_in(&view, *locale, work.path(), percent, size);
                     let (report, page) =
                         measure_reading(work.path(), &markup, *locale, &css, size, PAGE_SCROLL);
                     let over = page["htmlScrollW"].as_i64().expect("a width") - i64::from(size.0);
@@ -1939,7 +1998,7 @@ fn report_whether_the_page_scrolls_itself() {
     let mut total = 0;
     for _ in 0..runs {
         for (locale, percent) in [(Locale::En, 200u16), (Locale::Ja, 200), (Locale::En, 175)] {
-            let markup = markup_at(&view, locale, work.path(), percent);
+            let markup = markup_in(&view, locale, work.path(), percent, (540, 360));
             let css = at_text_size(percent);
             let read =
                 measure_reading_after(work.path(), &markup, locale, &css, (540, 360), before, read)
@@ -1983,9 +2042,9 @@ fn report_a_long_line_in_the_writing_area() {
             .expect("a view");
         for locale in Locale::ALL {
             for percent in [100u16, 125, 150] {
-                let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in [(1080u32, 720u32), (864, 576), (720, 480), (540, 360)] {
+                    let markup = markup_in(&view, *locale, work.path(), percent, size);
                     let page = measure_reading_after(
                         work.path(),
                         &markup,
@@ -2033,7 +2092,7 @@ fn assert_the_layout_checks_own_result_is_no_box_and_the_page_is_as_wide_as_its_
         display: getComputedStyle(r).display, chars: r.textContent.length, page: ";
     let script = format!("{result}{PAGE_SCROLL} }} : null; }})()");
     for locale in [Locale::En, Locale::Ja] {
-        let markup = markup_at(&view, locale, work.path(), 150);
+        let markup = markup_in(&view, locale, work.path(), 150, (864, 576));
         let (_, read) = measure_reading(
             work.path(),
             &markup,
@@ -2069,7 +2128,7 @@ fn assert_a_result_that_holds_a_closing_script_tag_comes_back_whole() {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let markup = markup_in(&view, Locale::En, work.path(), 100, (864, 576));
     // Written in the page's script without the tag itself, which would end that script.
     let tricky = "</script><i>&amp; <!-- \"quoted\"";
     let said = "'<' + '/script><i>&amp; <!-- \"quoted\"'";
@@ -2112,7 +2171,7 @@ fn assert_a_page_made_wide_by_a_box_outside_main_is_a_finding() {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let markup = markup_in(&view, Locale::En, work.path(), 100, (864, 576));
     let plain = page(&markup, Locale::En, &at_text_size(100));
     let measuring = "</div><script>";
     assert_eq!(plain.matches(measuring).count(), 1, "the measuring script");
@@ -2163,7 +2222,7 @@ fn assert_a_page_made_wide_by_a_box_is_a_finding_whether_or_not_it_was_scrolled(
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let markup = markup_in(&view, Locale::En, work.path(), 100, (864, 576));
     let plain = page(&markup, Locale::En, &at_text_size(100));
     let measuring = "</div><script>";
     assert_eq!(plain.matches(measuring).count(), 1, "the measuring script");
@@ -2206,7 +2265,7 @@ fn report_what_the_layout_check_does_not_see() {
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let markup = markup_in(&view, Locale::En, work.path(), 100, (864, 576));
     let plain = page(&markup, Locale::En, &at_text_size(100));
     let measuring = "</div><script>";
     for (what, script) in [
