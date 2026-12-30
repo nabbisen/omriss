@@ -860,3 +860,68 @@ Wrap long lines off. Before PR 4 offers 200 %, and before anyone relies on
 **Also recorded (report §5.2):** the layout job takes 13 to 28 minutes on CI,
 against about 3 minutes locally. That is watched, not acted on now. PR 4
 adds cells, and the job's time is judged there.
+
+### 15.6 PR 1e accepted; PR 1f: the check's own result never in the page (2026-12-30; review 161)
+
+**PR 1e is accepted:** `a40723e`, an investigation with measuring tools and
+two assertions.
+
+**The 80,540 px was the layout check's own result line.** `pre#omriss-layout`
+holds `measure.js`'s JSON as one long line, in `body`, after `#main`.
+- The page itself is 608 px in that cell. Its overflow is +68 (`div.body`),
+  which is §15's +81 less the toolbar that PR 1 made one row.
+- In 1,640 cells (41 views, two languages, five sizes, four windows), no page
+  is wider than its window at an offered size. Every wide page is at 200 %
+  in 540×360, and every one has findings.
+- **The real app does not slide sideways at an offered size.** That was
+  checked with a 5,300-character line typed at its end, Wrap on and off, in
+  both languages:
+  - Linux (WebKitGTK), 48 of 48: Quick Actions' gap from the window's right
+    edge is one value per size, in every window;
+  - Windows (WebView2), 48 of 48: `scrollX` is 0, the page is exactly as wide
+    as the window, and the field scrolls itself.
+- **The 319 px scroll** is the page scrolling itself under load, only where
+  it is wider than its window and only within its range. Why 319 exactly is
+  not established, and does not need to be: at an offered size the page
+  cannot scroll.
+- The report corrects its own PR 1d claims.
+- It found that its mutation script restored files without changing their
+  time, so cargo could keep a mutated build. It re-ran PR 1d's five from
+  clean builds.
+
+**Decided:**
+1. **The check's own result is never part of the page.** Taking it out
+   before each reading, as `matrix.js` and `page_scroll.js` do and
+   `toolbar_rows.js` forgot to, is a rule every new script must remember.
+   That is the cause of this whole round.
+   - The result is written into an element that has no box:
+     `<script type="application/json">`, which the dump keeps and the engine
+     never lays out.
+   - The take-out code goes from every script.
+   - A test holds that the result's element has no box and that `html` is
+     as wide as the page's own content.
+2. **A page wider than its window is a finding of `measure.js` itself.**
+   `html`'s `scrollWidth` is compared with its `clientWidth`, so the finding
+   does not depend on the cause being inside `#main`. That is held by
+   construction, not by knowing where causes can be.
+   - It adds a finding only where findings already are (200 % in 540×360).
+   - A test puts a wide box outside `#main`, which is not a finding today,
+     and red before.
+3. **The mutations of PR 1, PR 1b and PR 1c are re-run from clean builds**
+   (M1–M13, P1–P13, Q1–Q7, C1b–C4), for the reason the report gives. Every
+   one must be caught again. Any that is not is reported, with the test it
+   needs.
+4. **Tools:** `scripts/gui/measure-wide-page.sh` and the Windows `widepage`
+   item stay, as measurements. In PR 4, "the page is as wide as the window"
+   becomes a Windows gate at every offered size, in the real WebView2.
+5. **Below the default window** (WebView2 client 704 and 524 px, findings at
+   125 % and 150 %): recorded, not findings. The app's default window is
+   1080 logical px, 720 in CSS at Windows 150 %. The runner's 1008 px is its
+   1024 px screen.
+
+**Found, and ordered first:** an omriss **SIGSEGV at launch** in PR 1e's
+Linux runs. It is a call through a null function pointer, from
+`gtk_main_do_event` in tao's event loop, with no omriss frame on the stack.
+It happened once in about 36 launches. The Flatpak `forward` failure of
+`52631174055` may be the same. The investigation is
+`.git-exclude/tasks/dev-team/032-investigate-a-crash-at-launch-in-gtk.md`.

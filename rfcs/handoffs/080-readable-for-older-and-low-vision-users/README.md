@@ -82,3 +82,15 @@ Then PR 2 (the panel). Its design may depend on what this finds.
 
 Report to: `.git-exclude/review-request/080-wide-page-investigation/README.md`
 
+## 0.20.0 item 4 — PR 1f: the check's own result never in the page (RFC-080 §15.6; 2026-12-30)
+
+PR 1e is accepted and pushed (review 161). **First** the crash investigation
+(`.git-exclude/tasks/dev-team/032-investigate-a-crash-at-launch-in-gtk.md`). Then PR 1f, §15.6 points 1–3:
+1. the result goes in a `<script type="application/json">`, and the take-out code goes from every script;
+2. `measure.js` judges `html`'s own width;
+3. the mutations of PR 1, 1b and 1c are re-run from clean builds.
+
+Then PR 2 (the panel).
+
+Report to: `.git-exclude/review-request/080-pr1f-result-out-of-the-page/README.md`
+
