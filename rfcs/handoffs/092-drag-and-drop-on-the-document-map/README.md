@@ -62,3 +62,16 @@ build before. This does not hold the tag.
 
 Report to: `.git-exclude/review-request/092-language-names/README.md`
 
+## Defect: Esc does not cancel the next drag after a release outside (RFC-092 §12.4; 2026-12-30) — FIRST
+
+Found in RFC-080 PR 2 (review 165); present on today's build. §12.4 has the order:
+- find the state an outside release leaves behind;
+- fix it in the drag's state machine;
+- Level 1 for every ending followed by an Esc-cancelled drag;
+- the GUI script red on today's build;
+- a mutation.
+
+It blocks the 0.20.0 tag.
+
+Report to: `.git-exclude/review-request/092-esc-after-outside-release/README.md`
+

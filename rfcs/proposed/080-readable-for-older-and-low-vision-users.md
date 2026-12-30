@@ -960,3 +960,54 @@ It happened once in about 36 launches. The Flatpak `forward` failure of
 and no button is ever squeezed or cut. Focus is never lost. The check measures
 the page and only the page. Next is **PR 2: the Map as a panel in a narrow
 window** (§15.1 item 3), which is unchanged by PR 1's rounds.
+
+### 15.8 PR 2 accepted; PR 2b (2026-12-30; review 165)
+
+**PR 2 is accepted:** `9f8eb70`, `47b6c2f`, `422d1e4`, `77b640a`, `c92b19e`.
+The Map is a panel below 44.25 rem.
+- It opens over the Writing Area, which does not move to the pixel in any
+  narrow cell. It has its own Close. Nothing about it is written to
+  settings.
+- It closes and stays open exactly as §15.1 lists.
+- The keyboard goes in and comes back. It is a labelled `complementary`
+  region.
+- **Evidence:**
+  - Linux GUI: 19 results, and red on today's build;
+  - Windows: 9 of 9, and red on today's build (`52749446495`);
+  - CI: every job green (`52750175232`);
+  - mutations from clean builds: 24 of 25 caught.
+- **M12 is an equivalent mutant.** The page's capture-phase Esc takes the
+  key first during a drag. The panel's own guard stays, as the rule stated
+  where it applies.
+
+**Decided from the report:**
+1. **`MapPanel { Closed, OpenFromStrip, OpenByKey }`, the claim on the
+   element as it is added, a row's click closing like Enter, and the one
+   capture-phase `pointerdown` judged in Rust** are all accepted as built.
+2. **The held-back test reads the whole matrix.** That is §15.1 item 5's
+   criterion for offering a size (0 findings in all four windows, 540×360
+   included), so it is the right reading, not a loosened one. 175 % has 0
+   findings in the three default windows and 80 at 540×360. PR 4 decides
+   from these numbers.
+3. **The first frame (report decision 3) is not left to chance.** This is
+   PR 1c's principle again: a window that opens narrow must not first draw
+   the two panes and then collapse them.
+   - The shell knows the saved inner width (logical px) and the text size
+     at start. Its start state is `is_narrow(width, root_px)`, by the same
+     rule.
+   - The page script stays the authority and corrects it.
+   - The guess can be wrong only where Windows' own text size zooms the
+     page (§10), which the shell cannot see. Even then the page corrects it
+     within its first answer, which is no worse than today.
+4. **Every check renders each window's own markup** (report decision 8).
+   The palette, writing-choice and base-comparison checks still render one
+   wide markup per view, so in a narrow window they check a layout the
+   product never shows. They go through `markup_in`, by construction.
+
+**PR 2b:** items 3 and 4.
+- Item 3: a Level 1 test that the start state is the rule's answer for the
+  saved size and text size, and a mutation.
+- Item 4: one helper for every check, and a mutation that bypasses it.
+
+**Found in PR 2, not PR 2's:** a defect in RFC-092's drag, fixed first
+(RFC-092 §12.4).

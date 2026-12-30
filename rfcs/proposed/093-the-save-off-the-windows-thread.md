@@ -264,3 +264,32 @@ settings writer) follows; it is ordered with this.
   proved, and Level 2 and the Linux check hold the job to that gate.
 
 RFC-093 is built. It moves to `done/` when the tag ships it.
+
+## 7. Open: an unfinished save (2026-12-30; review 164)
+
+Task 033 measured what a crash between a save's write and its rename
+leaves:
+- **the document is unchanged**;
+- a **hidden** `.<name>.omriss-<pid>-<n>-<hex>.tmp` is left beside it, which
+  omriss never removes.
+
+**That file holds the text the person was saving.** It is newer than the
+document, and after a crash it may be the only copy of their last changes.
+
+**Decided now (the principle):**
+- **omriss never deletes such a file silently**, and never puts it in place
+  of the document by itself.
+- Sweeping stale temporary files at the next save would destroy the newest
+  copy of the person's work.
+
+**To be designed:** recovering an unfinished save, after RFC-080 §15.1
+item 4 gives messages that wait a place beside the work.
+- On opening a document, omriss finds its own unfinished save: our name
+  pattern, a process that is no longer running, and older than any save in
+  flight.
+- It says so, with the time, and offers to open that text as a new
+  document (to compare, and to save over the document if wanted) or to
+  remove it.
+
+Until then `known-limitations.md` says what the file is and that it may
+hold the latest changes.

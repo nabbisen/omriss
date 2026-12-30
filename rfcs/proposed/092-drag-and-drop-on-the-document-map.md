@@ -294,3 +294,30 @@ with four rules and five mutations.
 
 RFC-092 is built: the drop, its words, and every sentence's language. It
 moves to `done/` when the tag ships it.
+
+### 12.4 A defect found in RFC-080's PR 2: Esc does not cancel the next drag after a release outside (2026-12-30; review 165)
+
+The dev team found this while building the Map panel, on today's build too
+(2 of 3 runs; 3 of 3 on PR 2's), in a wide window as well:
+- a drag is let go outside the tree, which cancels it as D2 says;
+- the **next** drag's Esc does nothing;
+- the release then **drops the section**.
+
+That is a move the person tried to cancel, done to their document. Undo
+restores it, but a cancel that does not cancel breaks the promise that
+nothing happens to the document that the person did not ask for. After an
+Esc-cancelled drag or a drop, the next Esc works (3 of 3 each).
+
+The evidence is
+`.git-exclude/review-request/080-pr2-map-panel/evidence/drag-esc-after-outside-release.{sh,txt}`.
+
+**Ordered before anything else:**
+- find the state the outside release leaves behind;
+- fix it where the drag's state machine is, so that no ending of a drag can
+  leave the next one unable to cancel;
+- Level 1 for every ending (drop, Esc, outside release, button no longer
+  held), each followed by a drag that Esc cancels;
+- the GUI script red on today's build;
+- a mutation.
+
+This blocks the 0.20.0 tag.

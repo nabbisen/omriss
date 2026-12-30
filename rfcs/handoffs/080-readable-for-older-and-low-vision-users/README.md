@@ -112,3 +112,14 @@ Validation (§15.1 item 7):
 
 Report to: `.git-exclude/review-request/080-pr2-map-panel/README.md`
 
+## 0.20.0 item 4 — PR 2b: the panel's first frame, every check on each window's own markup (RFC-080 §15.8; 2026-12-30)
+
+PR 2 is accepted and pushed (review 165). Order of work:
+1. RFC-092 §12.4 (the drag's Esc), first;
+2. then PR 2b, which is §15.8 items 3 and 4;
+3. then task 034.
+
+After PR 2b comes PR 3 (the region beside the work, §15.1 item 4).
+
+Report to: `.git-exclude/review-request/080-pr2b-panel/README.md`
+
