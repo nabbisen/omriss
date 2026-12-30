@@ -323,7 +323,12 @@ which a key press is being handled.
   either the old one or the new one.
 - **What may be left beside it:** a hidden file in the document's folder (for `notes.md`,
   one named `.notes.md.omriss-` and some digits and letters, ending in `.tmp`). It holds
-  the text that was being saved, whole. omriss does not remove it later. You can delete it.
+  the text that was being saved, whole, **which may be newer than the document**: after
+  such a close it can be the only copy of your last changes. If the document lacks them,
+  open that file (in a text editor) to recover them, copy what you need into the document,
+  and then delete the file. A file manager hides names that start with a dot: press
+  Ctrl+H in most of them to show hidden files. omriss never deletes this file itself;
+  a later version is intended to offer to recover it for you.
 - **What to do:** save often while you change, start or stop assistive technologies.
   Opening omriss again is enough; nothing needs repairing.
 
@@ -331,7 +336,7 @@ which a key press is being handled.
 handing a key press to the accessibility bridge, the bridge can take its own
 listener away, because the last assistive technology has gone, and GTK then reads a
 list that no longer exists. It was reproduced in a small GTK 3 program of a text
-entry with nothing of omriss in it. Windows and macOS do not use GTK.
+entry with nothing of omriss in it. Windows does not use GTK, and is not affected.
 
 **Upstream** — omriss cannot change it; no change in omriss is planned.
 
