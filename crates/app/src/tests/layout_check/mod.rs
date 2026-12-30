@@ -1559,11 +1559,19 @@ fn assert_focus_goes_to_quick_actions_when_the_focused_button_leaves() {
         ("[data-leaves='6']", true, "toolbar-quick-actions-btn"),
         ("[data-leaves='9']", false, "BUTTON"),
     ] {
-        // With the resize observer, and without it: the toolbar's `data-text-size` is a second way the script learns of a text size. The
-        // gate comes after the root's size, as a render comes after the effect that sends the size: the text size alone takes nothing away.
+        // With the resize observer, without it, and without it and without the engine's `focusout` (Chromium says the loss of a button that
+        // has gone, WebKitGTK may not): the toolbar's `data-text-size` is a second way the script learns of a text size, and with nothing
+        // else saying it, the only one. The gate comes after the root's size, as a render comes after the effect that sends the size: the
+        // text size alone takes nothing away. (RFC-080 §15.6 point 3: with the third form missing, a script that no longer watched the gate
+        // was not caught here, the engine's `focusout` having said it.)
         for (prelude, how) in [
             ("", "with"),
             ("window.ResizeObserver = undefined", "without"),
+            (
+                "window.ResizeObserver = undefined; \
+                 document.addEventListener('focusout', (e) => e.stopImmediatePropagation(), true)",
+                "without, and with no focusout from the engine,",
+            ),
         ] {
             let got = focus_after(
                 &work,
