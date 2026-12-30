@@ -97,7 +97,7 @@ pub(crate) fn why_no_structure(lang: Locale, session: &EditorSession) -> String 
 pub(crate) fn WhyNoStructureWhileMapHidden(
     session: Signal<EditorSession>,
     locale: Signal<Locale>,
-    map_visible: Signal<bool>,
+    map_visible: ReadSignal<bool>,
 ) -> Element {
     if *map_visible.read() {
         return rsx! {};

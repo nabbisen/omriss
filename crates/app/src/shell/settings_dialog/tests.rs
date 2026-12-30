@@ -59,6 +59,9 @@ fn host() -> Element {
             }
         }),
         map_visible: use_signal(|| true),
+        narrow: use_signal(|| false),
+        map_panel: use_signal(crate::shell::app_ctx::MapPanel::default),
+        strip_take: use_signal(|| 0),
         search_open: use_signal(|| false),
         search_epoch: use_signal(|| 0),
         palette_open: use_signal(|| false),

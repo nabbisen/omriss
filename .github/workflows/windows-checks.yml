@@ -330,6 +330,19 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/mapdrop -Items mapdrop
 
+      # The Document Map as a panel in a narrow window (RFC-080 §15.1 item 3): in a window of 531 (the default window at 200 %)
+      # the Map is closed and its strip is there; the strip, pressed with the real mouse, opens it over the Writing Area, which
+      # does not move; Close, F9 and Esc close it and the keyboard returns; Enter on a row and a click outside close it; a drop
+      # inside leaves it open; nothing of it is written to the settings. A build before the panel FAILS.
+      - name: The Document Map is a panel in a narrow window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/mappanel -Items mappanel
+
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
       # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control. And the keys
       # the study decided (§12.1: F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five layouts, each

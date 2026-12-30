@@ -763,6 +763,14 @@ const NOT_A_FIELDS_ANSWER: &[(&str, &str)] = &[
         "the page tells the application which palette the computer asks for (RFC-080 §11.1.4): one watch, started with the window",
     ),
     (
+        "document_narrow.rs",
+        "the page tells the application whether the window is narrower than 44.25 rem (RFC-080 §15.1 item 3): one watch, started with the window",
+    ),
+    (
+        "outside_press.rs",
+        "the page tells the application that the pointer was pressed outside the Document Map's panel (RFC-080 §15.1 item 3): one watch, started with the Map",
+    ),
+    (
         "drag_window.rs",
         "the page tells the application that a drag in the Document Map is over without a drop (RFC-092 §11 D2, D3): one watch, started with the Map",
     ),

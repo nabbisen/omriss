@@ -150,6 +150,8 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("document_map.actions", "セクションアクション"),
     ("document_map.add_top_level", "最上位"),
+    ("document_map.close", "ドキュメントマップを閉じる"),
+    ("document_map.close_short", "閉じる"),
     ("document_map.create_actions", "セクションを追加"),
     (
         "document_map.drop.after",

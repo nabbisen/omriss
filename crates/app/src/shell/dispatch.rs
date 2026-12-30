@@ -8,7 +8,7 @@
 //! Separated here to keep `app.rs` under the 500-ELOC guideline.
 
 use dioxus::prelude::*;
-use omriss_components::AreaWanted;
+use omriss_components::{AreaWanted, PanelClose};
 use omriss_ui::i18n::t_args;
 use omriss_ui::{Command, Situation, StatsUnit, TextSize, ViewMode, refusal};
 
@@ -16,7 +16,7 @@ use crate::shell::settings_dialog::set_text_size;
 
 use crate::shell::actions::{handle_new_guarded, handle_open_guarded, handle_save};
 use crate::shell::app_ctx::{
-    AppCtx, change_settings, commit_pending, leave_raw_guarded, sync_draft,
+    AppCtx, MapPanel, change_settings, commit_pending, leave_raw_guarded, sync_draft,
 };
 use crate::shell::open_recent::open_recent;
 use crate::shell::settings_dialog::open_settings;
@@ -43,11 +43,41 @@ pub(crate) fn toggle_document_map(mut ctx: AppCtx) {
     if !ctx.session.read().document_open() {
         return;
     }
+    // In a narrow window the Map is a panel, opened and closed, and **never remembered** (RFC-080 §15.1 item 3): the choice in the
+    // settings is for a wide window and is not touched here.
+    if *ctx.narrow.read() {
+        if ctx.map_panel.read().is_open() {
+            close_map_panel(ctx, PanelClose::Dismissed);
+        } else {
+            ctx.map_panel.set(MapPanel::OpenByKey);
+        }
+        return;
+    }
     let visible = !*ctx.map_visible.read();
     ctx.map_visible.set(visible);
     // Through the one writer (RFC-083 §10.5): the map still does what was asked if this cannot be
     // saved, and the user is told, once.
     change_settings(ctx, SettingChange::DocumentMap(visible));
+}
+
+/// Closes the panel, and puts the keyboard where `why` says: back where the panel was opened from, in the Writing Area when a section
+/// was opened from it, or nowhere (the click that closed it has put it).
+pub(crate) fn close_map_panel(mut ctx: AppCtx, why: PanelClose) {
+    let from = *ctx.map_panel.peek();
+    if !from.is_open() {
+        return;
+    }
+    ctx.map_panel.set(MapPanel::Closed);
+    match (why, from) {
+        (PanelClose::ClickedOutside, _) => {}
+        (PanelClose::Dismissed, MapPanel::OpenFromStrip) => {
+            let n = *ctx.strip_take.peek();
+            ctx.strip_take.set(n + 1);
+        }
+        (PanelClose::Dismissed, _) | (PanelClose::SectionOpened, _) => {
+            go_to(ctx, AreaWanted::Writing)
+        }
+    }
 }
 
 // ── The dispatcher ────────────────────────────────────────────────────────────
@@ -119,7 +149,7 @@ pub(crate) fn dispatch(command: Command, mut ctx: AppCtx) {
         Command::PreviousArea => go_to(ctx, AreaWanted::Previous),
         // A hidden map is shown first, and stays shown: choosing "Go to" never hides anything.
         Command::GoToMap => {
-            if !*ctx.map_visible.read() {
+            if !ctx.map_shown() {
                 toggle_document_map(ctx);
             }
             go_to(ctx, AreaWanted::Map);

@@ -18,8 +18,8 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, PAGE_SCROLL, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure,
-    measure_matrix, measure_reading, measure_reading_after, page, page_with, run_script,
+    MAP_PANEL, Os, PAGE_SCROLL, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size,
+    measure, measure_matrix, measure_reading, measure_reading_after, page, page_with, run_script,
     screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
@@ -62,6 +62,70 @@ fn every_view_is_reached() {
             view.marker
         );
     });
+}
+
+/// RFC-080 §15.1 item 3: and in a window that is narrow, where the Document Map is a panel that is closed until it is opened: a view that
+/// needs the map's rows (the row menu) opens it first, as a person does, and the others are reached as they were. The panel's own view is
+/// the panel, open, in every window.
+#[test]
+fn every_view_is_reached_in_a_narrow_window_too() {
+    let work = Work::new();
+    for locale in Locale::ALL {
+        for view in views() {
+            for percent in [100u16, 150] {
+                let markup = markup_in(&view, *locale, work.path(), percent, Some(540));
+                assert!(
+                    has_class(&markup, view.marker),
+                    "{} ({}, {percent} %, 540 wide): no .{} on the page",
+                    view.name,
+                    locale.tag(),
+                    view.marker
+                );
+                // The welcome screen has no body: no Map, so nothing for the window to be narrow about.
+                assert!(
+                    !has_class(&markup, "body") || has_class(&markup, "narrow"),
+                    "{} ({}, {percent} %): 540 px is narrow, and the body says so",
+                    view.name,
+                    locale.tag()
+                );
+            }
+        }
+    }
+}
+
+/// RFC-080 §15.1 item 3: the layout check sets the class by **the rule the page script applies** (`is_narrow`, 44.25 rem): at the edge, one
+/// pixel makes the difference, at every text size (the root's size is the percent of 16 px). A check that said narrow where the script says
+/// wide (or the other way) would measure a layout nobody has.
+#[test]
+fn the_layout_check_says_narrow_where_the_rule_says_narrow() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    for percent in [100u16, 125, 150, 175, 200] {
+        let rem = f64::from(percent) * 16.0 / 100.0;
+        let edge = (44.25 * rem).ceil() as u32;
+        for (width, narrow) in [
+            (edge - 1, true),
+            (edge, false),
+            (edge + 100, false),
+            (200, true),
+        ] {
+            assert_eq!(
+                omriss_ui::is_narrow(f64::from(width), rem),
+                narrow,
+                "{width} px at {percent} %: the rule"
+            );
+            let markup = markup_in(&view, Locale::En, work.path(), percent, Some(width));
+            assert_eq!(
+                has_class(&markup, "narrow"),
+                narrow,
+                "{width} px at {percent} %: the check's page says {}",
+                if narrow { "wide" } else { "narrow" }
+            );
+        }
+    }
 }
 
 /// RFC-079 §11: **one meaning of "empty"**. A section that is only the blank line before the next heading shows
@@ -127,41 +191,46 @@ fn findings_with(percent: Option<u16>, css: &str, windows: &[(u32, u32)]) -> Vec
     let work = Work::new();
     let mut found = Vec::new();
     let mut small = std::collections::BTreeSet::new();
-    let each = |seen: &mut dyn FnMut(&View, Locale, &str)| match percent {
-        Some(percent) => each_view_at(&work, percent, seen),
-        None => each_view(&work, seen),
-    };
-    each(&mut |view, locale, markup| {
-        for &size in windows {
-            let report = measure(work.path(), &page(markup, locale, css), size);
-            assert!(
-                !report.boxes.is_empty(),
-                "{}: nothing was measured",
-                view.name
-            );
-            small.extend(report.small.iter().cloned());
-            // Targets are asserted (RFC-080 §5.4.7, ruled in §11.1.8): at the least the page itself says.
-            found.extend(report.small.iter().map(|target| {
-                format!(
-                    "{} {} {}x{}: a target under {} px: {target}",
-                    view.name,
-                    locale.tag(),
-                    size.0,
-                    size.1,
-                    report.least
-                )
-            }));
-            found.extend(report.findings.into_iter().map(|finding| {
-                format!(
-                    "{} {} {}x{}: {finding}",
-                    view.name,
-                    locale.tag(),
-                    size.0,
-                    size.1
-                )
-            }));
+    for locale in Locale::ALL {
+        let locale = *locale;
+        for view in views() {
+            for &size in windows {
+                // The page as the window draws it in this window: narrow, with the Map a panel, when the rule says so (§15.1 item 3).
+                let markup = match percent {
+                    Some(percent) => markup_in(&view, locale, work.path(), percent, Some(size.0)),
+                    None => render_at(&view, locale, work.path(), None, Some((size.0, 100))),
+                };
+                let (view, markup) = (&view, markup.as_str());
+                let report = measure(work.path(), &page(markup, locale, css), size);
+                assert!(
+                    !report.boxes.is_empty(),
+                    "{}: nothing was measured",
+                    view.name
+                );
+                small.extend(report.small.iter().cloned());
+                // Targets are asserted (RFC-080 §5.4.7, ruled in §11.1.8): at the least the page itself says.
+                found.extend(report.small.iter().map(|target| {
+                    format!(
+                        "{} {} {}x{}: a target under {} px: {target}",
+                        view.name,
+                        locale.tag(),
+                        size.0,
+                        size.1,
+                        report.least
+                    )
+                }));
+                found.extend(report.findings.into_iter().map(|finding| {
+                    format!(
+                        "{} {} {}x{}: {finding}",
+                        view.name,
+                        locale.tag(),
+                        size.0,
+                        size.1
+                    )
+                }));
+            }
         }
-    });
+    }
     // What is under the least, kept to see with `--nocapture`.
     println!("targets under the least: {small:#?}");
     found
@@ -522,10 +591,23 @@ fn at_text_size(percent: u16) -> String {
 /// (175 and 200 %, until RFC-080 §15.1 PR 4 offers them and this goes) is rendered at the normal size (whatever size the view's own settings
 /// have) and the gate is set by this one function, on the toolbar, to the value the toolbar would draw.
 fn markup_at(view: &View, locale: Locale, dir: &std::path::Path, percent: u16) -> String {
+    markup_in(view, locale, dir, percent, None)
+}
+
+/// The same, as drawn for a window `width` wide (`None`: one that is not narrow): the page is narrow, and the Document Map a panel, when
+/// `omriss_ui::is_narrow` says so for that width at that size, as the page's own script says it to the application (RFC-080 §15.1 item 3).
+fn markup_in(
+    view: &View,
+    locale: Locale,
+    dir: &std::path::Path,
+    percent: u16,
+    width: Option<u32>,
+) -> String {
+    let window = width.map(|width| (width, percent));
     match omriss_ui::TextSize::from_percent(i64::from(percent)) {
-        Some(size) => render_at(view, locale, dir, Some(size)),
+        Some(size) => render_at(view, locale, dir, Some(size), window),
         None => {
-            let markup = render_at(view, locale, dir, Some(omriss_ui::TextSize::NORMAL));
+            let markup = render_at(view, locale, dir, Some(omriss_ui::TextSize::NORMAL), window);
             // The page's own style sheet is in the markup and names the gate; the toolbar is after it.
             let (sheet, page) = markup.split_once("</style>").expect("the style sheet");
             let normal = "data-text-size=\"100\"";
@@ -539,16 +621,6 @@ fn markup_at(view: &View, locale: Locale, dir: &std::path::Path, percent: u16) -
                 "{sheet}</style>{}",
                 page.replacen(normal, &format!("data-text-size=\"{percent}\""), 1)
             )
-        }
-    }
-}
-
-/// [`each_view`] at a text size: every view in each language as the window draws it at `percent`.
-fn each_view_at(work: &Work, percent: u16, mut seen: impl FnMut(&View, Locale, &str)) {
-    for locale in Locale::ALL {
-        for view in views() {
-            let markup = markup_at(&view, *locale, work.path(), percent);
-            seen(&view, *locale, &markup);
         }
     }
 }
@@ -570,7 +642,7 @@ fn assert_every_offered_text_size_fits() {
 }
 
 /// …and the other way: the sizes that are held back (§5.6, 0.20.0) really do not fit, so that the list is
-/// what was measured and not a guess. When the two-pane layout makes one of them fit, this fails, and the
+/// what was measured and not a guess. When the layout makes one of them fit **in the whole matrix**, this fails, and the
 /// size is to be offered (and `known-limitations.md` changed).
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
@@ -580,12 +652,174 @@ fn assert_the_held_back_text_sizes_do_not_fit() {
             omriss_ui::TextSize::from_percent(i64::from(percent)).is_none(),
             "{percent}% is offered"
         );
-        let found = findings_at(percent, &TEXT_SIZE_WINDOWS);
+        // The whole matrix, the smallest window (540 x 360) included: with the Map a panel (RFC-080 §15.1 item 3) the default windows
+        // fit at 175 %, and what is left is that window's (the dialogs and Quick Actions), which PR 4 offers the sizes after.
+        let found = findings_at(percent, &MATRIX_WINDOWS);
+        println!("held back {percent}%: {} findings", found.len());
         assert!(
             !found.is_empty(),
             "{percent}% fits in every view and window: offer it (RFC-080 §11.1.1)"
         );
     }
+}
+
+/// RFC-080 §15.1 item 3: **the Map is a panel in a narrow window, and it never squeezes the Writing Area.** In every cell of the matrix
+/// (both languages, every text size, every window) that is narrow by the rule (`is_narrow`, the page script's own): the Writing Area is
+/// where it is with the map closed (same start edge, same width); the panel is over its start edge, between the toolbar and the status bar,
+/// as wide as the smaller of 16.25 rem and 85 % of the window, and nothing scrolls sideways. In a cell that is not narrow the map is a column
+/// beside the Writing Area, as it was, and the body does not say narrow.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_map_panel_overlays_the_writing_area_and_never_squeezes_it() {
+    let work = Work::new();
+    let pick = |name: &str| {
+        views()
+            .into_iter()
+            .find(|v| v.name == name)
+            .expect("a view")
+    };
+    let (closed, open) = (pick("map-hidden"), pick("map-panel"));
+    let mut wrong = Vec::new();
+    let (mut narrow_cells, mut wide_cells) = (0, 0);
+    for locale in Locale::ALL {
+        for percent in [100u16, 125, 150, 175, 200] {
+            let css = at_text_size(percent);
+            for size in MATRIX_WINDOWS {
+                let narrow =
+                    omriss_ui::is_narrow(f64::from(size.0), f64::from(percent) * 16.0 / 100.0);
+                let cell = format!("{} {percent}% {}x{}", locale.tag(), size.0, size.1);
+                let read = |view: &View| {
+                    let markup = markup_in(view, *locale, work.path(), percent, Some(size.0));
+                    measure_reading(work.path(), &markup, *locale, &css, size, MAP_PANEL).1
+                };
+                let (shut, shown) = (read(&closed), read(&open));
+                let has = |r: &serde_json::Value, class: &str| {
+                    r["body"]
+                        .as_str()
+                        .is_some_and(|c| c.split_whitespace().any(|c| c == class))
+                };
+                if !narrow {
+                    wide_cells += 1;
+                    if has(&shut, "narrow") {
+                        wrong.push(format!("{cell}: the body says narrow in a wide window"));
+                    }
+                    continue;
+                }
+                narrow_cells += 1;
+                if !has(&shut, "narrow") || !has(&shown, "narrow") {
+                    wrong.push(format!("{cell}: the body does not say narrow"));
+                }
+                // The Writing Area is where it is with the panel closed, to the pixel.
+                for edge in ["left", "right", "top", "bottom", "width"] {
+                    let (a, b) = (
+                        shut["main"][edge].as_f64().unwrap(),
+                        shown["main"][edge].as_f64().unwrap(),
+                    );
+                    if (a - b).abs() > 0.5 {
+                        wrong.push(format!(
+                            "{cell}: the Writing Area's {edge} is {a} with the panel closed and {b} open"
+                        ));
+                    }
+                }
+                let aside = &shown["aside"];
+                if aside.is_null() {
+                    wrong.push(format!("{cell}: no panel in the view that opens it"));
+                    continue;
+                }
+                if !shut["aside"].is_null() {
+                    wrong.push(format!("{cell}: a panel while it is closed"));
+                }
+                let rem = shown["rem"].as_f64().unwrap();
+                let body_width = shown["bodyBox"]["width"].as_f64().unwrap();
+                let want = (16.25 * rem).min(0.85 * body_width);
+                let got = aside["width"].as_f64().unwrap();
+                if (got - want).abs() > 1.0 {
+                    wrong.push(format!("{cell}: the panel is {got} wide, not {want}"));
+                }
+                let (left, right) = (
+                    aside["left"].as_f64().unwrap(),
+                    aside["right"].as_f64().unwrap(),
+                );
+                let (body_left, body_right) = (
+                    shown["bodyBox"]["left"].as_f64().unwrap(),
+                    shown["bodyBox"]["right"].as_f64().unwrap(),
+                );
+                // The start edge (left in both languages here: both are left-to-right).
+                if (left - body_left).abs() > 1.0 || right > body_right + 1.0 {
+                    wrong.push(format!(
+                        "{cell}: the panel is at {left}..{right}, not at the body's start {body_left}..{body_right}"
+                    ));
+                }
+                // Between the toolbar and the status bar.
+                let (top, bottom) = (
+                    aside["top"].as_f64().unwrap(),
+                    aside["bottom"].as_f64().unwrap(),
+                );
+                if top < shown["toolbarBottom"].as_f64().unwrap() - 1.0
+                    || bottom > shown["statusTop"].as_f64().unwrap() + 1.0
+                {
+                    wrong.push(format!(
+                        "{cell}: the panel is at {top}..{bottom}, not between the toolbar ({}) and the status bar ({})",
+                        shown["toolbarBottom"], shown["statusTop"]
+                    ));
+                }
+                for (state, r) in [("closed", &shut), ("open", &shown)] {
+                    if r["across"].as_f64().unwrap() > 1.0 {
+                        wrong.push(format!(
+                            "{cell}: the page scrolls sideways by {} ({state})",
+                            r["across"]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!("MAP_PANEL cells: {narrow_cells} narrow, {wide_cells} wide");
+    assert!(
+        narrow_cells > 20 && wide_cells > 5,
+        "both kinds of cell are read"
+    );
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// The rule can fail: with the panel a column again (the Writing Area pushed over by it), the check says so.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_panel_that_squeezes_the_writing_area_is_seen() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "map-panel")
+        .expect("a view");
+    let markup = markup_in(&view, Locale::En, work.path(), 100, Some(540));
+    let css = format!(
+        "{}\n.document-map-pane.as-panel{{position:static!important;width:16.25rem!important}}",
+        at_text_size(100)
+    );
+    let squeezed = measure_reading(
+        work.path(),
+        &markup,
+        Locale::En,
+        &css,
+        (540, 360),
+        MAP_PANEL,
+    )
+    .1;
+    let whole = measure_reading(
+        work.path(),
+        &markup,
+        Locale::En,
+        &at_text_size(100),
+        (540, 360),
+        MAP_PANEL,
+    )
+    .1;
+    assert!(
+        (squeezed["main"]["width"].as_f64().unwrap() - whole["main"]["width"].as_f64().unwrap())
+            .abs()
+            > 1.0,
+        "a panel in the flow moves the Writing Area, and the reading shows it: {squeezed} {whole}"
+    );
 }
 
 /// The rule can fail: a size that is too much for the default window is seen, in the window that shows it.
@@ -1470,7 +1704,7 @@ fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_na
         .find(|v| v.name == "writing")
         .expect("a view");
     for size in omriss_ui::TextSize::OFFERED {
-        let markup = render_at(&view, Locale::En, work.path(), Some(size));
+        let markup = render_at(&view, Locale::En, work.path(), Some(size), None);
         let gate = format!("data-text-size=\"{}\"", size.percent());
         let page = markup.split_once("</style>").expect("the style sheet").1;
         assert_eq!(page.matches("data-text-size").count(), 1, "one gate");

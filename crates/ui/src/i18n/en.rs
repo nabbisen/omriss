@@ -143,6 +143,8 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("document_map.actions", "Section actions"),
     ("document_map.add_top_level", "Top"),
+    ("document_map.close", "Close the Document Map"),
+    ("document_map.close_short", "Close"),
     ("document_map.create_actions", "Add section"),
     (
         "document_map.drop.after",

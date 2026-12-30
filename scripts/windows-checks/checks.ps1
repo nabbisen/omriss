@@ -36,6 +36,8 @@
 #             the answer must come in under 250 ms. (The window's own message pump and UI Automation are logged too: on
 #             Windows they answered in 32 ms through a save that held the application, so they cannot gate.) Then a close
 #             during a save: the process ends after the save, the file is whole, and no temporary file is left beside it.
+#   mappanel  RFC-080 section 15.1 item 3 (PR 2): the Map as a panel in a window of 531 (the default window at 200 %), with the real mouse and keys.
+#             In the default items, and a step of its own in the workflow.
 #   widepage  RFC-080 section 15.5 (PR 1e): a measurement, recorded and never judged. Is the page of the real application wider than its window,
 #             or scrolled sideways, at 100, 125 and 150 % in both languages, Wrap long lines on and off, a long line typed, in the window it opens
 #             in and made 864, 720 and 540 wide? NOT in the default items: run it with -Items widepage.
@@ -53,7 +55,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,toolbar,layouts,mapdrop,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,toolbar,layouts,mapdrop,mappanel,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -2803,6 +2805,158 @@ function Run-SaveGap {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# RFC-080 section 15.1 item 3 (PR 2): the Document Map as a panel in a narrow window, in the real WebView2 with the real mouse and keys.
+# "200 % in the default window": at an operating system factor of 2 the default window (1062 px) is 531 CSS px wide, which is what a window of 531
+# px is at 1, and the page lays out in CSS pixels, so the window is made 531 wide (and 360 high, the smallest cell of the layout check, halved).
+# Wide (1062): the Map is a column, as it was. Narrow (531): the Map is closed and its strip is there; the strip opens it as a panel (the Writing
+# Area's field does not move or shrink; the panel is as wide as the smaller of 16.25 rem and 85 % of the window, between the toolbar and the status
+# bar; the keyboard is in it); Close closes it and the keyboard is on the strip; F9 opens it, F9 and Esc close it and the keyboard is in the Writing
+# Area; Enter on a row opens that section and closes it; a click outside closes it; a drop inside it moves the section and it stays open; and
+# nothing of it is written to the settings. Red on a build before the panel (no strip, the Map a column in a window this narrow).
+function Run-MapPanel {
+    $dir = Join-Path $work 'mappanel'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'panel.md'
+    Write-Bytes $file ("# One`n`nfirst`n`n# Two`n`nsecond`n`n# Three`n`nthird`n")
+    $readJs = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\src\tests\layout_check\map_panel.js'))
+    $settingsPath = Join-Path (Join-Path $env:APPDATA 'omriss') 'settings.toml'
+    $panel = 'document.querySelector("aside.document-map-pane.as-panel")'
+    function Move-Win([int]$W, [int]$H) {
+        $r = New-Object Win+RECT
+        [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+        [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $W, $H, $true)
+        Start-Sleep -Milliseconds 1200
+    }
+    function Read-Page { return (([string](Invoke-Cdp ('JSON.stringify(' + $readJs + ')'))) | ConvertFrom-Json) }
+    function Same([double]$A, [double]$B) { return ([Math]::Abs($A - $B) -le 1.0) }
+    $label = 'map panel'
+    $bad = @()
+    try {
+        Start-Omriss $Exe $file $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`n"))
+        if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+        # 1. Wide: the Map is a column, as it was.
+        Move-Win 1062 700
+        $wide = Read-Page
+        if ($null -eq $wide.aside) { $bad += 'wide window: no Map' }
+        if ([string]$wide.body -match 'narrow') { $bad += ('wide window (' + $wide.vw + ' wide): the body says narrow') }
+        if ($null -ne $wide.strip) { $bad += 'wide window: a strip' }
+        Add-Result ($label + ': a window of 1062 keeps the Map a column') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('window ' + $wide.vw + ' wide; body "' + $wide.body + '"')
+        # 2. The default window at 200 %: the Map is closed, and its strip is there.
+        $bad = @()
+        Move-Win 531 360
+        if (-not (Wait-Js 'document.querySelector(".body") && document.querySelector(".body").classList.contains("narrow")' 15)) { $bad += 'the body never says narrow in a window of 531' }
+        $shut = Read-Page
+        if ($null -ne $shut.aside) { $bad += 'the Map is open in a window of 531' }
+        if ($null -eq $shut.strip) { $bad += 'no strip in a window of 531' }
+        Add-Result ($label + ': in a window of 531 (200 % of the default) the Map is closed and its strip is there') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('window ' + $shut.vw + ' wide; body "' + $shut.body + '"')
+        $before = [IO.File]::ReadAllText($settingsPath)
+        # 3. The strip, pressed with the mouse, opens the panel.
+        $bad = @()
+        Click-Js '(document.querySelector(".map-strip"))' 20 'the strip'
+        if (-not (Wait-Js $panel 15)) { throw 'the strip did not open the panel' }
+        Start-Sleep -Milliseconds 600
+        $open = Read-Page
+        Save-Shot $Out 'map-panel-open'
+        $wantWidth = [Math]::Min(16.25 * $open.rem, 0.85 * $open.bodyBox.width)
+        if (-not (Same $open.aside.width $wantWidth)) { $bad += ('the panel is ' + $open.aside.width + ' wide, not ' + $wantWidth) }
+        foreach ($edge in 'left', 'right', 'top', 'bottom', 'width') {
+            if (-not (Same $shut.main.$edge $open.main.$edge)) { $bad += ('the Writing Area''s ' + $edge + ' is ' + $shut.main.$edge + ' closed and ' + $open.main.$edge + ' open') }
+        }
+        if (-not (Same $open.aside.left $open.bodyBox.left)) { $bad += ('the panel starts at ' + $open.aside.left + ', not at the body''s start ' + $open.bodyBox.left) }
+        if ($open.aside.top -lt ($open.toolbarBottom - 1) -or $open.aside.bottom -gt ($open.statusTop + 1)) { $bad += ('the panel is at ' + $open.aside.top + '..' + $open.aside.bottom + ', not between the toolbar (' + $open.toolbarBottom + ') and the status bar (' + $open.statusTop + ')') }
+        if ($open.across -gt 1) { $bad += ('the page scrolls sideways by ' + $open.across) }
+        if (-not $open.active.inAside) { $bad += ('the keyboard is not in the panel (on ' + $open.active.tag + ')') }
+        $roles = [string](Invoke-Cdp '(function(){var a=document.querySelector("aside.as-panel");return a.tagName.toLowerCase()+"|"+(a.getAttribute("aria-label")||"")+"|"+(a.getAttribute("role")||"")+"|"+(a.getAttribute("aria-modal")||"");})()')
+        if ($roles -ne 'aside|Document Map||') { $bad += ('the panel is "' + $roles + '", not a labelled aside that is not a dialog') }
+        Add-Result ($label + ': the strip opens the panel over the Writing Area, which does not move') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('panel ' + $open.aside.left + '..' + $open.aside.right + ' of a window ' + $open.vw + '; Writing Area ' + $open.main.left + ' + ' + $open.main.width + ' both ways; ' + $roles)
+        # 4. Close, with the mouse: the panel is gone, the keyboard is on the strip.
+        $bad = @()
+        Click-Js '(document.querySelector("aside.as-panel .document-map-hide"))' 20 'Close'
+        if (-not (Wait-Js ('!(' + $panel + ')') 15)) { throw 'Close did not close the panel' }
+        Start-Sleep -Milliseconds 600
+        $closed = Read-Page
+        if (-not $closed.active.isStrip) { $bad += ('the keyboard is not on the strip (on ' + $closed.active.tag + ')') }
+        Add-Result ($label + ': Close closes it and the keyboard is on the strip') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('the keyboard is on ' + $closed.active.tag)
+        # 5. F9 opens it, F9 and Esc close it, and the keyboard is in the Writing Area.
+        $bad = @()
+        Focus-Field $Section 90
+        Send-Chord @('F9')
+        if (-not (Wait-Js $panel 15)) { $bad += 'F9 did not open the panel' }
+        else {
+            Start-Sleep -Milliseconds 600
+            if (-not (Read-Page).active.inAside) { $bad += 'F9 opened it and the keyboard is not in it' }
+            Send-Chord @('F9')
+            if (-not (Wait-Js ('!(' + $panel + ')') 15)) { $bad += 'F9 did not close it' }
+            else {
+                Start-Sleep -Milliseconds 600
+                if (-not (Read-Page).active.inMain) { $bad += 'F9 closed it and the keyboard is not in the Writing Area' }
+            }
+            Send-Chord @('F9')
+            if (-not (Wait-Js $panel 15)) { $bad += 'F9 did not open it again' }
+            else {
+                Start-Sleep -Milliseconds 600
+                Send-Chord @('Escape')
+                if (-not (Wait-Js ('!(' + $panel + ')') 15)) { $bad += 'Esc did not close it' }
+                else {
+                    Start-Sleep -Milliseconds 600
+                    if (-not (Read-Page).active.inMain) { $bad += 'Esc closed it and the keyboard is not in the Writing Area' }
+                }
+            }
+        }
+        Add-Result ($label + ': F9 opens it, F9 and Esc close it, the keyboard returns to the Writing Area') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'F9, F9, F9, Esc'
+        # 6. Enter on a row opens that section and closes the panel.
+        $bad = @()
+        Send-Chord @('F9')
+        if (-not (Wait-Js $panel 15)) { $bad += 'F9 did not open the panel' }
+        else {
+            Start-Sleep -Milliseconds 600
+            Send-Chord @('Down')
+            Start-Sleep -Milliseconds 300
+            Send-Chord @('Enter')
+            if (-not (Wait-Js ('!(' + $panel + ')') 15)) { $bad += 'Enter on a row did not close the panel' }
+            else {
+                Start-Sleep -Milliseconds 600
+                $text = [string](Invoke-Cdp 'document.querySelector("main").innerText')
+                if ($text -notmatch 'Two') { $bad += ('the section chosen is not the one shown: "' + ($text -replace '\s+', ' ') + '"') }
+                if (-not (Read-Page).active.inMain) { $bad += 'the keyboard is not in the Writing Area after the section opened' }
+            }
+        }
+        Add-Result ($label + ': Enter on a row opens that section and closes the panel') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'F9, Down, Enter'
+        # 7. A click outside closes it.
+        $bad = @()
+        Send-Chord @('F9')
+        if (-not (Wait-Js $panel 15)) { $bad += 'F9 did not open the panel' }
+        else {
+            Start-Sleep -Milliseconds 600
+            Click-Js '(document.querySelector("main textarea"))' 20 'the field'
+            if (-not (Wait-Js ('!(' + $panel + ')') 15)) { $bad += 'a click outside did not close the panel' }
+        }
+        Add-Result ($label + ': a click outside closes it') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'a click in the Writing Area'
+        # 8. A drop inside it moves the section, and it stays open; a release outside the tree cancels the drag, and it stays open.
+        $bad = @()
+        Send-Chord @('F9')
+        if (-not (Wait-Js $panel 15)) { $bad += 'F9 did not open the panel' }
+        else {
+            Start-Sleep -Milliseconds 800
+            $order0 = [string](Invoke-Cdp 'Array.from(document.querySelectorAll(".dx-swdir-label")).map(function(e){return e.textContent.trim();}).join("|")')
+            Invoke-MapDrag 1 3 'after' 'release'
+            Start-Sleep -Milliseconds 800
+            $order1 = [string](Invoke-Cdp 'Array.from(document.querySelectorAll(".dx-swdir-label")).map(function(e){return e.textContent.trim();}).join("|")')
+            if (-not (Wait-Js $panel 5)) { $bad += 'a drop closed the panel' }
+            if ($order0 -eq $order1) { $bad += ('the drop moved nothing: ' + $order0) }
+        }
+        Add-Result ($label + ': a drop inside it moves the section and the panel stays open') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ($order0 + ' -> ' + $order1)
+        # 9. None of it is in the settings.
+        $bad = @()
+        $after = [IO.File]::ReadAllText($settingsPath)
+        if ($after -match 'document_map_visible') { $bad += ('the settings hold a Map choice: ' + ($after -replace '\s+', ' ')) }
+        if ($before -ne $after) { $bad += ('the settings changed while the panel was opened and closed: ' + ($before -replace '\s+', ' ') + ' -> ' + ($after -replace '\s+', ' ')) }
+        Add-Result ($label + ': opening and closing it writes no Map choice to the settings') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ($after -replace '\s+', ' ')
+    }
+    catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    finally { try { Stop-Omriss } catch { } }
+}
+
 # -- run ----------------------------------------------------------------------
 
 try {
@@ -2838,6 +2992,7 @@ try {
             'toolbar' { Run-Toolbar }
             'savegap' { Run-SaveGap }
             'widepage' { Run-WidePage }
+            'mappanel' { Run-MapPanel }
             default { throw ('unknown item: ' + $item) }
         }
     }

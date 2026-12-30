@@ -37,7 +37,7 @@ pub fn RawSourceView(
     draft: Signal<String>,
     status: Signal<String>,
     /// Whether the Document Map is shown (RFC-087). Handed on, never read here.
-    map_visible: Signal<bool>,
+    map_visible: ReadSignal<bool>,
 ) -> Element {
     let lang = *locale.read();
     let editing = session.read().raw_editing();

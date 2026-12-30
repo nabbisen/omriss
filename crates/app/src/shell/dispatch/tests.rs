@@ -15,6 +15,8 @@ use omriss_ui::{Command, EditorSession, ViewMode};
 use super::{command_for_key, dispatch};
 use crate::shell::app_ctx::{AppCtx, Modal};
 
+mod map_panel;
+
 thread_local! {
     static CTX: Cell<Option<AppCtx>> = const { Cell::new(None) };
 }
@@ -32,6 +34,9 @@ fn host() -> Element {
         locale: use_signal(|| Locale::En),
         language_choice: use_signal(|| omriss_components::LanguageChoice::Computer),
         map_visible: use_signal(|| true),
+        narrow: use_signal(|| false),
+        map_panel: use_signal(crate::shell::app_ctx::MapPanel::default),
+        strip_take: use_signal(|| 0),
         search_open: use_signal(|| false),
         search_epoch: use_signal(|| 0),
         palette_open: use_signal(|| false),
@@ -54,7 +59,7 @@ fn host() -> Element {
 }
 
 /// Runs `body` with a mounted context.
-fn with_ctx(body: impl FnOnce(AppCtx)) {
+pub(super) fn with_ctx(body: impl FnOnce(AppCtx)) {
     let mut dom = VirtualDom::new(host);
     dom.rebuild_in_place();
     dom.render_immediate(&mut NoOpMutations);

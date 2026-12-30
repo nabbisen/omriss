@@ -18,6 +18,7 @@ mod draft;
 mod drag_window;
 mod map_drop;
 mod node_tree;
+mod outside_press;
 pub(crate) mod row_menu;
 
 use dioxus::prelude::*;
@@ -29,6 +30,7 @@ use omriss_ui::{
     DocumentMapNode, EditorSession, EmptyMap, ViewMode, document_map_title_key, node_id_from_raw,
 };
 
+use crate::document_narrow::PanelClose;
 use crate::draft_sync::{open_node_at, open_raw};
 use crate::icon::IconMark;
 use crate::structure_request::StructureRequest;
@@ -57,6 +59,20 @@ pub fn DocumentMapPane(
     /// Set by the strip: the user asked for the map, so it takes focus as it appears
     /// (§8.5). Showing it any other way leaves focus where it is. Cleared on hiding.
     mut focus_claim: Signal<bool>,
+    /// RFC-080 §15.1 item 3: the window is narrow, and the map is a panel over the Writing Area (`visible` is then whether the panel
+    /// is open). The strip opens it, with its own Close, Esc, a click outside it or opening a section closes it, and the keyboard
+    /// goes in on opening and comes back (the shell decides where, from `PanelClose`).
+    #[props(default)]
+    narrow: bool,
+    /// Counts the times the strip is to take the keyboard (a panel opened from it was closed by Close, F9 or Esc).
+    #[props(default)]
+    strip_take: u32,
+    /// The strip was pressed in a narrow window: open the panel from it.
+    #[props(default)]
+    on_open_from_strip: EventHandler<()>,
+    /// The panel is to close, and why.
+    #[props(default)]
+    on_close_panel: EventHandler<PanelClose>,
 ) -> Element {
     let lang = *locale.read();
 
@@ -74,6 +90,8 @@ pub fn DocumentMapPane(
     let drag: Signal<Option<map_drop::Drag>> = use_signal(|| None);
     let look = use_memo(move || map_drop::Drag::look(drag.read().as_ref()));
     drag_window::use_drag_window(drag, status);
+    // A press anywhere outside the panel and its strip closes it, while no drag is on (§15.1 item 3).
+    outside_press::use_outside_press(drag, on_close_panel);
     // The opening whose branch has been expanded: once each (0.18.0 D.3).
     let mut opening_shown: Signal<Option<u64>> = use_signal(|| None);
     // RFC-054 J3F-IMPL-001: the top-level "+ Add section" button below is a
@@ -248,9 +266,15 @@ pub fn DocumentMapPane(
             button {
                 class: "map-strip",
                 "aria-label": t(lang, document_map_title_key(false)),
+                // After a panel opened from this strip is closed with its Close, F9 or Esc, the keyboard is back on it.
+                "data-focus-take": if strip_take > 0 { "{strip_take}" },
                 onclick: move |_| {
                     focus_claim.set(true);
-                    on_toggle.call(());
+                    if narrow {
+                        on_open_from_strip.call(());
+                    } else {
+                        on_toggle.call(());
+                    }
                 },
                 IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::ShowMap) }
                 span { {t(lang, "document_map.strip")} }
@@ -272,6 +296,10 @@ pub fn DocumentMapPane(
                 section_id,
             ) {
                 item_tree.write().on_selected(SwNodeId(opened.0), mode);
+                // A panel is for finding the section: the one that was found is open, and the panel gives way (§15.1 item 3).
+                if narrow {
+                    on_close_panel.call(PanelClose::SectionOpened);
+                }
             }
         }
         ItemTreeEvent::Drag(_) => {}
@@ -321,14 +349,30 @@ pub fn DocumentMapPane(
 
     rsx! {
         aside {
-            class: "document-map-pane",
+            class: if narrow { "document-map-pane as-panel" } else { "document-map-pane" },
             "aria-label": t(lang, "aria.document_map"),
+            // Esc closes the panel when nothing inside it has a use for it: not a drag (the page's own script takes that one), not an
+            // open row menu (it takes its own), not a key the tree acts on (it stops it).
+            onkeydown: move |ev| {
+                if narrow
+                    && matches!(ev.key(), Key::Escape)
+                    && drag.peek().is_none()
+                    && menu_open_for.peek().is_none()
+                {
+                    ev.stop_propagation();
+                    ev.prevent_default();
+                    on_close_panel.call(PanelClose::Dismissed);
+                }
+            },
             "data-focus-area": "map",
             onfocusin: focus_in,
             // On the pane, not on the tree: the pane is added only when the map is shown,
             // while the tree is also added when an empty map gets its first section, which
             // must not move focus.
-            "data-focus-claim": if *focus_claim.read() { "true" },
+            // A panel that opens takes the keyboard, onto the current row, whichever way it was opened (§15.1 item 3): the claim is on
+            // the element as it is added to the page (the page's script takes it then, not after), so it is not a signal that is set after
+            // the render. In a wide window only the strip asks for it (§8.5), and showing the map by a key leaves the keyboard where it is.
+            "data-focus-claim": if narrow || *focus_claim.read() { "true" },
             onclick: close_menu,
 
             div {
@@ -337,13 +381,17 @@ pub fn DocumentMapPane(
                 button {
                     class: "document-map-hide",
                     "aria-keyshortcuts": crate::shortcut_attr::keys_of(omriss_ui::Command::ToggleDocumentMap),
-                    "aria-label": t(lang, document_map_title_key(true)),
+                    "aria-label": t(lang, if narrow { "document_map.close" } else { document_map_title_key(true) }),
                     onclick: move |ev| {
                         ev.stop_propagation();
-                        on_toggle.call(());
+                        if narrow {
+                            on_close_panel.call(PanelClose::Dismissed);
+                        } else {
+                            on_toggle.call(());
+                        }
                     },
                     IconMark { icon: omriss_ui::icon_of(omriss_ui::Spot::Command(omriss_ui::Command::ToggleDocumentMap)) }
-                    {t(lang, "document_map.hide_short")}
+                    {t(lang, if narrow { "document_map.close_short" } else { "document_map.hide_short" })}
                 }
             }
 
@@ -549,6 +597,10 @@ pub fn DocumentMapPane(
                                         item_tree
                                             .write()
                                             .on_selected(SwNodeId(opened.0), SelectionMode::Replace);
+                                        // A panel is for finding the section: the one that was found is open, and the panel gives way.
+                                        if narrow {
+                                            on_close_panel.call(PanelClose::SectionOpened);
+                                        }
                                     }
                                 },
                                 // Every row has the caret's slot at one width, so

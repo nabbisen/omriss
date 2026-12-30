@@ -40,6 +40,8 @@ mod map_hidden_why_tests;
 #[cfg(test)]
 mod map_keys_tests;
 #[cfg(test)]
+mod map_panel_tests;
+#[cfg(test)]
 mod map_toggle_tests;
 #[cfg(test)]
 mod overview_keys_tests;
@@ -71,6 +73,7 @@ mod confirm_delete_dialog;
 mod document_colors;
 mod document_language;
 pub(crate) mod document_map_pane;
+mod document_narrow;
 mod document_text_size;
 mod document_title;
 mod document_writing;
@@ -107,6 +110,7 @@ pub use confirm_delete_dialog::{ConfirmDeleteChoice, ConfirmDeleteDialog};
 pub use document_colors::{DocumentColors, colors_head};
 pub use document_language::DocumentLanguage;
 pub use document_map_pane::DocumentMapPane;
+pub use document_narrow::{DocumentNarrow, MapPanel, NARROW_SCRIPT, NarrowAtStart, PanelClose};
 pub use document_text_size::{DocumentTextSize, TEXT_SIZE_SCRIPT, text_size_head};
 pub use document_title::{DocumentTitle, STARTUP_HEAD};
 pub use document_writing::{DocumentWriting, WRITING_SCRIPT, writing_head};

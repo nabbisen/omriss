@@ -54,9 +54,47 @@ impl Default for TextSize {
     }
 }
 
+/// RFC-080 §15.1 item 3: a window is **narrow** when it is narrower than this many `rem`: the Document Map (16.25) and the Writing
+/// Area's least width (28, about 55 characters). In a narrow window the Map is a panel over the Writing Area and not a column
+/// beside it. A length in `rem`, so that the text size moves it with everything else.
+pub const NARROW_BELOW_REM: f64 = 44.25;
+
+/// The rule, for a window `width_px` wide (CSS pixels) with a root font size of `root_px`: the one the page script asks (it divides the
+/// same way), and the one the layout check applies to the window it draws, so that the two cannot differ.
+pub fn is_narrow(width_px: f64, root_px: f64) -> bool {
+    root_px > 0.0 && width_px / root_px < NARROW_BELOW_REM
+}
+
+impl TextSize {
+    /// The root's font size in CSS pixels at this size, when the system's own is the usual 16 px.
+    pub fn root_px(self) -> f64 {
+        16.0 * f64::from(self.0) / 100.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::TextSize;
+    use super::{NARROW_BELOW_REM, TextSize, is_narrow};
+
+    /// RFC-080 §15.1 item 3: "At 100 % that is 708 px, at 150 % 1062 px."
+    #[test]
+    fn narrow_is_narrower_than_44_25_rem() {
+        assert_eq!(NARROW_BELOW_REM, 44.25);
+        let size = |p| TextSize::from_percent(p).unwrap();
+        assert_eq!(44.25 * size(100).root_px(), 708.0);
+        assert_eq!(44.25 * size(150).root_px(), 1062.0);
+        assert!(is_narrow(707.0, size(100).root_px()));
+        assert!(!is_narrow(708.0, size(100).root_px()));
+        assert!(is_narrow(1061.0, size(150).root_px()));
+        assert!(!is_narrow(1062.0, size(150).root_px()));
+        assert!(
+            !is_narrow(1080.0, size(150).root_px()),
+            "the default window stays two-pane up to 150 %"
+        );
+        assert!(is_narrow(1080.0, 16.0 * 1.75), "and is narrow at 175 %");
+        assert!(is_narrow(1080.0, 16.0 * 2.0), "and at 200 %");
+        assert!(!is_narrow(1.0, 0.0), "no root size, no answer");
+    }
 
     #[test]
     fn only_the_sizes_that_fit_are_sizes() {

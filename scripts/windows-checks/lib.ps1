@@ -475,7 +475,7 @@ function Stop-Omriss {
 # -- keys ---------------------------------------------------------------------
 
 $VK = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12; Home = 0x24; End = 0x23; Enter = 0x0D; Space = 0x20; Escape = 0x1B
-         S = 0x53; Z = 0x5A; Y = 0x59; F = 0x46; Back = 0x08; Backtick = 0xC0; Tab = 0x09; Up = 0x26; Down = 0x28 }
+         S = 0x53; Z = 0x5A; Y = 0x59; F = 0x46; Back = 0x08; Backtick = 0xC0; Tab = 0x09; Up = 0x26; Down = 0x28; F6 = 0x75; F9 = 0x78 }
 foreach ($c in 65..90) { $VK[[string][char]$c] = $c }     # A..Z (the chords above are the same keys)
 
 # Keys held together, in this order, and let go in the other: Send-Chord Ctrl,Home.

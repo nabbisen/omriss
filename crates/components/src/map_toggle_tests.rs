@@ -275,8 +275,9 @@ fn the_two_buttons_are_wired_to_the_toggle() {
             .to_string()
     };
     let strip = button("map-strip");
+    // The strip claims focus; in a wide window it toggles, in a narrow one it opens the panel (which is never remembered).
     assert!(
-        strip.contains("focus_claim.set(true);\non_toggle.call(());"),
+        strip.contains("focus_claim.set(true);\nif narrow {\non_open_from_strip.call(());\n} else {\non_toggle.call(());\n}"),
         "{strip}"
     );
     let hide = button("document-map-hide");
@@ -545,10 +546,19 @@ fn the_shell_wires_the_state_to_the_map_the_button_and_the_command() {
     let app = shell_code("app.rs");
     assert!(app.contains("initial_store.settings().document_map_visible"));
     assert!(
-        app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_visible.read(),\non_toggle: move |()| run.call(Command::ToggleDocumentMap),\nfocus_claim: map_focus_claim,\n}"),
+        app.contains("DocumentMapPane {\nsession, locale, draft, status,\nrequest: structure_request,\nvisible: *map_shown.read(),\nnarrow: *narrow.read(),\nstrip_take: *strip_take.read(),"),
+        "the map is always mounted and told whether to show (and whether it is a panel)"
+    );
+    assert!(
+        app.contains("on_toggle: move |()| run.call(Command::ToggleDocumentMap),\nfocus_claim: map_focus_claim,\n}"),
         "the map is always mounted and told whether to show"
     );
-    assert!(app.contains(r#"class: if *map_visible.read() { "body" } else { "body map-hidden" }"#));
+    // The body's classes are one function of the window (narrow or not), the panel and the saved choice (RFC-080 §15.1 item 3).
+    assert!(
+        app.contains("class: body_class(*narrow.read(), *map_panel.read(), *map_visible.read()),")
+    );
+    assert!(app.contains(r#"(false, _, true) => "body","#));
+    assert!(app.contains(r#"(false, _, false) => "body map-hidden","#));
     let dispatch = shell_code("dispatch.rs");
     assert!(dispatch.contains("Command::ToggleDocumentMap => toggle_document_map(ctx),"));
     let toggle = dispatch

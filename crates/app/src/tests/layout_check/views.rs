@@ -53,6 +53,9 @@ pub(super) enum Step {
     /// A change of the section on screen, so that the document has unsaved changes.
     Edit,
     Run(Command),
+    /// What a person in a narrow window does before the Map's rows are there: opens the panel. In a window that is not narrow the Map
+    /// is already open, and this does nothing (a toggle would hide it).
+    Panel,
     Dialog(Modal),
     /// A choice made in the Settings dialog (RFC-083 §15), as its button would.
     Settings(SettingsEvent),
@@ -85,6 +88,11 @@ pub(crate) fn use_steps(ctx: AppCtx) {
                 draft.set(changed);
             }
             Step::Run(command) => dispatch(command, ctx),
+            Step::Panel => {
+                if *ctx.narrow.peek() {
+                    dispatch(Command::ToggleDocumentMap, ctx);
+                }
+            }
             Step::Dialog(dialog) => {
                 let mut modal = ctx.modal;
                 modal.set(dialog);
@@ -119,6 +127,9 @@ pub(super) struct View {
     settings: Option<AppSettings>,
     /// Recent files that exist, with long names in a long folder: the list the Open recent dialog can show.
     recent_on_disk: bool,
+    /// The Document Map as a panel (RFC-080 §15.1 item 3), drawn as if the window were narrow in whatever window it is measured in, so
+    /// that the panel is always open in it. Any other view is narrow when the window is, by the one rule (`omriss_ui::is_narrow`).
+    panel: bool,
 }
 
 fn view(name: &'static str, marker: &'static str, file: File) -> View {
@@ -132,6 +143,7 @@ fn view(name: &'static str, marker: &'static str, file: File) -> View {
         notices_naming_files: false,
         settings: None,
         recent_on_disk: false,
+        panel: false,
     }
 }
 
@@ -170,6 +182,13 @@ fn all_open(settings: AppSettings) -> AppSettings {
         ],
         ..settings
     }
+}
+
+fn map_hidden() -> Option<AppSettings> {
+    Some(AppSettings {
+        document_map_visible: false,
+        ..AppSettings::default()
+    })
 }
 
 fn no_wrap() -> Option<AppSettings> {
@@ -235,25 +254,37 @@ pub(super) fn views() -> Vec<View> {
             Markdown,
             &[Command::Search, Command::QuickActions],
         ),
-        // The Document Map hidden: Keys here has no map to speak of, and a key that shows it.
-        steps_view(
-            "quick-actions-map-hidden",
-            "palette-list",
-            Markdown,
-            &[Command::ToggleDocumentMap, Command::QuickActions],
-        ),
+        // The Document Map hidden: Keys here has no map to speak of, and a key that shows it. Hidden by the saved choice, which is what
+        // a wide window shows hidden; a narrow window has it closed whatever was saved.
+        View {
+            settings: map_hidden(),
+            ..steps_view(
+                "quick-actions-map-hidden",
+                "palette-list",
+                Markdown,
+                &[Command::QuickActions],
+            )
+        },
         steps_view(
             "quick-actions-keys",
             "palette-list",
             Markdown,
             &[Command::KeyboardShortcuts],
         ),
-        run(
-            "map-hidden",
-            "map-strip",
-            Markdown,
-            Command::ToggleDocumentMap,
-        ),
+        View {
+            settings: map_hidden(),
+            ..view("map-hidden", "map-strip", Markdown)
+        },
+        // RFC-080 §15.1 item 3: the panel, open over the Writing Area, in a window that is narrow.
+        View {
+            panel: true,
+            ..run(
+                "map-panel",
+                "as-panel",
+                Markdown,
+                Command::ToggleDocumentMap,
+            )
+        },
         view("json-group", "structured-group-summary", Json),
         view("json-value", "structured-kind-label", JsonValue),
         view("unreadable-file-text", "raw-pre", BrokenJson),
@@ -265,6 +296,7 @@ pub(super) fn views() -> Vec<View> {
         ),
         View {
             menu: Menu::Row,
+            steps: vec![Step::Panel],
             ..view("row-menu", "row-menu-item", Markdown)
         },
         // The Settings dialog (RFC-083 §15): closed, with every disclosure open, with each question it
@@ -463,16 +495,21 @@ fn settle(dom: &mut VirtualDom) {
 
 /// The view's markup as the server-side renderer writes it.
 pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
-    render_at(view, locale, dir, None)
+    render_at(view, locale, dir, None, None)
 }
 
 /// The view as the application draws it with `size` in its settings: the toolbar's gate, `data-text-size`, is drawn by the toolbar
 /// from that size (RFC-080 §15.3), so the markup is the one the size makes, as the first render of a window that opens at it.
+///
+/// `window` is the window the page is to be measured in, as `(width in CSS pixels, text size in percent)`: the page is then narrow when
+/// `omriss_ui::is_narrow` says it is, which is what the page's own script says to the application (RFC-080 §15.1 item 3), and the
+/// panel's view is narrow in any. With `None` the window is not narrow.
 pub(super) fn render_at(
     view: &View,
     locale: Locale,
     dir: &Path,
     size: Option<omriss_ui::TextSize>,
+    window: Option<(u32, u16)>,
 ) -> String {
     let start = write(dir, view.file).map_or(StartupArg::None, StartupArg::Path);
     let notices = if view.notices_naming_files {
@@ -512,7 +549,12 @@ pub(super) fn render_at(
         });
     }
     let store = settings.map(SettingsStore::holding).unwrap_or_default();
+    let narrow = view.panel
+        || window.is_some_and(|(width, percent)| {
+            omriss_ui::is_narrow(f64::from(width), 16.0 * f64::from(percent) / 100.0)
+        });
     let mut dom = VirtualDom::new(App)
+        .with_root_context(omriss_components::NarrowAtStart(narrow))
         .with_root_context(start)
         .with_root_context(store)
         .with_root_context(locale)

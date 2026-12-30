@@ -14,7 +14,7 @@ use crate::shell::actions::{
     handle_confirm_delete, handle_ext_modified_choice, handle_load, handle_section_title_choice,
     handle_unsaved_choice,
 };
-use crate::shell::app_ctx::{AppCtx, Modal, dismiss_notice};
+use crate::shell::app_ctx::{AppCtx, MapPanel, Modal, dismiss_notice};
 use crate::shell::dispatch::{command_for_key, dispatch};
 use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::open_recent::{close_recent, handle_open_recent_event, recent_list};
@@ -70,6 +70,22 @@ pub fn App() -> Element {
     // RFC-087: whether the Document Map is shown, as it was left last time.
     let map_was_visible = initial_store.settings().document_map_visible;
     let map_visible = use_signal(move || map_was_visible);
+    // RFC-080 §15.1 item 3: narrower than 44.25 rem the Map is a panel, closed until asked for, and never remembered. The page says
+    // whether the window is narrow (until it does, it is not; the layout check, whose page runs no script, says it through
+    // `NarrowAtStart`).
+    let narrow_at_start =
+        try_use_context::<omriss_components::NarrowAtStart>().is_some_and(|start| start.0);
+    let narrow = use_signal(move || narrow_at_start);
+    let map_panel = use_signal(MapPanel::default);
+    let strip_take = use_signal(|| 0u32);
+    // What is on the screen, for the parts that only read it.
+    let map_shown = use_memo(move || {
+        if *narrow.read() {
+            map_panel.read().is_open()
+        } else {
+            *map_visible.read()
+        }
+    });
     // RFC-083 §15 item 2: read at start, and changed only by the dialog (like the map): a file read later
     // does not move the screen (§13.2).
     let wrap_at_start = initial_store.settings().line_wrap;
@@ -120,6 +136,9 @@ pub fn App() -> Element {
         locale,
         language_choice,
         map_visible,
+        narrow,
+        map_panel,
+        strip_take,
         search_open,
         search_epoch,
         palette_open,
@@ -137,6 +156,10 @@ pub fn App() -> Element {
         settings_undo: use_signal(|| None),
         saving: use_signal(Default::default),
     };
+
+    // A panel is for the window it was opened in: when the window becomes narrow or stops being so, the Map is where its state says (a
+    // narrow window starts with it closed, whatever was saved; a wide one shows the saved choice again).
+    use_panel_for_this_window(narrow, map_panel);
 
     // RFC-083 §15 item 7: the window's size and maximized state are kept, and held to the monitor.
     let (window_started, window_maximized) =
@@ -316,6 +339,7 @@ pub fn App() -> Element {
         DocumentTitle { session }
         DocumentLanguage { locale }
         omriss_components::DocumentTextSize { size: text_size }
+        omriss_components::DocumentNarrow { narrow }
         omriss_components::DocumentColors { colors, system: system_palette }
         omriss_components::DocumentWriting { font: writing_font, spacing: line_spacing }
         omriss_components::input_ledger::InputReportSink { draft, status }
@@ -371,13 +395,20 @@ pub fn App() -> Element {
                     // RFC-087: hidden, the map renders nothing and the Writing Area takes the
                     // width, up to a readable column (`.map-hidden` in the style sheet).
                     DocumentSurfaces {
-                        class: if *map_visible.read() { "body" } else { "body map-hidden" },
+                        class: body_class(*narrow.read(), *map_panel.read(), *map_visible.read()),
                         session, draft, status,
                         // RFC-049: Document Map is the single structure-organization surface.
                         DocumentMapPane {
                             session, locale, draft, status,
                             request: structure_request,
-                            visible: *map_visible.read(),
+                            visible: *map_shown.read(),
+                            narrow: *narrow.read(),
+                            strip_take: *strip_take.read(),
+                            on_open_from_strip: move |()| {
+                                let mut panel = map_panel;
+                                panel.set(MapPanel::OpenFromStrip);
+                            },
+                            on_close_panel: move |why| crate::shell::dispatch::close_map_panel(ctx, why),
                             on_toggle: move |()| run.call(Command::ToggleDocumentMap),
                             focus_claim: map_focus_claim,
                         }
@@ -387,7 +418,7 @@ pub fn App() -> Element {
                                 locale,
                                 draft,
                                 status,
-                                map_visible,
+                                map_visible: map_shown,
                             }
                         } else if unreadable {
                             // A file whose structure cannot be shown has no card and no view
@@ -432,7 +463,7 @@ pub fn App() -> Element {
                         // A new start is a new list: opened at the keys, closed, and opened at the actions.
                         key: "{*palette_start.read():?}",
                         locale,
-                        map_visible: *map_visible.read(),
+                        map_visible: *map_shown.read(),
                         situation: Situation::of(
                             &session.read(),
                             draft_sync::is_pending(&session, &draft),
@@ -514,6 +545,30 @@ fn provide_sandbox_context(no_network: bool) {
     }
 }
 
+/// A panel is for the window it was opened in: when the window becomes narrow or stops being so, an open panel is closed. (The effect runs
+/// once at the start too, when there is nothing to close.)
+fn use_panel_for_this_window(narrow: Signal<bool>, map_panel: Signal<MapPanel>) {
+    use_effect(move || {
+        let _ = *narrow.read();
+        let mut panel = map_panel;
+        if panel.peek().is_open() {
+            panel.set(MapPanel::Closed);
+        }
+    });
+}
+
+/// The body's classes. In a narrow window the strip is where the Map was, whether the panel is open or not, so the Writing Area has the
+/// same place and the same column either way (a panel never squeezes it, §15.1 item 3): `map-hidden` and `narrow` stay, and `map-panel`
+/// says that the panel is over it.
+fn body_class(narrow: bool, panel: MapPanel, visible: bool) -> &'static str {
+    match (narrow, panel.is_open(), visible) {
+        (true, false, _) => "body map-hidden narrow",
+        (true, true, _) => "body map-hidden narrow map-panel",
+        (false, _, true) => "body",
+        (false, _, false) => "body map-hidden",
+    }
+}
+
 #[cfg(test)]
 mod sandbox_context_tests {
     use super::provide_sandbox_context;
@@ -549,3 +604,5 @@ mod sandbox_context_tests {
 
 #[cfg(test)]
 mod language_tests;
+#[cfg(test)]
+mod map_panel_tests;

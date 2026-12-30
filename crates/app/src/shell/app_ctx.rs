@@ -69,8 +69,16 @@ pub(crate) struct AppCtx {
     /// What this window's user chose for the language: a language, or "the same as my computer". It is the
     /// choice the dialog shows and Reset lists (RFC-083 §16 item 2); the file may hold another window's.
     pub language_choice: Signal<omriss_components::LanguageChoice>,
-    /// Whether the Document Map is shown (RFC-087).
+    /// Whether the Document Map is shown **in a window that is not narrow** (RFC-087): the choice, which is saved. In a narrow
+    /// window the choice is not what is shown (`map_shown`).
     pub map_visible: Signal<bool>,
+    /// Whether the window is narrower than 44.25 rem (RFC-080 §15.1 item 3), as the page says it.
+    pub narrow: Signal<bool>,
+    /// The Map as a panel over the Writing Area, in a narrow window: closed, or open and from where (so that closing gives
+    /// the focus back to where it was). **Never written to the settings.**
+    pub map_panel: Signal<MapPanel>,
+    /// Counts the times the strip is to take the keyboard back (a panel opened from it was closed by its Close, F9 or Esc).
+    pub strip_take: Signal<u32>,
     /// Whether the search panel is open: it closes when the document is replaced.
     pub search_open: Signal<bool>,
     /// Counts the times Search was asked for while the panel was open: the panel is keyed by it, so it
@@ -106,7 +114,18 @@ pub(crate) struct AppCtx {
     pub saving: Signal<crate::shell::save_flow::Saving>,
 }
 
+pub(crate) use omriss_components::MapPanel;
+
 impl AppCtx {
+    /// Whether the Document Map is on the screen: the saved choice in a window that is wide, the panel in one that is narrow.
+    pub(crate) fn map_shown(&self) -> bool {
+        if *self.narrow.read() {
+            self.map_panel.read().is_open()
+        } else {
+            *self.map_visible.read()
+        }
+    }
+
     /// The dialog words that are not format names, in the current language: text
     /// enters the file layer, a locale does not (RFC-073 §4.4b).
     pub(crate) fn dialog_labels(&self) -> DialogLabels {
