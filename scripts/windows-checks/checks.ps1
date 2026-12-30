@@ -36,6 +36,9 @@
 #             the answer must come in under 250 ms. (The window's own message pump and UI Automation are logged too: on
 #             Windows they answered in 32 ms through a save that held the application, so they cannot gate.) Then a close
 #             during a save: the process ends after the save, the file is whole, and no temporary file is left beside it.
+#   widepage  RFC-080 section 15.5 (PR 1e): a measurement, recorded and never judged. Is the page of the real application wider than its window,
+#             or scrolled sideways, at 100, 125 and 150 % in both languages, Wrap long lines on and off, a long line typed, in the window it opens
+#             in and made 864, 720 and 540 wide? NOT in the default items: run it with -Items widepage.
 #   mapdrop   RFC-092 section 8: a section is moved by dragging its row in the Document Map, with real mouse events
 #             (SendInput: the button goes down on a row, the pointer moves over the rows, the button goes up). The file
 #             saved afterwards is the truth; a drop on a section's own child is refused, with the reason in the status
@@ -2631,6 +2634,61 @@ function Run-Toolbar {
     catch { Add-Result 'toolbar: focus' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message); try { Stop-Omriss } catch { } }
 }
 
+# RFC-080 section 15.5 (PR 1e): does the page of the real application slide sideways, or is it wider than its window, at a text size that is
+# offered, with Wrap long lines on and off and a long line typed? Recorded, never judged: a measurement. NOT in the default items.
+# The window is the one it opens in, then made 864, 720 and 540 wide (the default window at an operating system factor of 1.25 and 1.5, and
+# the smallest window of the layout check). Each reading is page_scroll.js: where the page is scrolled to, how wide it is, the toolbar's
+# box, the field's own scroll, and what has the focus. The page is NOT scrolled to its start first: the point is where it is.
+function Run-WidePage {
+    $dir = Join-Path $work 'widepage'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'wide.md'
+    $words = 'lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore. '
+    Write-Bytes $file ("# Wide`n`n" + ($words * 60) + "`n")
+    $readJs = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\src\tests\layout_check\page_scroll.js'))
+    $sizes = @(@(0, 0), @(864, 576), @(720, 480), @(540, 360))
+    foreach ($tag in 'en', 'ja') {
+        $field = $Section
+        if ($tag -eq 'ja') { $field = (-join ([char[]](0x30BB, 0x30AF, 0x30B7, 0x30E7, 0x30F3, 0x30C6, 0x30AD, 0x30B9, 0x30C8, 0x3092, 0x7DE8, 0x96C6))) }
+        foreach ($percent in 100, 125, 150) {
+            foreach ($wrap in $true, $false) {
+                $label = ('widepage: ' + $tag + ' at ' + $percent + ' %, Wrap long lines ' + $(if ($wrap) { 'on' } else { 'off' }))
+                try {
+                    $settings = "language = `"$tag`"`ntext_size = $percent`nline_wrap = " + $(if ($wrap) { 'true' } else { 'false' }) + "`n"
+                    Start-Omriss $Exe $file $Out -SettingsBytes ($script:Utf8.GetBytes($settings))
+                    if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+                    Focus-Field $field 90
+                    # The long line: the caret goes to the end of the text (on the line after it), up, and to the end of the long line; letters are typed there.
+                    Send-Chord @('Ctrl', 'End')
+                    Send-Chord @('Up')
+                    Send-Chord @('End')
+                    Send-Text 'xxxxxxxxxxxxxxxxxxxx' 20
+                    Start-Sleep -Milliseconds 800
+                    foreach ($size in $sizes) {
+                        if ($size[0] -gt 0) {
+                            $r = New-Object Win+RECT
+                            [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+                            [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, $size[0], $size[1], $true)
+                            Start-Sleep -Milliseconds 1000
+                        }
+                        $page = (([string](Invoke-Cdp ('JSON.stringify(' + $readJs + ')'))) | ConvertFrom-Json)
+                        $found = (([string](Invoke-Cdp $Measure)) | ConvertFrom-Json)
+                        $name = ('widepage-' + $tag + '-' + $percent + $(if ($wrap) { '-wrap' } else { '-nowrap' }) + '-' + $page.vw)
+                        Save-Shot $Out $name
+                        $sideways = ([double]$page.htmlScrollW -gt ([double]$page.vw + 1)) -or ([double]$page.scrollX -ne 0)
+                        $field_ = 'no field'
+                        if ($page.field) { $field_ = ('field scrollLeft ' + $page.field.scrollLeft + ' of ' + $page.field.scrollWidth + ' (box ' + $page.field.clientWidth + ')') }
+                        $detail = ('window ' + $page.vw + 'x' + $page.vh + '; sideways ' + $(if ($sideways) { 'YES' } else { 'no' }) + '; scrollX ' + $page.scrollX + '; page ' + $page.htmlScrollW + ' (html client ' + $page.htmlClientW + ', body ' + $page.bodyScrollW + ', #main ' + $page.mainScrollW + '); overflow-x ' + ($page.overflowX -join '/') + '; body holds ' + (@($page.bodyHolds) -join ', ') + '; toolbar ' + ($page.bar -join '..') + '; Quick Actions ' + ($page.quick -join '..') + '; ' + $field_ + '; focus ' + $page.active + '; past the window: ' + (@($page.past) -join ', ') + '; findings: ' + @($found.findings).Count + ' ' + ((@($found.findings) | Select-Object -First 3) -join ' | '))
+                        Add-Result ($label + ', window ' + $page.vw) 'record' $detail
+                    }
+                }
+                catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+                finally { try { Stop-Omriss } catch { } }
+            }
+        }
+    }
+}
+
 function Run-SaveGap {
     $dir = Join-Path $work 'savegap'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -2779,6 +2837,7 @@ try {
             'mapdrop' { Run-MapDrop }
             'toolbar' { Run-Toolbar }
             'savegap' { Run-SaveGap }
+            'widepage' { Run-WidePage }
             default { throw ('unknown item: ' + $item) }
         }
     }

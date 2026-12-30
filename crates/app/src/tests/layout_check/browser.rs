@@ -15,6 +15,7 @@ const MEASURE: &str = include_str!("measure.js");
 const MATRIX: &str = include_str!("matrix.js");
 pub(super) const TOOLBAR_WIDTHS: &str = include_str!("toolbar_widths.js");
 pub(super) const TOOLBAR_ROWS: &str = include_str!("toolbar_rows.js");
+pub(super) const PAGE_SCROLL: &str = include_str!("page_scroll.js");
 const RESULT: &str = "<pre id=\"omriss-layout\">";
 
 /// What `measure.js` found.

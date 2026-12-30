@@ -18,8 +18,9 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure, measure_matrix,
-    measure_reading, measure_reading_after, page, page_with, run_script, screenshot, swatch_colors,
+    Os, PAGE_SCROLL, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure,
+    measure_matrix, measure_reading, measure_reading_after, page, page_with, run_script,
+    screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, render, render_at, views};
@@ -1586,4 +1587,270 @@ fn assert_a_return_to_a_button_that_has_left_goes_to_quick_actions() {
         ("toolbar-quick-actions-btn", "toolbar-open-recent-btn"),
         "after the dialog closed: (the button had left, the button was still there)"
     );
+}
+
+// ── RFC-080 §15.5 (PR 1e): the width of the page ───────────────────────────────────────────────────────────────────
+
+/// The layout check puts its own result in the page it measured: `pre#omriss-layout`, one line of JSON, and with `white-space: pre` as wide as
+/// the line is long (80,540 px at 200 % in English, 66,710 in Japanese). It is the check's and not the page's, and it is outside `#main`:
+/// `matrix.js` takes it out of the page before it reads, and so does `page_scroll.js`. Any reading of the page's width that does not is a
+/// reading of that line.
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand"]
+fn report_the_width_of_the_page_in_every_view() {
+    let work = Work::new();
+    let windows = [(1080u32, 720u32), (864, 576), (720, 480), (540, 360)];
+    let (mut cells, mut wide, mut with_findings) = (0, 0, 0);
+    for view in views() {
+        for locale in Locale::ALL {
+            for percent in [100u16, 125, 150, 175, 200] {
+                let markup = markup_at(&view, *locale, work.path(), percent);
+                let css = at_text_size(percent);
+                for size in windows {
+                    let (report, page) =
+                        measure_reading(work.path(), &markup, *locale, &css, size, PAGE_SCROLL);
+                    let over = page["htmlScrollW"].as_i64().expect("a width") - i64::from(size.0);
+                    cells += 1;
+                    wide += usize::from(over > 0);
+                    with_findings += usize::from(!report.findings.is_empty());
+                    if over > 0 {
+                        println!(
+                            "WIDEPAGE {} {} {percent} {}x{} over={over} body={} past={} findings={} first={:?}",
+                            view.name,
+                            locale.tag(),
+                            size.0,
+                            size.1,
+                            page["bodyScrollW"],
+                            page["past"],
+                            report.findings.len(),
+                            report.findings.first()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    println!("WIDEPAGE cells={cells} wider_than_the_window={wide} with_findings={with_findings}");
+}
+
+/// Does the page scroll itself sideways while it loads, and by how much? The reading of `scrollX` is the first thing that runs after the
+/// measuring (`before`), so it is what the page had done by then. Run it with every core busy (`OMRISS_PROBE_RUNS=20`): the page scrolls itself
+/// only now and then, and under load. `OMRISS_PROBE_HIDE_RESULT=1` takes the layout check's own result out of the layout (`display: none`),
+/// to see what the page does without it (RFC-080 §15.5 point 4: 319 px with it, 68 px, the whole of what the page can scroll, without it).
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand, best under load"]
+fn report_whether_the_page_scrolls_itself() {
+    let work = Work::new();
+    let runs: usize = std::env::var("OMRISS_PROBE_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(10);
+    let hide = std::env::var("OMRISS_PROBE_HIDE_RESULT").is_ok();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let before = "window.__sx = window.scrollX;";
+    let read = "({ sx: window.__sx, html: document.documentElement.scrollWidth })";
+    let mut moved = std::collections::BTreeMap::<String, usize>::new();
+    let mut total = 0;
+    for _ in 0..runs {
+        for (locale, percent) in [(Locale::En, 200u16), (Locale::Ja, 200), (Locale::En, 175)] {
+            let markup = markup_at(&view, locale, work.path(), percent);
+            let mut css = at_text_size(percent);
+            if hide {
+                css.push_str("#omriss-layout,#omriss-matrix{display:none}");
+            }
+            let read =
+                measure_reading_after(work.path(), &markup, locale, &css, (540, 360), before, read)
+                    .1;
+            total += 1;
+            if read["sx"].as_f64().expect("a scroll") != 0.0 {
+                *moved
+                    .entry(format!(
+                        "{} {percent} % scrolled by {} in a page {} wide",
+                        locale.tag(),
+                        read["sx"],
+                        read["html"]
+                    ))
+                    .or_default() += 1;
+            }
+        }
+    }
+    println!(
+        "SELFSCROLL result {}: {} of {total} readings had scrolled: {moved:?}",
+        if hide { "hidden" } else { "in the page" },
+        moved.values().sum::<usize>()
+    );
+}
+
+/// A long line typed in the Writing Area, Wrap long lines on and off, in the window the layout check offers: is the page wider than the
+/// window, or scrolled, afterwards? The text is set, the caret put at its end, the field scrolled to its end, and the page read where it is
+/// (the reading is `page_scroll.js`, run right there: it is not moved to the page's start first).
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand"]
+fn report_a_long_line_in_the_writing_area() {
+    let work = Work::new();
+    let typed = "const t = document.querySelector('textarea.body-editor'); \
+        t.value = ('lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. '.repeat(60)); \
+        t.focus(); t.setSelectionRange(t.value.length, t.value.length); t.scrollLeft = 1e7; \
+        window.__page = ";
+    let before = format!("{typed}{PAGE_SCROLL};");
+    let (mut cells, mut sideways) = (0, 0);
+    for name in ["writing", "writing-no-wrap"] {
+        let view = views()
+            .into_iter()
+            .find(|v| v.name == name)
+            .expect("a view");
+        for locale in Locale::ALL {
+            for percent in [100u16, 125, 150] {
+                let markup = markup_at(&view, *locale, work.path(), percent);
+                let css = at_text_size(percent);
+                for size in [(1080u32, 720u32), (864, 576), (720, 480), (540, 360)] {
+                    let page = measure_reading_after(
+                        work.path(),
+                        &markup,
+                        *locale,
+                        &css,
+                        size,
+                        &before,
+                        "window.__page",
+                    )
+                    .1;
+                    let moves = page["htmlScrollW"].as_i64().expect("a width") > i64::from(size.0)
+                        || page["scrollX"].as_f64().expect("a scroll") != 0.0;
+                    cells += 1;
+                    sideways += usize::from(moves);
+                    println!(
+                        "LONGLINE {name} {} {percent} {}x{} sideways={moves} page={} scrollX={} field={}",
+                        locale.tag(),
+                        size.0,
+                        size.1,
+                        page["htmlScrollW"],
+                        page["scrollX"],
+                        page["field"]
+                    );
+                }
+            }
+        }
+    }
+    println!("LONGLINE cells={cells} sideways={sideways}");
+}
+
+/// RFC-080 §15.5 point 1: **the page's width is read without the layout check's own result.** `pre#omriss-layout` is in the page as one line
+/// of JSON tens of thousands of px wide, and a reading of `html`'s width that counts it is a reading of that line (80,540 px in English at
+/// 200 %, which PR 1d took for the page). `page_scroll.js` reads the page with it out, and puts it back (the dump needs it): the page of the
+/// `writing` view at 150 % is as wide as its window, and holds only `#main`.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_the_page_is_read_without_the_layout_checks_own_result() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 150);
+    let (_, page) = measure_reading(
+        work.path(),
+        &markup,
+        Locale::En,
+        &at_text_size(150),
+        (864, 576),
+        PAGE_SCROLL,
+    );
+    assert_eq!(page["htmlScrollW"], 864, "the page's width: {page}");
+    assert_eq!(page["bodyScrollW"], 864, "the body's width: {page}");
+    assert_eq!(page["bodyHolds"], serde_json::json!(["div"]), "{page}");
+}
+
+/// RFC-080 §15.5 point 5: **a page made wider than the window by a box in `#main` is a finding**, read from the page's start. The page is made
+/// 3000 px wide by a box in `#main` and scrolled to 1500 px before it is measured, as a page that scrolled itself is (§15.4): the box is
+/// `beyond`, at 0..3000, as it is in a page that was not scrolled. (`measure.js` looks at what is inside `#main`: a page made wide by
+/// something outside it is not seen; the application's page has nothing outside it, and `report_what_the_layout_check_does_not_see` says so.)
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_page_made_wide_by_a_box_is_a_finding_whether_or_not_it_was_scrolled() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let plain = page(&markup, Locale::En, &at_text_size(100));
+    let measuring = "</div><script>";
+    assert_eq!(plain.matches(measuring).count(), 1, "the measuring script");
+    let wide = "const box = document.createElement('div'); box.style.cssText = 'width:3000px;height:1px'; \
+                document.getElementById('main').appendChild(box);";
+    let made_wide = plain.replacen(
+        measuring,
+        &format!("</div><script>{wide}</script><script>"),
+        1,
+    );
+    let scrolled = plain.replacen(
+        measuring,
+        &format!("</div><script>{wide} window.scrollTo(1500, 0);</script><script>"),
+        1,
+    );
+    for (what, html) in [("not scrolled", made_wide), ("scrolled", scrolled)] {
+        let found = measure(work.path(), &html, (864, 576)).findings;
+        assert!(
+            found.iter().any(|f| f.starts_with("beyond div 0..3000")),
+            "{what}: the box 3000 px wide is not a finding: {found:?}"
+        );
+    }
+    assert!(
+        !measure(work.path(), &plain, (864, 576))
+            .findings
+            .iter()
+            .any(|f| f.contains("0..3000")),
+        "the page without the box has a finding of that kind"
+    );
+}
+
+/// RFC-080 §15.5 point 5, the other side: what `measure.js` does not look at. A box 3000 px wide in `body` and outside `#main`, or the page's own
+/// `html` and `body` (it reads `#main *`), is not a finding. Recorded, and not asserted: it is how the check is, and whether it should change
+/// is the architect's.
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand"]
+fn report_what_the_layout_check_does_not_see() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let plain = page(&markup, Locale::En, &at_text_size(100));
+    let measuring = "</div><script>";
+    for (what, script) in [
+        (
+            "a box 3000 px wide in #main",
+            "const box = document.createElement('div'); box.style.cssText = 'width:3000px;height:1px'; document.getElementById('main').appendChild(box);",
+        ),
+        (
+            "a box 3000 px wide in body, outside #main",
+            "const box = document.createElement('div'); box.style.cssText = 'width:3000px;height:1px'; document.body.appendChild(box);",
+        ),
+    ] {
+        let html = plain.replacen(
+            measuring,
+            &format!("</div><script>{script}</script><script>"),
+            1,
+        );
+        let report = measure(work.path(), &html, (864, 576));
+        // The same box, put in the page after the measuring: what the page's width is with it.
+        let page = measure_reading_after(
+            work.path(),
+            &markup,
+            Locale::En,
+            &at_text_size(100),
+            (864, 576),
+            script,
+            PAGE_SCROLL,
+        )
+        .1;
+        println!(
+            "NOTSEEN {what}: page {} wide in a window of 864; findings {:?}; body holds {}",
+            page["htmlScrollW"], report.findings, page["bodyHolds"]
+        );
+    }
 }
