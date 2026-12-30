@@ -75,6 +75,12 @@
     }
   }
 
+  // The page itself (RFC-080 section 15.6): wider than its window is a finding whatever makes it so, inside #main or outside it. The
+  // loop above looks at what is inside #main; the root's own scrollable overflow holds everything the page has.
+  const root = document.documentElement;
+  const wider = root.scrollWidth - root.clientWidth;
+  if (wider > 1) out.findings.push('wider html +' + wider);
+
   // Targets (RFC-080 section 5.4.7, ruled in 11.1.8): 32 px at 100 %, growing with the text size, and 44 px from
   // about 137 % (WCAG 2.5.5). What is pressed is a control, or the label that holds it (a radio button's circle is
   // 13 px; the label around it is what a finger meets).

@@ -2,9 +2,6 @@
 // which gives a value that is JSON-stringified by the caller. Keep it ASCII. A measurement, not a rule: nothing here fails.
 (() => {
   const q = (s) => document.querySelector(s);
-  // The measuring script's own result sits at the end of the body, one very long line: it is not the page.
-  const pres = [...document.querySelectorAll('pre#omriss-layout')];
-  for (const pre of pres) pre.remove();
   const box = (e) => {
     if (!e) return null;
     const b = e.getBoundingClientRect();

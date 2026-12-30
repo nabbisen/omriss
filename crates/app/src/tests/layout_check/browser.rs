@@ -16,7 +16,26 @@ const MATRIX: &str = include_str!("matrix.js");
 pub(super) const TOOLBAR_WIDTHS: &str = include_str!("toolbar_widths.js");
 pub(super) const TOOLBAR_ROWS: &str = include_str!("toolbar_rows.js");
 pub(super) const PAGE_SCROLL: &str = include_str!("page_scroll.js");
-const RESULT: &str = "<pre id=\"omriss-layout\">";
+/// Where the layout check leaves what it read, and how it ends. The result is a `<script type="application/json">`, never an element
+/// with a box: the page it measured is then exactly the page (RFC-080 section 15.6, PR 1f). The dump keeps a script's text as it is.
+const RESULT: &str = "<script type=\"application/json\" id=\"omriss-layout\">";
+const MATRIX_RESULT: &str = "<script type=\"application/json\" id=\"omriss-matrix\">";
+const RESULT_END: &str = "</script>";
+
+/// The JS that leaves `expression` (a string) in the page under `id`, as a script that holds data. A `<` becomes `\u003c`, which JSON
+/// reads as it was and which cannot end the script.
+fn leave(id: &str, expression: &str) -> String {
+    format!(
+        "{{ const r = document.createElement('script'); r.type = 'application/json'; r.id = '{id}'; \
+         r.textContent = ({expression}).replace(/</g, '\\\\u003c'); document.body.appendChild(r); }}"
+    )
+}
+
+/// What lies between `open` and the end of the script in `dom`.
+fn left<'a>(dom: &'a str, open: &str, what: &str) -> &'a str {
+    let at = dom.find(open).unwrap_or_else(|| panic!("{what}")) + open.len();
+    &dom[at..at + dom[at..].find(RESULT_END).expect("their end")]
+}
 
 /// What `measure.js` found.
 pub(super) struct Report {
@@ -52,15 +71,14 @@ pub(super) fn page_with(
         "<!DOCTYPE html><html lang=\"{}\" dir=\"{}\"{}><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\
          <style>{css}</style></head><body><div id=\"main\">{body}</div><script>\
-         window.scrollTo(0, 0); const found = {MEASURE};\
-         const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
-         pre.textContent = found; document.body.appendChild(pre);</script></body></html>",
+         window.scrollTo(0, 0); const found = {MEASURE}; {leave}</script></body></html>",
         locale.tag(),
         locale.direction(),
         attributes
             .iter()
             .map(|(name, value)| format!(" {name}=\"{value}\""))
             .collect::<String>(),
+        leave = leave("omriss-layout", "found"),
     )
 }
 
@@ -225,12 +243,8 @@ fn last_words(said: &Path) -> String {
 }
 
 fn report(dom: &str) -> Report {
-    let at = dom.find(RESULT).expect("the page's measurements") + RESULT.len();
-    let json = dom[at..at + dom[at..].find("</pre>").expect("their end")]
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
-    let value: Value = serde_json::from_str(&json).expect("JSON");
+    let json = left(dom, RESULT, "the page's measurements");
+    let value: Value = serde_json::from_str(json).expect("JSON");
     let list = |key: &str| {
         value[key]
             .as_array()
@@ -310,8 +324,8 @@ pub(super) fn measure_reading_after(
     let html = page(markup, locale, css).replace(
         "</body>",
         &format!(
-            "<script>{before}</script><script>window.scrollTo(0, 0); const matrix = {script}; const m = document.createElement('pre'); m.id = 'omriss-matrix'; \
-             m.textContent = JSON.stringify(matrix); document.body.appendChild(m);</script></body>"
+            "<script>{before}</script><script>window.scrollTo(0, 0); const matrix = {script}; {leave}</script></body>",
+            leave = leave("omriss-matrix", "JSON.stringify(matrix)"),
         ),
     );
     let asked = (size.0, size.1 + height_lost(work));
@@ -322,13 +336,8 @@ pub(super) fn measure_reading_after(
         (u64::from(size.0), u64::from(size.1)),
         "the viewport asked for"
     );
-    let open = "<pre id=\"omriss-matrix\">";
-    let at = dom.find(open).expect("the matrix's measurements") + open.len();
-    let json = dom[at..at + dom[at..].find("</pre>").expect("their end")]
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&");
-    (found, serde_json::from_str(&json).expect("JSON"))
+    let json = left(&dom, MATRIX_RESULT, "the matrix's measurements");
+    (found, serde_json::from_str(json).expect("JSON"))
 }
 
 /// A picture of the page in a viewport of `size`, written to `to` (the measuring script is left out, so that its result is not
@@ -399,13 +408,12 @@ pub(super) fn swatch_colors(
          <body><div id=\"main\">{spans}</div><script>\
          const found = Array.from(document.querySelectorAll('.settings-swatch')).map(function (e) {{\
            const s = getComputedStyle(e); return [s.backgroundColor, s.color]; }});\
-         const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
-         pre.textContent = JSON.stringify(found); document.body.appendChild(pre);</script></body></html>"
+         {leave}</script></body></html>",
+        leave = leave("omriss-layout", "JSON.stringify(found)"),
     );
     let dom = dump_as(work, &html, (800, 600), Some(os), false);
-    let at = dom.find(RESULT).expect("the swatches' colors") + RESULT.len();
-    let json = dom[at..at + dom[at..].find("</pre>").expect("their end")].replace("&quot;", "\"");
-    let value: Vec<[String; 2]> = serde_json::from_str(&json).expect("JSON");
+    let json = left(&dom, RESULT, "the swatches' colors");
+    let value: Vec<[String; 2]> = serde_json::from_str(json).expect("JSON");
     value.into_iter().map(|[a, b]| (a, b)).collect()
 }
 
@@ -415,13 +423,14 @@ pub(super) fn first_paint_root_size(work: &Path, head: &str, css: &str) -> f64 {
     let html = format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">{head}<style>{css}</style></head>\
          <body><div id=\"main\"></div><script>\
-         const pre = document.createElement('pre'); pre.id = 'omriss-layout';\
-         pre.textContent = getComputedStyle(document.documentElement).fontSize; \
-         document.body.appendChild(pre);</script></body></html>"
+         {leave}</script></body></html>",
+        leave = leave(
+            "omriss-layout",
+            "getComputedStyle(document.documentElement).fontSize"
+        ),
     );
     let dom = dump(work, &html, (800, 600));
-    let at = dom.find(RESULT).expect("the root's size") + RESULT.len();
-    dom[at..at + dom[at..].find("</pre>").expect("its end")]
+    left(&dom, RESULT, "the root's size")
         .trim_end_matches("px")
         .parse()
         .expect("a size in px")
@@ -452,13 +461,12 @@ pub(super) fn run_script(work: &Path, css: &str, root: &str, body: &str, run: &R
          (async () => {{ {before}; \
            const dioxus = {{ recv: async () => {message} }}; \
            {script}; \
-           const pre = document.createElement('pre'); pre.id = 'omriss-layout'; \
-           pre.textContent = JSON.stringify({read}); document.body.appendChild(pre); }})();\
-         </script></body></html>"
+           {leave} }})();\
+         </script></body></html>",
+        leave = leave("omriss-layout", &format!("JSON.stringify({read})")),
     );
     let dom = dump_as(work, &html, (900, 700), None, true);
-    let at = dom.find(RESULT).expect("what the script left") + RESULT.len();
-    dom[at..at + dom[at..].find("</pre>").expect("its end")].to_string()
+    left(&dom, RESULT, "what the script left").to_string()
 }
 
 /// Without Chromium: a field measured empty would let its text overflow unseen.

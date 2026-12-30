@@ -1296,7 +1296,9 @@ fn assert_a_page_that_scrolled_itself_is_read_from_its_start() {
     );
 }
 
-/// The same for the measuring of every view: a page that scrolled itself before it is measured has the boxes of one that did not.
+/// The same for the measuring of every view: a page that scrolled itself before it is measured has the boxes, and the findings, of the same
+/// page that did not. (`SCROLLED_PAGE` makes the page 3000 px wide with a box in `body`: since PR 1f that is a finding, `wider html`, and it is
+/// the same finding with the scroll and without.)
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
 fn assert_a_page_that_scrolled_itself_has_the_boxes_of_one_that_did_not() {
@@ -1314,10 +1316,24 @@ fn assert_a_page_that_scrolled_itself_has_the_boxes_of_one_that_did_not() {
         &format!("</div><script>{SCROLLED_PAGE}</script><script>"),
         1,
     );
-    let a = measure(work.path(), &plain, (864, 576));
+    let not_scrolled = plain.replacen(
+        measuring,
+        &format!(
+            "</div><script>{}</script><script>",
+            SCROLLED_PAGE.replace(" window.scrollTo(1500, 0);", "")
+        ),
+        1,
+    );
+    assert_ne!(not_scrolled, scrolled, "the one without the scroll");
+    let a = measure(work.path(), &not_scrolled, (864, 576));
     let b = measure(work.path(), &scrolled, (864, 576));
     assert_eq!(a.boxes, b.boxes);
     assert_eq!(a.findings, b.findings);
+    assert!(
+        b.findings.iter().any(|f| f.starts_with("wider html +")),
+        "the page 3000 px wide is a finding: {:?}",
+        b.findings
+    );
 }
 
 /// RFC-080 §15.4: **the toolbar is judged in its own terms.** Where the page is scrolled to when it is read, Quick Actions' button is inside
@@ -1591,10 +1607,9 @@ fn assert_a_return_to_a_button_that_has_left_goes_to_quick_actions() {
 
 // ── RFC-080 §15.5 (PR 1e): the width of the page ───────────────────────────────────────────────────────────────────
 
-/// The layout check puts its own result in the page it measured: `pre#omriss-layout`, one line of JSON, and with `white-space: pre` as wide as
-/// the line is long (80,540 px at 200 % in English, 66,710 in Japanese). It is the check's and not the page's, and it is outside `#main`:
-/// `matrix.js` takes it out of the page before it reads, and so does `page_scroll.js`. Any reading of the page's width that does not is a
-/// reading of that line.
+/// The layout check used to put its own result in the page it measured as `pre#omriss-layout`, one line of JSON as wide as the line was long
+/// (80,540 px at 200 % in English, 66,710 in Japanese), and a reading of the page's width that did not take it out read that line (PR 1e).
+/// Since PR 1f the result is a `<script type="application/json">`, which has no box, and no reading takes anything out.
 #[test]
 #[ignore = "needs Chromium: a measurement, run by hand"]
 fn report_the_width_of_the_page_in_every_view() {
@@ -1635,8 +1650,8 @@ fn report_the_width_of_the_page_in_every_view() {
 
 /// Does the page scroll itself sideways while it loads, and by how much? The reading of `scrollX` is the first thing that runs after the
 /// measuring (`before`), so it is what the page had done by then. Run it with every core busy (`OMRISS_PROBE_RUNS=20`): the page scrolls itself
-/// only now and then, and under load. `OMRISS_PROBE_HIDE_RESULT=1` takes the layout check's own result out of the layout (`display: none`),
-/// to see what the page does without it (RFC-080 §15.5 point 4: 319 px with it, 68 px, the whole of what the page can scroll, without it).
+/// only now and then, and under load (RFC-080 §15.5 point 4: 319 px while the result was a box in the page, 68 px, the whole of what the page
+/// can scroll, without it; since PR 1f the result has no box).
 #[test]
 #[ignore = "needs Chromium: a measurement, run by hand, best under load"]
 fn report_whether_the_page_scrolls_itself() {
@@ -1645,7 +1660,6 @@ fn report_whether_the_page_scrolls_itself() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(10);
-    let hide = std::env::var("OMRISS_PROBE_HIDE_RESULT").is_ok();
     let view = views()
         .into_iter()
         .find(|v| v.name == "writing")
@@ -1657,10 +1671,7 @@ fn report_whether_the_page_scrolls_itself() {
     for _ in 0..runs {
         for (locale, percent) in [(Locale::En, 200u16), (Locale::Ja, 200), (Locale::En, 175)] {
             let markup = markup_at(&view, locale, work.path(), percent);
-            let mut css = at_text_size(percent);
-            if hide {
-                css.push_str("#omriss-layout,#omriss-matrix{display:none}");
-            }
+            let css = at_text_size(percent);
             let read =
                 measure_reading_after(work.path(), &markup, locale, &css, (540, 360), before, read)
                     .1;
@@ -1678,8 +1689,7 @@ fn report_whether_the_page_scrolls_itself() {
         }
     }
     println!(
-        "SELFSCROLL result {}: {} of {total} readings had scrolled: {moved:?}",
-        if hide { "hidden" } else { "in the page" },
+        "SELFSCROLL: {} of {total} readings had scrolled: {moved:?}",
         moved.values().sum::<usize>()
     );
 }
@@ -1737,30 +1747,139 @@ fn report_a_long_line_in_the_writing_area() {
     println!("LONGLINE cells={cells} sideways={sideways}");
 }
 
-/// RFC-080 §15.5 point 1: **the page's width is read without the layout check's own result.** `pre#omriss-layout` is in the page as one line
-/// of JSON tens of thousands of px wide, and a reading of `html`'s width that counts it is a reading of that line (80,540 px in English at
-/// 200 %, which PR 1d took for the page). `page_scroll.js` reads the page with it out, and puts it back (the dump needs it): the page of the
-/// `writing` view at 150 % is as wide as its window, and holds only `#main`.
+/// RFC-080 §15.6 point 1: **the layout check's own result is never part of the page.** It is a `<script type="application/json">`: an element
+/// with no box (`display: none` by the engine's own rule, no client rects), so that `html` is as wide as the page's own content and the
+/// body holds only `#main` (and the scripts). Read where it is, in the page the check measured, with nothing taken out: the `writing` view at
+/// 150 % in a window of 864 px, in both languages (the English line was 80,540 px wide as a `pre`).
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
-fn assert_the_page_is_read_without_the_layout_checks_own_result() {
+fn assert_the_layout_checks_own_result_is_no_box_and_the_page_is_as_wide_as_its_window() {
     let work = Work::new();
     let view = views()
         .into_iter()
         .find(|v| v.name == "writing")
         .expect("a view");
-    let markup = markup_at(&view, Locale::En, work.path(), 150);
-    let (_, page) = measure_reading(
+    let result = "(() => { const r = document.getElementById('omriss-layout'); \
+        return r ? { tag: r.tagName, type: r.getAttribute('type'), boxes: r.getClientRects().length, \
+        display: getComputedStyle(r).display, chars: r.textContent.length, page: ";
+    let script = format!("{result}{PAGE_SCROLL} }} : null; }})()");
+    for locale in [Locale::En, Locale::Ja] {
+        let markup = markup_at(&view, locale, work.path(), 150);
+        let (_, read) = measure_reading(
+            work.path(),
+            &markup,
+            locale,
+            &at_text_size(150),
+            (864, 576),
+            &script,
+        );
+        let who = format!("{} {read}", locale.tag());
+        assert_eq!(read["tag"], "SCRIPT", "the result's element: {who}");
+        assert_eq!(read["type"], "application/json", "{who}");
+        assert_eq!(read["boxes"], 0, "the result has a box: {who}");
+        assert_eq!(read["display"], "none", "{who}");
+        assert!(
+            read["chars"].as_u64().expect("a length") > 1000,
+            "the result is there, and long: {who}"
+        );
+        let page = &read["page"];
+        assert_eq!(page["htmlScrollW"], 864, "the page's width: {who}");
+        assert_eq!(page["bodyScrollW"], 864, "the body's width: {who}");
+        assert_eq!(page["bodyHolds"], serde_json::json!(["div"]), "{who}");
+    }
+}
+
+/// RFC-080 §15.6 point 1, the other half: the result is data in a `<script>`, so what it holds must not be able to end the script. A value with
+/// `</script>`, `<` and `&` in it comes back whole, from the matrix reading and from `measure.js`'s own result (whose names and classes come
+/// from the page).
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_result_that_holds_a_closing_script_tag_comes_back_whole() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    // Written in the page's script without the tag itself, which would end that script.
+    let tricky = "</script><i>&amp; <!-- \"quoted\"";
+    let said = "'<' + '/script><i>&amp; <!-- \"quoted\"'";
+    let (_, read) = measure_reading(
         work.path(),
         &markup,
         Locale::En,
-        &at_text_size(150),
+        &at_text_size(100),
         (864, 576),
-        PAGE_SCROLL,
+        &format!("({said})"),
     );
-    assert_eq!(page["htmlScrollW"], 864, "the page's width: {page}");
-    assert_eq!(page["bodyScrollW"], 864, "the body's width: {page}");
-    assert_eq!(page["bodyHolds"], serde_json::json!(["div"]), "{page}");
+    assert_eq!(read, serde_json::json!(tricky), "the matrix's result");
+    // measure.js's own: a class that holds the same, on an element that overflows.
+    let plain = page(&markup, Locale::En, &at_text_size(100));
+    let measuring = "</div><script>";
+    let html = plain.replacen(
+        measuring,
+        &format!(
+            "</div><script>const b = document.createElement('div'); b.className = {said}; b.style.cssText = 'width:3000px;height:1px'; \
+             document.getElementById('main').appendChild(b);</script><script>"
+        ),
+        1,
+    );
+    let found = measure(work.path(), &html, (864, 576)).findings;
+    assert!(
+        found.iter().any(|f| f.contains("0..3000")),
+        "the finding of the box with the odd class is not read back: {found:?}"
+    );
+}
+
+/// RFC-080 §15.6 point 2: **a page wider than its window is a finding of `measure.js` itself**, whatever makes it so. `measure.js` reads
+/// `#main *`; a box 3000 px wide in `body` after `#main` was not a finding (PR 1e, `report_what_the_layout_check_does_not_see`), and the page
+/// was 3000 px wide. `html`'s own width is read now: the finding is `wider html +N`, with the box in `#main` or outside it, scrolled or
+/// not, and the page without a box has none.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_page_made_wide_by_a_box_outside_main_is_a_finding() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    let markup = markup_at(&view, Locale::En, work.path(), 100);
+    let plain = page(&markup, Locale::En, &at_text_size(100));
+    let measuring = "</div><script>";
+    assert_eq!(plain.matches(measuring).count(), 1, "the measuring script");
+    let wide = |parent: &str| {
+        format!(
+            "const box = document.createElement('div'); box.style.cssText = 'width:3000px;height:1px'; {parent}.appendChild(box);"
+        )
+    };
+    for (what, script) in [
+        ("in #main", wide("document.getElementById('main')")),
+        ("in body, outside #main", wide("document.body")),
+        (
+            "in body, and the page scrolled",
+            format!("{} window.scrollTo(1500, 0);", wide("document.body")),
+        ),
+    ] {
+        let html = plain.replacen(
+            measuring,
+            &format!("</div><script>{script}</script><script>"),
+            1,
+        );
+        let found = measure(work.path(), &html, (864, 576)).findings;
+        assert!(
+            found.iter().any(|f| {
+                f.strip_prefix("wider html +")
+                    .and_then(|n| n.parse::<u32>().ok())
+                    .is_some_and(|n| (2100..2200).contains(&n))
+            }),
+            "{what}: the page 3000 px wide in a window of 864 is not a finding: {found:?}"
+        );
+    }
+    let found = measure(work.path(), &plain, (864, 576)).findings;
+    assert!(
+        !found.iter().any(|f| f.starts_with("wider html")),
+        "the page without the box has a finding of that kind: {found:?}"
+    );
 }
 
 /// RFC-080 §15.5 point 5: **a page made wider than the window by a box in `#main` is a finding**, read from the page's start. The page is made
@@ -1807,9 +1926,9 @@ fn assert_a_page_made_wide_by_a_box_is_a_finding_whether_or_not_it_was_scrolled(
     );
 }
 
-/// RFC-080 §15.5 point 5, the other side: what `measure.js` does not look at. A box 3000 px wide in `body` and outside `#main`, or the page's own
-/// `html` and `body` (it reads `#main *`), is not a finding. Recorded, and not asserted: it is how the check is, and whether it should change
-/// is the architect's.
+/// RFC-080 §15.5 point 5, the other side: what `measure.js` looks at inside `#main` only. A box 3000 px wide in `body` and outside `#main` is
+/// not a finding of that loop; since PR 1f the page's own width is one (`assert_a_page_made_wide_by_a_box_outside_main_is_a_finding`). Printed,
+/// not asserted.
 #[test]
 #[ignore = "needs Chromium: a measurement, run by hand"]
 fn report_what_the_layout_check_does_not_see() {
