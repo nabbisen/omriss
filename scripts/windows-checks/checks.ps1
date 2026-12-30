@@ -2953,7 +2953,9 @@ function Run-MapPanel {
         $bad = @()
         $after = [IO.File]::ReadAllText($settingsPath)
         if ($after -match 'document_map_visible') { $bad += ('the settings hold a Map choice: ' + ($after -replace '\s+', ' ')) }
-        if ($before -ne $after) { $bad += ('the settings changed while the panel was opened and closed: ' + ($before -replace '\s+', ' ') + ' -> ' + ($after -replace '\s+', ' ')) }
+        # The window's size is kept in the settings too (RFC-083 section 15 item 7), and this check moves the window: that line is not the Map's.
+        $noSize = { param($s) (@($s -split "`r?`n" | Where-Object { $_ -notmatch '^window_size' }) -join "`n") }
+        if ((& $noSize $before) -ne (& $noSize $after)) { $bad += ('the settings changed while the panel was opened and closed: ' + ($before -replace '\s+', ' ') + ' -> ' + ($after -replace '\s+', ' ')) }
         Add-Result ($label + ': opening and closing it writes no Map choice to the settings') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ($after -replace '\s+', ' ')
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
