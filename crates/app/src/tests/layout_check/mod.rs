@@ -1623,7 +1623,7 @@ fn assert_a_return_to_a_button_that_has_left_goes_to_quick_actions() {
 fn report_the_width_of_the_page_in_every_view() {
     let work = Work::new();
     let windows = [(1080u32, 720u32), (864, 576), (720, 480), (540, 360)];
-    let (mut cells, mut wide, mut with_findings) = (0, 0, 0);
+    let (mut cells, mut wide, mut with_findings, mut said_wide) = (0, 0, 0, 0);
     for view in views() {
         for locale in Locale::ALL {
             for percent in [100u16, 125, 150, 175, 200] {
@@ -1636,6 +1636,22 @@ fn report_the_width_of_the_page_in_every_view() {
                     cells += 1;
                     wide += usize::from(over > 0);
                     with_findings += usize::from(!report.findings.is_empty());
+                    // Since PR 1f `measure.js` says a page wider than its window itself: in exactly the cells that are wide.
+                    let says = report
+                        .findings
+                        .iter()
+                        .any(|f| f.starts_with("wider html +"));
+                    said_wide += usize::from(says);
+                    assert_eq!(
+                        says,
+                        over > 0,
+                        "{} {} {percent} {}x{}: the page is {over} px over, and the finding is {says}: {:?}",
+                        view.name,
+                        locale.tag(),
+                        size.0,
+                        size.1,
+                        report.findings
+                    );
                     if over > 0 {
                         println!(
                             "WIDEPAGE {} {} {percent} {}x{} over={over} body={} past={} findings={} first={:?}",
@@ -1653,7 +1669,9 @@ fn report_the_width_of_the_page_in_every_view() {
             }
         }
     }
-    println!("WIDEPAGE cells={cells} wider_than_the_window={wide} with_findings={with_findings}");
+    println!(
+        "WIDEPAGE cells={cells} wider_than_the_window={wide} with_findings={with_findings} said_by_measure_js={said_wide}"
+    );
 }
 
 /// Does the page scroll itself sideways while it loads, and by how much? The reading of `scrollX` is the first thing that runs after the
