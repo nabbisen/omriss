@@ -321,3 +321,36 @@ The evidence is
 - a mutation.
 
 This blocks the 0.20.0 tag.
+
+#### 12.4.1 Fixed (2026-12-31; review 166)
+
+**Accepted:** `1c393d7`.
+- **The cause was in the page, not in the drag's state.** Level 1, for
+  every one of the six ways a drag ends, shows the Rust state clean.
+- In the first drag, the pointer moved from a row into the Writing Area and
+  WebKitGTK's own mouse selection followed it (64 characters). The release
+  outside cancelled the drag (D2), but the selection stood. While it stood,
+  the engine took the **first** Esc `keydown` of the next drag for itself.
+  The page logged no `keydown` at all, so Rust never heard the key.
+  - Without the fix this happened 10 of 10 times.
+  - Why the engine does this is not established. A selection the person
+    makes does not do it, only one made by the drag.
+- **The fix:** a press that starts in the Map does not start a selection
+  (`selectstart` is prevented while that press is down). A press anywhere
+  else is the page's, as before.
+  - The flag is reset by every press, so it cannot stay set.
+  - **The visible change is accepted:** a section dragged across the
+    Writing Area no longer paints a selection over the text, which was
+    never meant.
+- **Proof:** `regress-map-drop.sh` case 7 (every ending followed by an Esc
+  that cancels) is red on today's build and green now.
+
+**Required before the tag (with RFC-080 PR 3):** mutation D3 (every press
+forbids selection) is caught only by the source shape. Selecting text in the
+Writing Area with the mouse is basic editing, and no GUI step reads it.
+`regress-map-drop.sh` gains a step:
+- after a Map drag, select a word in the Writing Area by dragging the
+  mouse;
+- read the selection (AT-SPI text selection, or the field's own
+  `selectionStart`/`selectionEnd`);
+- D3 must then be caught by the GUI.

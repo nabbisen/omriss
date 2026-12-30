@@ -123,3 +123,12 @@ After PR 2b comes PR 3 (the region beside the work, §15.1 item 4).
 
 Report to: `.git-exclude/review-request/080-pr2b-panel/README.md`
 
+## 0.20.0 item 4 — PR 3: messages that wait stand beside the work (RFC-080 §15.1 item 4, §15.9; 2026-12-31)
+
+RFC-092 §12.4, PR 2b and task 034 are accepted and pushed (reviews 166–168). PR 3 follows §15.9, together with two small
+items:
+- RFC-092 §12.4.1, the GUI step for mouse selection in the Writing Area;
+- the harness's readers ask for a character count only of objects that list `Text` (review 168).
+
+Report to: `.git-exclude/review-request/080-pr3-region/README.md`
+

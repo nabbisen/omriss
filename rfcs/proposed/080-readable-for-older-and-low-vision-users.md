@@ -1011,3 +1011,53 @@ The Map is a panel below 44.25 rem.
 
 **Found in PR 2, not PR 2's:** a defect in RFC-092's drag, fixed first
 (RFC-092 §12.4).
+
+### 15.9 PR 2b accepted; PR 3 (2026-12-31; review 167)
+
+**PR 2b is accepted:** `aca781d`.
+- **The first frame is the rule's answer.** `narrow_at_start` uses the
+  window as it is asked for: saved or default, held to the monitor, or the
+  monitor's width when the window is maximized. It uses the saved text size.
+  An unknown monitor means today's start state.
+- **Every check gets its page through `markup_in`, for the window it
+  measures in.**
+  - This is held by construction: the renderer is private and the sources
+    are read.
+  - It is held by effect: more than 40 narrow and 40 wide pages, each
+    `narrow` exactly where `is_narrow` says.
+  - The dump writes a file per window. The compare warns honestly when its
+    base predates this.
+- Ten mutations from clean builds, all caught.
+- **Recorded:** the first frame in the real WebKit is not captured.
+  `NarrowAtStart` stays, as the layout check's seam.
+
+**PR 3: messages that wait stand beside the work** (§15.1 item 4), as
+designed.
+- One region at the top of the Writing Area's column, under the breadcrumb.
+  It holds every message that waits, newest first:
+  - the status line's errors and the unconfirmed save;
+  - the structure notice;
+  - the settings notices.
+- Each keeps its Dismiss, its actions (Save As on a failed save), its role
+  and its announcement. Only the place changes.
+- The status bar keeps the routine line.
+- The region scrolls within itself when it is taller than a third of the
+  column.
+- **The panel (PR 2):** the region is in the Writing Area's column, so an
+  open panel covers its start edge as it covers the text. A message that
+  arrives while the panel is open must still be announced, and still be
+  reached by F6 and by Tab.
+- **Validation:**
+  - Level 2 for the order, roles and Dismiss of each kind;
+  - the layout check for the region at every offered size and window,
+    including a tall region that scrolls itself;
+  - Linux GUI: a failed save's message beside the work, read by AT-SPI,
+    Save As from it, Dismiss;
+  - Windows: the same message in WebView2. Red on today's build;
+  - a mutation for each rule.
+
+With PR 3 come two small items:
+- RFC-092 §12.4.1's GUI step for mouse selection;
+- the harness's readers ask for a character count only of objects that
+  list `Text` (`atspi_probe.py`, `atspi_text.py`, and any other reader that
+  does the same, checked one by one, review 168).
