@@ -143,6 +143,13 @@ impl Drag {
         }
     }
 
+    /// A drag that has only begun: nothing hovered, no dry run made. What an ending of an earlier drag leaves behind
+    /// would show here (RFC-092 §12.4).
+    #[cfg(test)]
+    pub(super) fn is_fresh(&self) -> bool {
+        self.hover.is_none() && self.asked.is_empty()
+    }
+
     /// The zone of row `row` the pointer is over, with its verdict.
     pub(super) fn hover_at(drag: Option<&Drag>, row: u64) -> Option<(Zone, Verdict)> {
         let hover = drag?.hover.as_ref()?;

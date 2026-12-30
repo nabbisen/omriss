@@ -21,9 +21,14 @@ const old = window.__omrissMapDrag;
 if (old && old.dispose) old.dispose();
 const st = { on: false, y: 0, raf: 0 };
 const tree = () => document.querySelector('.document-map-tree');
+// A press in the Map must not start a selection: dragged into the Writing Area it would select text there, and the
+// page then swallows the next Esc of the next drag, so that drag cannot be cancelled (RFC-092 §12.4).
+let pressed = false;
+const onDown = (e) => { const t = tree(); pressed = e.button === 0 && !!t && t.contains(e.target); };
+const onSelect = (e) => { if (pressed) e.preventDefault(); };
 const cancel = () => { if (st.on) { st.on = false; dioxus.send('cancel'); } };
-const onMove = (e) => { st.y = e.clientY; if (st.on && e.buttons === 0) cancel(); };
-const onUp = (e) => { if (!st.on) return; const t = tree(); if (!t || !t.contains(e.target)) cancel(); };
+const onMove = (e) => { if (e.buttons === 0) pressed = false; st.y = e.clientY; if (st.on && e.buttons === 0) cancel(); };
+const onUp = (e) => { pressed = false; if (!st.on) return; const t = tree(); if (!t || !t.contains(e.target)) cancel(); };
 const onKey = (e) => {
   if (st.on && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
 };
@@ -41,6 +46,8 @@ const tick = () => {
   }
   st.raf = requestAnimationFrame(tick);
 };
+window.addEventListener('mousedown', onDown, true);
+document.addEventListener('selectstart', onSelect, true);
 window.addEventListener('mousemove', onMove, true);
 window.addEventListener('mouseup', onUp, true);
 window.addEventListener('keydown', onKey, true);
@@ -50,6 +57,8 @@ const done = new Promise((resolve) => { finish = resolve; });
 window.__omrissMapDrag = {
   set(on) { st.on = on; },
   dispose() {
+    window.removeEventListener('mousedown', onDown, true);
+    document.removeEventListener('selectstart', onSelect, true);
     window.removeEventListener('mousemove', onMove, true);
     window.removeEventListener('mouseup', onUp, true);
     window.removeEventListener('keydown', onKey, true);

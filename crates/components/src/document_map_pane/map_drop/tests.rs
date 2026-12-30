@@ -591,6 +591,132 @@ fn a_drag_whose_document_changed_under_it_is_over() {
     assert_eq!(zones_on_screen(&dom), 0);
 }
 
+// ── no ending of a drag leaves the next one unable to cancel (§12.4) ───────
+
+const UNDER: &str = "# A\n\n## B\n\n# C\n\n# D\n";
+
+/// The state a drag ends with, at every ending there is: the next drag starts clean, and one that is cancelled changes
+/// nothing. The ending that began RFC-092 §12.4 is the release outside the Map (`cancel`).
+#[test]
+fn after_every_ending_of_a_drag_the_next_drag_is_cancelled_by_cancel() {
+    type Ending = fn(&mut VirtualDom);
+    let endings: [(&str, &str, Ending); 6] = [
+        ("a drop", THREE, |dom| {
+            press(dom, "One");
+            enter(dom, "Three", "after");
+            release(dom, "Three", "after");
+        }),
+        (
+            "a cancel (Esc, a release outside, a button no longer held)",
+            THREE,
+            |dom| {
+                press(dom, "One");
+                enter(dom, "Three", "after");
+                let (mine, status) = (drag(), signals().status);
+                dom.in_scope(ScopeId::ROOT, || super::cancel(mine, status));
+            },
+        ),
+        ("a release over the tree on no zone", THREE, |dom| {
+            press(dom, "One");
+            let tree = elements_in(dom)
+                .into_iter()
+                .find(|e| {
+                    e.attr("class")
+                        .is_some_and(|c| c.starts_with("document-map-tree"))
+                })
+                .and_then(|e| e.id)
+                .expect("the tree has a handler");
+            mouse(dom, tree, "mouseup");
+        }),
+        ("a release where nothing would change", THREE, |dom| {
+            press(dom, "One");
+            enter(dom, "Two", "before");
+            release(dom, "Two", "before");
+        }),
+        ("a release over a zone that is refused", UNDER, |dom| {
+            press(dom, "A");
+            enter(dom, "B", "into");
+            release(dom, "B", "into");
+        }),
+        ("a document that changed under the drag", THREE, |dom| {
+            press(dom, "One");
+            let mut session = signals().session;
+            dom.in_scope(ScopeId::ROOT, || {
+                let id = session.peek().document_map_nodes().children[1].id;
+                session
+                    .write()
+                    .focus(omriss_ui::node_id_from_raw(id))
+                    .unwrap();
+                session.write().rename_focused("Deux").unwrap();
+            });
+            settle(dom);
+            enter(dom, "Three", "after");
+        }),
+    ];
+    for (name, text, ending) in endings {
+        let mut dom = mounted(text);
+        ending(&mut dom);
+        settle(&mut dom);
+        assert!(drag().peek().is_none(), "after {name}: a drag is still on");
+        assert_eq!(zones_on_screen(&dom), 0, "after {name}");
+        assert_eq!(tree_class(&dom), "document-map-tree", "after {name}");
+
+        // The next drag: a fresh one, which a cancel ends and which changes nothing.
+        let before = source();
+        let rows = signals().session.peek().document_map_nodes().children.len();
+        assert!(rows >= 3, "after {name}");
+        let titles: Vec<String> = signals()
+            .session
+            .peek()
+            .document_map_nodes()
+            .children
+            .iter()
+            .map(|n| n.title.clone())
+            .collect();
+        press(&mut dom, &titles[2]);
+        assert!(
+            drag().peek().as_ref().is_some_and(super::Drag::is_fresh),
+            "after {name}: the next drag does not begin empty"
+        );
+        enter(&mut dom, &titles[0], "after");
+        assert!(drag().peek().is_some(), "after {name}");
+        let (mine, status) = (drag(), signals().status);
+        dom.in_scope(ScopeId::ROOT, || super::cancel(mine, status));
+        settle(&mut dom);
+        assert!(
+            drag().peek().is_none(),
+            "after {name}: the cancel did not end it"
+        );
+        assert_eq!(self::status(), "status.drop_cancelled", "after {name}");
+        assert_eq!(
+            source(),
+            before,
+            "after {name}: a cancelled drag moved a section"
+        );
+        assert_eq!(zones_on_screen(&dom), 0, "after {name}");
+    }
+}
+
+/// The cause of RFC-092 §12.4 is in the page, not in the drag's state: a press in the Map that is moved into the Writing
+/// Area selects text there, and the page then swallows the next drag's Esc. The page script says no to a selection that a
+/// press in the Map starts, and stops saying it when the button is up. (The page itself is checked with the real pointer:
+/// `scripts/gui/regress-map-drop.sh`, case 7.)
+#[test]
+fn the_pages_script_does_not_let_a_press_in_the_map_select_text() {
+    let script = include_str!("../drag_window.rs");
+    for needed in [
+        "const onDown = (e) => { const t = tree(); pressed = e.button === 0 && !!t && t.contains(e.target); };",
+        "const onSelect = (e) => { if (pressed) e.preventDefault(); };",
+        "window.addEventListener('mousedown', onDown, true);",
+        "document.addEventListener('selectstart', onSelect, true);",
+        "document.removeEventListener('selectstart', onSelect, true);",
+        "const onUp = (e) => { pressed = false;",
+        "const onMove = (e) => { if (e.buttons === 0) pressed = false;",
+    ] {
+        assert!(script.contains(needed), "the page script lacks: {needed}");
+    }
+}
+
 // ── a menu press is not a drag; a JSON document has nothing to drag (§9) ────
 
 #[test]

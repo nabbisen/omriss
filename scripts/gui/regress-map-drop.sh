@@ -16,6 +16,7 @@
 #   4. Esc during a drag cancels it: nothing moves, and the status line says so (D3).
 #   5. Let go outside the Map: nothing moves, and the status line says so (D2).
 #   6. A long Map scrolls while the pointer is held near its bottom edge, and does not move anything (D4).
+#   7. After a release outside the Map, after a drop and after an Esc, the next drag's Esc cancels it (section 12.4).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 gui_init
@@ -141,4 +142,38 @@ save
 gui_check "nothing was moved" holds "$LONG"
 printf 'RESULT %-34s %s\n' autoscroll pass
 gui_quit
+# 7. No ending of a drag leaves the next one unable to cancel (RFC-092 section 12.4): a drag is let go outside the Map, which
+# is a cancel, and the page had selected text of the Writing Area on its way, so that the next Esc was swallowed and the
+# release dropped the section. Each ending, then a drag that Esc cancels: the file must be what the ending left.
+unchanged_after_a_cancelled_drag() { # NAME: the file as it is is kept; a drag of row 1 to below row 3, Esc, the release
+  local before="$W/before.md"
+  save; cp "$doc" "$before"
+  press 1; over 3 after
+  gui_key Escape; sleep 0.5
+  let_go
+  gui_check "$1: the status line says the move was cancelled" says 'Move cancelled.'
+  save
+  gui_check "$1: a drag cancelled with Esc moved nothing" cmp -s "$doc" "$before"
+}
+launch "$THREE"
+# the ending: a release outside the Map
+press 1; over 3 after
+eval "$(xd getwindowgeometry --shell "$GUI_X_WINDOW" | grep -E '^(X|Y|WIDTH|HEIGHT)=')"
+PX0=$PX; PY0=$PY
+for i in 1 2 3 4 5 6; do xd mousemove $((PX0 + (X + WIDTH * 3 / 4 - PX0) * i / 6)) $((PY0 + (Y + HEIGHT / 2 - PY0) * i / 6)); sleep 0.05; done
+sleep 0.3
+let_go
+printf 'RESULT %-34s %s\n' ending-outside-release pass
+unchanged_after_a_cancelled_drag "after a release outside"
+printf 'RESULT %-34s %s\n' esc-cancels-after-outside-release pass
+# the ending: a drop (the order is now Two, Three, One)
+press 1; over 3 after; let_go
+unchanged_after_a_cancelled_drag "after a drop"
+printf 'RESULT %-34s %s\n' esc-cancels-after-a-drop pass
+# the ending: a drag cancelled with Esc
+press 1; over 3 after; gui_key Escape; sleep 0.5; let_go
+unchanged_after_a_cancelled_drag "after an Esc"
+printf 'RESULT %-34s %s\n' esc-cancels-after-an-esc pass
+gui_quit
+
 echo "regress-map-drop: done"
