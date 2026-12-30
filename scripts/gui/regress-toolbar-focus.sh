@@ -2,7 +2,7 @@
 # RFC-080 section 15.2 (0.20.0 item 4, PR 1b): focus is never lost to a toolbar button that leaves, in the real application
 # (WebKitGTK).
 #
-#     bash scripts/gui/regress-toolbar-focus.sh [leaves|returns]...        (both by default)
+#     bash scripts/gui/regress-toolbar-focus.sh [leaves|returns]...        (all three by default)
 #
 #   leaves   at 125 %, Search has focus; the window is made narrower until Search leaves the toolbar (a text size above 100 %
 #            takes buttons away by the toolbar's width). Focus is on Quick Actions' button, where Search is now found: not on
@@ -10,11 +10,16 @@
 #   returns  at 150 %, Settings is pressed and its dialog opens; the window is made narrower until Settings has left; the dialog
 #            is closed with Esc. Focus returns to Quick Actions' button, not to the Writing Area.
 #
+#   opens    (RFC-080 section 15.3, PR 1c) the window opens at 150 % with the settings file saying so, and the first toolbar the
+#            check can read is one row: the toolbar draws its own gate in its first render, so no frame of the window shows the
+#            toolbar wrapped before the page script has run. (A script reads after the window is in the accessibility tree, which
+#            can be after that moment; where it is, the Level 1 test that the first render has the gate is the proof.)
+#
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(leaves returns)
+cases=("$@"); [ ${#cases[@]} -gt 0 ] || cases=(leaves returns opens)
 gui_init
 W="$OMRISS_GUI_WORK/toolbar-focus"
 CONF="$OMRISS_GUI_WORK/xdg/config/omriss"
@@ -30,6 +35,8 @@ x() { DISPLAY=$OMRISS_GUI_DISPLAY xdotool "$@"; }
 narrow() { x windowsize --sync "$GUI_X_WINDOW" "$1" 700; sleep 1.5; }
 # The toolbar's buttons that are in the accessibility tree: a button that has left is not there.
 has_button() { gui_tree_has "[button] '$1"; }
+# Where a toolbar button is on the screen: X Y WIDTH HEIGHT.
+box() { python3 -W ignore -I "$GUI_DIR/atspi_extents.py" omriss button "$1" box; }
 settings_open() { gui_tree_has "[dialog] 'Settings"; }
 # Quick Actions' button never leaves, so it is what says the page is there (Save has left in a window this narrow).
 settings_closed() { local t; t=$(gui_tree 2>/dev/null) || return 1; grep -qF -- "[button] 'Quick Actions" <<<"$t" && ! grep -qF -- "[dialog] 'Settings" <<<"$t"; }
@@ -68,6 +75,20 @@ for c in "${cases[@]}"; do
         || fail "$c" "focus is on Quick Actions' button after the dialog closed" "$(gui_focused)"
       gui_shot "toolbar-focus-returns"
       result "$c" "the dialog closed after Settings had left: focus is on Quick Actions' button" "pass"
+      gui_quit
+      ;;
+    opens)
+      printf 'language = "en"\ntext_size = 150\n' > "$SETTINGS"
+      gui_launch ""
+      # No waiting for anything but the toolbar's own buttons: the first reading the check can take.
+      gui_wait_until "the toolbar is there" gui_tree_has "[button] 'Save"
+      save=$(box Save) || fail "$c" "Save is on the page" "not found"
+      quick=$(box 'Quick Actions') || fail "$c" "Quick Actions is on the page" "not found"
+      # One row: the two buttons have the same top. A wrapped toolbar puts Quick Actions' group on a second row.
+      save_y=$(cut -d' ' -f2 <<<"$save"); quick_y=$(cut -d' ' -f2 <<<"$quick")
+      [ "${save_y:-x}" = "${quick_y:-y}" ] || fail "$c" "the first toolbar at 150 % is one row" "Save at y=$save_y, Quick Actions at y=$quick_y"
+      gui_shot "toolbar-opens-150"
+      result "$c" "the first toolbar at 150 % is one row (Save and Quick Actions at y=$save_y)" "pass"
       gui_quit
       ;;
     *) gui_abort "unknown case: $c" ;;

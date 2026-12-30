@@ -5,13 +5,17 @@
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    Command, EditorSession, TOOLBAR_COMMANDS, TOOLBAR_LEAVING_ORDER, toolbar_leaves_at,
+    Command, EditorSession, TOOLBAR_COMMANDS, TOOLBAR_LEAVING_ORDER, TextSize, toolbar_leaves_at,
 };
 
 use crate::test_texts::{Rendered, elements_of_settled};
 use crate::toolbar::Toolbar;
 
 fn toolbar_in(lang: Locale) -> Element {
+    toolbar_at(lang, TextSize::NORMAL)
+}
+
+fn toolbar_at(lang: Locale, size: TextSize) -> Element {
     let session = use_signal(|| {
         let mut s = EditorSession::open("# One\nbody\n".to_string(), None).unwrap();
         s.settle_on_open();
@@ -20,9 +24,10 @@ fn toolbar_in(lang: Locale) -> Element {
     let locale = use_signal(move || lang);
     let draft = use_signal(String::new);
     let status = use_signal(String::new);
+    let text_size = use_signal(move || size);
     rsx! {
         Toolbar {
-            session, locale, draft, status,
+            session, locale, text_size, draft, status,
             on_open: move |()| {},
             on_save: move |()| {},
             on_save_as: move |()| {},
@@ -115,4 +120,42 @@ fn a_separator_leaves_with_the_last_button_of_the_group_it_closes() {
     let back = toolbar_leaves_at(Command::Back).unwrap().to_string();
     assert_eq!(seps[0].attr("data-leaves"), Some(undo.as_str()));
     assert_eq!(seps[1].attr("data-leaves"), Some(back.as_str()));
+}
+
+fn at_offered_0() -> Element {
+    toolbar_at(Locale::En, TextSize::OFFERED[0])
+}
+fn at_offered_1() -> Element {
+    toolbar_at(Locale::En, TextSize::OFFERED[1])
+}
+fn at_offered_2() -> Element {
+    toolbar_at(Locale::En, TextSize::OFFERED[2])
+}
+
+/// RFC-080 §15.3: **the toolbar draws its own gate**, `data-text-size="<percent>"`, from the text size it is given, for every size the
+/// application offers, and in its first render (the elements are read after one build and no effect has run). The style sheet's leaving rules
+/// wait for it, so no frame of a window that opens at 125 % or 150 % shows the wrong toolbar. A new offered size fails here until it is
+/// added to the list of renderings below.
+#[test]
+fn the_toolbar_draws_the_text_size_it_is_given_as_its_gate_in_the_first_render() {
+    let renderings = [at_offered_0 as fn() -> Element, at_offered_1, at_offered_2];
+    assert_eq!(
+        renderings.len(),
+        TextSize::OFFERED.len(),
+        "a size is offered that this test does not render"
+    );
+    for (size, app) in TextSize::OFFERED.into_iter().zip(renderings) {
+        let found = elements_of_settled(app);
+        let bar: Vec<&Rendered> = found
+            .iter()
+            .filter(|e| e.attr("role") == Some("toolbar"))
+            .collect();
+        assert_eq!(bar.len(), 1, "one toolbar");
+        assert_eq!(
+            bar[0].attr("data-text-size"),
+            Some(size.percent().to_string().as_str()),
+            "the gate at {}%",
+            size.percent()
+        );
+    }
 }

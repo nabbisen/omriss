@@ -131,9 +131,13 @@ pub const FOCUS_SCRIPT: &str = r#"
   document.addEventListener('focusin', (e) => {
     toolbarFocus = e.target && e.target.matches && e.target.matches('button') && inToolbar(e.target) ? e.target : null;
   }, true);
-  // A real move away (the button still has its box) ends it; the loss by `display: none` does not.
+  // A real move away (the button still has its box) ends it; the loss by `display: none` does not, and where the engine says it
+  // (Chromium's `focusout`, with focus on <body>) it is looked at once the event is done: whichever came first, a layout that
+  // had not yet taken the button away when the size changed, or the engine's own, focus is not left on the body.
   document.addEventListener('focusout', (e) => {
-    if (e.target === toolbarFocus && !hasLeft(e.target)) toolbarFocus = null;
+    if (e.target !== toolbarFocus) return;
+    if (!hasLeft(e.target)) toolbarFocus = null;
+    else setTimeout(keepPlace, 0);
   }, true);
 
   const keepPlace = () => {
@@ -292,10 +296,15 @@ pub const FOCUS_SCRIPT: &str = r#"
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['disabled', 'data-focus-take', 'data-focus-go'],
   });
-  // A text size is named on the root, and it is what takes buttons away (`data-text-size`): looked at when it changes, and
-  // when the window does (a resize observer says the rest). Layout is forced by the question, so the answer is the new one.
+  // What takes buttons away is the text size: the gate the toolbar draws, `data-text-size` on it (anywhere under the body, as the
+  // toolbar is drawn again), and the root's size, a `style` the text-size script sets, which changes what a `rem` is. Looked at when
+  // either changes, and when the window does (a resize observer says the rest). Layout is forced by the question, so the answer is
+  // the new one.
+  new MutationObserver(keepPlace).observe(document.body, {
+    subtree: true, attributes: true, attributeFilter: ['data-text-size'],
+  });
   new MutationObserver(keepPlace).observe(document.documentElement, {
-    attributes: true, attributeFilter: ['data-text-size', 'style'],
+    attributes: true, attributeFilter: ['style'],
   });
   window.addEventListener('resize', keepPlace);
 

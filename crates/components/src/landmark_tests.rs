@@ -125,6 +125,7 @@ pub(crate) fn host() -> Element {
     let locale = use_signal(move || locale);
     let draft = use_signal(String::new);
     let status = use_signal(|| "status.ready".to_string());
+    let text_size = use_signal(|| omriss_ui::TextSize::NORMAL);
     let selected_card = use_signal(|| 0usize);
     let preview_open = use_signal(move || view == View::FocusPreview);
     let request = use_signal(|| None);
@@ -146,7 +147,7 @@ pub(crate) fn host() -> Element {
         crate::DocumentTitle { session }
         div {
             Toolbar {
-                session, locale, draft, status,
+                session, locale, text_size, draft, status,
                 on_open: move |()| {},
                 on_save: move |()| {},
                 on_save_as: move |()| {},

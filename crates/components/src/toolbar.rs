@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 use omriss_ui::i18n::{Locale, t};
 use omriss_ui::{
-    Command, EditorSession, Platform, Spot, aria_keyshortcuts, icon_of, toolbar_leaves_at,
+    Command, EditorSession, Platform, Spot, TextSize, aria_keyshortcuts, icon_of, toolbar_leaves_at,
 };
 
 use crate::draft_sync;
@@ -15,6 +15,9 @@ use crate::navigation::{Direction, go};
 pub fn Toolbar(
     session: Signal<EditorSession>,
     locale: Signal<Locale>,
+    // The text size: the toolbar draws it as `data-text-size` on itself, the gate the style sheet's leaving rules wait for
+    // (RFC-080 §15.3). The first render has it, so no frame shows the wrong toolbar.
+    text_size: Signal<TextSize>,
     draft: Signal<String>,
     status: Signal<String>,
     on_open: EventHandler<()>,
@@ -30,6 +33,7 @@ pub fn Toolbar(
     on_quick_actions: EventHandler<()>,
 ) -> Element {
     let lang = *locale.read();
+    let size_gate = text_size.read().percent().to_string();
     // Every control with a key carries it, from the table, so a screen reader says it and nothing is added to the
     // look (RFC-081 §3.3a).
     let keys = |command: Command| aria_keyshortcuts(command, Platform::current());
@@ -59,7 +63,7 @@ pub fn Toolbar(
     let leaves = |command: Command| toolbar_leaves_at(command).unwrap_or_default().to_string();
     let focus_in = crate::focus::use_focus_in(omriss_ui::Part::Toolbar);
     rsx! {
-        header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"), "data-focus-area": "toolbar",
+        header { class: "toolbar", role: "toolbar", "aria-label": t(lang, "aria.toolbar"), "data-focus-area": "toolbar", "data-text-size": size_gate,
             onfocusin: focus_in,
             // One of the document's surfaces: Ctrl+Z and Ctrl+Y act from its buttons.
             onkeydown: move |event| surface_keydown(&event, session, draft, status),

@@ -463,6 +463,17 @@ fn settle(dom: &mut VirtualDom) {
 
 /// The view's markup as the server-side renderer writes it.
 pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
+    render_at(view, locale, dir, None)
+}
+
+/// The view as the application draws it with `size` in its settings: the toolbar's gate, `data-text-size`, is drawn by the toolbar
+/// from that size (RFC-080 §15.3), so the markup is the one the size makes, as the first render of a window that opens at it.
+pub(super) fn render_at(
+    view: &View,
+    locale: Locale,
+    dir: &Path,
+    size: Option<omriss_ui::TextSize>,
+) -> String {
     let start = write(dir, view.file).map_or(StartupArg::None, StartupArg::Path);
     let notices = if view.notices_naming_files {
         let folder = dir.join("a-folder-name-that-is-long-enough-to-need-wrapping-in-a-notice");
@@ -491,6 +502,12 @@ pub(super) fn render(view: &View, locale: Locale, dir: &Path) -> String {
     if view.recent_on_disk {
         settings = Some(AppSettings {
             recent_files: recent_on_disk(dir),
+            ..settings.unwrap_or_default()
+        });
+    }
+    if let Some(text_size) = size {
+        settings = Some(AppSettings {
+            text_size,
             ..settings.unwrap_or_default()
         });
     }

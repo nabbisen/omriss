@@ -126,6 +126,7 @@ fn page() -> Element {
     });
     let mode = session.read().view_mode();
     let raw = session.read().is_raw();
+    let text_size = use_signal(|| omriss_ui::TextSize::NORMAL);
 
     rsx! {
         div {
@@ -142,7 +143,7 @@ fn page() -> Element {
             },
             RootKeysEndHere {
                 Toolbar {
-                    session, locale, draft, status,
+                    session, locale, text_size, draft, status,
                     on_open: move |()| {},
                     on_save: move |()| {},
                     on_save_as: move |()| {},

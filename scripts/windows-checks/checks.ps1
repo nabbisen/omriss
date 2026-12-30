@@ -2483,7 +2483,7 @@ function Measure-RoundTrip([string]$Press, [string]$Becomes) {
 function Get-ToolbarThresholds {
     $css = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\assets\style.css'))
     $found = @{}
-    $pattern = '(?m)^@container toolbar \(max-width: ([0-9.]+)rem\) \{ html\[data-text-size\]:not\(\[data-text-size="100"\]\) \.toolbar:lang\(([a-z]+)\) \[data-leaves="([0-9]+)"\]'
+    $pattern = '(?m)^@container toolbar \(max-width: ([0-9.]+)rem\) \{ \.toolbar\[data-text-size\]:not\(\[data-text-size="100"\]\):lang\(([a-z]+)\) \[data-leaves="([0-9]+)"\]'
     foreach ($m in [regex]::Matches($css, $pattern)) {
         $found[$m.Groups[2].Value + ':' + $m.Groups[3].Value] = [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
     }
@@ -2497,6 +2497,12 @@ function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs,
     $md = Join-Path (Join-Path $work 'toolbar') 'toolbar.md'
     Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"$Tag`"`ntext_size = $Percent`n"))
     if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+    # The first toolbar this check can read (RFC-080 section 15.3): it draws its own gate, so a window that opens at a size above 100 %
+    # is already one row, and says the size itself. No wait, no typing: nothing has had time to run after the first render.
+    $opening = (([string](Invoke-Cdp ('JSON.stringify({ rows: (' + $RowsJs + ').rows, gate: document.querySelector(".toolbar").getAttribute("data-text-size") })'))) | ConvertFrom-Json)
+    $bad = @()
+    if ([string]$opening.gate -ne [string]$Percent) { $bad += ('the first toolbar draws the gate "' + $opening.gate + '", not "' + $Percent + '"') }
+    if ($Percent -gt 100 -and [int]$opening.rows -ne 1) { $bad += ('the first toolbar this check could read has ' + $opening.rows + ' rows, not 1') }
     # The text field is named in the language of the interface: "Edit section text" in Japanese is built from code points (ASCII file).
     $field = $Section
     if ($Tag -eq 'ja') { $field = (-join ([char[]](0x30BB, 0x30AF, 0x30B7, 0x30E7, 0x30F3, 0x30C6, 0x30AD, 0x30B9, 0x30C8, 0x3092, 0x7DE8, 0x96C6))) }
@@ -2504,7 +2510,6 @@ function Test-Toolbar([string]$Tag, [int]$Percent, $Thresholds, [string]$RowsJs,
     Send-Text 'x' 40
     if (-not (Wait-Js 'document.querySelector(".dirty-indicator")' 15)) { throw 'no unsaved marker after typing' }
     Start-Sleep -Milliseconds 800
-    $bad = @()
     $rows = (([string](Invoke-Cdp ('JSON.stringify(' + $RowsJs + ')'))) | ConvertFrom-Json)
     $widths = (([string](Invoke-Cdp ('JSON.stringify(' + $WidthsJs + ')'))) | ConvertFrom-Json)
     Save-Shot $Out ('toolbar-' + $Tag + '-' + $Percent)

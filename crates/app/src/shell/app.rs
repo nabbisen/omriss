@@ -332,7 +332,7 @@ pub fn App() -> Element {
             // only when the root itself has focus.
             RootKeysEndHere {
                 Toolbar {
-                    session, locale, draft, status,
+                    session, locale, text_size, draft, status,
                     on_open: move |()| run.call(Command::Open),
                     on_save: move |()| run.call(Command::Save),
                     on_save_as: move |()| run.call(Command::SaveAs),

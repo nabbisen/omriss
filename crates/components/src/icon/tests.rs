@@ -65,9 +65,10 @@ fn toolbar() -> Element {
     let locale = use_signal(|| Locale::En);
     let draft = use_signal(String::new);
     let status = use_signal(String::new);
+    let text_size = use_signal(|| omriss_ui::TextSize::NORMAL);
     rsx! {
         Toolbar {
-            session, locale, draft, status,
+            session, locale, text_size, draft, status,
             on_open: move |()| {},
             on_save: move |()| {},
             on_save_as: move |()| {},

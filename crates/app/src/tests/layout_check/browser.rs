@@ -44,11 +44,6 @@ pub(super) fn page_with(
     css: &str,
     attributes: &[(&str, &str)],
 ) -> String {
-    // The text size a page is at is named on the root as the application's script does (RFC-080 §15.2): the toolbar's rules wait
-    // for it. [`TEXT_SIZE_MARK`] in `css` says it (`mod.rs`'s `at_text_size`, the one place that writes a size).
-    let size = css
-        .split_once(TEXT_SIZE_MARK)
-        .map(|(_, rest)| rest.split("*/").next().unwrap_or_default().to_string());
     let from = markup.find("<style>").expect("the app's style sheet");
     let to = markup.find("</style>").expect("its end") + "</style>".len();
     let body = fields_with_their_text(&format!("{}{}", &markup[..from], &markup[to..]));
@@ -64,14 +59,9 @@ pub(super) fn page_with(
         attributes
             .iter()
             .map(|(name, value)| format!(" {name}=\"{value}\""))
-            .chain(size.map(|size| format!(" data-text-size=\"{size}\"")))
             .collect::<String>(),
     )
 }
-
-/// What the style sheet a text size is written in says, in a comment at its end, about the size: `page_with` puts it on the root
-/// as `data-text-size`, which is what the application's script does with the size it is sent.
-pub(super) const TEXT_SIZE_MARK: &str = "/*data-text-size=";
 
 /// The renderer writes a page-owned field's text as an `initial_value` attribute, which an engine
 /// ignores: it becomes a text area's content, or an input's value.

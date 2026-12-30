@@ -659,7 +659,10 @@ fn the_script_sends_focus_to_quick_actions_from_a_toolbar_button_that_has_left()
     // The focused button leaves: its size going to nothing, the window's size, and the size of the text.
     assert!(script.contains("new ResizeObserver(keepPlace)"));
     assert!(script.contains("window.addEventListener('resize', keepPlace);"));
-    assert!(script.contains("attributeFilter: ['data-text-size', 'style']"));
+    assert!(script.contains("attributeFilter: ['data-text-size']"));
+    // The engine's own loss of it, `focusout` with the button gone, is looked at too.
+    assert!(script.contains("else setTimeout(keepPlace, 0);"));
+    assert!(script.contains("attributeFilter: ['style']"));
     // Focus would return to one that has left.
     assert!(script.contains("closed && orQuickActions(returnTarget(closed)),"));
 }

@@ -97,9 +97,10 @@ fn footer_app() -> Element {
 
 fn toolbar_app() -> Element {
     let (session, draft, status, locale) = scenario();
+    let text_size = use_signal(|| omriss_ui::TextSize::NORMAL);
     rsx! {
         Toolbar {
-            session, locale, draft, status,
+            session, locale, text_size, draft, status,
             on_open: move |()| {},
             on_save: move |()| {},
             on_save_as: move |()| {},

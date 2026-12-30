@@ -18,11 +18,11 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    Os, Run, TEXT_SIZE_MARK, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure,
-    measure_matrix, measure_reading, page, page_with, run_script, screenshot, swatch_colors,
+    Os, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work, first_paint_root_size, measure, measure_matrix,
+    measure_reading, page, page_with, run_script, screenshot, swatch_colors,
 };
 pub(crate) use views::use_steps;
-use views::{View, render, views};
+use views::{View, render, render_at, views};
 
 const CSS: &str = include_str!("../../../assets/style.css");
 const WINDOWS: [(u32, u32); 2] = [(1280, 900), (640, 480)];
@@ -114,10 +114,23 @@ fn findings(css: &str) -> Vec<String> {
 
 /// The same, in the windows given.
 fn findings_in(css: &str, windows: &[(u32, u32)]) -> Vec<String> {
+    findings_with(None, css, windows)
+}
+
+/// The same at a text size: the views as the window draws them at `percent` ([`markup_at`]), with its style ([`at_text_size`]).
+fn findings_at(percent: u16, windows: &[(u32, u32)]) -> Vec<String> {
+    findings_with(Some(percent), &at_text_size(percent), windows)
+}
+
+fn findings_with(percent: Option<u16>, css: &str, windows: &[(u32, u32)]) -> Vec<String> {
     let work = Work::new();
     let mut found = Vec::new();
     let mut small = std::collections::BTreeSet::new();
-    each_view(&work, |view, locale, markup| {
+    let each = |seen: &mut dyn FnMut(&View, Locale, &str)| match percent {
+        Some(percent) => each_view_at(&work, percent, seen),
+        None => each_view(&work, seen),
+    };
+    each(&mut |view, locale, markup| {
         for &size in windows {
             let report = measure(work.path(), &page(markup, locale, css), size);
             assert!(
@@ -169,8 +182,7 @@ const TEXT_SIZE_WINDOWS: [(u32, u32); 3] = [(1080, 720), (864, 576), (720, 480)]
 #[ignore = "needs Chromium: a measurement, run by hand"]
 fn report_every_text_size() {
     for percent in [100, 125, 150, 175, 200] {
-        let css = at_text_size(percent);
-        let found = findings_in(&css, &TEXT_SIZE_WINDOWS);
+        let found = findings_at(percent, &TEXT_SIZE_WINDOWS);
         let mut by_window = std::collections::BTreeMap::<String, usize>::new();
         let mut by_view = std::collections::BTreeMap::<String, usize>::new();
         for f in &found {
@@ -498,11 +510,46 @@ fn assert_every_writing_choice_fits() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// The style a text size adds: the root's size, as the page's head and the shell set it, and the size's name on the root
-/// (`data-text-size`, which the page script sets: the toolbar's rules wait for it, RFC-080 §15.2). The one place a size is
-/// written; `browser::page_with` reads the name from the comment at the end.
+/// The style a text size adds: the root's size, as the page's head and the shell set it. The toolbar's gate is not in it: the toolbar
+/// draws `data-text-size` itself (RFC-080 §15.3), so the markup is the one the size makes ([`markup_at`]).
 fn at_text_size(percent: u16) -> String {
-    format!("{CSS}\nhtml{{font-size:{percent}%}}\n{TEXT_SIZE_MARK}{percent}*/")
+    format!("{CSS}\nhtml{{font-size:{percent}%}}")
+}
+
+/// The view's markup as the window draws it at `percent`. For a size the application offers it is **the application's own render
+/// with that size in its settings**: the toolbar has drawn its gate in the first render. A size that is not yet a `TextSize`
+/// (175 and 200 %, until RFC-080 §15.1 PR 4 offers them and this goes) is rendered at the normal size (whatever size the view's own settings
+/// have) and the gate is set by this one function, on the toolbar, to the value the toolbar would draw.
+fn markup_at(view: &View, locale: Locale, dir: &std::path::Path, percent: u16) -> String {
+    match omriss_ui::TextSize::from_percent(i64::from(percent)) {
+        Some(size) => render_at(view, locale, dir, Some(size)),
+        None => {
+            let markup = render_at(view, locale, dir, Some(omriss_ui::TextSize::NORMAL));
+            // The page's own style sheet is in the markup and names the gate; the toolbar is after it.
+            let (sheet, page) = markup.split_once("</style>").expect("the style sheet");
+            let normal = "data-text-size=\"100\"";
+            assert_eq!(
+                page.matches(normal).count(),
+                1,
+                "the toolbar's gate in {}",
+                view.name
+            );
+            format!(
+                "{sheet}</style>{}",
+                page.replacen(normal, &format!("data-text-size=\"{percent}\""), 1)
+            )
+        }
+    }
+}
+
+/// [`each_view`] at a text size: every view in each language as the window draws it at `percent`.
+fn each_view_at(work: &Work, percent: u16, mut seen: impl FnMut(&View, Locale, &str)) {
+    for locale in Locale::ALL {
+        for view in views() {
+            let markup = markup_at(&view, *locale, work.path(), percent);
+            seen(&view, *locale, &markup);
+        }
+    }
 }
 
 /// RFC-080 §11.1.1: **a text size is offered only if the layout check passes at it**, in the default window at
@@ -513,7 +560,7 @@ fn at_text_size(percent: u16) -> String {
 fn assert_every_offered_text_size_fits() {
     for size in omriss_ui::TextSize::OFFERED {
         assert_eq!(
-            findings_in(&at_text_size(size.percent()), &TEXT_SIZE_WINDOWS),
+            findings_at(size.percent(), &TEXT_SIZE_WINDOWS),
             Vec::<String>::new(),
             "at {}%",
             size.percent()
@@ -532,7 +579,7 @@ fn assert_the_held_back_text_sizes_do_not_fit() {
             omriss_ui::TextSize::from_percent(i64::from(percent)).is_none(),
             "{percent}% is offered"
         );
-        let found = findings_in(&at_text_size(percent), &TEXT_SIZE_WINDOWS);
+        let found = findings_at(percent, &TEXT_SIZE_WINDOWS);
         assert!(
             !found.is_empty(),
             "{percent}% fits in every view and window: offer it (RFC-080 §11.1.1)"
@@ -544,7 +591,7 @@ fn assert_the_held_back_text_sizes_do_not_fit() {
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
 fn assert_a_text_size_that_does_not_fit_is_seen_where_it_does_not() {
-    let found = findings_in(&at_text_size(200), &[TEXT_SIZE_WINDOWS[2]]);
+    let found = findings_at(200, &[TEXT_SIZE_WINDOWS[2]]);
     assert!(
         found.iter().any(|f| f.contains(" 720x480: ")),
         "{} findings, none at 720x480",
@@ -571,6 +618,14 @@ fn assert_a_target_under_the_least_is_seen_and_the_least_grows_with_the_text_siz
             TEXT_SIZE_WINDOWS[0],
         )
     };
+    let least_at = |percent: u16| {
+        let markup = markup_at(&view, Locale::En, work.path(), percent);
+        measure(
+            work.path(),
+            &page(&markup, Locale::En, &at_text_size(percent)),
+            TEXT_SIZE_WINDOWS[0],
+        )
+    };
     let normal = least(CSS);
     assert!(normal.small.is_empty(), "{:?}", normal.small);
     assert_eq!(normal.least, 32.0);
@@ -583,7 +638,7 @@ fn assert_a_target_under_the_least_is_seen_and_the_least_grows_with_the_text_siz
         tight.small
     );
     for (percent, want) in [(125, 40.0), (150, 48.0)] {
-        let at = least(&at_text_size(percent));
+        let at = least_at(percent);
         assert_eq!(at.least, want, "at {percent}%");
         assert!(at.small.is_empty(), "at {percent}%: {:?}", at.small);
     }
@@ -862,8 +917,8 @@ fn report_the_matrix_of_the_layout_at_large_sizes() {
     let wanted = ["writing", "map-hidden", "overview", "dialog-unsaved"];
     for locale in Locale::ALL {
         for view in views().into_iter().filter(|v| wanted.contains(&v.name)) {
-            let markup = render(&view, *locale, work.path());
             for percent in [100u16, 125, 150, 175, 200] {
+                let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in windows {
                     let (report, matrix) =
@@ -898,12 +953,13 @@ fn report_the_matrix_of_the_layout_at_large_sizes() {
 
 // ── RFC-080 §15.1 item 1, §15.2: above 100 % the toolbar is one row ────────────────────────────────────────────────
 
-/// What every threshold rule waits for: the text size is named on the root and it is not 100 % (the owner's ruling, §15.2).
-const ABOVE_100: &str = "html[data-text-size]:not([data-text-size=\"100\"])";
+/// What every threshold rule waits for: the toolbar names a text size (it draws it itself, §15.3) and it is not 100 % (the owner's
+/// ruling, §15.2).
+const ABOVE_100: &str = ".toolbar[data-text-size]:not([data-text-size=\"100\"])";
 
 /// The width, in `rem`, at which each button of the order of leaving goes, as the style sheet writes it: `(language tag,
 /// number of the button)` to the threshold. Read from the sheet's own lines, one rule each:
-/// `@container toolbar (max-width: 71.5rem) { html[data-text-size]:not([data-text-size="100"]) .toolbar:lang(ja) [data-leaves="3"] { display: none; } }`.
+/// `@container toolbar (max-width: 71.5rem) { .toolbar[data-text-size]:not([data-text-size="100"]):lang(ja) [data-leaves="3"] { display: none; } }`.
 fn toolbar_thresholds(css: &str) -> std::collections::BTreeMap<(String, usize), f64> {
     let mut found = std::collections::BTreeMap::new();
     for line in css.lines() {
@@ -917,7 +973,7 @@ fn toolbar_thresholds(css: &str) -> std::collections::BTreeMap<(String, usize), 
             "a rule for every language but one: {line}"
         );
         let after = rest
-            .split_once(".toolbar:lang(")
+            .split_once("\"]):lang(")
             .unwrap_or_else(|| panic!("a toolbar rule that names no language: {line}"))
             .1;
         let tag = after.split(')').next().expect("a tag").to_string();
@@ -976,7 +1032,7 @@ fn every_language_has_one_threshold_for_each_button_and_they_fall_with_the_order
 }
 
 /// Without Chromium: **every rule waits for the text size to be named, and for it not to be 100 %** (the owner's ruling,
-/// RFC-080 §15.2): at 100 % the toolbar is today's, and so it is where the root has no `data-text-size` at all.
+/// RFC-080 §15.2): at 100 % the toolbar is today's, and so it is where the toolbar has no `data-text-size` at all.
 #[test]
 fn every_rule_that_takes_a_button_away_waits_for_a_text_size_above_100() {
     let rules: Vec<&str> = CSS
@@ -1082,8 +1138,8 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
                 .into_iter()
                 .find(|v| v.name == name)
                 .expect("a view");
-            let markup = render(&view, *locale, work.path());
             for percent in [100u16, 125, 150, 175, 200] {
+                let markup = markup_at(&view, *locale, work.path(), percent);
                 let css = at_text_size(percent);
                 for size in MATRIX_WINDOWS {
                     // The window must be the size asked for when the toolbar is read. Once in five full runs, under the load of the other
@@ -1162,11 +1218,11 @@ fn assert_the_toolbar_is_one_row_above_100_and_todays_at_100_in_every_cell() {
     assert_eq!(wrong, Vec::<String>::new());
 }
 
-/// RFC-080 §15.2: **the safe state is today's toolbar.** A root that never names a text size (the script has not run, or the
-/// engine never runs it) has every button, whatever size its font is: here 150 % in a window where the rules would take six away.
+/// RFC-080 §15.2, §15.3: **the safe state is today's toolbar.** A toolbar that draws no text size has every button, whatever size
+/// its font is: here the markup at 100 % with the gate taken off and the font at 150 %, in a window where the rules would take six away.
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
-fn assert_a_root_that_names_no_text_size_has_todays_toolbar() {
+fn assert_a_toolbar_that_draws_no_text_size_has_todays_toolbar() {
     let work = Work::new();
     let css = format!("{CSS}\nhtml{{font-size:150%}}");
     let view = views()
@@ -1174,7 +1230,11 @@ fn assert_a_root_that_names_no_text_size_has_todays_toolbar() {
         .find(|v| v.name == "writing")
         .expect("a view");
     for locale in Locale::ALL {
-        let markup = render(&view, *locale, work.path());
+        let drawn = render(&view, *locale, work.path());
+        let (sheet, page) = drawn.split_once("</style>").expect("the style sheet");
+        let page = page.replacen(" data-text-size=\"100\"", "", 1);
+        let markup = format!("{sheet}</style>{page}");
+        assert_ne!(markup, drawn, "the toolbar draws its gate");
         let (_, read) = measure_reading(
             work.path(),
             &markup,
@@ -1192,7 +1252,7 @@ fn assert_a_root_that_names_no_text_size_has_todays_toolbar() {
         assert_eq!(
             numbers,
             (1..=10).collect::<Vec<u64>>(),
-            "{}: a button left a root that names no size",
+            "{}: a button left a toolbar that names no size",
             locale.tag()
         );
     }
@@ -1242,9 +1302,45 @@ fn toolbar_body(work: &Work, locale: Locale) -> String {
     format!("{}{}", &markup[..from], &markup[to..])
 }
 
+/// Without Chromium: **the application's first render at an offered size already has the toolbar's gate** (RFC-080 §15.3): the whole app
+/// rendered with that size in its settings, as a window that opens at it, has `data-text-size="<percent>"` on the toolbar, and the root
+/// names no size (nothing but the toolbar draws the gate). The sizes not yet offered (175, 200 %) have it from [`markup_at`] alone.
+#[test]
+fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_names_it() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "writing")
+        .expect("a view");
+    for size in omriss_ui::TextSize::OFFERED {
+        let markup = render_at(&view, Locale::En, work.path(), Some(size));
+        let gate = format!("data-text-size=\"{}\"", size.percent());
+        let page = markup.split_once("</style>").expect("the style sheet").1;
+        assert_eq!(page.matches("data-text-size").count(), 1, "one gate");
+        let header = page
+            .split("<header")
+            .nth(1)
+            .and_then(|rest| rest.split('>').next())
+            .expect("the toolbar");
+        assert!(
+            header.contains("class=\"toolbar\"") && header.contains(&gate),
+            "at {}%: {header}",
+            size.percent()
+        );
+    }
+    // 175 and 200 % are set by the one helper, on the toolbar, to what the toolbar would draw.
+    for percent in [175u16, 200] {
+        let markup = markup_at(&view, Locale::En, work.path(), percent);
+        let page = markup.split_once("</style>").expect("the style sheet").1;
+        assert!(page.contains(&format!("data-text-size=\"{percent}\"")));
+        assert_eq!(page.matches("data-text-size").count(), 1);
+    }
+}
+
 /// Runs the application's own focus script and text-size script on the toolbar, in the window the harness has (900 px: at 125 %
 /// the toolbar's content is 42.5 rem, so Open recent and Search have left and Undo has not), and says which element has the
-/// focus afterwards. `steps` runs between the two: in the page, with `wait(ms)` and the `dialog`/`open` helpers.
+/// focus afterwards. `steps` runs between the two: in the page, with `wait(ms)`, the `dialog` helper, and `redraw(percent)`, which sets what
+/// the toolbar's render does when the size changes (its gate: the text-size script does not write it).
 fn focus_after(work: &Work, prelude: &str, setup: &str, steps: &str) -> String {
     let body = toolbar_body(work, Locale::En);
     // Headless Chromium's page is not "focused": the application's script acts only in the window that is (`document.hasFocus()`),
@@ -1256,6 +1352,7 @@ fn focus_after(work: &Work, prelude: &str, setup: &str, steps: &str) -> String {
          {focus}; Object.defineProperty(document, 'hasFocus', {{ value: () => true }}); \
          const wait = (ms) => new Promise((r) => setTimeout(r, ms)); \
          const byId = (id) => document.getElementById(id); \
+         const redraw = (percent) => document.querySelector('.toolbar').setAttribute('data-text-size', String(percent)); \
          const until = async (test, ms) => {{ for (let t = 0; t < ms && !test(); t += 10) {{ await wait(10); }} }}; \
          const put = (el) => {{ let seen = false; el.addEventListener('focusin', () => {{ seen = true; }}, {{ once: true }}); \
            el.focus(); if (!seen) {{ el.dispatchEvent(new FocusEvent('focusin', {{ bubbles: true }})); }} }}; \
@@ -1276,7 +1373,7 @@ fn focus_after(work: &Work, prelude: &str, setup: &str, steps: &str) -> String {
     let found = run_script(
         work.path(),
         CSS,
-        " lang=\"en\" data-text-size=\"100\"",
+        " lang=\"en\"",
         &body,
         &Run {
             before: &before,
@@ -1305,7 +1402,8 @@ fn assert_focus_goes_to_quick_actions_when_the_focused_button_leaves() {
         ("[data-leaves='6']", true, "toolbar-quick-actions-btn"),
         ("[data-leaves='9']", false, "BUTTON"),
     ] {
-        // With the resize observer, and without it: the root's `data-text-size` is a second way the script learns of a text size.
+        // With the resize observer, and without it: the toolbar's `data-text-size` is a second way the script learns of a text size. The
+        // gate comes after the root's size, as a render comes after the effect that sends the size: the text size alone takes nothing away.
         for (prelude, how) in [
             ("", "with"),
             ("window.ResizeObserver = undefined", "without"),
@@ -1315,7 +1413,7 @@ fn assert_focus_goes_to_quick_actions_when_the_focused_button_leaves() {
                 prelude,
                 &format!("put(document.querySelector(\"{button}\")); await wait(50)"),
                 &format!(
-                    "{text_size}; await wait(50); \
+                    "{text_size}; await wait(60); redraw(125); await wait(50); \
                      const gone = document.querySelector(\"{button}\").getClientRects().length === 0; \
                      if (gone !== {left}) {{ throw new Error('the button should have left: {left}'); }}",
                 ),
@@ -1340,7 +1438,7 @@ fn assert_a_return_to_a_button_that_has_left_goes_to_quick_actions() {
         &work,
         "",
         opened,
-        &format!("{text_size}; await wait(50); d.remove()"),
+        &format!("{text_size}; await wait(60); redraw(125); await wait(50); d.remove()"),
     );
     let there = focus_after(&work, "", opened, "d.remove()");
     assert_eq!(

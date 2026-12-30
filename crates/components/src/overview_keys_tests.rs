@@ -53,6 +53,7 @@ fn page() -> Element {
     let locale = use_signal(|| Locale::En);
     let draft = use_signal(String::new);
     let status = use_signal(String::new);
+    let text_size = use_signal(|| omriss_ui::TextSize::NORMAL);
     let selected_card = use_signal(|| 0usize);
     let preview_open = use_signal(|| false);
     let request = use_signal(|| None);
@@ -78,7 +79,7 @@ fn page() -> Element {
             },
             RootKeysEndHere {
                 Toolbar {
-                    session, locale, draft, status,
+                    session, locale, text_size, draft, status,
                     on_open: move |()| {},
                     on_save: move |()| {},
                     on_save_as: move |()| {},
