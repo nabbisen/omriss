@@ -3090,6 +3090,181 @@ function Run-Messages {
     finally { try { Stop-Omriss } catch { } }
 }
 
+# -- what the engine sends to assistive technology (RFC-080 section 15.10) ---------------------------------------------------------
+
+# UI Automation events, as a screen reader or Narrator is sent them: the live region changed (20024), the system alert (20023) and
+# the notification (20035), from the whole window. The Win32 API is used, not the .NET wrapper: the wrapper does not know the events
+# after Windows 7. The callbacks are on a thread of UIA's; they only write a line.
+$script:UiaSource = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+public static class UiaLog {
+    [StructLayout(LayoutKind.Sequential)]
+    struct CacheRequest { public IntPtr View; public int Scope; public IntPtr Properties; public int PropertyCount; public IntPtr Patterns; public int PatternCount; public int Mode; }
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    delegate void Callback(IntPtr args, IntPtr data, IntPtr tree);
+    [DllImport("UIAutomationCore.dll")] static extern int UiaNodeFromHandle(IntPtr hwnd, out IntPtr node);
+    [DllImport("UIAutomationCore.dll")] static extern int UiaAddEvent(IntPtr node, int eventId, Callback cb, int scope, IntPtr properties, int count, ref CacheRequest request, out IntPtr handle);
+    [DllImport("UIAutomationCore.dll")] static extern int UiaRemoveEvent(IntPtr handle);
+
+    static readonly List<string> lines = new List<string>();
+    static readonly List<IntPtr> handles = new List<IntPtr>();
+    static readonly object gate = new object();
+    static DateTime t0 = DateTime.UtcNow;
+    static Callback keep;
+
+    static string NameOf(int id) {
+        if (id == 20023) return "SystemAlert";
+        if (id == 20024) return "LiveRegionChanged";
+        if (id == 20035) return "Notification";
+        return "Event" + id;
+    }
+
+    static void OnEvent(IntPtr args, IntPtr data, IntPtr tree) {
+        string extra = "";
+        int id = 0;
+        try {
+            id = Marshal.ReadInt32(args, 4);
+            if (id == 20035) {
+                IntPtr bstr = Marshal.ReadIntPtr(args, 16);
+                if (bstr != IntPtr.Zero) extra = Marshal.PtrToStringBSTR(bstr);
+            }
+        } catch (Exception ex) { extra = "(" + ex.GetType().Name + ")"; }
+        lock (gate) { lines.Add(((int)(DateTime.UtcNow - t0).TotalMilliseconds).ToString() + "|" + NameOf(id) + "|" + extra); }
+    }
+
+    // Starts listening to the window. Returns what could not be started (an empty string when all could).
+    public static string Start(IntPtr hwnd) {
+        string failed = "";
+        keep = new Callback(OnEvent);
+        IntPtr node;
+        int hr = UiaNodeFromHandle(hwnd, out node);
+        if (hr != 0) return "UiaNodeFromHandle " + hr.ToString("X");
+        CacheRequest request = new CacheRequest();
+        request.View = Marshal.AllocHGlobal(4);
+        Marshal.WriteInt32(request.View, 0);
+        request.Scope = 1;
+        request.Mode = 0;
+        int[] ids = new int[] { 20023, 20024, 20035 };
+        foreach (int id in ids) {
+            IntPtr handle;
+            hr = UiaAddEvent(node, id, keep, 7, IntPtr.Zero, 0, ref request, out handle);
+            if (hr != 0) failed += NameOf(id) + " " + hr.ToString("X") + "; ";
+            else handles.Add(handle);
+        }
+        return failed;
+    }
+
+    public static string[] Take() {
+        lock (gate) { string[] all = lines.ToArray(); lines.Clear(); return all; }
+    }
+
+    public static void Stop() {
+        foreach (IntPtr h in handles) { try { UiaRemoveEvent(h); } catch (Exception) { } }
+        handles.Clear();
+    }
+}
+'@
+
+function Start-UiaLog {
+    if (-not ('UiaLog' -as [type])) { Add-Type -TypeDefinition $script:UiaSource }
+    # The accessible tree is made when a client asks for it: ask, as a screen reader does as it starts, before the events are asked for.
+    Add-Type -AssemblyName UIAutomationClient
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:Hwnd)
+    $count = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Count
+    Write-Log ('uia: the window has ' + $count + ' elements')
+    $failed = [UiaLog]::Start($script:Hwnd)
+    if ($failed) { Write-Log ('uia: could not listen to: ' + $failed) }
+    [void][UiaLog]::Take()
+    return $failed
+}
+function Stop-UiaLog { try { [UiaLog]::Stop() } catch { } }
+
+# What came since the last call, as "LiveRegionChanged x2, SystemAlert x1" (and the lines, for the log).
+function Read-UiaLog([string]$What) {
+    Start-Sleep -Milliseconds 2500
+    $lines = @([UiaLog]::Take())
+    foreach ($l in $lines) { Write-Log ('uia ' + $What + ': ' + $l) }
+    $counts = @{}
+    foreach ($l in $lines) { $n = $l.Split('|')[1]; if ($counts.ContainsKey($n)) { $counts[$n]++ } else { $counts[$n] = 1 } }
+    return $counts
+}
+function Say-Counts($Counts) {
+    if ($Counts.Count -eq 0) { return 'nothing' }
+    return (($Counts.Keys | Sort-Object | ForEach-Object { $_ + ' x' + $Counts[$_] }) -join ', ')
+}
+# How many events of the kinds that a screen reader speaks a live region or an alert by.
+function Count-Spoken($Counts) {
+    $n = 0
+    foreach ($k in @('LiveRegionChanged', 'SystemAlert', 'Notification')) { if ($Counts.ContainsKey($k)) { $n += $Counts[$k] } }
+    return $n
+}
+
+function Run-Announce {
+    $dir = Join-Path $work 'announce'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'announce.md'
+    $text = "# One`n`nfirst`n`n# Two`n`nsecond`n"
+    foreach ($kind in @('failed', 'structure', 'settings')) {
+        $label = 'announce ' + $kind
+        $bad = @()
+        try {
+            Write-Bytes $file $text
+            $settings = ($script:Utf8.GetBytes("language = `"en`"`n"))
+            if ($kind -eq 'settings') { $settings = $script:Utf8.GetBytes('this is not toml {{{') }
+            Start-Omriss $Exe $file $Out -SettingsBytes $settings
+            if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
+            Start-Sleep -Milliseconds 1500
+            $failed = Start-UiaLog
+            if ($failed) { $bad += ('UIA events could not be asked for: ' + $failed) }
+            $arrive = $null
+            if ($kind -eq 'failed') {
+                Focus-Field $Section 90
+                Send-Text 'typed here ' 20
+                if (Test-Path $file) { Remove-Item $file -Recurse -Force }
+                New-Item -ItemType Directory -Path $file | Out-Null
+                Write-Bytes (Join-Path $file 'x.txt') 'x'
+                Send-Chord @('Ctrl', 'S')
+                if (-not (Wait-Js (Js-ByExactText 'button' 'Overwrite') 30)) { throw 'no question about the changed file' }
+                [void][UiaLog]::Take()
+                Click-Js (Js-ByExactText 'button' 'Overwrite') 20 'Overwrite'
+                if (-not (Wait-Js 'document.querySelector("main .message-region .message-error")' 30)) { throw 'no failed-save message' }
+                $arrive = Read-UiaLog ($kind + ' arrival')
+            }
+            elseif ($kind -eq 'structure') {
+                Focus-Field $Section 90
+                Send-Chord @('Ctrl', 'Home')
+                Send-Text '```' 20
+                Send-Chord @('Enter')
+                [void][UiaLog]::Take()
+                Send-Chord @('F6')
+                if (-not (Wait-Js 'document.querySelector(".structure-notice")' 30)) { throw 'no structure notice' }
+                $arrive = Read-UiaLog ($kind + ' arrival')
+            }
+            else {
+                # A settings notice is there from the start: it has arrived before a client can listen. Only the view changing is measured.
+                if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no settings notice' }
+            }
+            # The view changes while the message stands: Up to the overview, Back to the section.
+            [void][UiaLog]::Take()
+            Click-Js (Js-ByExactText 'button' 'Up') 20 'Up'
+            Start-Sleep -Milliseconds 800
+            Click-Js (Js-ByExactText 'button' 'Back') 20 'Back'
+            $views = Read-UiaLog ($kind + ' views')
+            $arrived = if ($null -ne $arrive) { (Count-Spoken $arrive) } else { -1 }
+            $again = Count-Spoken $views
+            $said = 'arrival: ' + $(if ($null -ne $arrive) { Say-Counts $arrive } else { 'before the client listened' }) + '; two view changes: ' + (Say-Counts $views)
+            Save-Shot $Out ('announce-' + $kind)
+            Add-Result ($label + ': what the engine sends (MEASURED)') 'pass' $said
+            Write-Log ('announce ' + $kind + ' spoken: arrival ' + $arrived + ', views ' + $again)
+        }
+        catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+        finally { Stop-UiaLog; try { Stop-Omriss } catch { } }
+    }
+}
+
 # -- run ----------------------------------------------------------------------
 
 try {
@@ -3127,6 +3302,7 @@ try {
             'widepage' { Run-WidePage }
             'mappanel' { Run-MapPanel }
             'messages' { Run-Messages }
+            'announce' { Run-Announce }
             default { throw ('unknown item: ' + $item) }
         }
     }

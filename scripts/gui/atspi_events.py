@@ -6,6 +6,7 @@ Listens for text-changed, children-changed and state-changed events from any
 application and prints role, accessible name and the text involved. Read-only.
 A QA tool, not shipped code.
 """
+import os
 import sys
 import time
 
@@ -16,6 +17,7 @@ gi.require_version("GLib", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
 
 SECONDS = float(sys.argv[1]) if len(sys.argv) > 1 else 20
+APP = os.environ.get("ATSPI_EVENTS_APP", "omriss").lower()   # the application whose events are logged
 T0 = time.time()
 
 
@@ -32,7 +34,7 @@ def on_event(ev):
     try:
         src = ev.source
         app = safe(lambda: src.get_application().get_name(), "?")
-        if app != "?" and "omriss" not in app.lower():
+        if app != "?" and APP not in app.lower():
             return
         if str(ev.type).endswith(":defunct"):
             return
@@ -67,6 +69,7 @@ for kind in ("object:text-changed", "object:text-changed:insert", "object:text-c
     except Exception as exc:  # noqa: BLE001
         print(f"cannot register {kind}: {exc}", flush=True)
 loop = GLib.MainLoop()
+print("listening", flush=True)   # a script that starts this in the background waits for this line before it does what it measures
 GLib.timeout_add(int(SECONDS * 1000), loop.quit)
 loop.run()
 print("--- listener done ---")
