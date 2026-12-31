@@ -222,23 +222,40 @@ These features are intentionally absent in this release:
 
 ## Text Size Limitations
 
-Settings offers three text sizes: **Normal (100%)**, **Large (125%)** and **Extra large (150%)**. Each is
-offered because omriss's layout check passes at it, in the default window and in a window that is two thirds
-as large (what the screen shows when the operating system's own text size is 150%).
+Settings offers five text sizes: **Normal (100%)**, **Large (125%)**, **Extra large (150%)**, **Very large
+(175%)** and **Largest (200%)**. A size is offered only if omriss's layout check finds nothing wrong at it,
+anywhere: in every view and dialog, in English and in Japanese, in four window sizes (from the default window
+down to 540 by 360, which is what the screen shows when the operating system's own text size is 200%). The
+check is run again whenever the layout changes, and it is the same for every size.
 
-**175% and 200% are not offered yet.** At those sizes the two panes (the Document Map and the Writing Area)
-do not fit side by side in a small window: the breadcrumb is cut off, and a pane runs past the bottom. Rather
-than offer a size at which the application is hard to use, omriss does not offer it. A layout for large sizes
-is planned for 0.20.0 (RFC-080 §5.6). A settings file that asks for one of them is read as a wrong value: the
-page is shown at the normal size, you are told, and the file keeps what it said.
+What changes as the text grows, so that it still fits:
 
-If you need larger text than 150% now, use the operating system's own text size: omriss follows it (on Windows,
-Settings, Accessibility, Text size; on GNOME, Large Text), and the same limit applies when the two are
-combined.
+- **In a narrow window the Document Map is a panel**, not a column: a strip at the edge opens it over the
+  Writing Area, and it closes when you choose a section, press Esc or F9, or press Close. The Writing Area never
+  gets narrower than about 55 characters.
+- **Buttons leave the toolbar when there is no room**, one whole button at a time (Forward and Back first;
+  Settings, Save and Open last). Every one of them is still in **Quick Actions**, under *Toolbar*, with its keys.
+  Quick Actions' own button never leaves.
+- **Messages that wait** (a failed save, a changed outline, a notice about your settings) stand at the top of
+  the Writing Area, not in the status bar, and scroll there if there are many.
+- **The file name in the status bar ends in an ellipsis** when even the name is wider than the room; its whole
+  path is in the bar's title.
+- **The path above the section, the breadcrumb, ends in an ellipsis** too, with its whole text in its title.
+- **A field's text may be longer than the field**: it scrolls, as in any program. (A hint, a label or a button is
+  never cut.)
 
-**Below about 540 by 360 at the normal size** (an operating system text size of 200%) the toolbar takes two
-rows, the breadcrumb is cut and the editor runs past the bottom. That is the case today, with no text size
-chosen; the same layout work in 0.20.0 covers it.
+A settings file that asks for another size (180, say, or a word) is read as a wrong value: the page is shown at
+the normal size, you are told, and the file keeps what it said.
+
+omriss also follows the operating system's own text size (on Windows, Settings, Accessibility, Text size; on
+GNOME, Large Text), and the two multiply. What is checked is the window in CSS pixels, so the operating system's
+size is covered as the window it gives: **a window smaller than 540 by 360 is not checked**, and below it parts
+of the page can run past the edge.
+
+The check runs in a headless Chromium on every change; on Windows the real WebView2 runs the same
+measurement on every size and the page-width gate (the page is as wide as the window, at every size, in both
+languages, with Wrap long lines on and off); on Linux the real WebKitGTK is checked for Quick Actions and
+Settings at 175% and 200% in a window 540 pixels wide. The other views are checked in Chromium alone on Linux.
 
 ## Colors Limitations
 

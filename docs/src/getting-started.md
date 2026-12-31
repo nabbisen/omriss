@@ -31,9 +31,23 @@ cargo run -p omriss -- notes.md
 
 1. **Open** a Markdown file from the toolbar, name one on the command line
    (see above), or just start typing in a new document and save it later.
-2. The left Document Map shows the document's sections.
+2. The left Document Map shows the document's sections. In a narrow window, or at a large text size, it is a
+   panel instead: a strip at the left edge (**Show Document Map**) opens it over the Writing Area, and Esc, F9,
+   or choosing a section closes it.
 3. Click a section to focus it. Refine its text in the Writing Area, then move on.
 4. **Save** writes your original file back with only your edits applied.
+
+## When the window is narrow or the text is large
+
+Nothing is cut off at any text size; the window gives up what it can do without:
+
+- **The toolbar is one row.** When there is not room for a button it leaves the toolbar, one whole button at a time:
+  Forward, Back, Open recent, Save As, Redo, Search, Undo, Open, Save and, last, Settings. **Quick Actions**
+  (Ctrl+P, or its button, which never leaves) lists every button that has left, first, under *Toolbar*, with its
+  keys. So at the largest size in a small window you can still do everything: press Quick Actions, then the action.
+- **The Document Map is a panel** (see *Your first session*) and does not squeeze the Writing Area.
+- **Messages that wait** stand at the top of the Writing Area, above the text, with their buttons (Dismiss, Save As).
+  The status bar has only the routine line.
 
 ## Pictures beside the words
 
@@ -60,10 +74,10 @@ The **Settings** button on the toolbar (or *Settings* in Quick Actions) opens a 
 is used and saved at once; there is no Apply. Esc closes it.
 
 - **Language**: English, 日本語, or "Same as my computer".
-- **Text size**: Normal (100%), Large (125%) or Extra large (150%), each shown at its own size. The text, the
-  buttons and the spaces between them grow together, and you stay at the same place in what you are reading.
-  Larger sizes are not offered yet (*Known Limitations*). omriss also follows your operating system's own text
-  size, and the two multiply.
+- **Text size**: Normal (100%), Large (125%), Extra large (150%), Very large (175%) or Largest (200%), each shown
+  at its own size. The text, the buttons and the spaces between them grow together, and you stay at the same
+  place in what you are reading. The same keys and Quick Actions step through the sizes. omriss also follows
+  your operating system's own text size, and the two multiply.
 - **Colors**: "Same as my computer" (the default: it follows your computer's light or dark setting and its
   "more contrast" setting, and says which it is now), **Light**, **Dark**, **Light, high contrast** and **Dark,
   high contrast**. Each is shown in its own colors, so you see it before you choose it. The two high-contrast
