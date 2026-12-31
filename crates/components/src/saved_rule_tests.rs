@@ -349,6 +349,36 @@ fn the_css_lets_the_directory_give_way_and_never_the_file_name() {
     );
 }
 
+/// RFC-080 §15.14, A-E: what cannot be given more room is given a way to wrap, to shrink or to wait, so that no size and no window cuts it.
+/// The layout check measures the cells it draws; this holds the rules themselves, so that a cell it does not draw (a longer message, another
+/// language) is still held. Read from the style sheet, without Chromium.
+#[test]
+fn the_css_lets_a_dialog_a_row_and_a_name_give_way_at_any_size() {
+    let css = include_str!("../../app/assets/style.css");
+    let rule = |sel: &str| -> String {
+        css.lines()
+            .find(|l| l.trim_start().starts_with(sel))
+            .unwrap_or_else(|| panic!("no rule {sel}"))
+            .to_string()
+    };
+    // A: a dialog's floor cannot be wider than the window.
+    assert!(css.contains("min-width: min(20rem, calc(100vw - 2rem)); max-width: 30rem;"));
+    // C: a Quick Actions row wraps, and its text has room of its own to wrap in.
+    let item = css
+        .split(".palette-item {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("the palette item rule");
+    assert!(item.contains("flex-wrap: wrap"));
+    assert!(rule(".palette-text").contains("flex: 1 1 10rem"));
+    // D: the reset row wraps, and its button never shrinks below its word.
+    assert!(rule(".settings-done {").contains("flex-wrap: wrap"));
+    assert!(rule(".settings-done button").contains("flex: none"));
+    // E: a Line spacing row wraps, and its sample keeps room to be read.
+    assert!(rule(".settings-spacing-choice {").contains("flex-wrap: wrap"));
+    assert!(rule(".settings-spacing-sample").contains("flex: 1 1 10rem"));
+}
+
 #[test]
 fn the_recovery_message_says_what_to_do() {
     let en = t(Locale::En, "status.input_recovered");

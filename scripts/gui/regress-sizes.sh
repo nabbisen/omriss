@@ -14,7 +14,7 @@
 #             full-window overlay, so it has no extents of its own. The five text sizes, the Reset button and Close are inside too.
 #
 # Red on a build before PR 4's style sheet (a dialog's floor of 20 rem is 560 px at 175 % and 640 px at 200 %, wider than the window):
-# `settings` fails at both sizes, the heading's left edge being 7 px at 200 % where the padding alone is 56.
+# `settings` fails: at 175 % the heading's left edge is at 40 px where the dialog's padding alone is 49.
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
