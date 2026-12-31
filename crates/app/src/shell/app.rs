@@ -183,7 +183,6 @@ pub fn App() -> Element {
     let (window_started, window_maximized) =
         crate::shell::window_state::start_window(ctx.settings.peek().settings());
     crate::shell::window_state::use_window_state(ctx, window_started, window_maximized);
-    let window_active = speak::use_window_active();
 
     // ── callbacks — thin wrappers around free functions ───────────────────────
 
@@ -399,8 +398,6 @@ pub fn App() -> Element {
                     on_save_as: move |()| run.call(Command::SaveAs),
                     // RFC-080 §15.11: on Linux the engine says nothing of a live region, so the window says each message once, when it arrives.
                     on_said: move |spoken: Spoken| speak::say(&spoken),
-                    // RFC-080 §15.12: it is told when the window can be heard in.
-                    active: window_active,
                     if is_welcome {
                         MessageRegion {}
                         WelcomeScreen {

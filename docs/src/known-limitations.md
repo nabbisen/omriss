@@ -308,10 +308,13 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
   It needs ATK 2.50 or later (at-spi2-core 2.50, 2023; the GNOME 51 runtime has it); with
   ATK 2.46 to 2.49 omriss uses the older text-only `announcement` signal; with an older ATK
   the window says nothing, and the message is still there to read, and Tab and F6 reach its
-  buttons. A message that arrives while another window is the active one is said when omriss next
-  becomes the active window, if it still stands. It does not move the keyboard focus to the message: the next Space or Enter you
-  type would press its button. On Windows the engine announces the message once, when it
-  arrives.
+  buttons. It does not move the keyboard focus to the message: the next Space or Enter you
+  type would press its button. Orca (51.2, the one measured) says the message whether or not
+  omriss is the active window. A message is said when it arrives and not again: if your
+  screen reader is not running at that moment you do not hear it later; the message stands
+  in the page, and Tab and F6 reach its buttons. A screen reader that ignores applications
+  that are not active was not measured. On Windows the engine announces the message once,
+  when it arrives.
 - **Linux screen readers: the section-actions button is announced as a "combo
   box".** The "…" button on a Document Map row opens a menu — Move up, Rename,
   Delete and the rest — and omriss says so to assistive technology

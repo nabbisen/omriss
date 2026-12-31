@@ -12,36 +12,7 @@
 //! The page's own announcer stays (Windows and macOS say it through the engine). On Linux it is silent by the engine's limit, so the two never
 //! both speak; `regress-speak.sh` counts what Orca says and would see the words twice the day the engine starts to speak the page's.
 
-use dioxus::desktop::tao::event::{Event, WindowEvent};
-use dioxus::desktop::{DesktopService, use_wry_event_handler};
-use dioxus::prelude::*;
 use omriss_components::Spoken;
-
-/// Whether this window is the active one (RFC-080 §15.12), as the window itself says it (`Focused`), read once at the start.
-///
-/// A screen reader presents an announcement only from the active application, so `MessageProvider` tells the shell of a message when it can be
-/// heard: at once if the window is active, else when it next becomes active, if the message still stands. Without a window around the page (the
-/// tests render the page on its own) it is always active. The answer never changes for a page, so the hook below is always or never called.
-pub(crate) fn use_window_active() -> ReadSignal<bool> {
-    let in_a_window = try_consume_context::<std::rc::Rc<DesktopService>>().is_some();
-    let mut active = use_signal(|| {
-        try_consume_context::<std::rc::Rc<DesktopService>>()
-            .is_none_or(|desktop| desktop.window.is_focused())
-    });
-    if in_a_window {
-        use_wry_event_handler(move |event, _| {
-            if let Event::WindowEvent {
-                event: WindowEvent::Focused(focused),
-                ..
-            } = event
-                && *active.peek() != *focused
-            {
-                active.set(*focused);
-            }
-        });
-    }
-    active.into()
-}
 
 /// AtkLive: `ATK_LIVE_POLITE` = 1, `ATK_LIVE_ASSERTIVE` = 2 (the enum is stable ABI; the crate's own type needs a feature this does not need).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -81,21 +52,6 @@ mod tests {
     /// The code of this file, without its tests.
     fn code() -> String {
         omriss_source_text::without_test_modules(include_str!("speak.rs"))
-    }
-
-    #[test]
-    fn the_window_says_whether_it_is_active_and_the_page_hands_that_to_the_provider() {
-        // RFC-080 §15.12: what arrives while the window is not active waits for it; so the provider is told, from the window's own events.
-        let code = code();
-        assert!(code.contains("WindowEvent::Focused(focused)"));
-        assert!(code.contains("active.set(*focused)"));
-        assert!(
-            code.contains("desktop.window.is_focused()"),
-            "read once at the start"
-        );
-        let app = omriss_source_text::without_test_modules(include_str!("app.rs"));
-        assert!(app.contains("let window_active = speak::use_window_active();"));
-        assert!(app.contains("active: window_active,"));
     }
 
     #[test]
@@ -152,7 +108,7 @@ mod tests {
         assert_eq!(callers, vec!["app.rs"], "{callers:?}");
         let code = code();
         assert!(
-            !code.contains("grab_focus(") && !code.contains("present("),
+            !code.contains("grab_focus") && !code.contains("present"),
             "saying a message never moves the focus"
         );
     }
