@@ -146,7 +146,7 @@ for c in "${cases[@]}"; do
       start
       gui_wait_until "the settings notice" gui_tree_has "Your settings file"
       gui_focus_node entry 'Edit section text'
-      gui_key ctrl+Home; gui_key ctrl+a
+      gui_key_retry 3 ctrl+Home; gui_key_retry 3 ctrl+a
       gui__xtype "$GUI_X_WINDOW" '```'; sleep 0.5   # an unclosed fence: the next heading is text now
       gui_key F6; sleep 1
       gui_wait_until "the structure notice" gui_tree_has "altered this document"
