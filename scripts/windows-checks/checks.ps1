@@ -19,7 +19,7 @@
 #   settingsdialog  RFC-083 section 15 (0.19.0 item 9): the Settings dialog, opened by its button and by Quick
 #             Actions; the language, line wrapping and recent files changed in it, saved, and kept after a restart.
 #   textsize  RFC-080 section 11.1.2, 11.2: the text size chosen in Settings: the root and a button grow together,
-#             the place in a long text is kept, the next start opens at the size, and what fits at 125 and 150 %.
+#             the place in a long text is kept, the next start opens at the size, and what fits at 125, 150, 175 and 200 %.
 #   openrecent  RFC-083 section 15, items 6 and 7: Open recent, from its button and from Quick Actions, with the
 #             words for an empty list and for remembering off; and the window's size, kept and used at the next start.
 #   fit       RFC-079 section 7.5: the layout check's own measurement script, in the real WebView2.
@@ -38,9 +38,9 @@
 #             during a save: the process ends after the save, the file is whole, and no temporary file is left beside it.
 #   mappanel  RFC-080 section 15.1 item 3 (PR 2): the Map as a panel in a window of 531 (the default window at 200 %), with the real mouse and keys.
 #             In the default items, and a step of its own in the workflow.
-#   widepage  RFC-080 section 15.5 (PR 1e): a measurement, recorded and never judged. Is the page of the real application wider than its window,
-#             or scrolled sideways, at 100, 125 and 150 % in both languages, Wrap long lines on and off, a long line typed, in the window it opens
-#             in and made 864, 720 and 540 wide? NOT in the default items: run it with -Items widepage.
+#   widepage  RFC-080 section 15.5 (PR 1e), a gate since section 15.14 (PR 4): the page of the real application is as wide as its window and is not
+#             scrolled sideways, at every size offered (100, 125, 150, 175 and 200 %), in both languages, Wrap long lines on and off, a long line
+#             typed, in the window it opens in and made 864, 720 and 540 wide. In the default items, and a step of its own in the workflow.
 #   mapdrop   RFC-092 section 8: a section is moved by dragging its row in the Document Map, with real mouse events
 #             (SendInput: the button goes down on a row, the pointer moves over the rows, the button goes up). The file
 #             saved afterwards is the truth; a drop on a section's own child is refused, with the reason in the status
@@ -55,7 +55,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,toolbar,layouts,mapdrop,mappanel,measure',
+    [string]$Items = 'typing,large,japanese,language,pagelang,fit,reduced,dialog,remote,settings,settingsdialog,openrecent,textsize,colors,writing,clarity,icons,quickactions,toolbar,layouts,mapdrop,mappanel,widepage,measure',
     # Busy loops on the one core the application is held to, in the loaded runs (Task 031's slow machine).
     [int]$Loops = 3
 )
@@ -460,10 +460,31 @@ function Run-PageLang {
 # the same allow list inside it. The window is the size the application opens at.
 $Measure = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\crates\app\src\tests\layout_check\measure.js'))
 
+# The text size `Run-Fit` is at, in the label of each reading (empty: the size the caller set up by itself).
+$script:FitPercent = ''
+# The root's font size at 100 %, read by the first pass of `fit` and `widepage`: what the other sizes are held to (a build that does not offer a
+# size draws the page at 100 %, and a check that did not look would pass it).
+$script:RootAt100 = 0.0
+
+# Is the page at the size the reading says? Returns the words of the fault, or an empty string. At 100 % it records the base.
+function Get-SizeFault([int]$percent) {
+    $root = [double](Invoke-Cdp 'parseFloat(getComputedStyle(document.documentElement).fontSize)')
+    if ($percent -eq 100) { $script:RootAt100 = $root; return '' }
+    if ($script:RootAt100 -le 0) { return 'the size at 100 % was not read first' }
+    $want = $script:RootAt100 * $percent / 100
+    if ([Math]::Abs($root - $want) -gt 0.2) { return ('the page is at ' + $root + ' px, not ' + $want + ' px (' + $percent + ' % of ' + $script:RootAt100 + '): the size is not offered by this build') }
+    return ''
+}
+
 function Test-Fits([string]$View) {
     Start-Sleep -Seconds 1
     $found = ([string](Invoke-Cdp $Measure)) | ConvertFrom-Json
     $label = ('fit: ' + $View)
+    if ($script:FitPercent -ne '') {
+        $label = ($label + ' at ' + $script:FitPercent + ' %'); $View = ($View + '-' + $script:FitPercent)
+        $fault = Get-SizeFault ([int]$script:FitPercent)
+        if ($fault -ne '') { Add-Result $label 'FAIL' $fault; return }
+    }
     Save-Shot $Out ('fit-' + $View)
     $size = ('{0}x{1}, {2} boxes' -f $found.width, $found.height, @($found.boxes).Count)
     if (@($found.boxes).Count -eq 0) { Add-Result $label 'FAIL' 'nothing was measured'; return }
@@ -482,7 +503,16 @@ function Run-Fit {
     $json = Join-Path $dir 'value.json'
     # Letters only: a '-' or a '/' is a place to wrap, and a value with one cannot overflow.
     Write-Bytes $json ("{`n  `"url`": `"" + ('averylongvaluewithnoplacetowrap' * 8) + "`"`n}`n")
-    $english = $script:Utf8.GetBytes("language = `"en`"`n")
+    # RFC-080 section 15.14: at every size the application offers, one pass of the same views (the default window it opens in).
+    foreach ($percent in 100, 125, 150, 175, 200) {
+        $script:FitPercent = [string]$percent
+        Run-FitAt $percent $md $json
+    }
+    $script:FitPercent = ''
+}
+
+function Run-FitAt([int]$percent, [string]$md, [string]$json) {
+    $english = $script:Utf8.GetBytes("language = `"en`"`ntext_size = $percent`n")
     try {
         Start-Omriss $Exe '' $Out -SettingsBytes $english
         if (-not (Wait-Js 'document.querySelector(".welcome")' 60)) { throw 'no welcome screen' }
@@ -550,7 +580,7 @@ function Run-Fit {
         Test-Fits 'json-value'
         Stop-Omriss
     }
-    catch { Add-Result 'fit' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
+    catch { Add-Result ('fit at ' + $percent + ' %') 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
 }
 
@@ -1068,9 +1098,14 @@ function Run-TextSize {
         if ([Math]::Abs($first - $base * 1.5) -gt 0.2) { throw ('the first paint is at ' + $first + ' px (the head and the sheet alone), not ' + ($base * 1.5)) }
         Add-Result ($label + ': next start') 'pass' ('opens at the kept size: the root ' + $again + ' px, and ' + $first + ' px with no script, set in the head: ' + $head)
 
-        # What fits at 125 and 150 %, in the default window (1080 x 720) and where an operating system factor of
-        # 1.5 puts it (720 x 480), in the page the user looks at and in the dialog.
-        foreach ($pct in 125, 150) {
+        # What fits at 125, 150, 175 and 200 % (every size but the normal one), in the default window (1080 x 720) and where an operating
+        # system factor of 1.5 puts it (720 x 480), in the page the user looks at and in the dialog.
+        foreach ($pct in 125, 150, 175, 200) {
+            # Each size starts in the default window: the one before ended in the small one, where a larger size may have moved a button away.
+            $r = New-Object Win+RECT
+            [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
+            [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, 1080, 720, $true)
+            Start-Sleep -Seconds 2
             Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
             if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
             Click-Js ('(document.querySelector("input[name=settings-text-size][value=\"' + $pct + '\"]"))') 20 ('the ' + $pct + ' % choice')
@@ -1095,7 +1130,7 @@ function Run-TextSize {
         Stop-Omriss
 
         # A size that is not offered is a wrong value: the page is at 100 %, the notice names it, the file keeps it.
-        Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`ntext_size = 175`n"))
+        Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`ntext_size = 180`n"))
         if (-not (Wait-Js 'document.querySelector(".settings-notice")' 30)) { throw 'no notice for a size that is not offered' }
         $said = [string](Invoke-Cdp 'document.querySelector(".settings-notice").innerText')
         if ($said -notmatch 'text size') { throw ('the notice does not name the text size: ' + $said) }
@@ -1103,8 +1138,8 @@ function Run-TextSize {
         if ([Math]::Abs($wrong - $base) -gt 0.2) { throw ('a size that is not offered was used: the root is ' + $wrong + ' px, 100 % is ' + $base) }
         Stop-Omriss
         $kept = Read-Text $file
-        if ($kept -notmatch 'text_size = 175') { throw ('the file does not keep what it said: ' + $kept) }
-        Add-Result ($label + ': not offered') 'pass' ('175 %: the page is at 100 % (' + $wrong + ' px), the notice names the text size, the file keeps text_size = 175')
+        if ($kept -notmatch 'text_size = 180') { throw ('the file does not keep what it said: ' + $kept) }
+        Add-Result ($label + ': not offered') 'pass' ('180 %: the page is at 100 % (' + $wrong + ' px), the notice names the text size, the file keeps text_size = 180')
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
@@ -2636,8 +2671,8 @@ function Run-Toolbar {
     catch { Add-Result 'toolbar: focus' 'FAIL' ('the check itself stopped: ' + $_.Exception.Message); try { Stop-Omriss } catch { } }
 }
 
-# RFC-080 section 15.5 (PR 1e): does the page of the real application slide sideways, or is it wider than its window, at a text size that is
-# offered, with Wrap long lines on and off and a long line typed? Recorded, never judged: a measurement. NOT in the default items.
+# RFC-080 section 15.5 (PR 1e), a gate since section 15.14 (PR 4): does the page of the real application slide sideways, or is it wider than its
+# window, at a text size that is offered, with Wrap long lines on and off and a long line typed? It must not: each reading is judged.
 # The window is the one it opens in, then made 864, 720 and 540 wide (the default window at an operating system factor of 1.25 and 1.5, and
 # the smallest window of the layout check). Each reading is page_scroll.js: where the page is scrolled to, how wide it is, the toolbar's
 # box, the field's own scroll, and what has the focus. The page is NOT scrolled to its start first: the point is where it is.
@@ -2652,7 +2687,7 @@ function Run-WidePage {
     foreach ($tag in 'en', 'ja') {
         $field = $Section
         if ($tag -eq 'ja') { $field = (-join ([char[]](0x30BB, 0x30AF, 0x30B7, 0x30E7, 0x30F3, 0x30C6, 0x30AD, 0x30B9, 0x30C8, 0x3092, 0x7DE8, 0x96C6))) }
-        foreach ($percent in 100, 125, 150) {
+        foreach ($percent in 100, 125, 150, 175, 200) {
             foreach ($wrap in $true, $false) {
                 $label = ('widepage: ' + $tag + ' at ' + $percent + ' %, Wrap long lines ' + $(if ($wrap) { 'on' } else { 'off' }))
                 try {
@@ -2660,6 +2695,8 @@ function Run-WidePage {
                     Start-Omriss $Exe $file $Out -SettingsBytes ($script:Utf8.GetBytes($settings))
                     if (-not (Wait-Js 'document.querySelector(".toolbar")' 60)) { throw 'no toolbar on the page' }
                     Focus-Field $field 90
+                    $fault = Get-SizeFault $percent
+                    if ($fault -ne '') { throw $fault }
                     # The long line: the caret goes to the end of the text (on the line after it), up, and to the end of the long line; letters are typed there.
                     Send-Chord @('Ctrl', 'End')
                     Send-Chord @('Up')
@@ -2681,7 +2718,8 @@ function Run-WidePage {
                         $field_ = 'no field'
                         if ($page.field) { $field_ = ('field scrollLeft ' + $page.field.scrollLeft + ' of ' + $page.field.scrollWidth + ' (box ' + $page.field.clientWidth + ')') }
                         $detail = ('window ' + $page.vw + 'x' + $page.vh + '; sideways ' + $(if ($sideways) { 'YES' } else { 'no' }) + '; scrollX ' + $page.scrollX + '; page ' + $page.htmlScrollW + ' (html client ' + $page.htmlClientW + ', body ' + $page.bodyScrollW + ', #main ' + $page.mainScrollW + '); overflow-x ' + ($page.overflowX -join '/') + '; body holds ' + (@($page.bodyHolds) -join ', ') + '; toolbar ' + ($page.bar -join '..') + '; Quick Actions ' + ($page.quick -join '..') + '; ' + $field_ + '; focus ' + $page.active + '; past the window: ' + (@($page.past) -join ', ') + '; findings: ' + @($found.findings).Count + ' ' + ((@($found.findings) | Select-Object -First 3) -join ' | '))
-                        Add-Result ($label + ', window ' + $page.vw) 'record' $detail
+                        # The gate (RFC-080 section 15.14): the page is as wide as the window, and is not scrolled sideways.
+                        Add-Result ($label + ', window ' + $page.vw) $(if ($sideways) { 'FAIL' } else { 'pass' }) $detail
                     }
                 }
                 catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }

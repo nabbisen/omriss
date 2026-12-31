@@ -131,6 +131,12 @@ fn at_offered_1() -> Element {
 fn at_offered_2() -> Element {
     toolbar_at(Locale::En, TextSize::OFFERED[2])
 }
+fn at_offered_3() -> Element {
+    toolbar_at(Locale::En, TextSize::OFFERED[3])
+}
+fn at_offered_4() -> Element {
+    toolbar_at(Locale::En, TextSize::OFFERED[4])
+}
 
 /// RFC-080 §15.3: **the toolbar draws its own gate**, `data-text-size="<percent>"`, from the text size it is given, for every size the
 /// application offers, and in its first render (the elements are read after one build and no effect has run). The style sheet's leaving rules
@@ -138,7 +144,13 @@ fn at_offered_2() -> Element {
 /// added to the list of renderings below.
 #[test]
 fn the_toolbar_draws_the_text_size_it_is_given_as_its_gate_in_the_first_render() {
-    let renderings = [at_offered_0 as fn() -> Element, at_offered_1, at_offered_2];
+    let renderings = [
+        at_offered_0 as fn() -> Element,
+        at_offered_1,
+        at_offered_2,
+        at_offered_3,
+        at_offered_4,
+    ];
     assert_eq!(
         renderings.len(),
         TextSize::OFFERED.len(),

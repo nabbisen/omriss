@@ -227,10 +227,23 @@ fn every_command_changes_something_you_can_see() {
         ran_it(Command::LargerText);
         assert_eq!(percent(&ctx), 150);
         assert_eq!(*ctx.status.peek(), "Text size: Extra large (150%)");
+        ran_it(Command::LargerText);
+        assert_eq!(percent(&ctx), 175);
+        assert_eq!(*ctx.status.peek(), "Text size: Very large (175%)");
+        ran_it(Command::LargerText);
+        assert_eq!(percent(&ctx), 200);
+        assert_eq!(*ctx.status.peek(), "Text size: Largest (200%)");
         // Past the end: it stays, and says so.
         ran_it(Command::LargerText);
-        assert_eq!(percent(&ctx), 150);
+        assert_eq!(percent(&ctx), 200);
         assert_eq!(*ctx.status.peek(), "palette.why.largest_text");
+        ran_it(Command::SmallerText);
+        assert_eq!(percent(&ctx), 175);
+        ran_it(Command::NormalText);
+        assert_eq!(percent(&ctx), 100);
+        ran_it(Command::LargerText);
+        ran_it(Command::LargerText);
+        assert_eq!(percent(&ctx), 150);
         ran_it(Command::SmallerText);
         assert_eq!(percent(&ctx), 125);
         ran_it(Command::NormalText);

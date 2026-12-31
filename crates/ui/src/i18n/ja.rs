@@ -835,9 +835,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("settings.text_size.large", "大きい"),
     ("settings.text_size.larger", "とても大きい"),
+    ("settings.text_size.largest", "最大"),
     ("settings.text_size.normal", "標準"),
     ("settings.text_size.option", "{name}({percent}%)"),
     ("settings.text_size.title", "文字の大きさ"),
+    ("settings.text_size.very_large", "さらに大きい"),
     ("settings.undo", "元に戻す"),
     (
         "settings.why.no_folder",

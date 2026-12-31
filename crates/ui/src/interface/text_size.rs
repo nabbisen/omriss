@@ -1,9 +1,9 @@
 //! RFC-080 §5.1, §11.1: the size of the text, as a percent of the system's own.
 //!
-//! **A size is offered only if the layout check passes at it** in the default window at an operating system
-//! factor of 1, 1.25 and 1.5 (§11.1.1, §12). 100, 125 and 150 % pass; 175 and 200 % do not (the two-pane
-//! layout at those sizes is §5.6's, 0.20.0), so they are *not* a `TextSize`: a value of them in a settings
-//! file is a wrong value, not a size to try. The layout check holds this list to what it measures, both ways.
+//! **A size is offered only if the layout check passes at it, in the whole matrix** (RFC-080 §15.14: 0 findings in every view, both
+//! languages and all four windows, 1080x720 down to 540x360). 100, 125, 150, 175 and 200 % pass. Any other number is not a
+//! `TextSize`: a value of it in a settings file is a wrong value, not a size to try. The layout check holds this list to
+//! what it measures.
 
 /// One of the sizes offered. It cannot hold a size that is not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -11,7 +11,13 @@ pub struct TextSize(u16);
 
 impl TextSize {
     /// The sizes, smallest first. The dialog offers exactly these.
-    pub const OFFERED: [TextSize; 3] = [TextSize(100), TextSize(125), TextSize(150)];
+    pub const OFFERED: [TextSize; 5] = [
+        TextSize(100),
+        TextSize(125),
+        TextSize(150),
+        TextSize(175),
+        TextSize(200),
+    ];
 
     /// What the page is at when nothing was chosen: the size the application has always had.
     pub const NORMAL: TextSize = TextSize(100);
@@ -43,6 +49,8 @@ impl TextSize {
         match self.0 {
             125 => "settings.text_size.large",
             150 => "settings.text_size.larger",
+            175 => "settings.text_size.very_large",
+            200 => "settings.text_size.largest",
             _ => "settings.text_size.normal",
         }
     }
@@ -98,13 +106,27 @@ mod tests {
 
     #[test]
     fn only_the_sizes_that_fit_are_sizes() {
-        for percent in [100, 125, 150] {
+        for percent in [100, 125, 150, 175, 200] {
             assert_eq!(
                 TextSize::from_percent(percent).map(TextSize::percent),
                 Some(percent as u16)
             );
         }
-        for held in [0, 50, 99, 101, 124, 175, 200, 300, -100, i64::MAX] {
+        for held in [
+            0,
+            50,
+            99,
+            101,
+            124,
+            176,
+            199,
+            201,
+            225,
+            250,
+            300,
+            -100,
+            i64::MAX,
+        ] {
             assert_eq!(TextSize::from_percent(held), None, "{held}");
         }
     }

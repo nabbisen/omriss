@@ -183,10 +183,14 @@ fn the_text_steps_end_where_the_offered_sizes_end() {
         refusal(Command::NormalText, &at(100)),
         Some("palette.why.normal_text")
     );
+    assert_eq!(refusal(Command::LargerText, &at(150)), None);
+    assert_eq!(refusal(Command::LargerText, &at(175)), None);
     assert_eq!(
-        refusal(Command::LargerText, &at(150)),
+        refusal(Command::LargerText, &at(200)),
         Some("palette.why.largest_text")
     );
+    assert_eq!(refusal(Command::SmallerText, &at(200)), None);
+    assert_eq!(refusal(Command::NormalText, &at(200)), None);
     assert_eq!(refusal(Command::SmallerText, &at(150)), None);
     assert_eq!(refusal(Command::NormalText, &at(150)), None);
     assert_eq!(refusal(Command::LargerText, &at(125)), None);

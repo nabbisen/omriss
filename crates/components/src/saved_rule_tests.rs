@@ -337,7 +337,12 @@ fn the_css_lets_the_directory_give_way_and_never_the_file_name() {
             .to_string()
     };
     assert!(rule(".statusbar .file-dir").contains("text-overflow: ellipsis"));
-    assert!(rule(".statusbar .file-name").contains("flex: none"));
+    // RFC-080 §15.14 B: the directory gives way first (it shrinks a hundred times faster); when it is gone and the name is still wider
+    // than the room, the name ends in an ellipsis too (the whole path is in the title of `.file`).
+    assert!(rule(".statusbar .file-dir").contains("flex: 0 100 auto"));
+    let name = rule(".statusbar .file-name");
+    assert!(name.contains("flex: 0 1 auto") && name.contains("min-width: 0"));
+    assert!(name.contains("overflow: hidden") && name.contains("text-overflow: ellipsis"));
     assert!(
         !css.contains("direction: rtl"),
         "no direction trick (RFC-082)"

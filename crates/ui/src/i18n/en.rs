@@ -834,9 +834,11 @@ pub(super) static CATALOG: &[(&str, &str)] = &[
     ),
     ("settings.text_size.large", "Large"),
     ("settings.text_size.larger", "Extra large"),
+    ("settings.text_size.largest", "Largest"),
     ("settings.text_size.normal", "Normal"),
     ("settings.text_size.option", "{name} ({percent}%)"),
     ("settings.text_size.title", "Text size"),
+    ("settings.text_size.very_large", "Very large"),
     ("settings.undo", "Undo"),
     (
         "settings.why.no_folder",

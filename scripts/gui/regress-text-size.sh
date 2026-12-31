@@ -3,11 +3,11 @@
 #
 #     bash scripts/gui/regress-text-size.sh [choose|reset|wrong]...        (all three by default)
 #
-#   choose  the Settings dialog offers three sizes. Choosing "Extra large (150%)" makes the page larger at
+#   choose  the Settings dialog offers five sizes (100 to 200 %). Choosing "Extra large (150%)" makes the page larger at
 #           once (a button is 1.5 times as wide and as high, read through AT-SPI), the file says
 #           `text_size = 150`, and the next start opens at that size. Choosing "Normal" puts it back.
 #   reset   "Reset to defaults" names the text size, puts it back to normal and Undo puts the large one back.
-#   wrong   a settings file with a size that is not offered (175, a size that does not fit; and a word):
+#   wrong   a settings file with a size that is not offered (180, between two sizes that are; a word, and a huge number):
 #           omriss starts at the normal size, the notice names the text size, and the file keeps what it said.
 #
 # Prints a RESULT line per step; a step that fails aborts the run (a finding).
@@ -108,7 +108,7 @@ for c in "${cases[@]}"; do
       gui_wait_until "the page is there" gui_tree_has "[button] 'Save"
       base=$(width)
       gui_quit
-      for wrong in '175' '"big"' '99999'; do
+      for wrong in '180' '"big"' '99999'; do
         printf 'text_size = %s\nline_wrap = false\n' "$wrong" > "$SETTINGS"
         gui_launch "$W/doc.md"
         gui_wait_until "the page is there" gui_tree_has "[button] 'Save"
@@ -118,7 +118,7 @@ for c in "${cases[@]}"; do
         gui_quit
         [ "$(toml_get "$SETTINGS" text_size)" = "$(printf '%s' "$wrong" | tr -d '"')" ] || fail "$c" "$wrong: the file keeps what it said" "$(cat "$SETTINGS")"
       done
-      result "$c" "175, a word and a huge number: normal size, named, kept as written" "pass"
+      result "$c" "180, a word and a huge number: normal size, named, kept as written" "pass"
       ;;
     *) echo "unknown case: $c" >&2; exit 2 ;;
   esac

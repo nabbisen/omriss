@@ -45,6 +45,7 @@ quick-actions|regress-quick-actions.sh||
 second-launch|regress-second-launch.sh||
 settings|regress-settings.sh||
 text-size|regress-text-size.sh||
+sizes|regress-sizes.sh||
 writing|regress-writing.sh||
 remote-images|regress-remote-images.sh||
 large-input|regress-large-input.sh||

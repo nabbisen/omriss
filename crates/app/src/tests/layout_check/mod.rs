@@ -656,40 +656,18 @@ fn at_text_size(percent: u16) -> String {
     format!("{CSS}\nhtml{{font-size:{percent}%}}")
 }
 
-/// RFC-080 §11.1.1: **a text size is offered only if the layout check passes at it**, in the default window at
-/// an operating system factor of 1, 1.25 and 1.5. This is that rule: every size the dialog offers, in every
-/// view and both languages. A size that is added to `TextSize::OFFERED` without fitting fails here.
+/// RFC-080 §15.14: **a text size is offered only if the layout check passes at it in the whole matrix**: every view, both languages, all four
+/// windows (1080x720 down to 540x360), 0 findings. This is that rule, for every size the dialog offers; it is the one bar for 100 % as for
+/// 200 %. A size added to `TextSize::OFFERED` without fitting fails here; and no size is held back (there is no list of sizes that do not fit).
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
-fn assert_every_offered_text_size_fits() {
+fn assert_every_offered_text_size_fits_in_the_whole_matrix() {
     for size in omriss_ui::TextSize::OFFERED {
         assert_eq!(
-            findings_at(size.percent(), &TEXT_SIZE_WINDOWS),
+            findings_at(size.percent(), &MATRIX_WINDOWS),
             Vec::<String>::new(),
             "at {}%",
             size.percent()
-        );
-    }
-}
-
-/// …and the other way: the sizes that are held back (§5.6, 0.20.0) really do not fit, so that the list is
-/// what was measured and not a guess. When the layout makes one of them fit **in the whole matrix**, this fails, and the
-/// size is to be offered (and `known-limitations.md` changed).
-#[test]
-#[ignore = "needs Chromium: scripts/check-layout.sh"]
-fn assert_the_held_back_text_sizes_do_not_fit() {
-    for percent in [175u16, 200] {
-        assert!(
-            omriss_ui::TextSize::from_percent(i64::from(percent)).is_none(),
-            "{percent}% is offered"
-        );
-        // The whole matrix, the smallest window (540 x 360) included: with the Map a panel (RFC-080 §15.1 item 3) the default windows
-        // fit at 175 %, and what is left is that window's (the dialogs and Quick Actions), which PR 4 offers the sizes after.
-        let found = findings_at(percent, &MATRIX_WINDOWS);
-        println!("held back {percent}%: {} findings", found.len());
-        assert!(
-            !found.is_empty(),
-            "{percent}% fits in every view and window: offer it (RFC-080 §11.1.1)"
         );
     }
 }
@@ -794,9 +772,7 @@ fn assert_the_map_panel_overlays_the_writing_area_and_never_squeezes_it() {
                         shown["toolbarBottom"], shown["statusTop"]
                     ));
                 }
-                // Nothing scrolls sideways at a size that is offered (100-150 %), closed or open. At the sizes that are not offered yet
-                // (175, 200 %) the page can be a few pixels wider than a 540 px window with the panel closed, on some fonts (the layout
-                // check's CI job: 6 px at 200 %): that is PR 4's to settle, and what is asserted there is that **the panel adds none**.
+                // Nothing scrolls sideways at any size, closed or open (every size is offered since RFC-080 §15.14), and **the panel adds none**.
                 let (closed_across, open_across) = (
                     shut["across"].as_f64().unwrap(),
                     shown["across"].as_f64().unwrap(),
@@ -806,7 +782,7 @@ fn assert_the_map_panel_overlays_the_writing_area_and_never_squeezes_it() {
                         "{cell}: the panel makes the page scroll sideways: {closed_across} closed, {open_across} open"
                     ));
                 }
-                if percent <= 150 && open_across.max(closed_across) > 1.0 {
+                if open_across.max(closed_across) > 1.0 {
                     wrong.push(format!(
                         "{cell}: the page scrolls sideways by {closed_across} closed and {open_across} open"
                     ));
@@ -1256,16 +1232,22 @@ fn assert_a_panel_that_squeezes_the_writing_area_is_seen() {
     );
 }
 
-/// The rule can fail: a size that is too much for the default window is seen, in the window that shows it.
+/// The rule can fail: a size that is too much for a window is seen, in the window that shows it. A dialog's floor of 20 rem, as the style
+/// sheet had it before RFC-080 §15.14 (A), is wider than a 540 px window at 175 % and more at 200 %.
 #[test]
 #[ignore = "needs Chromium: scripts/check-layout.sh"]
 fn assert_a_text_size_that_does_not_fit_is_seen_where_it_does_not() {
-    let found = findings_at(200, &[TEXT_SIZE_WINDOWS[2]]);
-    assert!(
-        found.iter().any(|f| f.contains(" 720x480: ")),
-        "{} findings, none at 720x480",
-        found.len()
-    );
+    for percent in [175u16, 200] {
+        let css = format!("{}\n.modal{{min-width:20rem}}", at_text_size(percent));
+        let found = findings_with(Some(percent), &css, &[MATRIX_WINDOWS[3]]);
+        assert!(
+            found
+                .iter()
+                .any(|f| f.contains(" 540x360: beyond div.modal")),
+            "{percent}%: {} findings, no dialog beyond the window",
+            found.len()
+        );
+    }
 }
 
 /// RFC-080 §5.4.7, §11.1.8: targets are asserted, and the rule can fail. A button that is made smaller than the
@@ -1388,6 +1370,58 @@ fn assert_fails_on_text_cut_off() {
         ".toolbar button{width:30px;overflow:hidden}",
         "clipped",
         "button",
+    );
+}
+
+/// A page of one field, 60 px wide, with the markup `field`, measured in the narrow window.
+fn one_field(field: &str) -> browser::Report {
+    let work = Work::new();
+    let markup = format!("<style></style>{field}");
+    measure(
+        work.path(),
+        &page(
+            &markup,
+            Locale::En,
+            "input{width:60px;box-sizing:border-box}",
+        ),
+        WINDOWS[1],
+    )
+}
+
+/// RFC-080 §15.14, F: **a field's value may be longer than the field**; it holds the person's text and scrolls it. The check says so
+/// (it is excused, with its reason) and does not call it a finding.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_value_longer_than_its_field_is_not_a_finding() {
+    let report = one_field(
+        "<input type=\"text\" value=\"a value that is a good deal longer than sixty pixels\">",
+    );
+    assert_eq!(report.findings, Vec::<String>::new());
+    assert!(
+        report
+            .excused
+            .iter()
+            .any(|e| e.starts_with("clipped input")),
+        "excused, and said so: {:?}",
+        report.excused
+    );
+}
+
+/// …and **a placeholder is not a value**: nothing can scroll to it, so a placeholder that is cut off is a finding, as a label or a button is.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_placeholder_cut_off_is_still_a_finding() {
+    let report = one_field(
+        "<input type=\"text\" placeholder=\"a placeholder that is a good deal longer than sixty pixels\">",
+    );
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.starts_with("clipped input")),
+        "a cut placeholder is a finding: findings {:?}, excused {:?}",
+        report.findings,
+        report.excused
     );
 }
 
@@ -2177,7 +2211,7 @@ fn toolbar_body(work: &Work, locale: Locale) -> String {
 
 /// Without Chromium: **the application's first render at an offered size already has the toolbar's gate** (RFC-080 §15.3): the whole app
 /// rendered with that size in its settings, as a window that opens at it, has `data-text-size="<percent>"` on the toolbar, and the root
-/// names no size (nothing but the toolbar draws the gate). The sizes not yet offered (175, 200 %) have it from [`markup_in`] alone.
+/// names no size (nothing but the toolbar draws the gate).
 #[test]
 fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_names_it() {
     let work = Work::new();
@@ -2200,13 +2234,6 @@ fn the_first_render_at_an_offered_size_has_the_toolbars_gate_and_nothing_else_na
             "at {}%: {header}",
             size.percent()
         );
-    }
-    // 175 and 200 % are set by the one helper, on the toolbar, to what the toolbar would draw.
-    for percent in [175u16, 200] {
-        let markup = markup_in(&view, Locale::En, work.path(), percent, WINDOWS[0]);
-        let page = markup.split_once("</style>").expect("the style sheet").1;
-        assert!(page.contains(&format!("data-text-size=\"{percent}\"")));
-        assert_eq!(page.matches("data-text-size").count(), 1);
     }
 }
 

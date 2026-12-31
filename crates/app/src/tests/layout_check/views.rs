@@ -629,10 +629,9 @@ fn render_at(
 /// text size: the page is narrow, and the Document Map a panel, when `omriss_ui::is_narrow` says so for that width at that size, as the
 /// page's own script says it to the application (RFC-080 §15.1 item 3). **The one way a check gets a page** (§15.8 item 4: every check
 /// renders each window's own markup): no other function of the check renders a view, so there is no markup to measure in a window that is
-/// not that window's. For a size the application offers it is the application's own render with that size in its settings: the toolbar
-/// has drawn its gate in the first render. A size that is not yet a `TextSize` (175 and 200 %, until RFC-080 §15.1 PR 4 offers them and
-/// this goes) is rendered at the normal size (whatever size the view's own settings have) and the gate is set by this one function, on the
-/// toolbar, to the value the toolbar would draw.
+/// not that window's. It is the application's own render with that size in its settings, so the toolbar has drawn its gate in the first
+/// render (§15.3). `percent` is a size the application offers (every size does since RFC-080 §15.14, PR 4): a size that is not is a mistake of
+/// the check, and stops it.
 pub(super) fn markup_in(
     view: &View,
     locale: Locale,
@@ -640,24 +639,7 @@ pub(super) fn markup_in(
     percent: u16,
     window: (u32, u32),
 ) -> String {
-    let window = Some((window.0, percent));
-    match omriss_ui::TextSize::from_percent(i64::from(percent)) {
-        Some(size) => render_at(view, locale, dir, Some(size), window),
-        None => {
-            let markup = render_at(view, locale, dir, Some(omriss_ui::TextSize::NORMAL), window);
-            // The page's own style sheet is in the markup and names the gate; the toolbar is after it.
-            let (sheet, page) = markup.split_once("</style>").expect("the style sheet");
-            let normal = "data-text-size=\"100\"";
-            assert_eq!(
-                page.matches(normal).count(),
-                1,
-                "the toolbar's gate in {}",
-                view.name
-            );
-            format!(
-                "{sheet}</style>{}",
-                page.replacen(normal, &format!("data-text-size=\"{percent}\""), 1)
-            )
-        }
-    }
+    let size = omriss_ui::TextSize::from_percent(i64::from(percent))
+        .unwrap_or_else(|| panic!("{percent}% is not a size the application offers"));
+    render_at(view, locale, dir, Some(size), Some((window.0, percent)))
 }

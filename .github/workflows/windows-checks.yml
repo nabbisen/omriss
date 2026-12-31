@@ -132,7 +132,7 @@ jobs:
       # whether it agrees with the headless Chromium of the CI job.
       - name: The page fits its window
         if: ${{ !cancelled() }}
-        timeout-minutes: 15
+        timeout-minutes: 45
         shell: powershell
         env:
           EXE: ${{ steps.exe.outputs.path }}
@@ -342,6 +342,18 @@ jobs:
           EXE: ${{ steps.exe.outputs.path }}
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/mappanel -Items mappanel
+
+      # The page is as wide as its window (RFC-080 §15.6 decision 4, §15.14): at every size the application offers (100 to 200 %), in both
+      # languages, with Wrap long lines on and off and a long line typed, in the window it opens in and made 864, 720 and 540 wide, the
+      # page is exactly as wide as the window and is not scrolled sideways. A page that slides sideways FAILS.
+      - name: The page is as wide as its window
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/widepage -Items widepage
 
       # Messages that wait stand beside the work (RFC-080 §15.1 item 4): a failed save's message is in the Writing Area, under
       # the breadcrumb and above the field, with its Dismiss (and Save As when it offers it), announced; the status bar has

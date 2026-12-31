@@ -31,6 +31,15 @@
       kinds: ['clipped', 'spills', 'beyond'],
       why: 'the announcer is for a screen reader: its words are in a box of one pixel, by construction',
     },
+    // A one-line field holds the person's text and scrolls it, as every field does (RFC-080 section 15.14, F): a value longer than its field
+    // is not a fault. Only the value is excused: a field with no value shows its placeholder, which cannot be scrolled to, so a placeholder
+    // that is cut is a finding like a label or a button that is cut.
+    {
+      selector: 'input',
+      kinds: ['clipped'],
+      when: (el) => el.value !== '',
+      why: 'a field holds the text the person typed and scrolls it; the value may be longer than the field',
+    },
   ];
 
   const out = { width: innerWidth, height: innerHeight, boxes: [], findings: [], excused: [], small: [] };
@@ -39,7 +48,7 @@
     return el.tagName.toLowerCase() + (classes ? '.' + classes.split(/\s+/).join('.') : '');
   };
   const report = (el, kind, by) => {
-    const entry = allowed.find((a) => a.kinds.includes(kind) && el.matches(a.selector));
+    const entry = allowed.find((a) => a.kinds.includes(kind) && el.matches(a.selector) && (!a.when || a.when(el)));
     (entry ? out.excused : out.findings).push(kind + ' ' + name(el) + ' ' + by);
   };
   // Cut-off text can still be had if the element, or one around it, says all of it in a title or label.
@@ -54,6 +63,21 @@
       }
     }
     return false;
+  };
+
+  // A placeholder is not part of the field's scrollable width, so the box says nothing of it: its text is measured as it is drawn (one line,
+  // in the field's own font) against the room inside the field. Cut, it cannot be scrolled to (RFC-080 section 15.14, F).
+  const placeholderCut = (el, style) => {
+    if (el.tagName !== 'INPUT' || el.value !== '' || !el.placeholder) return 0;
+    const probe = document.createElement('span');
+    probe.textContent = el.placeholder;
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;left:0;top:0;font:' + style.font +
+      ';letter-spacing:' + style.letterSpacing + ';word-spacing:' + style.wordSpacing;
+    document.body.appendChild(probe);
+    const width = probe.getBoundingClientRect().width;
+    document.body.removeChild(probe);
+    const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return Math.ceil(width - room);
   };
 
   for (const el of document.querySelectorAll('#main *')) {
@@ -75,6 +99,8 @@
       else if (x === 'auto' || x === 'scroll') report(el, 'scrolls', '+' + across);
       else if (!saidElsewhere(el)) report(el, 'clipped', 'across +' + across);
     }
+    const cut = el.clientWidth > 0 ? placeholderCut(el, style) : 0;
+    if (cut > 1) report(el, 'clipped', 'across +' + cut + ' (its placeholder)');
     const down = el.scrollHeight - el.clientHeight;
     const y = style.overflowY;
     if (el.clientHeight > 0 && down > 1 && (y === 'hidden' || y === 'clip') && !saidElsewhere(el)) {
