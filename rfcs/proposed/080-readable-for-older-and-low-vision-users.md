@@ -1200,3 +1200,57 @@ presents it.
 **Optional for the owner:** WebKitGTK's silence is an upstream defect (no AT-SPI
 event for live-region text). A report with the eleven-form probe can be
 drafted, as for GTK's crash. Filing stays the owner's choice.
+
+### 15.12 PR 3c accepted; PR 3d: said when it can be heard (2026-12-31; review 171)
+
+**PR 3c is accepted:** `c89231c`, `aabe630`, `bee45a7`.
+- **On Linux each message is said once, when it arrives, from the window's own
+  accessible object.** It is ATK's `notification` (ATK 2.50, with the
+  politeness), or the older `announcement` (2.46, words only), or nothing.
+  The signal is looked up before it is emitted.
+- at-spi2-atk turns it into `object:announcement`, and a real Orca 51.2 says
+  it once, assertive or polite.
+- The page's announcer stays, for Windows.
+- Focus never moves.
+- **Measured in omriss with a real Orca, its speech captured to a file**
+  (`scripts/gui/silent-orca.sh`, `SILENT proven` on every run, by watching
+  the owner's own audio server). Each of the four kinds is said once, with
+  the right politeness, and nothing on a view change. Every arrival rule is
+  red on today's build.
+- 10 mutations are caught at Level 2. Two GUI mutants are caught. G3 is
+  caught at Level 2 only, and the report explains why.
+- **`gtk` 0.18 is a direct dependency on Linux.** It was already in the tree
+  through `tao`; `Cargo.lock` changes by one line.
+- **The GNOME 51 runtime** (RFC-074) has the signal and the bridge's
+  listener, read from its files. Distributions older than at-spi2-core 2.50
+  fall back or say nothing, and `known-limitations.md` says which.
+
+**Found in review: a message must be said when the person can hear it.**
+- Orca presents announcements only from the active application.
+- A settings notice arrives at start-up, before the window has first been
+  active. It was heard in the test only because Orca ran first and the
+  window took focus at once.
+- In the same way, a message that arrives while the person is in another
+  application is said to no one, and never again.
+
+**Rule:** a message that arrives while the window is not active is said once,
+when the window next becomes active, if it still stands. A message that is
+said while the window is active is never said again. One rule covers both the
+start-up case and the away case.
+
+**PR 3d:**
+- the rule above, with the window's activation taken from the shell, which
+  owns the window;
+- Level 2: arrival while inactive, then activation, said once; dismissed
+  before activation, said never; arrival while active, said once and not
+  again on the next activation;
+- Linux GUI with the silent Orca: a settings notice at start-up with another
+  window active first, said once when omriss is activated. Red on PR 3c;
+- the failed-save case once in Japanese: the words reach Orca's speech file
+  in the interface language;
+- a mutation for each.
+
+**Disclosed by the dev team:** PR 3b's first Orca run was not made silent.
+Orca could have spoken "Screen reader on." and a window title through the
+owner's speakers. The stack is now proven silent on every run, and the 11-form
+measurement was repeated under it, with the same result.

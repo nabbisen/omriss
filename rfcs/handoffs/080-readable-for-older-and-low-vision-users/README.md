@@ -155,3 +155,15 @@ Focus is never moved to a message. Then PR 4 (offering 175 % and 200 %).
 
 Report to: `.git-exclude/review-request/080-pr3c-linux-announce/README.md`
 
+## 0.20.0 item 4 — PR 3d: a message said when it can be heard (RFC-080 §15.12; 2026-12-31)
+
+PR 3c is accepted and pushed (review 171). §15.12: a message that arrives while the window is not active is said once,
+when the window next becomes active, if it still stands. Also:
+- Level 2 for the three cases;
+- a Linux GUI case with the silent Orca (another window active first), red on PR 3c;
+- the failed-save case once in Japanese.
+
+Then PR 4.
+
+Report to: `.git-exclude/review-request/080-pr3d-said-when-heard/README.md`
+
