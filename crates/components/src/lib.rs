@@ -126,7 +126,7 @@ pub use history_keys::{
     DocumentSurfaces, HistoryKey, NO_ENGINE_HISTORY_HEAD, act_on_history, history_key,
     is_history_key,
 };
-pub use messages::{MessageProvider, MessageRegion};
+pub use messages::{MessageProvider, MessageRegion, Spoken};
 pub use navigation::{Direction, go};
 pub use notice_banner::NoticeLine;
 pub use open_recent_dialog::{OpenRecentDialog, OpenRecentEvent, RecentList};

@@ -11,7 +11,7 @@
 
 use dioxus::prelude::*;
 use omriss_ui::EditorSession;
-use omriss_ui::i18n::{Locale, Piece, t};
+use omriss_ui::i18n::{Locale, Piece, pieces_text, t};
 
 use crate::notice_banner::{NoticeLine, NoticeRow};
 use crate::sentence::SentenceText;
@@ -37,6 +37,17 @@ pub(crate) struct Said {
     pub id: String,
     pub pieces: Vec<Piece>,
     /// A failed or unconfirmed save and a settings notice interrupt (an alert); the structure notice waits its turn (a status).
+    pub assertive: bool,
+}
+
+/// A message as it arrives, for the shell to say from outside the page (RFC-080 §15.11): on Linux the web view sends no live-region text to
+/// assistive technology (§15.10), so the window's own accessible object says it. Said **once, when the message arrives**, never again when
+/// the view changes: the one place that counts arrivals is the effect below, and this is called from it and from nowhere else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spoken {
+    /// The message's words, as plain text.
+    pub words: String,
+    /// A failed or unconfirmed save and a settings notice interrupt; the structure notice waits its turn.
     pub assertive: bool,
 }
 
@@ -181,6 +192,9 @@ pub fn MessageProvider(
     notices: ReadSignal<Vec<NoticeLine>>,
     on_dismiss_notice: EventHandler<String>,
     on_save_as: EventHandler<()>,
+    // RFC-080 §15.11: called once for each message that arrives (not for a view change). The shell that has a way to say it from outside
+    // the page does; the others leave it, and the page's announcer is what says it.
+    #[props(default)] on_said: EventHandler<Spoken>,
     children: Element,
 ) -> Element {
     let mut waiting: Signal<Option<String>> = use_signal(|| None);
@@ -225,6 +239,12 @@ pub fn MessageProvider(
                 known.set(ids);
             }
             return;
+        }
+        for s in &arrived {
+            on_said.call(Spoken {
+                words: pieces_text(&s.pieces),
+                assertive: s.assertive,
+            });
         }
         let numbers: Vec<u64> = arrived.iter().map(|s| s.n).collect();
         if let Some(last) = numbers.last() {

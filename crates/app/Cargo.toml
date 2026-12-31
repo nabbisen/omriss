@@ -45,6 +45,7 @@ windows = { version = "0.61", features = ["Win32_Globalization", "Win32_Foundati
 # tree through tao/wry at this same 0.18 line: a direct edge, not a crate.
 [target.'cfg(target_os = "linux")'.dependencies]
 gio                 = { workspace = true }
+gtk                 = { workspace = true }
 
 [[bin]]
 name = "omriss"

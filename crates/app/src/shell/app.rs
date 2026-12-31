@@ -20,6 +20,7 @@ use crate::shell::open_error::OpenErrorDialog;
 use crate::shell::open_recent::{close_recent, handle_open_recent_event, recent_list};
 use crate::shell::settings_dialog::{close_settings, handle_settings_event, settings_view};
 use crate::shell::settings_notice::{StartupNotices, settings_notice_pieces};
+use crate::shell::speak;
 use crate::storage::settings::SettingsStore;
 use omriss_components::draft_sync;
 use omriss_components::{
@@ -27,7 +28,7 @@ use omriss_components::{
     DocumentSurfaces, DocumentTitle, ExtModifiedChoice, ExtModifiedDialog, FocusedContentPane,
     MessageProvider, MessageRegion, NoticeLine, OpenRecentDialog, OverviewPane, RawSourceView,
     RootKeysEndHere, SearchPanel, SectionTitleAction, SectionTitleChoice, SectionTitleDialog,
-    SettingsDialog, StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane,
+    SettingsDialog, Spoken, StatusBar, StructureDialog, StructureRequest, Toolbar, UnreadablePane,
     UnsavedChoice, UnsavedDialog, WelcomeScreen, is_history_key, use_field_script,
     use_focus_script, use_structure_requests,
 };
@@ -395,6 +396,8 @@ pub fn App() -> Element {
                         dismiss_notice(&mut notices.write(), &key);
                     },
                     on_save_as: move |()| run.call(Command::SaveAs),
+                    // RFC-080 §15.11: on Linux the engine says nothing of a live region, so the window says each message once, when it arrives.
+                    on_said: move |spoken: Spoken| speak::say(&spoken),
                     if is_welcome {
                         MessageRegion {}
                         WelcomeScreen {

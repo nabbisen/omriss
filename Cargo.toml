@@ -56,6 +56,9 @@ dirs                = "6"
 # Linux only, and only the application (RFC-074 §21.2.2): its identity for WebKit's sandbox. The line `tao` is built on, so it is
 # already in the tree: this adds a direct edge, not a crate.
 gio                 = "0.18"
+# Linux only, and only the application (RFC-080 §15.11): the window's accessible object, to raise an announcement on it (`shell/speak.rs`).
+# Already in the tree through `tao` at this same 0.18 line: a direct edge, not a crate.
+gtk                 = { version = "0.18", default-features = false }
 pulldown-cmark      = { version = "0.13", default-features = false }
 # The save runs in `spawn_blocking` (RFC-093 §4). Already in the tree through dioxus-desktop, which builds it with a multi-thread
 # runtime and every feature this names: this adds a direct edge, not a crate. Only the application names it.
