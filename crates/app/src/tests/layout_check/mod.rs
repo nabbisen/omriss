@@ -324,6 +324,21 @@ fn report_every_text_size() {
     }
 }
 
+/// RFC-080 §15.13 (PR 4's list): **every** finding of the whole matrix at **every** size (100-200 %, all four windows, every view, both
+/// languages), one line each, as `LIST <percent> <view> <locale> <WxH>: <finding>`. A measurement, not a test of anything (`--nocapture`);
+/// it changes nothing and asserts nothing.
+#[test]
+#[ignore = "needs Chromium: a measurement, run by hand"]
+fn list_every_finding_at_every_size() {
+    for percent in [100u16, 125, 150, 175, 200] {
+        let found = findings_at(percent, &MATRIX_WINDOWS);
+        println!("LISTCOUNT {percent}% {}", found.len());
+        for f in &found {
+            println!("LIST {percent} {f}");
+        }
+    }
+}
+
 /// RFC-080 §7: every view in each palette, both languages, in the default window and the small one. The palettes
 /// change colors and edges, never sizes; this holds that they stay so (an edge that took room, a swatch that
 /// does not fit), and that the page measures the same whichever one the root names.
