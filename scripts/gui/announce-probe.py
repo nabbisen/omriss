@@ -11,7 +11,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Atk", "1.0")
 from gi.repository import Atk, GLib, Gtk  # noqa: E402
 
-win = Gtk.Window(title="Announce probe")
+win = Gtk.Window(title=sys.argv[3] if len(sys.argv) > 3 else "Announce probe")
 win.set_default_size(400, 200)
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 label = Gtk.Label(label="Announce probe")

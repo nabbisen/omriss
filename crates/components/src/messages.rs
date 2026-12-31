@@ -51,6 +51,32 @@ pub struct Spoken {
     pub assertive: bool,
 }
 
+/// What the shell is told now, and what waits for the window to be heard in (RFC-080 §15.12). A message that arrives while the window is **not
+/// active** cannot be heard (Orca presents an announcement only from the active application: a notice at start-up, or one that arrives while the
+/// person is in another application, would be said to no one and never again). So it waits, and is said **once, when the window next becomes
+/// active, if it still stands**. A message told while the window is active is never told again, whatever the window does next.
+///
+/// `waiting` is what waited already, `arrived` what has just come (each with its message's id), `ids` what stands now. Returns what to tell
+/// now, in the order it came, and what still waits.
+pub(crate) fn tell(
+    heard: bool,
+    waiting: &[(String, Spoken)],
+    arrived: Vec<(String, Spoken)>,
+    ids: &[String],
+) -> (Vec<Spoken>, Vec<(String, Spoken)>) {
+    let mut all: Vec<(String, Spoken)> = waiting
+        .iter()
+        .filter(|(id, _)| ids.contains(id))
+        .cloned()
+        .collect();
+    all.extend(arrived);
+    if heard {
+        (all.into_iter().map(|(_, s)| s).collect(), Vec::new())
+    } else {
+        (Vec::new(), all)
+    }
+}
+
 /// The words a message says when it arrives.
 pub(crate) fn words_of(message: &Message, lang: Locale) -> (Vec<Piece>, bool) {
     match message {
@@ -195,6 +221,8 @@ pub fn MessageProvider(
     // RFC-080 §15.11: called once for each message that arrives (not for a view change). The shell that has a way to say it from outside
     // the page does; the others leave it, and the page's announcer is what says it.
     #[props(default)] on_said: EventHandler<Spoken>,
+    // RFC-080 §15.12: whether the window is the active one, so that it can be heard in. `None`: always (a window with no shell around it).
+    #[props(default)] active: Option<ReadSignal<bool>>,
     children: Element,
 ) -> Element {
     let mut waiting: Signal<Option<String>> = use_signal(|| None);
@@ -229,22 +257,43 @@ pub fn MessageProvider(
     let mut said: Signal<Vec<Said>> = use_signal(Vec::new);
     let mut known: Signal<Vec<String>> = use_signal(Vec::new);
     let mut next: Signal<u64> = use_signal(|| 1);
+    let mut waiting_to_be_heard: Signal<Vec<(String, Spoken)>> = use_signal(Vec::new);
     use_effect(move || {
         let live = messages.live();
         let lang = *messages.locale.read();
         let ids: Vec<String> = live.iter().map(Message::id).collect();
         let arrived = arrivals(&live, &known.peek(), lang, *next.peek());
+        // The shell is told what arrives while the window can be heard in, and what waited, if it still stands, when it can (read here, so that
+        // the window becoming active runs this again).
+        let heard = active.is_none_or(|a| *a.read());
+        let (told, still_waiting) = tell(
+            heard,
+            &waiting_to_be_heard.peek(),
+            arrived
+                .iter()
+                .map(|s| {
+                    (
+                        s.id.clone(),
+                        Spoken {
+                            words: pieces_text(&s.pieces),
+                            assertive: s.assertive,
+                        },
+                    )
+                })
+                .collect(),
+            &ids,
+        );
+        if *waiting_to_be_heard.peek() != still_waiting {
+            waiting_to_be_heard.set(still_waiting);
+        }
+        for spoken in told {
+            on_said.call(spoken);
+        }
         if arrived.is_empty() && said.peek().iter().all(|s| ids.contains(&s.id)) {
             if *known.peek() != ids {
                 known.set(ids);
             }
             return;
-        }
-        for s in &arrived {
-            on_said.call(Spoken {
-                words: pieces_text(&s.pieces),
-                assertive: s.assertive,
-            });
         }
         let numbers: Vec<u64> = arrived.iter().map(|s| s.n).collect();
         if let Some(last) = numbers.last() {
