@@ -143,3 +143,15 @@ PR 3 is accepted and pushed (review 169). §15.10 has two parts:
 
 Report to: `.git-exclude/review-request/080-pr3b-region/README.md`
 
+## 0.20.0 item 4 — PR 3c: a message spoken on Linux, from outside the page (RFC-080 §15.11; 2026-12-31)
+
+PR 3b is accepted and pushed (review 170). Follow §15.11 points 1–4:
+1. whether the shell can raise an AT-SPI announcement on its own window (ATK / at-spi2-core, the versions needed, what the runtimes ship);
+2. whether a real Orca speaks it, with speech captured to a file and never to the speakers;
+3. if so, build it: each message once, nothing on a view change, a GUI test red on today's build, and the docs corrected;
+4. if not, report it.
+
+Focus is never moved to a message. Then PR 4 (offering 175 % and 200 %).
+
+Report to: `.git-exclude/review-request/080-pr3c-linux-announce/README.md`
+

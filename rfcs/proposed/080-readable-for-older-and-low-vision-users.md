@@ -1131,3 +1131,72 @@ With PR 3 come two small items:
      form is not announced.
 
 **PR 4** (offering 175 % and 200 %) follows PR 3b.
+
+### 15.11 PR 3b accepted; PR 3c: a message spoken on Linux, from outside the page (2026-12-31; review 170)
+
+**PR 3b is accepted:** `6f93ae2` to `efe40bf`.
+
+- **A message is never covered.** The panel's top follows the region's
+  bottom (`message_room.js` sets `--message-room`). The panel's Close is never
+  covered, and the Writing Area does not move.
+  - The layout check reads 444 points in 48 cells by `elementFromPoint`.
+  - 16 pictures. GUI and Windows checks, both red on today's build.
+- **Each message is announced once, when it arrives, and not again when the
+  view changes.**
+  - An announcer outside every pane holds an always-present `role="alert"`
+    and `role="status"`. Each arrival adds one `<p>`, removed with its message
+    or after 10 s.
+  - The visible rows are no longer live.
+  - The announcer is accepted, over `role="alert"` rows: rows come and go
+    with the view, so they would be announced again.
+- **Measured on Windows (UI Automation):**
+  - today, the failed save sends nothing (RFC-071's finding, confirmed), and
+    a settings notice repeats on each view change;
+  - now, one `LiveRegionChanged` on arrival, and nothing on a view change.
+- 20 mutations plus two GUI mutants, all caught (three after their mutations
+  were corrected). CI green (`52900392993`). Windows `52896718582`: new 7 of 7,
+  today red.
+- `files_with` sorts (`efe40bf`): a test flake that was already in the tree,
+  found and fixed.
+
+**The Linux finding.** WebKitGTK 2.54.6 sends no `object:text-changed` and no
+`object:announcement` for **any** of eleven ways a page can put words into a
+live region. Orca 51.2 speaks a live message only on those events. A real
+Orca in the private session spoke none of them.
+- **On Linux, a screen-reader user is not told that a save failed.**
+  `known-limitations.md` now says so truly.
+- §5.4.8 says these messages are announced. On Linux that is not yet true.
+
+**Not chosen: moving focus to the message.**
+- It takes the reader out of their text.
+- Worse, the next Space or Enter they type would press Save As or Dismiss.
+- A message must never capture keys typed for the text.
+
+**PR 3c: speak from outside the page. Investigate first, then build.**
+The page cannot make WebKitGTK speak, but the application owns the GTK
+window around it. at-spi2-core defines `object:announcement`, and Orca
+presents it.
+1. **Can the shell send one?** Find whether this ATK / at-spi2-core provides a
+   way for an application to raise an announcement on its own accessible
+   (for example the window's `AtkObject`): ATK's notification signal, or the
+   bridge's mapping of it. Check the versions it needs, and what the Flatpak
+   runtime and the supported distributions ship.
+2. **Does Orca speak it?** Measure with a real Orca in the private session,
+   with speech captured to a file as in PR 3b (never to the speakers).
+   Check the priority (polite or assertive) and that it is said once.
+3. **If 1 and 2 hold, build it:**
+   - On Linux, each arrival raises one announcement from the shell. It gets
+     the same words and the same once-only rule as the page's announcer,
+     which stays for Windows.
+   - Neither speaks twice: on Linux the page's announcer is silent by the
+     engine's own limit, which a test notes. If a later WebKitGTK starts
+     speaking it, the test fails and the choice is made again.
+   - Linux GUI: Orca's captured speech holds the failed save's words once,
+     and nothing on a view change. Red on today's build.
+   - `known-limitations.md` is corrected.
+4. **If 1 or 2 does not hold:** report, and the limitation stands, said
+   plainly.
+
+**Optional for the owner:** WebKitGTK's silence is an upstream defect (no AT-SPI
+event for live-region text). A report with the eleven-form probe can be
+drafted, as for GTK's crash. Filing stays the owner's choice.
