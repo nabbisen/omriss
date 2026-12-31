@@ -132,3 +132,14 @@ items:
 
 Report to: `.git-exclude/review-request/080-pr3-region/README.md`
 
+## 0.20.0 item 4 — PR 3b: a message is never covered; its announcement is measured (RFC-080 §15.10; 2026-12-31)
+
+PR 3 is accepted and pushed (review 169). §15.10 has two parts:
+1. **A message that waits is never covered by the panel**, and the panel's Close is never covered either. Show the
+   mechanism in screenshots at the narrow cells, in both languages.
+2. **Measure what each kind of message sends to assistive technology**, when it arrives and when the view changes while it
+   stands (AT-SPI on Linux, UIA on Windows). Then make each message announced once, in the form the engines announce, with
+   tests red on today's build where today's form is silent.
+
+Report to: `.git-exclude/review-request/080-pr3b-region/README.md`
+

@@ -1061,3 +1061,73 @@ With PR 3 come two small items:
 - the harness's readers ask for a character count only of objects that
   list `Text` (`atspi_probe.py`, `atspi_text.py`, and any other reader that
   does the same, checked one by one, review 168).
+
+### 15.10 PR 3 accepted; PR 3b: a message is never covered, and its announcement is measured (2026-12-31; review 169)
+
+**PR 3 is accepted:** `9095aa8` to `8a8c0fb`.
+- **One region under the breadcrumb, newest first in the page as well as to
+  the eye.** It holds the failed and unconfirmed saves, the structure notice
+  and the settings notices.
+- Each kind keeps its Dismiss and its Save As. The status bar keeps the
+  routine line.
+- **Sticky, and at most a third of the column (`cqh`).** Both are accepted.
+  Without `sticky`, a short window scrolled a message out of sight, which
+  the layout check showed.
+- **Evidence:**
+  - Level 2: 16 tests;
+  - layout check: 72 cells;
+  - Linux GUI: five cases, red on today's build;
+  - Windows: 4 of 4, red on today's build (`52876531887`);
+  - CI green (`52878294833`);
+  - 25 mutations from clean builds, plus GUI mutants. Two were first not
+    caught, and both are caught now.
+- **RFC-092 §12.4.1 is done.** The selection step selects page text (the
+  heading) as well as a field line, because a textarea's own selection never
+  passes `selectstart`. D3 is red in the GUI.
+- **The harness's readers** ask for characters only of objects that list
+  `Text`. CRITICAL lines went from 22 to 0.
+
+**Two things a person meets, found in review:**
+
+1. **The panel covers the message.** With the Map open as a panel, a
+   message that arrives stands under it: its first words and its buttons
+   are hidden. That was §15.9's own wording ("covers its start edge as it
+   covers the text"), and it was wrong.
+   - The text can wait under a panel the person opened. A message that
+     arrived afterwards and needs their action cannot: a message you cannot
+     see is one you cannot act on with the pointer.
+   - **Rule:** a message that waits is never covered. Its words and buttons
+     are whole and can be pressed while the panel is open. The panel's own
+     Close stays whole and can be pressed too. The Writing Area does not
+     move.
+   - The mechanism is the dev team's to find and show, in screenshots at the
+     narrow cells, in both languages. Examples: the panel's top follows the
+     region's bottom, or the region stands above the panel across the
+     column. The architect accepts it from that report.
+   - The panel still does not close when a message arrives. Arranging is
+     what the person is doing.
+
+2. **"Announced" is an attribute today, not a measured event.**
+   - The failed and unconfirmed saves are spans with `aria-live="assertive"`
+     that are **inserted already filled**. That is the pattern RFC-071 found
+     unreliable for the structure notice. It was the same in the status bar,
+     so it is not new. But §5.4.8 says these messages are announced, and no
+     test has heard one.
+   - The region is in each pane, so changing the view (overview ↔ section)
+     inserts it again, with whatever waits in it.
+   - **Measure, then build:** for each of the four kinds, arriving, and for a
+     view change while it stands, record the events the engine sends to
+     assistive technology:
+     - WebKitGTK: AT-SPI `object:children-changed`, `object:text-changed`,
+       `object:announcement`, and the live-region attributes;
+     - WebView2: UIA `LiveRegionChanged` and notification events, in the
+       Windows check.
+   - **Rule:** each message is announced once, when it arrives, and not again
+     when the view changes. It is announced by the form the measurement
+     shows the engines announce: a live region that is always there, or
+     `role="alert"` rows. If that needs the region to be one element across
+     views, it becomes one.
+   - Tests hold the event, and are red on today's build wherever today's
+     form is not announced.
+
+**PR 4** (offering 175 % and 200 %) follows PR 3b.
