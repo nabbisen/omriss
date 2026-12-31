@@ -107,7 +107,9 @@ for c in "${cases[@]}"; do
       printf 'writing_font = "comic"\nline_spacing = 2\n' > "$SETTINGS"
       gui_launch "$W/doc.md"
       gui_wait_until "the page is there" gui_tree_has "[button] 'Save"
-      gui_wait_until "the notice names the font and the spacing" gui_tree_has "could not be read: font for writing, line spacing"
+      # The notice stands in the Writing Area's column now (RFC-080 section 15.1 item 4), past the first 160 characters of the page's text that the
+      # tree's dump prints: its words are read from the whole text of the page.
+      gui_wait_until "the notice names the font and the spacing" gui_page_says "could not be read: font for writing, line spacing"
       sleep 0.5
       now=$(set_up) || fail "$c" "the writing can be read" "no rows of text found"
       [ "$now" = "$base" ] || fail "$c" "the writing is as it always was" "was $base, is $now"

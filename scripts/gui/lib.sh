@@ -356,6 +356,10 @@ gui_tree() { python3 -I "$GUI_DIR/atspi_probe.py" omriss; }
 # gui_tree_has TEXT — the accessible tree contains TEXT (fixed string).
 gui_tree_has() { local t; t=$(gui_tree) || return 1; grep -qF -- "$1" <<<"$t"; }
 
+# gui_page_says PHRASE — some text of the page holds PHRASE, whole (see atspi_has_text.py): for words that stand further down the
+# page than the 160 characters of a node's text that the tree prints.
+gui_page_says() { python3 -I "$GUI_DIR/atspi_has_text.py" omriss "$1"; }
+
 # gui_text ROLE NAME_PREFIX — the full text of a node (see atspi_text.py).
 gui_text() { python3 -I "$GUI_DIR/atspi_text.py" omriss "$1" "$2"; }
 
