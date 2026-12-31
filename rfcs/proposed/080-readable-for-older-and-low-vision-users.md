@@ -1254,3 +1254,57 @@ start-up case and the away case.
 Orca could have spoken "Screen reader on." and a window title through the
 owner's speakers. The stack is now proven silent on every run, and the 11-form
 measurement was repeated under it, with the same result.
+
+### 15.13 PR 3d: its premise was wrong, and it is withdrawn; PR 4 starts with a list (2026-12-31; review 172)
+
+**§15.12's reason was false.** It said Orca presents announcements only from
+the active application. The dev team built the rule as ordered, then measured
+the reason:
+- PR 3c's own build, with another window active: the failed save was raised
+  at once, and Orca said it at once;
+- a bare GTK window that is not active: Orca said all four announcements;
+- Orca 51.2's source: the "not from the active application" test applies to
+  `children-changed`, and `object:announcement` has none.
+
+So on the reader we can measure, PR 3c already told a person who was in
+another window, and PR 3d would hold the message back until they return.
+That is a delay with no gain. **The rule is withdrawn.** Holding a message
+back for a screen reader we cannot measure would be guessing, and the person
+we can measure would pay for the guess. The architect's error is recorded
+here, with the dev team's measurement that found it.
+
+**PR 3e:**
+- revert the rule and its wiring (`56944a1`, `6271528`): `tell`, the
+  `active` prop, `use_window_active`, and their tests and mutations;
+- **keep the Japanese failed-save GUI case.** It is true on PR 3c, and it is
+  the only place the words reach Orca in the interface's other language;
+- keep the harness note: Orca's one-instance check is user-wide;
+- the docs say what PR 3c does;
+- the result must be PR 3c's behavior exactly, plus the `ja` case: the
+  `regress-speak.sh` cases of PR 3c pass, and `ja` passes.
+
+**What remains true and is recorded:**
+- A person whose screen reader is not running when a message arrives does
+  not hear it later. The message stands in the page, and Tab and F6 reach
+  its buttons.
+- A screen reader that does ignore inactive applications is not measured.
+
+**PR 4, offering 175 % and 200 % (§15.1 item 5), begins with a list, not a
+change.** The held-back counts are 80 findings at 175 % and 170 at 200 %, in
+the whole matrix. §15's investigation also found findings at **125 % and 150
+% in 540×360**, and those sizes are offered today. 540×360 is the default
+window under Windows' own text size at 200 % (§10), and with omriss's 200 % it
+is four times the normal size.
+
+Before the criterion for offering is applied, the dev team lists every
+finding in the whole matrix, at **every** size:
+- by view, window, language and kind;
+- with its cause;
+- with what would remove it.
+
+The architect then decides two things together, from that list:
+- what to fix;
+- whether §15.1 item 5's bar (0 findings in all four windows) is the right
+  one, or whether it should be the bar the offered sizes are held to today
+  (§11.1.1: the default windows). That rule must be the same for every size
+  offered.

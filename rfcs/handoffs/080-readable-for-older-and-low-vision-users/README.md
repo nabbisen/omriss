@@ -167,3 +167,13 @@ Then PR 4.
 
 Report to: `.git-exclude/review-request/080-pr3d-said-when-heard/README.md`
 
+## 0.20.0 item 4 — PR 3e, then PR 4's list (RFC-080 §15.13; 2026-12-31)
+
+PR 3d's premise was false (review 172). Nothing is pushed until PR 3e is accepted.
+1. **PR 3e:** revert the rule and its wiring. Keep the Japanese failed-save GUI case and the harness note. The result is PR 3c's
+   behavior plus `ja`.
+2. **PR 4's list (measure, do not change):** every finding in the whole matrix at every size (100–200 %), by view, window,
+   language and kind, with its cause and what would remove it. Include 125 % and 150 % at 540×360.
+
+Report to: `.git-exclude/review-request/080-pr3e-pr4-list/README.md`
+
