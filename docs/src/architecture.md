@@ -203,11 +203,13 @@ fails for a landmark without one.
 | `<main>` | `WelcomeScreen`, `OverviewPane`, `FocusedContentPane`, `RawSourceView`, `UnreadablePane` | "Writing Area", always — the section's own name is its heading, inside |
 | `<nav>` | `Breadcrumb` | "Section path" |
 | `<footer>` | `StatusBar` | "Status bar"; its routine line is a live region |
-| a `div` at the top of each `<main>` | `MessageRegion` | messages that wait for the reader (a failed save, the structure notice, the settings notices), newest first, each with its Dismiss; assertive for errors (RFC-080 §15.1 item 4) |
+| a `div` at the top of each `<main>` | `MessageRegion` | messages that wait for the reader (a failed save, the structure notice, the settings notices), newest first, each with its Dismiss; plain rows, not live (RFC-080 §15.1 item 4). The Map panel starts where it ends (`message_room.js`), so no message is covered (§15.10) |
+| a `div.announcer`, out of sight, after the page | `MessageProvider` | an alert region and a status region that are in the page whatever the view, empty until a message arrives; each arrival is one element added to the one that was there, so it is announced once, when it arrives, and not again when the view changes (RFC-080 §15.10) |
 
-Status updates use `aria-live="polite"` for informational messages and
-`aria-live="assertive"` for errors, so screen readers interrupt for failures
-but not for routine saves.
+The routine status line is `aria-live="polite"`. A message that waits (a failure, the
+structure notice, a settings notice) is announced by the announcer, not by its row: an
+alert for failures and settings notices, so that screen readers interrupt for them, and a
+status for the structure notice, but not for routine saves.
 
 The Writing Area textarea receives `autofocus` when the component mounts
 (RFC-028). Programmatic focus management beyond this is constrained by the

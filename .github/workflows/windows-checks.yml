@@ -356,6 +356,18 @@ jobs:
         run: |
           & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/messages -Items messages
 
+      # A message that waits is announced once, when it arrives, and not again when the view changes (RFC-080 §15.10): the UI
+      # Automation events of the real WebView2 (live region changed, system alert, notification) are counted for a failed save, the
+      # structure notice and a settings notice. A build before it FAILS (a live row inserted with its words sends nothing on arrival).
+      - name: A message is announced once
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          EXE: ${{ steps.exe.outputs.path }}
+        run: |
+          & ./scripts/windows-checks/checks.ps1 -Exe $env:EXE -Out out/announce -Items announce
+
       # Keys follow the letter printed on the key (RFC-081 §8): with a German, French or Japanese layout
       # loaded, the key printing Z undoes and the key printing Y redoes; the US layout is the control. And the keys
       # the study decided (§12.1: F1, F6, Shift+F6, F9, Ctrl+, and the text size set) on all five layouts, each

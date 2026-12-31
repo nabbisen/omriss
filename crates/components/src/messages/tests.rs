@@ -422,10 +422,10 @@ fn the_announcer_is_in_the_page_before_any_message_and_a_message_is_an_addition_
 fn a_message_is_said_once_when_it_arrives_and_not_again_when_the_view_changes() {
     // The panes, and with them the region, come and go as the view changes. What is said does not: the announcer is not in a pane.
     fn changing() -> Element {
-        let mut shown = use_signal(|| true);
+        let shown = use_signal(|| true);
         HOLD.with(|h| h.set(Some(shown)));
         let (key, _) = SETUP.with(|s| s.borrow().clone());
-        let session = use_signal(|| EditorSession::new_empty());
+        let session = use_signal(EditorSession::new_empty);
         let status = use_signal(|| key.clone());
         let notices: Signal<Vec<NoticeLine>> = use_signal(|| vec![notice("n", "Settings words")]);
         let locale = Signal::new(Locale::En);
@@ -495,7 +495,7 @@ fn what_arrives_is_numbered_from_where_the_last_left_off_and_what_is_known_is_no
     assert_eq!(said[0].id, b.id());
     assert_eq!(said[0].n, 9);
     // The same words arriving again are a new element (a new number), so that they are said again.
-    let again = arrivals(&[a.clone()], &[], en, 10);
+    let again = arrivals(std::slice::from_ref(&a), &[], en, 10);
     assert_eq!(again[0].n, 10);
     // The structure notice waits its turn; its sentences are one message.
     let s = Message::Structure {

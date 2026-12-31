@@ -3173,7 +3173,15 @@ function Start-UiaLog {
     # The accessible tree is made when a client asks for it: ask, as a screen reader does as it starts, before the events are asked for.
     Add-Type -AssemblyName UIAutomationClient
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($script:Hwnd)
-    $count = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Count
+    # Until the tree stops growing: the engine makes it as it is asked, and a client that listens to a half-made tree is sent less than a screen
+    # reader would be.
+    $count = 0
+    for ($i = 0; $i -lt 12; $i++) {
+        $now = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition).Count
+        if ($now -gt 20 -and $now -eq $count) { break }
+        $count = $now
+        Start-Sleep -Milliseconds 700
+    }
     Write-Log ('uia: the window has ' + $count + ' elements')
     $failed = [UiaLog]::Start($script:Hwnd)
     if ($failed) { Write-Log ('uia: could not listen to: ' + $failed) }
@@ -3205,11 +3213,12 @@ function Count-Spoken($Counts) {
 function Run-Announce {
     $dir = Join-Path $work 'announce'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $file = Join-Path $dir 'announce.md'
     $text = "# One`n`nfirst`n`n# Two`n`nsecond`n"
     foreach ($kind in @('failed', 'structure', 'settings')) {
         $label = 'announce ' + $kind
         $bad = @()
+        # A file of its own for each: the failed save leaves a folder where its file was.
+        $file = Join-Path $dir ('announce-' + $kind + '.md')
         try {
             Write-Bytes $file $text
             $settings = ($script:Utf8.GetBytes("language = `"en`"`n"))
@@ -3257,8 +3266,12 @@ function Run-Announce {
             $again = Count-Spoken $views
             $said = 'arrival: ' + $(if ($null -ne $arrive) { Say-Counts $arrive } else { 'before the client listened' }) + '; two view changes: ' + (Say-Counts $views)
             Save-Shot $Out ('announce-' + $kind)
-            Add-Result ($label + ': what the engine sends (MEASURED)') 'pass' $said
             Write-Log ('announce ' + $kind + ' spoken: arrival ' + $arrived + ', views ' + $again)
+            # RFC-080 section 15.10: announced once, when it arrives (a settings notice has arrived before a client can listen), and not again
+            # when the view changes.
+            if ($kind -ne 'settings' -and $arrived -ne 1) { $bad += ('on arrival the engine sent ' + $arrived + ' live-region or alert events, not 1') }
+            if ($again -ne 0) { $bad += ('the view changing sent ' + $again + ' live-region or alert events, not 0') }
+            Add-Result ($label + ': announced once when it arrives, and not again when the view changes') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ($(if ($bad.Count -gt 0) { ($bad -join '; ') + '; ' } else { '' }) + $said)
         }
         catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
         finally { Stop-UiaLog; try { Stop-Omriss } catch { } }

@@ -13,7 +13,8 @@
 #   dismiss  the Dismiss of the message (the real pointer) takes the message away; the document is still unsaved, and nothing else
 #            was done.
 #   panel    in a narrow window with the Map open as a panel, a message that arrives is in the tree, announced, and reached by the
-#            keyboard: Tab from the panel, and Shift+Tab from the field after F6.
+#            keyboard: Tab from the panel, and Shift+Tab from the field after F6. And it is never covered (RFC-080 section 15.10): the
+#            panel starts where the message ends, and Dismiss is pressed with the pointer while the panel is open.
 #   order    the three kinds at once (a settings notice from the start, the structure notice, the failed save): newest first.
 #
 # Red on a build before PR 3: the first step fails (the message is in the Status bar landmark, below the work).
@@ -123,6 +124,14 @@ for c in "${cases[@]}"; do
       within "Writing Area" "button" "Dismiss" box >/dev/null || fail "$c" "the message is in the tree while the panel is open" "none"
       announced "$SAID" || fail "$c" "the message is announced while the panel is open" "$(python3 -W ignore -I "$GUI_DIR/atspi_live.py" omriss | head -3)"
       result "$c" "a message that arrives with the panel open is in the tree and announced" pass
+      # RFC-080 section 15.10: it is never covered. The panel starts where the message ends, so that its words and buttons are whole and can be
+      # pressed with the pointer while the panel is open; the panel's own Close is whole too.
+      read -r _ py _ _ <<<"$(box landmark 'Document Map')" || fail "$c" "the panel has a box" "none"
+      read -r dx dy dw dh <<<"$(within "Writing Area" button Dismiss box)" || fail "$c" "the message's Dismiss has a box" "none"
+      [ $((dy + dh)) -le $((py + 2)) ] || fail "$c" "the panel starts below the message (it is not covered)" "Dismiss ends at $((dy + dh)), the panel starts at $py"
+      read -r _ cy _ _ <<<"$(box button 'Close')" || fail "$c" "the panel's Close has a box" "none"
+      [ "$cy" -ge "$py" ] || fail "$c" "the panel's Close is in the panel" "Close at $cy, the panel starts at $py"
+      result "$c" "the panel starts where the message ends (Dismiss ends at $((dy + dh)), the panel starts at $py): nothing covers it" pass
       # Tab from the panel reaches it.
       gui_key F9; gui_key F9; gui_wait_until "the panel is open again" panel_open
       reached=""
@@ -144,6 +153,10 @@ for c in "${cases[@]}"; do
       panel_open || fail "$c" "the panel stays open while the keyboard is in the Writing Area" "it closed"
       result "$c" "F6 reaches the Writing Area (press $reached), and the message is the control before its field" pass
       gui_shot "messages-panel"
+      # And the pointer reaches it while the panel is open (a press outside the panel closes the panel, as it did).
+      click_box "$(within "Writing Area" button Dismiss box)" || fail "$c" "press the message's Dismiss with the panel open" "no box"
+      gui_wait_until "the message is gone" bash -c "! python3 -I '$GUI_DIR/atspi_probe.py' omriss | grep -qF -- '$SAID'"
+      result "$c" "Dismiss, pressed with the pointer while the panel was open, took the message away" pass
       gui_quit
       ;;
     order)

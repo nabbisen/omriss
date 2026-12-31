@@ -297,6 +297,15 @@ See `PLATFORMS.md` for the full platform support matrix. Key notes:
   saves at its own path as any other does; omriss just does not remember it. Its name
   is shown in the title and status bar with the unreadable bytes replaced by the
   replacement character (U+FFFD).
+- **Linux screen readers do not speak a message when it arrives.** A failed save, the
+  notice about a change of outline and a notice about your settings stand at the top of
+  the Writing Area, and omriss puts their words into a live region of the page when they
+  arrive. WebKitGTK, the web view omriss runs in on Linux, does not tell assistive
+  technology about text that is added to a live region (no text-inserted event, no
+  announcement: measured on WebKitGTK 2.54.6 with every form a page can write, and
+  Orca 51.2's rules read from its source), so Orca does not speak it. The message is
+  there to read, and Tab and F6 reach its buttons. On Windows the engine does tell, and
+  the message is announced once, when it arrives.
 - **Linux screen readers: the section-actions button is announced as a "combo
   box".** The "…" button on a Document Map row opens a menu — Move up, Rename,
   Delete and the rest — and omriss says so to assistive technology
