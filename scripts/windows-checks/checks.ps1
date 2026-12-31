@@ -2994,7 +2994,8 @@ function Run-Messages {
             'var b=function(el){if(!el)return null;var q=el.getBoundingClientRect();return {top:q.top,bottom:q.bottom,left:q.left,right:q.right};};' +
             'return JSON.stringify({region:b(r),main:b(m),field:b(f),crumb:b(c),regionLabels:r?Array.from(r.querySelectorAll("button")).map(function(x){return x.textContent.trim();}):[],' +
             'barButtons:s?s.querySelectorAll("button").length:-1,barError:s?!!s.querySelector(".status-error"):false,' +
-            'live:e?(e.querySelector("[aria-live]")||{getAttribute:function(){return null}}).getAttribute("aria-live"):null,' +
+            'rowLive:r?!!r.querySelector("[aria-live],[role=alert],[role=status]"):false,' +
+            'alertWords:(document.querySelector(".announcer [role=alert]")||{textContent:""}).textContent.trim(),' +
             'order:Array.from(document.querySelectorAll("main > *")).map(function(x){return x.className;}).join("|")});})()'))) | ConvertFrom-Json)
     }
     $label = 'messages'
@@ -3017,7 +3018,10 @@ function Run-Messages {
         }
         if ($r.barButtons -ne 0) { $bad += ('the status bar has ' + $r.barButtons + ' button(s)') }
         if ($r.barError) { $bad += 'the status bar holds the error' }
-        if ($r.live -ne 'assertive') { $bad += ('the message is announced as "' + $r.live + '", not assertive') }
+        # RFC-080 section 15.10: the row says nothing by itself (it comes and goes with the view); the announcer, which is in the page whatever
+        # the view, holds the words as an alert.
+        if ($r.rowLive) { $bad += 'a row of the region is a live region' }
+        if ($r.alertWords -notmatch 'save here') { $bad += ('the announcer''s alert holds "' + $r.alertWords + '", not the message') }
         Add-Result ($label + ': a failed save''s message stands under the breadcrumb, above the field, with Save As and Dismiss, announced; the status bar has none') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('region ' + $r.region.top + '..' + $r.region.bottom + ', field from ' + $r.field.top + '; buttons "' + ($r.regionLabels -join '|') + '"; the words: ' + ([string](Invoke-Cdp 'document.querySelector("main .message-region .message-error").innerText') -replace '\s+', ' '))
         # 2. Dismiss (the real mouse) takes it away and does nothing else.
         $bad = @()
@@ -3044,8 +3048,14 @@ function Run-Messages {
         if (-not (Wait-Js $failed 30)) { throw 'the failed save has no message while the panel is open' }
         Start-Sleep -Milliseconds 600
         if (-not (Wait-Js 'document.querySelector("aside.document-map-pane.as-panel")' 3)) { $bad += 'the panel closed when the message arrived' }
-        $live = [string](Invoke-Cdp '(function(){var e=document.querySelector("main .message-region .message-error [aria-live]");return e?e.getAttribute("aria-live"):"none";})()')
-        if ($live -ne 'assertive') { $bad += ('with the panel open the message is announced as "' + $live + '"') }
+        $words = [string](Invoke-Cdp '(document.querySelector(".announcer [role=alert]")||{textContent:""}).textContent.trim()')
+        if ($words -notmatch 'save here') { $bad += ('with the panel open the announcer''s alert holds "' + $words + '", not the message') }
+        # RFC-080 section 15.10: it is never covered. The panel starts where the region ends, and the topmost thing at the middle of each button of
+        # the message, and of the panel's Close, is that button.
+        $covered = [string](Invoke-Cdp ('(function(){var r=document.querySelector("main .message-region");var a=document.querySelector("aside.document-map-pane.as-panel");if(!r||!a)return "no region or no panel";var rb=r.getBoundingClientRect();var ab=a.getBoundingClientRect();var out=[];if(ab.top<rb.bottom-1)out.push("the panel starts at "+ab.top+", above the region''s end "+rb.bottom);' +
+            'var hit=function(b,what){var q=b.getBoundingClientRect();var e=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);if(!(e&&b.contains(e)))out.push(what+" is covered");};' +
+            'Array.from(r.querySelectorAll("button")).forEach(function(b){hit(b,"the button "+b.textContent.trim());});var c=a.querySelector(".document-map-hide");if(c)hit(c,"the panel''s Close");return out.join("; ");})()'))
+        if ($covered) { $bad += $covered }
         Save-Shot $Out 'messages-with-panel'
         $reached = $false
         for ($i = 0; $i -lt 4 -and -not $reached; $i++) {
