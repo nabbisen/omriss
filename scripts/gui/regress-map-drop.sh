@@ -17,9 +17,10 @@
 #   5. Let go outside the Map: nothing moves, and the status line says so (D2).
 #   6. A long Map scrolls while the pointer is held near its bottom edge, and does not move anything (D4).
 #   7. After a release outside the Map, after a drop and after an Esc, the next drag's Esc cancels it (section 12.4).
-#   8. After a drag of a Map row, text of the Writing Area is selected with the mouse, as in any text field, and the selection is
-#      read from the accessibility tree (section 12.4.1: the fix of 12.4 must not forbid every selection; red under the mutation
-#      "every press forbids selection").
+#   8. After a drag of a Map row, text of the Writing Area is selected with the mouse, and the selection is read from the
+#      accessibility tree: a line of the field, and the section's heading (page text: where the page's `selectstart` rule acts,
+#      which a drag in a text field does not reach). RFC-092 section 12.4.1: the fix of 12.4 must not forbid every selection;
+#      red under the mutation "every press forbids selection" (it passes the field's line and fails the heading).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 gui_init
@@ -180,35 +181,42 @@ printf 'RESULT %-34s %s\n' esc-cancels-after-an-esc pass
 gui_quit
 
 # 8. Selecting text with the mouse is basic editing, and the page does not take it (RFC-092 section 12.4.1). The fix of 12.4 forbids a
-# selection only while the press that started it was in the Map. After a drag from the Map (a drop, and then a release outside it),
-# a press in the Writing Area's field and a drag along its line of text selects it, and the selection is what the tree says.
-selection() { python3 -I "$GUI_DIR/atspi_selection.py" omriss entry 'Edit section text'; }
-select_first_line() {
-  local x y w h
-  read -r x y w h < <(python3 -W ignore -I "$GUI_DIR/atspi_extents.py" omriss entry 'Edit section text' box) || gui_abort "no Writing Area field"
-  local i y1=$((y + 44))   # the section's text begins with a blank line: its second line, "first"
-  xd mousemove $((x + 8)) "$y1"; sleep 0.3; xd mousedown 1; sleep 0.2
-  for i in 1 2 3 4 5 6; do xd mousemove $((x + 8 + (w - 60) * i / 6)) "$y1"; sleep 0.05; done
+# selection only while the press that started it was in the Map. After a drag from the Map (a drop, and then a release outside it), a
+# drag along the section's heading selects the heading's words, and a drag along a line of the field selects the line; what is
+# selected is what the tree says. (A drag in a text field does not reach the page's `selectstart` rule: the heading is page text, the
+# case the rule is about, and the one a mutation "every press forbids selection" is seen on.)
+selection_of() { python3 -I "$GUI_DIR/atspi_selection.py" omriss "$1" "$2"; }
+drag_along() { # ROLE NAME YOFFSET: the pointer goes down at the node's start, along its width, and up
+  local x y w h i
+  read -r x y w h < <(python3 -W ignore -I "$GUI_DIR/atspi_extents.py" omriss "$1" "$2" box) || gui_abort "no $1 '$2'"
+  local y1=$((y + $3))
+  xd mousemove $((x + 3)) "$y1"; sleep 0.3; xd mousedown 1; sleep 0.2
+  for i in 1 2 3 4 5 6; do xd mousemove $((x + 3 + (w - 60) * i / 6)) "$y1"; sleep 0.05; done
   sleep 0.2; xd mouseup 1; sleep 0.6
+}
+selects() { # ROLE NAME YOFFSET WANT: after a drag along the node, the tree says WANT is selected in it
+  drag_along "$1" "$2" "$3"
+  gui_log "selected in $1 '$2': $(selection_of "$1" "$2")"
+  [ "$(selection_of "$1" "$2")" = "$4" ]
+}
+outside_release() {
+  press 1; over 3 after
+  eval "$(xd getwindowgeometry --shell "$GUI_X_WINDOW" | grep -E '^(X|Y|WIDTH|HEIGHT)=')"
+  PX0=$PX; PY0=$PY
+  for i in 1 2 3 4 5 6; do xd mousemove $((PX0 + (X + WIDTH * 3 / 4 - PX0) * i / 6)) $((PY0 + (Y + HEIGHT / 2 - PY0) * i / 6)); sleep 0.05; done
+  sleep 0.3
+  let_go
+  xd mousemove 5 5; sleep 0.2
 }
 launch "$THREE"
 press 1; over 3 after; let_go
 gui_check "the Writing Area is on the moved section" shows One
-select_first_line
-gui_log "the selection after a drop: $(selection)"
-gui_check "the text of the Writing Area is selected with the mouse after a drop" bash -c "[ \"\$(python3 -I '$GUI_DIR/atspi_selection.py' omriss entry 'Edit section text')\" = \"1 6 'first'\" ]"
+gui_check "the heading's words are selected with the mouse after a drop" selects heading One 17 "0 3 'One'"
+gui_check "the line of the field is selected with the mouse after a drop" selects entry 'Edit section text' 44 "1 6 'first'"
 printf 'RESULT %-34s %s\n' select-after-a-drop pass
-# the same after a drag that was let go outside the Map (a cancel)
-press 1; over 3 after
-eval "$(xd getwindowgeometry --shell "$GUI_X_WINDOW" | grep -E '^(X|Y|WIDTH|HEIGHT)=')"
-PX0=$PX; PY0=$PY
-for i in 1 2 3 4 5 6; do xd mousemove $((PX0 + (X + WIDTH * 3 / 4 - PX0) * i / 6)) $((PY0 + (Y + HEIGHT / 2 - PY0) * i / 6)); sleep 0.05; done
-sleep 0.3
-let_go
-xd mousemove 5 5; sleep 0.2
-select_first_line
-gui_log "the selection after a release outside: $(selection)"
-gui_check "the text of the Writing Area is selected with the mouse after a release outside" bash -c "[ \"\$(python3 -I '$GUI_DIR/atspi_selection.py' omriss entry 'Edit section text')\" = \"1 6 'first'\" ]"
+outside_release
+gui_check "the heading's words are selected with the mouse after a release outside" selects heading One 17 "0 3 'One'"
+gui_check "the line of the field is selected with the mouse after a release outside" selects entry 'Edit section text' 44 "1 6 'first'"
 printf 'RESULT %-34s %s\n' select-after-outside-release pass
 gui_quit
 
