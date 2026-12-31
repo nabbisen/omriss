@@ -3,8 +3,8 @@
 //!
 //! It does not fit RFC-071's structure notice, which is a status line driven by the document's last
 //! edit and cleared by the next one: this one must stay until the user has read it, whatever they
-//! do meanwhile, and there may be more than one. Each is an alert, so a screen reader announces it as
-//! it appears (a live region inserted already filled is not reliably announced).
+//! do meanwhile, and there may be more than one. It is announced when it arrives by the announcer of `messages.rs` (RFC-080 §15.10), not
+//! by its row: a row comes and goes with the view, and a live row inserted with its words is not announced alike by every engine.
 
 use dioxus::prelude::*;
 use omriss_ui::i18n::Piece;
@@ -30,7 +30,7 @@ pub fn NoticeRow(
     on_dismiss: EventHandler<String>,
 ) -> Element {
     rsx! {
-        div { class: "settings-notice", role: "alert",
+        div { class: "settings-notice",
             span { class: "settings-notice-text",
                 SentenceText { pieces: line.text.clone() }
             }

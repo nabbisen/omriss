@@ -11,10 +11,60 @@
 
 use dioxus::prelude::*;
 use omriss_ui::EditorSession;
-use omriss_ui::i18n::{Locale, t};
+use omriss_ui::i18n::{Locale, Piece, t};
 
 use crate::notice_banner::{NoticeLine, NoticeRow};
+use crate::sentence::SentenceText;
 use crate::status_bar::{settles_a_waiting_message, waits_for_the_reader};
+
+/// The page's part of "a message that waits is never covered by the Map panel" (RFC-080 §15.10): it tells the style sheet where the region
+/// ends, and the panel starts there. Constant, as every script is; installed once with the messages.
+pub(crate) const MESSAGE_ROOM_SCRIPT: &str = include_str!("message_room.js");
+
+/// The page waits for it (10 s): how long a message's words stay in the announcer once they are said (its words are in the region as well, and a screen reader that reads
+/// the page by itself would read them twice while both stand).
+const SAID_FOR_SCRIPT: &str = "await new Promise((r) => setTimeout(r, 10000)); return 1;";
+
+/// A message's words, once, as they are given to the announcer: **the form an engine announces** (RFC-080 §15.10). A region that is always
+/// in the page, empty, takes a new element when a message arrives, so each arrival is one addition to a live region that was there; the
+/// rows of the region are not live (they come and go with the view, and a live row inserted with its words is announced by one engine
+/// and not by another, and again each time the view changes).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Said {
+    /// Which arrival: the element is keyed by it, so the same words arriving again are a new element.
+    pub n: u64,
+    /// The message that said it, so that the words go when the message does.
+    pub id: String,
+    pub pieces: Vec<Piece>,
+    /// A failed or unconfirmed save and a settings notice interrupt (an alert); the structure notice waits its turn (a status).
+    pub assertive: bool,
+}
+
+/// The words a message says when it arrives.
+pub(crate) fn words_of(message: &Message, lang: Locale) -> (Vec<Piece>, bool) {
+    match message {
+        Message::Waiting { key } => (vec![Piece::Words(t(lang, key.as_str()).to_string())], true),
+        Message::Structure { sentences } => (vec![Piece::Words(sentences.join(" "))], false),
+        Message::Settings(line) => (line.text.clone(), true),
+    }
+}
+
+/// The arrivals: what is in `live` that was not in `known`, in the order `live` lists them, as the next `Said`, numbered from `first`.
+pub(crate) fn arrivals(live: &[Message], known: &[String], lang: Locale, first: u64) -> Vec<Said> {
+    live.iter()
+        .filter(|m| !known.contains(&m.id()))
+        .zip(first..)
+        .map(|(m, n)| {
+            let (pieces, assertive) = words_of(m, lang);
+            Said {
+                n,
+                id: m.id(),
+                pieces,
+                assertive,
+            }
+        })
+        .collect()
+}
 
 /// One message that waits.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,6 +205,51 @@ pub fn MessageProvider(
         on_dismiss_notice,
         on_save_as,
     });
+    // The panel starts where the region ends (the page's part, once).
+    use_hook(|| {
+        spawn(async {
+            let _ = document::eval(MESSAGE_ROOM_SCRIPT).await;
+        });
+    });
+    // What was said, once, when it arrived (RFC-080 §15.10): the announcer below holds it for a while, and until the message goes.
+    let mut said: Signal<Vec<Said>> = use_signal(Vec::new);
+    let mut known: Signal<Vec<String>> = use_signal(Vec::new);
+    let mut next: Signal<u64> = use_signal(|| 1);
+    use_effect(move || {
+        let live = messages.live();
+        let lang = *messages.locale.read();
+        let ids: Vec<String> = live.iter().map(Message::id).collect();
+        let arrived = arrivals(&live, &known.peek(), lang, *next.peek());
+        if arrived.is_empty() && said.peek().iter().all(|s| ids.contains(&s.id)) {
+            if *known.peek() != ids {
+                known.set(ids);
+            }
+            return;
+        }
+        let numbers: Vec<u64> = arrived.iter().map(|s| s.n).collect();
+        if let Some(last) = numbers.last() {
+            next.set(last + 1);
+        }
+        let mut now: Vec<Said> = said
+            .peek()
+            .iter()
+            .filter(|s| ids.contains(&s.id))
+            .cloned()
+            .collect();
+        now.extend(arrived);
+        said.set(now);
+        known.set(ids);
+        for n in numbers {
+            spawn(async move {
+                // Only a page that waited has the right to say that the time is up (a window with no page answers at once, with an error).
+                if document::eval(SAID_FOR_SCRIPT).await.is_ok()
+                    && said.peek().iter().any(|s| s.n == n)
+                {
+                    said.write().retain(|s| s.n != n);
+                }
+            });
+        }
+    });
     // What was seen, so that what comes later is newer.
     use_effect(move || {
         let ids: Vec<String> = messages.live().iter().map(Message::id).collect();
@@ -164,7 +259,26 @@ pub fn MessageProvider(
             log.set(remembered);
         }
     });
-    rsx! { {children} }
+    let (alerts, statuses): (Vec<Said>, Vec<Said>) =
+        said.read().iter().cloned().partition(|s| s.assertive);
+    rsx! {
+        {children}
+        // RFC-080 §15.10: the announcer. Always in the page, whatever the view (the panes and their regions come and go), empty until a
+        // message arrives, and out of sight. An arrival is one element added to a live region that was there: that is announced once,
+        // by the engines that announce a live region, and nothing is announced when the view changes.
+        div { class: "announcer",
+            div { role: "alert", "aria-atomic": "false", "aria-relevant": "additions text",
+                for s in alerts {
+                    p { key: "{s.n}", SentenceText { pieces: s.pieces.clone() } }
+                }
+            }
+            div { role: "status", "aria-atomic": "false", "aria-relevant": "additions text",
+                for s in statuses {
+                    p { key: "{s.n}", SentenceText { pieces: s.pieces.clone() } }
+                }
+            }
+        }
+    }
 }
 
 /// The region: where a pane's column begins, under its breadcrumb if it has one. Not in a window without a [`MessageProvider`].
@@ -178,21 +292,10 @@ pub fn MessageRegion() -> Element {
     let lang = *messages.locale.read();
     let live = messages.live();
     let ids: Vec<String> = live.iter().map(Message::id).collect();
-    let mut rows: Vec<Message> = newest_first(&ids, &messages.log.read())
+    let rows: Vec<Message> = newest_first(&ids, &messages.log.read())
         .into_iter()
         .map(|i| live[i].clone())
         .collect();
-    // RFC-071: the structure notice's live region is always there, and only its content changes, because a live region inserted
-    // already filled is not reliably announced. Without a notice it is the empty element at the head, which takes no room.
-    if !rows.iter().any(|m| matches!(m, Message::Structure { .. })) {
-        rows.insert(
-            0,
-            Message::Structure {
-                sentences: Vec::new(),
-            },
-        );
-    }
-
     let mut status = messages.status;
     let mut waiting = messages.waiting;
     let mut session = messages.session;
@@ -209,9 +312,6 @@ pub fn MessageRegion() -> Element {
                         div {
                             key: "{structure_key}",
                             class: "structure-notice",
-                            role: "status",
-                            "aria-live": "polite",
-                            "aria-atomic": "true",
                             for sentence in sentences.iter() {
                                 span { "{sentence}" }
                             }
@@ -235,8 +335,6 @@ pub fn MessageRegion() -> Element {
                                 class: if is_error { "message message-error" } else { "message message-attention" },
                                 if is_error {
                                     span {
-                                        "aria-live": "assertive",
-                                        "aria-atomic": "true",
                                         class: "status-error",
                                         {words}
                                         if is_save_error {
@@ -258,7 +356,7 @@ pub fn MessageRegion() -> Element {
                                         }
                                     }
                                 } else {
-                                    span { "aria-live": "assertive", "aria-atomic": "true", class: "status-attention",
+                                    span { class: "status-attention",
                                         {words}
                                         button {
                                             class: "status-action",

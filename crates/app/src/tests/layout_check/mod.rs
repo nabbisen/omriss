@@ -19,9 +19,10 @@ mod views;
 use omriss_ui::i18n::Locale;
 
 use browser::{
-    MAP_PANEL, MESSAGE_REGION, Os, PAGE_SCROLL, Run, TOOLBAR_ROWS, TOOLBAR_WIDTHS, Work,
-    first_paint_root_size, measure, measure_matrix, measure_reading, measure_reading_after, page,
-    page_with, run_script, screenshot, swatch_colors,
+    MAP_PANEL, MESSAGE_COVERED, MESSAGE_REGION, MESSAGE_ROOM, Os, PAGE_SCROLL, Run, TOOLBAR_ROWS,
+    TOOLBAR_WIDTHS, Work, first_paint_root_size, measure, measure_matrix, measure_reading,
+    measure_reading_after, page, page_with, run_script, screenshot, screenshot_after,
+    swatch_colors,
 };
 pub(crate) use views::use_steps;
 use views::{View, markup_in, views};
@@ -75,6 +76,7 @@ fn every_check_is_given_the_markup_of_the_window_it_measures_in() {
         if !has_class(markup, "body")
             || view.name == "map-panel"
             || view.name == "message-with-panel"
+            || view.name == "messages-all-with-panel"
         {
             return;
         }
@@ -990,6 +992,183 @@ fn assert_the_messages_that_wait_stand_in_one_region_beside_the_work() {
         "a column that scrolls, with the region in view in it, is read"
     );
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// RFC-080 §15.10 (PR 3b): **a message that waits is never covered by the Map panel**, and the panel's own Close is never covered either.
+/// In every cell of the matrix (both languages, every text size, every window), with the Map a panel and a failed save standing, and with
+/// every kind of message standing (the region at its tallest, scrolling within itself): the topmost thing at the start and at the middle of
+/// every row and every button the region shows is that row or button; the same for the panel's Close; and the panel starts where the region
+/// ends. The page's own script (`message_room.js`, the one the application runs) says where that is.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_message_that_waits_is_never_covered_by_the_panel() {
+    let work = Work::new();
+    let pick = |name: &str| {
+        views()
+            .into_iter()
+            .find(|v| v.name == name)
+            .expect("a view")
+    };
+    let (one, all) = (pick("message-with-panel"), pick("messages-all-with-panel"));
+    let mut wrong = Vec::new();
+    let (mut cells, mut tall_cells, mut hits_read) = (0, 0, 0);
+    for locale in Locale::ALL {
+        for percent in [100u16, 125, 150] {
+            let css = at_text_size(percent);
+            for size in MATRIX_WINDOWS {
+                for view in [&one, &all] {
+                    let cell = format!(
+                        "{} {} {percent}% {}x{}",
+                        view.name,
+                        locale.tag(),
+                        size.0,
+                        size.1
+                    );
+                    let markup = markup_in(view, *locale, work.path(), percent, size);
+                    let read = measure_reading_after(
+                        work.path(),
+                        &markup,
+                        *locale,
+                        &css,
+                        size,
+                        MESSAGE_ROOM,
+                        MESSAGE_COVERED,
+                    )
+                    .1;
+                    cells += 1;
+                    let f = |v: &serde_json::Value| v.as_f64().unwrap();
+                    let (region, aside) = (&read["region"], &read["aside"]);
+                    if region.is_null() || aside.is_null() {
+                        wrong.push(format!("{cell}: no region, or no panel"));
+                        continue;
+                    }
+                    // The panel starts where the region ends (a pixel of rounding), so that the two do not overlap at all.
+                    if f(&aside["top"]) < f(&region["bottom"]) - 1.0 {
+                        wrong.push(format!(
+                            "{cell}: the panel starts at {} and the region ends at {}: they overlap",
+                            aside["top"], region["bottom"]
+                        ));
+                    }
+                    if f(&region["bottom"]) > f(&aside["top"]) + 1.0 {
+                        wrong.push(format!(
+                            "{cell}: the region ends at {}, below where the panel starts ({}): a gap of the panel's top is not the region's",
+                            region["bottom"], aside["top"]
+                        ));
+                    }
+                    let rows = read["rows"].as_u64().unwrap();
+                    if (view.name == "message-with-panel" && rows != 1)
+                        || (view.name == "messages-all-with-panel" && rows != 4)
+                    {
+                        wrong.push(format!("{cell}: {rows} rows"));
+                    }
+                    for hit in read["hits"].as_array().unwrap() {
+                        if hit["shown"] == false {
+                            continue;
+                        }
+                        hits_read += 1;
+                        if hit["mine"] != true {
+                            wrong.push(format!(
+                                "{cell}: {} is covered at ({}, {}) by {}",
+                                hit["what"], hit["x"], hit["y"], hit["over"]
+                            ));
+                        }
+                    }
+                    if !read["hits"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|h| h["what"] == "close" && h["mine"] == true)
+                    {
+                        wrong.push(format!(
+                            "{cell}: the panel's Close is not read, or is covered"
+                        ));
+                    }
+                    if view.name == "messages-all-with-panel" {
+                        tall_cells += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "MESSAGE_COVERED cells: {cells} ({tall_cells} with every kind), {hits_read} points read"
+    );
+    assert!(cells > 40, "the cells are read");
+    assert!(hits_read > 150, "the points are read");
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// Pictures of the Map panel with messages standing (RFC-080 §15.10), in both languages, at the narrow windows: the mechanism, shown. A tool,
+/// run by hand: `OMRISS_MESSAGE_SHOTS=dir`; it asserts nothing.
+#[test]
+#[ignore = "a tool, run by hand: OMRISS_MESSAGE_SHOTS=dir"]
+fn write_the_pictures_of_the_panel_with_messages() {
+    let Ok(dir) = std::env::var("OMRISS_MESSAGE_SHOTS") else {
+        return;
+    };
+    let work = Work::new();
+    for locale in Locale::ALL {
+        for name in ["message-with-panel", "messages-all-with-panel"] {
+            let view = views()
+                .into_iter()
+                .find(|v| v.name == name)
+                .expect("a view");
+            for (percent, size) in [
+                (100u16, (540u32, 360u32)),
+                (100, (864, 576)),
+                (150, (864, 576)),
+                (150, (540, 360)),
+            ] {
+                let markup = markup_in(&view, *locale, work.path(), percent, size);
+                let to = std::path::Path::new(&dir).join(format!(
+                    "{name}-{}-{percent}-{}x{}.png",
+                    locale.tag(),
+                    size.0,
+                    size.1
+                ));
+                screenshot_after(
+                    work.path(),
+                    &markup,
+                    *locale,
+                    &at_text_size(percent),
+                    size,
+                    MESSAGE_ROOM,
+                    &to,
+                );
+            }
+        }
+    }
+}
+
+/// The rule can fail: with the panel at the top of the Writing Area (the room not told), a message is covered and the rule sees it.
+#[test]
+#[ignore = "needs Chromium: scripts/check-layout.sh"]
+fn assert_a_panel_that_covers_a_message_is_seen() {
+    let work = Work::new();
+    let view = views()
+        .into_iter()
+        .find(|v| v.name == "message-with-panel")
+        .expect("a view");
+    let markup = markup_in(&view, Locale::En, work.path(), 100, (864, 576));
+    let read = measure_reading_after(
+        work.path(),
+        &markup,
+        Locale::En,
+        &at_text_size(100),
+        (864, 576),
+        "",
+        MESSAGE_COVERED,
+    )
+    .1;
+    let covered = read["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|h| h["shown"] == true && h["mine"] != true);
+    assert!(
+        covered,
+        "without the room the panel covers the message, and the check sees it: {read}"
+    );
 }
 
 /// The rule can fail: a region with no bound is seen where it takes more than a third of the column.

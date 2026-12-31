@@ -1084,9 +1084,14 @@ header.toolbar { display: flex; align-items: center; gap: 0.375rem;
    smaller. The Writing Area does not move or narrow when it opens: the strip, 3rem wide, is gone from the row as the panel comes, and
    the Writing Area keeps the place the strip left it (`map-panel` on the body). Opaque, so that what is under it is not read through it. */
 .body.narrow { position: relative; }
+/* How far down the region of messages ends (`message_room.js` sets it on the root; 0 with no message): the Map panel starts there. */
+:root { --message-room: 0rem; }
 .document-map-pane.as-panel {
   position: absolute;
-  inset-block: 0;
+  /* RFC-080 §15.10: a message that waits is never covered. The panel starts where the region of messages ends (`message_room.js` says
+     how far down that is: 0 with no message), so that the message's words and buttons, and the panel's own Close, are both whole. */
+  inset-block-start: var(--message-room, 0rem);
+  inset-block-end: 0;
   inset-inline-start: 0;
   width: min(16.25rem, 85%);
   min-width: 0;
@@ -1648,3 +1653,11 @@ label.settings-choice, label:has(> input[type="radio"]), label:has(> input[type=
 @container breadcrumb (max-width: 12rem) {
   .breadcrumb-up .icon { display: none; }
 }
+
+/* RFC-080 §15.10: the announcer (`messages.rs`): out of sight, in the page, for the words of a message that arrives. Not `display: none` (a
+   region that is not drawn is not announced). */
+.announcer {
+  position: absolute; width: 0.0625rem; height: 0.0625rem; margin: -0.0625rem; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.announcer p { margin: 0; }

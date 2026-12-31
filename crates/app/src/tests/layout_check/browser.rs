@@ -17,6 +17,10 @@ pub(super) const TOOLBAR_WIDTHS: &str = include_str!("toolbar_widths.js");
 pub(super) const TOOLBAR_ROWS: &str = include_str!("toolbar_rows.js");
 pub(super) const MAP_PANEL: &str = include_str!("map_panel.js");
 pub(super) const MESSAGE_REGION: &str = include_str!("message_region.js");
+/// The page's own script that says where the region of messages ends (the panel starts there), the same one the application runs.
+pub(super) const MESSAGE_ROOM: &str = include_str!("../../../../components/src/message_room.js");
+/// Whether a message that waits, and the panel's Close, are covered by anything (RFC-080 section 15.10).
+pub(super) const MESSAGE_COVERED: &str = include_str!("message_covered.js");
 pub(super) const PAGE_SCROLL: &str = include_str!("page_scroll.js");
 /// Where the layout check leaves what it read, and how it ends. The result is a `<script type="application/json">`, never an element
 /// with a box: the page it measured is then exactly the page (RFC-080 section 15.6, PR 1f). The dump keeps a script's text as it is.
@@ -352,12 +356,25 @@ pub(super) fn screenshot(
     size: (u32, u32),
     to: &Path,
 ) {
+    screenshot_after(work, markup, locale, css, size, "", to);
+}
+
+/// The same, with `before` run in the page first (the page's own script that a picture of the application shows the work of).
+pub(super) fn screenshot_after(
+    work: &Path,
+    markup: &str,
+    locale: Locale,
+    css: &str,
+    size: (u32, u32),
+    before: &str,
+    to: &Path,
+) {
     let html = page(markup, locale, css);
     let from = html
-        .find("<script>const found")
+        .find("<script>window.scrollTo(0, 0); const found")
         .expect("the measuring script");
     let end = from + html[from..].find("</script>").expect("its end") + "</script>".len();
-    let html = format!("{}{}", &html[..from], &html[end..]);
+    let html = format!("{}<script>{before}</script>{}", &html[..from], &html[end..]);
     let file = work.join("shot.html");
     fs::write(&file, html).expect("the page");
     // A picture is of the window as asked: its viewport is the whole of it (a page dumped is measured in a window

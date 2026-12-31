@@ -140,10 +140,26 @@ fn mount(status: &str, with_structure: bool) -> VirtualDom {
     dom
 }
 
+/// Renders until nothing is queued: the effects (the order the messages are remembered in, what the announcer says) run in between.
 fn settle(dom: &mut VirtualDom) {
-    for _ in 0..4 {
+    use std::future::Future;
+    use std::task::{Context, Poll, Waker};
+    for _ in 0..12 {
+        let ready = {
+            let mut waiting = std::pin::pin!(dom.wait_for_work());
+            matches!(
+                waiting
+                    .as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop())),
+                Poll::Ready(())
+            )
+        };
         dom.render_immediate(&mut NoOpMutations);
+        if !ready {
+            return;
+        }
     }
+    panic!("the messages did not settle: an effect is re-triggering itself");
 }
 
 fn handles() -> Handles {
@@ -209,6 +225,50 @@ fn texts_of_region(dom: &VirtualDom) -> String {
     crate::test_texts::texts_in(dom).join("|")
 }
 
+/// The announcer: how many words each of its two regions holds, and what it holds, in the order it stands (RFC-080 §15.10). It is after the
+/// page's own content, so its texts are the last of the page's.
+struct Announced {
+    alerts: Vec<String>,
+    statuses: Vec<String>,
+    /// The two regions, as the page has them.
+    regions: (Rendered, Rendered),
+}
+
+fn announced(dom: &VirtualDom) -> Announced {
+    let all = elements_in(dom);
+    let at = all
+        .iter()
+        .position(|e| e.attr("class") == Some("announcer"))
+        .expect("the announcer is in the page");
+    let alert = at + 1;
+    assert_eq!(all[alert].attr("role"), Some("alert"));
+    let status = all[alert + 1..]
+        .iter()
+        .position(|e| e.attr("role") == Some("status"))
+        .map(|i| alert + 1 + i)
+        .expect("its status region");
+    let alerts = status - alert - 1;
+    let statuses = all[status + 1..]
+        .iter()
+        .take_while(|e| e.tag == "p")
+        .count();
+    assert!(all[alert + 1..status].iter().all(|e| e.tag == "p"));
+    let texts = crate::test_texts::texts_in(dom);
+    let words = &texts[texts.len() - alerts - statuses..];
+    Announced {
+        alerts: words[..alerts].to_vec(),
+        statuses: words[alerts..].to_vec(),
+        regions: (all[alert].clone(), all[status].clone()),
+    }
+}
+
+/// An element of the region (not of the announcer) is not a live region: a row comes and goes with the view.
+fn assert_not_live(row: &Rendered) {
+    for name in ["aria-live", "aria-atomic", "role"] {
+        assert_eq!(row.attr(name), None, "{name} on {row:?}");
+    }
+}
+
 /// The first element of the region with this class, and its text.
 fn with_class(dom: &VirtualDom, class: &str) -> Option<Rendered> {
     elements_in(dom)
@@ -217,15 +277,19 @@ fn with_class(dom: &VirtualDom, class: &str) -> Option<Rendered> {
 }
 
 #[test]
-fn a_failed_save_stands_in_the_region_as_an_assertive_message_with_save_as_and_dismiss_and_not_in_the_bar()
+fn a_failed_save_stands_in_the_region_with_save_as_and_dismiss_and_is_announced_by_the_announcer_not_by_its_row()
  {
     let en = Locale::En;
     let dom = mount("error.save_failed", false);
     let region = texts_of_region(&dom);
     assert!(region.contains(t(en, "error.save_failed")), "{region}");
-    let announced = with_class(&dom, "status-error").expect("the error");
-    assert_eq!(announced.attr("aria-live"), Some("assertive"));
-    assert_eq!(announced.attr("aria-atomic"), Some("true"));
+    // The row is plain: it comes and goes with the view, and says nothing by itself (RFC-080 §15.10).
+    let row = with_class(&dom, "status-error").expect("the error");
+    assert_not_live(&row);
+    // The announcer says it once, as an alert (it interrupts), and says nothing polite.
+    let said = announced(&dom);
+    assert_eq!(said.alerts, vec![t(en, "error.save_failed").to_string()]);
+    assert!(said.statuses.is_empty());
     let labels: Vec<String> = buttons_in_region(&dom)
         .into_iter()
         .map(|b| b.text)
@@ -275,12 +339,17 @@ fn save_as_in_the_region_asks_for_save_as_and_dismiss_clears_the_line() {
 fn a_save_the_disk_did_not_confirm_waits_in_the_region_until_dismissed() {
     let en = Locale::En;
     let mut dom = mount("status.saved_unconfirmed", false);
-    let said = with_class(&dom, "status-attention").expect("the unconfirmed save");
-    assert_eq!(said.attr("aria-live"), Some("assertive"));
+    let row = with_class(&dom, "status-attention").expect("the unconfirmed save");
+    assert_not_live(&row);
     assert!(
-        said.text.contains(t(en, "status.saved_unconfirmed")),
+        row.text.contains(t(en, "status.saved_unconfirmed")),
         "{}",
-        said.text
+        row.text
+    );
+    assert_eq!(
+        announced(&dom).alerts,
+        vec![t(en, "status.saved_unconfirmed").to_string()],
+        "it interrupts, as it did"
     );
     let buttons = buttons_in_region(&dom);
     assert_eq!(buttons.len(), 1);
@@ -288,20 +357,30 @@ fn a_save_the_disk_did_not_confirm_waits_in_the_region_until_dismissed() {
     click(&mut dom, buttons[0].id.unwrap());
     settle(&mut dom);
     assert!(with_class(&dom, "status-attention").is_none());
+    assert!(
+        announced(&dom).alerts.is_empty(),
+        "its words go with the message"
+    );
 }
 
 #[test]
-fn the_structure_notice_stands_in_the_region_as_a_polite_status_with_dismiss() {
+fn the_structure_notice_stands_in_the_region_with_dismiss_and_is_announced_politely_by_the_announcer()
+ {
     let en = Locale::En;
     let mut dom = mount("status.ready", true);
     let all = elements_in(&dom);
-    let notice_el = all
+    let row = all
         .iter()
         .find(|e| e.attr("class") == Some("structure-notice"))
         .expect("the structure notice");
-    assert_eq!(notice_el.attr("role"), Some("status"));
-    assert_eq!(notice_el.attr("aria-live"), Some("polite"));
-    assert_eq!(notice_el.attr("aria-atomic"), Some("true"));
+    assert_not_live(row);
+    let said = announced(&dom);
+    assert!(
+        said.alerts.is_empty(),
+        "it waits its turn: it does not interrupt"
+    );
+    assert_eq!(said.statuses.len(), 1, "{:?}", said.statuses);
+    assert!(!said.statuses[0].is_empty());
     let buttons = buttons_in_region(&dom);
     assert_eq!(buttons.len(), 1);
     assert_eq!(buttons[0].text, t(en, "status.dismiss"));
@@ -309,16 +388,23 @@ fn the_structure_notice_stands_in_the_region_as_a_polite_status_with_dismiss() {
     settle(&mut dom);
     assert!(!handles().session.peek().structure_change().is_some());
     assert!(buttons_in_region(&dom).is_empty());
+    assert!(announced(&dom).statuses.is_empty());
 }
 
 #[test]
-fn the_structure_notices_live_region_is_there_before_it_has_words() {
-    // A live region inserted already filled is not reliably announced (RFC-071): it exists, empty, and is filled.
+fn the_announcer_is_in_the_page_before_any_message_and_a_message_is_an_addition_to_it() {
+    // A live region inserted already filled is not reliably announced (RFC-071): the two regions are there, empty, and a message is
+    // one element added to one of them. They are the same two elements before and after.
     let mut dom = mount("status.ready", false);
-    let empty = with_class(&dom, "structure-notice").expect("the live region, empty");
-    assert_eq!(empty.attr("role"), Some("status"));
-    assert_eq!(empty.text, "");
-    assert_eq!(rows(&dom).len(), 1);
+    let before = announced(&dom);
+    assert!(before.alerts.is_empty() && before.statuses.is_empty());
+    assert_eq!(before.regions.0.attr("role"), Some("alert"));
+    assert_eq!(before.regions.1.attr("role"), Some("status"));
+    // Both say only what is added, so that one arrival is one announcement and the words already there are not read again.
+    for region in [&before.regions.0, &before.regions.1] {
+        assert_eq!(region.attr("aria-atomic"), Some("false"));
+        assert_eq!(region.attr("aria-relevant"), Some("additions text"));
+    }
     let mut session = handles().session;
     let snapshot = session.peek().current_snapshot().unwrap();
     session
@@ -326,12 +412,103 @@ fn the_structure_notices_live_region_is_there_before_it_has_words() {
         .commit_focused_body(&snapshot, "<!--".to_string())
         .unwrap();
     settle(&mut dom);
-    let filled = with_class(&dom, "structure-notice").expect("the same live region, filled");
-    assert!(!filled.text.is_empty());
+    let after = announced(&dom);
+    assert_eq!(after.statuses.len(), 1);
+    assert_eq!(after.regions.0.attr("role"), Some("alert"));
+    assert_eq!(after.regions.1.attr("role"), Some("status"));
 }
 
 #[test]
-fn a_settings_notice_stands_in_the_region_as_an_alert_with_its_dismiss_by_key() {
+fn a_message_is_said_once_when_it_arrives_and_not_again_when_the_view_changes() {
+    // The panes, and with them the region, come and go as the view changes. What is said does not: the announcer is not in a pane.
+    fn changing() -> Element {
+        let mut shown = use_signal(|| true);
+        HOLD.with(|h| h.set(Some(shown)));
+        let (key, _) = SETUP.with(|s| s.borrow().clone());
+        let session = use_signal(|| EditorSession::new_empty());
+        let status = use_signal(|| key.clone());
+        let notices: Signal<Vec<NoticeLine>> = use_signal(|| vec![notice("n", "Settings words")]);
+        let locale = Signal::new(Locale::En);
+        rsx! {
+            MessageProvider {
+                session, locale, status, notices,
+                on_dismiss_notice: move |_key: String| {},
+                on_save_as: move |()| {},
+                if shown() {
+                    MessageRegion {}
+                }
+            }
+        }
+    }
+    thread_local! { static HOLD: Cell<Option<Signal<bool>>> = const { Cell::new(None) }; }
+    SETUP.with(|s| *s.borrow_mut() = ("error.save_failed".to_string(), false));
+    let mut dom = VirtualDom::new(changing);
+    dom.rebuild_in_place();
+    settle(&mut dom);
+    let first = announced(&dom);
+    assert_eq!(
+        first.alerts.len(),
+        2,
+        "the failed save and the settings notice: {:?}",
+        first.alerts
+    );
+    // The view changes: the region goes, and comes back (the next pane has its own).
+    let mut shown = HOLD.with(Cell::get).expect("the switch");
+    shown.set(false);
+    settle(&mut dom);
+    let has_region = |dom: &VirtualDom| {
+        elements_in(dom)
+            .iter()
+            .any(|e| e.attr("class") == Some("message-region"))
+    };
+    assert!(!has_region(&dom), "the region went with the view");
+    assert_eq!(
+        announced(&dom).alerts,
+        first.alerts,
+        "nothing was said or unsaid by the view going"
+    );
+    shown.set(true);
+    settle(&mut dom);
+    assert!(has_region(&dom), "the region is back");
+    assert_eq!(
+        announced(&dom).alerts,
+        first.alerts,
+        "nothing is said when the view comes back: the same two, once"
+    );
+}
+
+#[test]
+fn what_arrives_is_numbered_from_where_the_last_left_off_and_what_is_known_is_not_an_arrival() {
+    use super::{Message, arrivals};
+    let en = Locale::En;
+    let a = Message::Waiting {
+        key: "error.save_failed".into(),
+    };
+    let b = Message::Settings(notice("n", "Words"));
+    // Two arrive together: the one the sources list first is first, numbered in that order.
+    let said = arrivals(&[a.clone(), b.clone()], &[], en, 7);
+    assert_eq!(said.iter().map(|s| s.n).collect::<Vec<_>>(), vec![7, 8]);
+    assert!(said.iter().all(|s| s.assertive));
+    // What was there is not an arrival; what is new is, and takes the next number.
+    let said = arrivals(&[a.clone(), b.clone()], &[a.id()], en, 9);
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].id, b.id());
+    assert_eq!(said[0].n, 9);
+    // The same words arriving again are a new element (a new number), so that they are said again.
+    let again = arrivals(&[a.clone()], &[], en, 10);
+    assert_eq!(again[0].n, 10);
+    // The structure notice waits its turn; its sentences are one message.
+    let s = Message::Structure {
+        sentences: vec!["One.".into(), "Two.".into()],
+    };
+    let said = arrivals(&[s], &[], en, 1);
+    assert!(!said[0].assertive);
+    assert_eq!(said[0].pieces, vec![Piece::Words("One. Two.".into())]);
+}
+
+#[test]
+fn a_settings_notice_stands_in_the_region_with_its_dismiss_by_key_and_is_an_alert_of_the_announcer()
+{
     let en = Locale::En;
     let mut dom = mount("status.ready", false);
     let mut notices = handles().notices;
@@ -345,8 +522,13 @@ fn a_settings_notice_stands_in_the_region_as_an_alert_with_its_dismiss_by_key() 
         .collect();
     assert_eq!(found.len(), 2);
     for r in &found {
-        assert_eq!(r.attr("role"), Some("alert"), "{r:?}");
+        assert_not_live(r);
     }
+    // Each arrival said once, in the order they came.
+    assert_eq!(
+        announced(&dom).alerts,
+        vec!["First words".to_string(), "Second words".to_string()]
+    );
     let buttons = buttons_in_region(&dom);
     assert!(
         buttons
@@ -367,6 +549,11 @@ fn a_settings_notice_stands_in_the_region_as_an_alert_with_its_dismiss_by_key() 
     );
     assert!(!texts_of_region(&dom).contains("Second words"));
     assert!(texts_of_region(&dom).contains("First words"));
+    assert_eq!(
+        announced(&dom).alerts,
+        vec!["First words".to_string()],
+        "a dismissed notice's words go with it"
+    );
 }
 
 /// The region's order: what came last is first, in the page as it is to the eye.
@@ -408,8 +595,10 @@ fn every_kind_together_stand_newest_first() {
 
 #[test]
 fn a_message_that_waits_is_not_announced_again_by_what_comes_after_it() {
-    // The routine line is a region of its own: a refused key is announced there, and the waiting message stays where it is.
+    // The routine line is a region of its own: a refused key is announced there, and the waiting message stays where it is, and the
+    // announcer is not touched by it.
     let mut dom = mount("error.save_failed", false);
+    let said = announced(&dom).alerts;
     let mut status = handles().status;
     status.set("palette.why.nowhere_back".into());
     settle(&mut dom);
@@ -417,7 +606,8 @@ fn a_message_that_waits_is_not_announced_again_by_what_comes_after_it() {
     assert_eq!(routine.attr("aria-live"), Some("polite"));
     assert_eq!(routine.text, t(Locale::En, "palette.why.nowhere_back"));
     let waiting = with_class(&dom, "status-error").expect("still there");
-    assert_eq!(waiting.attr("aria-live"), Some("assertive"));
+    assert_not_live(&waiting);
+    assert_eq!(announced(&dom).alerts, said, "once, when it arrived");
 }
 
 #[test]

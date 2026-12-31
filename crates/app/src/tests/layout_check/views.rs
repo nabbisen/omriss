@@ -326,6 +326,17 @@ pub(super) fn views() -> Vec<View> {
             ],
             ..view("message-with-panel", "as-panel", Markdown)
         },
+        // RFC-080 §15.10: every kind at once, the region at its tallest, while the Map is a panel.
+        View {
+            panel: true,
+            notices_naming_files: true,
+            steps: vec![
+                Step::HideAHeading,
+                Step::Say("error.save_failed"),
+                Step::Run(Command::ToggleDocumentMap),
+            ],
+            ..view("messages-all-with-panel", "as-panel", Markdown)
+        },
         view("json-group", "structured-group-summary", Json),
         view("json-value", "structured-kind-label", JsonValue),
         view("unreadable-file-text", "raw-pre", BrokenJson),
