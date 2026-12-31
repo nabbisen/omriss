@@ -695,3 +695,53 @@ fn the_status_bar_does_not_hold_what_waits_and_the_old_places_are_gone() {
         "the welcome page has the region too"
     );
 }
+
+// ── the two things a render cannot see: the page's script, and the announcer being out of sight yet in the page ──────
+
+#[test]
+fn the_provider_starts_the_script_that_says_where_the_region_ends_and_keys_each_arrival_by_its_number()
+ {
+    let code = code_of("src/messages.rs");
+    assert!(
+        code.contains("document::eval(MESSAGE_ROOM_SCRIPT)"),
+        "the panel starts where the region ends: the page is told how far down that is (RFC-080 §15.10)"
+    );
+    assert_eq!(
+        code.matches("p { key: \"{s.n}\"").count(),
+        2,
+        "each arrival is its own element in the announcer, so the same words arriving again are said again"
+    );
+    // The page's script reads and writes the one name the style sheet reads.
+    let script = source("src/message_room.js");
+    let css = source("../app/assets/style.css");
+    assert!(script.contains("'--message-room'"));
+    assert!(css.contains("inset-block-start: var(--message-room, 0rem)"));
+    assert!(
+        script.contains("'.body > main .message-region'"),
+        "the region it measures is the one the columns hold"
+    );
+}
+
+#[test]
+fn the_announcer_is_out_of_sight_and_not_out_of_the_page() {
+    // A region that is not drawn is not announced: `display: none` and `visibility: hidden` take it out of the accessibility tree.
+    let css = source("../app/assets/style.css");
+    let at = css.find(".announcer {").expect("the announcer's rule");
+    let rule = &css[at..at + css[at..].find('}').unwrap()];
+    for forbidden in ["display: none", "visibility: hidden", "opacity: 0"] {
+        assert!(
+            !rule.contains(forbidden),
+            "the announcer's rule has `{forbidden}`"
+        );
+    }
+    for needed in [
+        "position: absolute",
+        "overflow: hidden",
+        "clip-path: inset(50%)",
+    ] {
+        assert!(
+            rule.contains(needed),
+            "the announcer's rule lacks `{needed}`"
+        );
+    }
+}

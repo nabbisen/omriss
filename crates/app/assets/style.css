@@ -1657,7 +1657,7 @@ label.settings-choice, label:has(> input[type="radio"]), label:has(> input[type=
 /* RFC-080 §15.10: the announcer (`messages.rs`): out of sight, in the page, for the words of a message that arrives. Not `display: none` (a
    region that is not drawn is not announced). */
 .announcer {
-  position: absolute; width: 0.0625rem; height: 0.0625rem; margin: -0.0625rem; padding: 0; border: 0;
+  position: absolute; width: 0.0625rem; height: 0.0625rem; margin: 0; padding: 0; border: 0;
   overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
 }
 .announcer p { margin: 0; }

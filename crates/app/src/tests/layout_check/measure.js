@@ -24,6 +24,13 @@
       kinds: ['clipped'],
       why: 'the words a field is named by are for a screen reader: they have no box to see, by construction',
     },
+    // The announcer (RFC-080 section 15.10) is the words of a message that arrives, for a screen reader: a box of one pixel with its words
+    // clipped by construction, and no box to see. Only what is in it is excused, and only for this.
+    {
+      selector: '.announcer, .announcer *',
+      kinds: ['clipped', 'spills', 'beyond'],
+      why: 'the announcer is for a screen reader: its words are in a box of one pixel, by construction',
+    },
   ];
 
   const out = { width: innerWidth, height: innerHeight, boxes: [], findings: [], excused: [], small: [] };

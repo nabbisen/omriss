@@ -48,6 +48,10 @@ said() { gui_tree_has "$SAID"; }
 click_box() { local x y w h; read -r x y w h <<<"$1"; [ -n "${x:-}" ] || return 1; xd mousemove $((x + w / 2)) $((y + h / 2)); sleep 0.2; xd click 1; sleep 0.8; }
 resize() { xd windowsize --sync "$GUI_X_WINDOW" "$1" 700; sleep 1.5; }
 panel_open() { gui_tree_has "[landmark] 'Document Map'"; }
+# The announcer (RFC-080 section 15.10): the words an assertive live region of the page holds. The rows are not live; the announcer is.
+announced() { python3 -W ignore -I "$GUI_DIR/atspi_live.py" omriss | grep -F -- "live=assertive " | grep -qF -- "$1"; }
+# where PHRASE: "X Y W H ORDINAL": the phrase's place on the screen and in the tree.
+where() { python3 -W ignore -I "$GUI_DIR/atspi_where.py" omriss "$1"; }
 # The save that cannot be made: the file is replaced by a folder under the open document, the document is changed, and the save is
 # asked for; the question about a file that changed is answered with Overwrite, and the write cannot replace a folder.
 swap_for_a_folder() { rm -f "$doc"; mkdir "$doc"; printf 'x' > "$doc/x"; }
@@ -82,8 +86,9 @@ for c in "${cases[@]}"; do
       [ -n "$msg" ] && [ -n "$head" ] && [ "$msg" -lt "$head" ] || fail "$c" "the message is before the section's heading in the tree" "message at $msg, heading at $head"
       result "$c" "the message is above the field and before the heading, under the breadcrumb" pass
       live=$(within "Writing Area" "button" "Dismiss" live)
-      [ "$live" = assertive ] || fail "$c" "the message is an assertive live region (it was, in the Status bar)" "live=$live"
-      result "$c" "the message is announced as it was: an assertive live region" pass
+      [ "$live" = "-" ] || fail "$c" "the message's row is not a live region (a row comes and goes with the view: the announcer says it)" "live=$live"
+      announced "$SAID" || fail "$c" "the announcer, an assertive live region that is not in a pane, holds the message's words" "$(python3 -W ignore -I "$GUI_DIR/atspi_live.py" omriss | head -3)"
+      result "$c" "the row is plain, and the announcer (assertive, outside the pane) holds the message's words" pass
       gui_shot "messages-beside"
       gui_quit
       ;;
@@ -115,8 +120,8 @@ for c in "${cases[@]}"; do
       gui_press button Overwrite
       gui_wait_until "the message that the save failed" said
       panel_open || fail "$c" "the panel stays open while the message arrives" "it closed"
-      live=$(within "Writing Area" "button" "Dismiss" live) || fail "$c" "the message is in the tree while the panel is open" "none"
-      [ "$live" = assertive ] || fail "$c" "the message is announced while the panel is open" "live=$live"
+      within "Writing Area" "button" "Dismiss" box >/dev/null || fail "$c" "the message is in the tree while the panel is open" "none"
+      announced "$SAID" || fail "$c" "the message is announced while the panel is open" "$(python3 -W ignore -I "$GUI_DIR/atspi_live.py" omriss | head -3)"
       result "$c" "a message that arrives with the panel open is in the tree and announced" pass
       # Tab from the panel reaches it.
       gui_key F9; gui_key F9; gui_wait_until "the panel is open again" panel_open
@@ -151,22 +156,16 @@ for c in "${cases[@]}"; do
       gui_key F6; sleep 1
       gui_wait_until "the structure notice" gui_tree_has "altered this document"
       swap_for_a_folder; save_and_overwrite
-      # Where each kind is, on the screen and in the tree: the failed save by its Save As, the structure notice by its status role, the
-      # settings notice by its alert role (their words are in child nodes the tree does not print as a line of their own).
-      read -r _ ay _ _ <<<"$(within "Writing Area" button "Save As" box)" || fail "$c" "the failed save is in the Writing Area" "none"
-      read -r _ by _ bh <<<"$(within "Writing Area" "status bar" "" box)" || fail "$c" "the structure notice is in the Writing Area" "none"
-      read -r _ ny _ _ <<<"$(within "Writing Area" notification "" box)" || fail "$c" "the settings notice is in the Writing Area" "none"
-      [ "${bh:-0}" -gt 8 ] || fail "$c" "the structure notice has its words" "its box is $bh tall"
+      # Where each kind is, on the screen and in the tree, by its words (the rows say nothing of themselves: they are not live, and have no
+      # role). The announcer holds the same words out of sight; it is not a place.
+      read -r _ ay _ _ ao <<<"$(where "$SAID")" || fail "$c" "the failed save is in the Writing Area" "none"
+      read -r _ by _ _ bo <<<"$(where "altered this document")" || fail "$c" "the structure notice is in the Writing Area" "none"
+      read -r _ ny _ _ no <<<"$(where "Your settings file")" || fail "$c" "the settings notice is in the Writing Area" "none"
       [ "$ay" -lt "$by" ] && [ "$by" -lt "$ny" ] \
         || fail "$c" "newest first on the screen: the failed save, the structure notice, the settings notice" "y = $ay, $by, $ny"
-      tree=$(gui_tree | grep -v "focusable text=")
-      area=$(grep -nF "[landmark] 'Writing Area'" <<<"$tree" | head -1 | cut -d: -f1)
-      a=$(tail -n +"$area" <<<"$tree" | grep -nF "container-live=assertive" | head -1 | cut -d: -f1)
-      b=$(tail -n +"$area" <<<"$tree" | grep -nF "[status bar]" | head -1 | cut -d: -f1)
-      n=$(tail -n +"$area" <<<"$tree" | grep -nF "xml-roles=alert" | head -1 | cut -d: -f1)
-      [ -n "$a" ] && [ -n "$b" ] && [ -n "$n" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$n" ] \
-        || fail "$c" "newest first in the tree, the order a screen reader reads and Tab goes in" "lines $a, $b, $n"
-      result "$c" "three kinds at once stand newest first (y $ay < $by < $ny; tree lines $a < $b < $n)" pass
+      [ "$ao" -lt "$bo" ] && [ "$bo" -lt "$no" ] \
+        || fail "$c" "newest first in the tree, the order a screen reader reads and Tab goes in" "places $ao, $bo, $no"
+      result "$c" "three kinds at once stand newest first (y $ay < $by < $ny; tree places $ao < $bo < $no)" pass
       gui_shot "messages-order"
       gui_quit
       ;;
