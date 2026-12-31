@@ -38,6 +38,7 @@ map-move|regress-map-move.sh||
 map-drop|regress-map-drop.sh||
 map-panel|regress-map-panel.sh||
 messages|regress-messages.sh||
+announce|regress-announce.sh||
 open-recent|regress-open-recent.sh||
 quick-actions|regress-quick-actions.sh||
 second-launch|regress-second-launch.sh||
