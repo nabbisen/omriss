@@ -827,7 +827,7 @@ fn assert_the_messages_that_wait_stand_in_one_region_beside_the_work() {
         pick("message-with-panel"),
     );
     let mut wrong = Vec::new();
-    let (mut cells, mut scrolled_cells) = (0, 0);
+    let (mut cells, mut scrolled_cells, mut scrolling_cells) = (0, 0, 0);
     for locale in Locale::ALL {
         for percent in [100u16, 125, 150] {
             let css = at_text_size(percent);
@@ -943,15 +943,51 @@ fn assert_the_messages_that_wait_stand_in_one_region_beside_the_work() {
                             read["across"]
                         ));
                     }
+                    // The column scrolled to its end (a short window scrolls it to the field that has the keyboard): the region is still in
+                    // view, so that a message that waits is never scrolled out of sight.
+                    let scrolled = measure_reading_after(
+                        work.path(),
+                        &markup,
+                        *locale,
+                        &css,
+                        size,
+                        "(function(){var m=document.querySelector('main');if(m){m.scrollTop=m.scrollHeight;}})();",
+                        MESSAGE_REGION,
+                    )
+                    .1;
+                    if f(&scrolled["columnScrolls"]) > 1.0 {
+                        scrolling_cells += 1;
+                        let (top, bottom) = (
+                            f(&scrolled["region"]["top"]),
+                            f(&scrolled["region"]["bottom"]),
+                        );
+                        let (column_top, column_bottom) = (
+                            f(&scrolled["column"]["top"]),
+                            f(&scrolled["column"]["bottom"]),
+                        );
+                        if f(&scrolled["columnScrolled"]) < 1.0 {
+                            wrong.push(format!("{cell}: the column did not scroll"));
+                        } else if top < column_top - 0.5 || bottom > column_bottom + 0.5 {
+                            wrong.push(format!(
+                                "{cell}: the column is scrolled to its end and the region {top}..{bottom} is not in view in the column {column_top}..{column_bottom}"
+                            ));
+                        }
+                    }
                 }
             }
         }
     }
-    println!("MESSAGE_REGION cells: {cells}, {scrolled_cells} that scroll within themselves");
+    println!(
+        "MESSAGE_REGION cells: {cells}, {scrolled_cells} that scroll within themselves, {scrolling_cells} whose column scrolls"
+    );
     assert!(cells > 60, "the cells are read");
     assert!(
         scrolled_cells > 0,
         "a region tall enough to scroll within itself is read"
+    );
+    assert!(
+        scrolling_cells > 5,
+        "a column that scrolls, with the region in view in it, is read"
     );
     assert_eq!(wrong, Vec::<String>::new());
 }

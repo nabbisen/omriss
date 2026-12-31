@@ -46,10 +46,19 @@ fn a_message_the_log_has_not_seen_yet_is_newer_than_all_it_has() {
 
 #[test]
 fn a_message_that_goes_and_comes_back_is_new_again() {
-    let log = remember(&ids(&["n:a", "n:b"]), &[]);
-    let log = remember(&ids(&["n:b"]), &log);
-    let log = remember(&ids(&["n:b", "n:a"]), &log);
+    // a is older than b; a goes; a comes back: it is newer than b now.
+    let mut log = remember(&ids(&["n:a"]), &[]);
+    log = remember(&ids(&["n:a", "n:b"]), &log);
+    assert_eq!(newest_first(&ids(&["n:a", "n:b"]), &log), vec![1, 0]);
+    log = remember(&ids(&["n:b"]), &log);
+    log = remember(&ids(&["n:b", "n:a"]), &log);
     assert_eq!(newest_first(&ids(&["n:b", "n:a"]), &log), vec![1, 0]);
+}
+
+#[test]
+fn of_several_that_are_new_together_the_one_the_source_lists_first_is_the_newest() {
+    let log = remember(&ids(&["x", "y", "z"]), &[]);
+    assert_eq!(newest_first(&ids(&["x", "y", "z"]), &log), vec![0, 1, 2]);
 }
 
 // ── the region, mounted ────────────────────────────────────────────────────────

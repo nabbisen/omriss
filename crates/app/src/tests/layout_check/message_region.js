@@ -3,7 +3,7 @@
 // region: the region's box, its scroll height and client height, its overflow-y; column: the Writing Area's box (the column the region is a
 // third of at most); crumb: the breadcrumb's bottom (null when the page has none); rows: each row of the region in the order it stands in
 // the page, with its box, class and the boxes of its buttons; aside: the Map panel's box (null when there is none); across: how far the
-// page scrolls sideways; rem: one rem in pixels; scrolled: how far the region itself is scrolled.
+// page scrolls sideways; rem: one rem in pixels; columnScrolls: how far the column can scroll; columnScrolled: how far it is scrolled.
 (() => {
   const box = (el) => {
     if (!el) return null;
@@ -30,6 +30,8 @@
     position: region ? getComputedStyle(region).position : null,
     column: box(main),
     columnClient: main ? main.clientHeight : 0,
+    columnScrolls: main ? main.scrollHeight - main.clientHeight : 0,
+    columnScrolled: main ? main.scrollTop : 0,
     crumbBottom: crumb ? crumb.getBoundingClientRect().bottom : null,
     rows: rows,
     aside: box(aside),
