@@ -12,7 +12,7 @@ use super::{newest_first, remember};
 use crate::notice_banner::NoticeLine;
 use crate::test_keys::click;
 use crate::test_texts::{Rendered, elements_in};
-use crate::{MessageProvider, MessageRegion, StatusBar};
+use crate::{MessageProvider, MessageRegion, Spoken, StatusBar};
 
 // ── the order, without a page ──────────────────────────────────────────────────
 
@@ -475,6 +475,64 @@ fn a_message_is_said_once_when_it_arrives_and_not_again_when_the_view_changes() 
         first.alerts,
         "nothing is said when the view comes back: the same two, once"
     );
+}
+
+#[test]
+fn the_shell_is_told_once_for_each_arrival_and_not_when_the_view_changes() {
+    // RFC-080 §15.11: what the shell says from outside the page is each arrival once, with its politeness, and nothing for a view that changes.
+    thread_local! {
+        static TOLD: RefCell<Vec<Spoken>> = const { RefCell::new(Vec::new()) };
+        static SWITCH: Cell<Option<Signal<bool>>> = const { Cell::new(None) };
+        static NOTICES: Cell<Option<Signal<Vec<NoticeLine>>>> = const { Cell::new(None) };
+    }
+    fn changing() -> Element {
+        let shown = use_signal(|| true);
+        SWITCH.with(|h| h.set(Some(shown)));
+        let session = use_signal(EditorSession::new_empty);
+        let status = use_signal(|| "error.save_failed".to_string());
+        let notices: Signal<Vec<NoticeLine>> = use_signal(Vec::new);
+        NOTICES.with(|h| h.set(Some(notices)));
+        let locale = Signal::new(Locale::En);
+        rsx! {
+            MessageProvider {
+                session, locale, status, notices,
+                on_dismiss_notice: move |_key: String| {},
+                on_save_as: move |()| {},
+                on_said: move |spoken: Spoken| TOLD.with(|t| t.borrow_mut().push(spoken)),
+                if shown() {
+                    MessageRegion {}
+                }
+            }
+        }
+    }
+    let mut dom = VirtualDom::new(changing);
+    dom.rebuild_in_place();
+    settle(&mut dom);
+    let told = || TOLD.with(|t| t.borrow().clone());
+    let first = told();
+    assert_eq!(first.len(), 1, "the failed save, once: {first:?}");
+    assert!(first[0].assertive, "a failed save interrupts");
+    assert!(
+        first[0].words.contains("couldn't save here"),
+        "its words, as plain text: {:?}",
+        first[0].words
+    );
+    // The view goes and comes back: nothing more is told.
+    let mut shown = SWITCH.with(Cell::get).expect("the switch");
+    shown.set(false);
+    settle(&mut dom);
+    shown.set(true);
+    settle(&mut dom);
+    assert_eq!(told(), first, "a view that changes tells nothing");
+    // A message that arrives later is told, once, on its own; the one that was there is not told again.
+    let mut notices = NOTICES.with(Cell::get).expect("the notices");
+    notices.set(vec![notice("n", "Settings words")]);
+    settle(&mut dom);
+    settle(&mut dom);
+    let after = told();
+    assert_eq!(after.len(), 2, "the settings notice, once: {after:?}");
+    assert_eq!(after[1].words, "Settings words");
+    assert!(after[1].assertive);
 }
 
 #[test]

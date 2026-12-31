@@ -14,6 +14,12 @@
 
 use omriss_components::Spoken;
 
+/// AtkLive: `ATK_LIVE_POLITE` = 1, `ATK_LIVE_ASSERTIVE` = 2 (the enum is stable ABI; the crate's own type needs a feature this does not need).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn live_of(assertive: bool) -> i32 {
+    if assertive { 2 } else { 1 }
+}
+
 /// Say it, from the window's accessible object. Not on the thread that owns GTK: nothing is done (GTK is not used from another thread).
 #[cfg(target_os = "linux")]
 pub(crate) fn say(spoken: &Spoken) {
@@ -28,8 +34,7 @@ pub(crate) fn say(spoken: &Spoken) {
     let Some(accessible) = window.gtk_window().accessible() else {
         return;
     };
-    // AtkLive: ATK_LIVE_POLITE = 1, ATK_LIVE_ASSERTIVE = 2 (the enum is stable ABI; the crate's own type needs a feature this does not need).
-    let live: i32 = if spoken.assertive { 2 } else { 1 };
+    let live = live_of(spoken.assertive);
     let ty = gtk::atk::Object::static_type();
     // `emit_by_name` panics on a signal the type does not have (an ATK before 2.50 has no `notification`): ask first.
     if glib::subclass::SignalId::lookup("notification", ty).is_some() {
@@ -41,3 +46,71 @@ pub(crate) fn say(spoken: &Spoken) {
 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn say(_spoken: &Spoken) {}
+
+#[cfg(test)]
+mod tests {
+    /// The code of this file, without its tests.
+    fn code() -> String {
+        let all = include_str!("speak.rs");
+        all[..all.find("#[cfg(test)]").unwrap()].to_string()
+    }
+
+    #[test]
+    fn a_failure_is_assertive_and_the_structure_notice_polite_as_atk_numbers_them() {
+        assert_eq!(super::live_of(true), 2, "ATK_LIVE_ASSERTIVE");
+        assert_eq!(super::live_of(false), 1, "ATK_LIVE_POLITE");
+    }
+
+    #[test]
+    fn the_signal_is_looked_for_before_it_is_emitted_so_an_old_atk_says_nothing_and_does_not_panic()
+    {
+        let code = code();
+        let look = code
+            .find("SignalId::lookup(\"notification\"")
+            .expect("looks first");
+        let emit = code
+            .find("emit_by_name::<()>(\"notification\"")
+            .expect("emits");
+        assert!(
+            look < emit,
+            "emit_by_name panics on a signal the type does not have"
+        );
+        assert!(
+            code.contains("SignalId::lookup(\"announcement\""),
+            "the older signal is the fallback"
+        );
+        assert!(
+            code.contains("is_initialized_main_thread"),
+            "GTK is used only on its own thread"
+        );
+    }
+
+    #[test]
+    fn a_message_is_said_from_one_place_and_never_by_moving_the_focus() {
+        // RFC-080 §15.11: `say` is called from the provider's handler and nowhere else (the provider is what counts arrivals), and nothing here moves
+        // the focus (the next Space or Enter would press a message's button).
+        let mut callers = Vec::new();
+        let mut stack = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let is_this_file = path.file_name().is_some_and(|n| n == "speak.rs");
+                    if !is_this_file && text.contains("speak::say(") {
+                        callers.push(path.file_name().unwrap().to_string_lossy().into_owned());
+                    }
+                }
+            }
+        }
+        callers.sort();
+        assert_eq!(callers, vec!["app.rs"], "{callers:?}");
+        let code = code();
+        assert!(
+            !code.contains("grab_focus") && !code.contains("present"),
+            "saying a message never moves the focus"
+        );
+    }
+}

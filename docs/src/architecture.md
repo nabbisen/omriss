@@ -204,7 +204,7 @@ fails for a landmark without one.
 | `<nav>` | `Breadcrumb` | "Section path" |
 | `<footer>` | `StatusBar` | "Status bar"; its routine line is a live region |
 | a `div` at the top of each `<main>` | `MessageRegion` | messages that wait for the reader (a failed save, the structure notice, the settings notices), newest first, each with its Dismiss; plain rows, not live (RFC-080 §15.1 item 4). The Map panel starts where it ends (`message_room.js`), so no message is covered (§15.10) |
-| a `div.announcer`, out of sight, after the page | `MessageProvider` | an alert region and a status region that are in the page whatever the view, empty until a message arrives; each arrival is one element added to the one that was there, so it is announced once, when it arrives, and not again when the view changes (RFC-080 §15.10) |
+| a `div.announcer`, out of sight, after the page | `MessageProvider` | an alert region and a status region that are in the page whatever the view, empty until a message arrives; each arrival is one element added to the one that was there, so it is announced once, when it arrives, and not again when the view changes (RFC-080 §15.10). On Linux the shell also says each arrival once from the window's own accessible object (`shell/speak.rs`, ATK `notification`), because the web view sends no live-region text to assistive technology (RFC-080 §15.11) |
 
 The routine status line is `aria-live="polite"`. A message that waits (a failure, the
 structure notice, a settings notice) is announced by the announcer, not by its row: an
