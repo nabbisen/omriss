@@ -1308,3 +1308,90 @@ The architect then decides two things together, from that list:
   one, or whether it should be the bar the offered sizes are held to today
   (§11.1.1: the default windows). That rule must be the same for every size
   offered.
+
+### 15.14 PR 3e accepted; the list; PR 4 decided (2027-01-01; review 173)
+
+**PR 3e is accepted:** `556568e`. `git diff bee45a7 -- crates` is empty at
+`556568e`, so this is PR 3c's behavior exactly. The `ja` case passes, the
+docs say what PR 3c does, and the measurement of §15.13 stays as a tool.
+
+**The list** (`084a715`, an ignored measurement) covers every finding in the
+whole matrix at every size, 252 in all:
+
+| size | findings |
+|---|---|
+| 100 % | 0 |
+| 125 % | 0 |
+| 150 % | 2 |
+| 175 % | 80 |
+| 200 % | 170 |
+
+- 1080×720 and 864×576 have none at any size. All but 2 are at 540×360.
+- **150 %, offered today, has 2.**
+- Every finding has one of six causes, A–F:
+
+  | | what | where |
+  |---|---|---|
+  | A | a dialog's `min-width: 20rem` wider than the window | 175 %, 200 % |
+  | B | the status bar's file name, which cannot shrink | 200 % |
+  | C | a disabled Quick Actions row whose reason is squeezed | 175 %, 200 % |
+  | D | the Settings "Reset settings?" row, which cannot wrap | from 150 % |
+  | E | the Line spacing rows, which cannot wrap | 200 %, hidden behind A |
+  | F | the section-title field's value, 2 px wider than the field | 200 %, 540×360 |
+
+- With A–E applied in a scratch tree and taken out again, every size from
+  100 % to 175 % has 0, and 200 % has 1 (F).
+
+**Decided: the bar.** It is the stricter one, §15.1 item 5: **0 findings in
+the whole matrix, all four windows, for every size offered.**
+- It is reachable: A–E are ordinary robustness that removes failure modes in
+  small windows for everyone, not special cases for large sizes.
+- One bar for every size means 150 % is held to it too, so D is fixed for
+  150 % as much as for 200 %.
+- The lesser bar (§11.1.1, the default windows only) would have offered
+  200 % with D alone and left 168 findings in the window that Windows' own
+  200 % text gives. That is the person this item is for.
+
+**Decided: what to fix.**
+- **A:** a dialog's floor cannot exceed the window:
+  `min-width: min(20rem, calc(100vw - 2rem))`.
+- **B:** the file name shrinks and ends in an ellipsis, with the whole path
+  in its title, as the breadcrumb does (§15.1 item 6).
+- **C:** a Quick Actions row wraps rather than squeezing its reason. Its
+  reason is what tells a person why a command is disabled, and it must be
+  read whole.
+- **D:** the "Reset settings?" row wraps, and its button never shrinks below
+  its word.
+- **E:** a Line spacing row wraps, so its sample text keeps room to be read.
+- **F is the check's rule, made true, not loosened.** A one-line field holds
+  the person's text and scrolls it, which is how every field works. A value
+  longer than its field is not a fault. A **placeholder**, a label or a
+  button that is cut is a fault, because it cannot be scrolled to.
+  - `measure.js` excuses a field's value, and only its value.
+  - A test holds that a cut placeholder is still a finding, and that a
+    value longer than its field is not.
+
+**PR 4:**
+1. **The CSS for A–E, and F's rule** with its two tests. Red proofs: the
+   list's cells for each.
+2. **175 % and 200 % are offered.**
+   - `TextSize::OFFERED` gains them, with their words in Settings in both
+     languages.
+   - `markup_in`'s rewrite of the gate goes.
+   - The held-back test becomes "every offered size has 0 findings in the
+     whole matrix". No size is held back any more.
+3. **The engines:**
+   - **Windows:** the `fit` and `widepage` items run at every offered size in
+     WebView2, and "the page is as wide as the window" becomes a gate
+     (§15.6 decision 4).
+   - **Linux GUI:** at 200 % in a 540-px window, Settings and Quick Actions
+     open inside the window, read by AT-SPI extents.
+4. **Docs:**
+   - `known-limitations.md`: the text-size section corrected, including the
+     two sentences §15 did not reproduce;
+   - the user guide: the panel, the toolbar's buttons in Quick Actions, and
+     the sizes (RFC §8).
+5. A mutation for each rule, from clean builds.
+
+When PR 4 is accepted, RFC-080's 0.20.0 item is complete, and RFC-081 §3.3a
+(the toolbar's overflow) with it.

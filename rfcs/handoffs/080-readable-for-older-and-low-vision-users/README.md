@@ -177,3 +177,15 @@ PR 3d's premise was false (review 172). Nothing is pushed until PR 3e is accepte
 
 Report to: `.git-exclude/review-request/080-pr3e-pr4-list/README.md`
 
+## 0.20.0 item 4 — PR 4: offering 175 % and 200 % (RFC-080 §15.14; 2027-01-01)
+
+PR 3e and the list are accepted and pushed (review 173). The bar is 0 findings in the whole matrix for every size offered.
+Build §15.14 points 1–5:
+1. the CSS for A–E, and F's rule for a field's value;
+2. 175 % and 200 % offered;
+3. Windows at every size, with the page-width gate, and a Linux GUI case at 200 % / 540 px;
+4. the docs;
+5. a mutation for each rule.
+
+Report to: `.git-exclude/review-request/080-pr4-sizes/README.md`
+
