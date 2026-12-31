@@ -84,6 +84,21 @@ mod tests {
     }
 
     #[test]
+    fn the_window_says_whether_it_is_active_and_the_page_hands_that_to_the_provider() {
+        // RFC-080 §15.12: what arrives while the window is not active waits for it; so the provider is told, from the window's own events.
+        let code = code();
+        assert!(code.contains("WindowEvent::Focused(focused)"));
+        assert!(code.contains("active.set(*focused)"));
+        assert!(
+            code.contains("desktop.window.is_focused()"),
+            "read once at the start"
+        );
+        let app = omriss_source_text::without_test_modules(include_str!("app.rs"));
+        assert!(app.contains("let window_active = speak::use_window_active();"));
+        assert!(app.contains("active: window_active,"));
+    }
+
+    #[test]
     fn a_failure_is_assertive_and_the_structure_notice_polite_as_atk_numbers_them() {
         assert_eq!(super::live_of(true), 2, "ATK_LIVE_ASSERTIVE");
         assert_eq!(super::live_of(false), 1, "ATK_LIVE_POLITE");
@@ -137,7 +152,7 @@ mod tests {
         assert_eq!(callers, vec!["app.rs"], "{callers:?}");
         let code = code();
         assert!(
-            !code.contains("grab_focus") && !code.contains("present"),
+            !code.contains("grab_focus(") && !code.contains("present("),
             "saying a message never moves the focus"
         );
     }
