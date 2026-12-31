@@ -840,11 +840,13 @@ mod one_reader_one_writer {
     }
 
     fn files_with(needle: &str) -> Vec<String> {
-        app_code()
+        let mut files: Vec<String> = app_code()
             .into_iter()
             .filter(|(_, code)| code.contains(needle))
             .map(|(f, _)| f)
-            .collect()
+            .collect();
+        files.sort(); // the directory's own order differs between systems (and between runs on one)
+        files
     }
 
     #[test]
