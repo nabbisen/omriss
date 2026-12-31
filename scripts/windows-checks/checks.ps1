@@ -3061,6 +3061,10 @@ function Run-Messages {
         # 4. Save As from the message, through the real dialog, when the message offers it: the document is saved where it is told, and the
         # message goes with it. Otherwise (a refusal that names its cause) Dismiss is the way out, and the message goes with it.
         $bad = @()
+        # The panel is over the start edge of the Writing Area, where the message's buttons are: a person closes it (Esc) before pressing them.
+        Send-Chord @('Escape')
+        if (-not (Wait-Js '!document.querySelector("aside.document-map-pane.as-panel")' 15)) { $bad += 'Esc did not close the panel' }
+        Start-Sleep -Milliseconds 600
         $offered = ((Invoke-Cdp '!!(Array.from(document.querySelectorAll("main .message-region .status-action")).filter(function(e){return e.textContent.trim().indexOf("Save As")===0;})[0])') -eq $true)
         if ($offered) {
             Click-Js '(document.querySelector("main .message-region .status-action"))' 20 'Save As'
