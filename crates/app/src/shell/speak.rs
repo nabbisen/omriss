@@ -51,8 +51,7 @@ pub(crate) fn say(_spoken: &Spoken) {}
 mod tests {
     /// The code of this file, without its tests.
     fn code() -> String {
-        let all = include_str!("speak.rs");
-        all[..all.find("#[cfg(test)]").unwrap()].to_string()
+        omriss_source_text::without_test_modules(include_str!("speak.rs"))
     }
 
     #[test]
