@@ -3037,7 +3037,10 @@ function Run-Messages {
         Start-Sleep -Milliseconds 600
         Send-Chord @('Ctrl', 'S')
         if (-not (Wait-Js (Js-ByExactText 'button' 'Overwrite') 30)) { throw 'no question about the changed file (panel open)' }
-        Click-Js (Js-ByExactText 'button' 'Overwrite') 20 'Overwrite'
+        # With the keyboard, not the pointer: a click outside the panel closes it (RFC-080 section 15.1 item 3), and the message is to arrive while it is open.
+        [void](Invoke-Cdp ((Js-ByExactText 'button' 'Overwrite') + '.focus()'))
+        Start-Sleep -Milliseconds 300
+        Send-Chord @('Enter')
         if (-not (Wait-Js $failed 30)) { throw 'the failed save has no message while the panel is open' }
         Start-Sleep -Milliseconds 600
         if (-not (Wait-Js 'document.querySelector("aside.document-map-pane.as-panel")' 3)) { $bad += 'the panel closed when the message arrived' }
@@ -3054,7 +3057,7 @@ function Run-Messages {
             Send-Chord @('Shift', 'Tab'); Start-Sleep -Milliseconds 500
             if ((Invoke-Cdp '!!(document.activeElement && document.activeElement.closest(".message-region"))') -ne $true) { $bad += 'Shift+Tab from the field does not reach the message' }
         }
-        Add-Result ($label + ': with the Map a panel, the message is announced and reached by F6 and Shift+Tab, and the panel stays') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) 'F9, Ctrl+S, Overwrite, F6, Shift+Tab'
+        Add-Result ($label + ': with the Map a panel, the message is announced and reached by F6 and Shift+Tab, and the panel stays') $(if ($bad.Count -eq 0) { 'pass' } else { 'FAIL' }) ('F9, Ctrl+S, Overwrite by key, F6, Shift+Tab' + $(if ($bad.Count -gt 0) { ': ' + ($bad -join '; ') } else { '' }))
         # 4. Save As from the message, through the real dialog, when the message offers it: the document is saved where it is told, and the
         # message goes with it. Otherwise (a refusal that names its cause) Dismiss is the way out, and the message goes with it.
         $bad = @()

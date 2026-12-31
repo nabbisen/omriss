@@ -237,6 +237,11 @@ pub(super) fn views() -> Vec<View> {
     let title = "Release notes for the quarter".to_string();
     vec![
         view("welcome", "welcome", File::None),
+        // The settings notices the app starts with, on the welcome page: the region is above it, in the window's column (RFC-080 §15.1 item 4).
+        View {
+            notices_naming_files: true,
+            ..view("welcome-notices", "settings-notice", File::None)
+        },
         view("writing", "body-editor", Markdown),
         // An empty section: the hint stands over the field, in both languages and at every size (RFC-079 §10).
         view("writing-empty", "field-hint", File::EmptySection),
