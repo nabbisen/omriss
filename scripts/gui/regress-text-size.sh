@@ -51,8 +51,8 @@ for c in "${cases[@]}"; do
       base=$(width)
       [ -n "$base" ] || fail "$c" "the Save button has a size" "none"
       open_settings
-      [ "$(gui_tree | grep -c "\[radio button\] '\(Normal\|Large\|Extra large\)")" = 3 ] || fail "$c" "three sizes are offered" "$(gui_tree | grep 'radio button')"
-      gui_tree_has "Normal (100%)" && gui_tree_has "Large (125%)" && gui_tree_has "Extra large (150%)" || fail "$c" "each size says its percent" "$(gui_tree | grep 'radio button')"
+      [ "$(gui_tree | grep -c "\[radio button\] '\(Normal\|Large\|Extra large\|Very large\|Largest\)")" = 5 ] || fail "$c" "five sizes are offered" "$(gui_tree | grep 'radio button')"
+      gui_tree_has "Normal (100%)" && gui_tree_has "Large (125%)" && gui_tree_has "Extra large (150%)" && gui_tree_has "Very large (175%)" && gui_tree_has "Largest (200%)" || fail "$c" "each size says its percent" "$(gui_tree | grep 'radio button')"
       gui_press 'radio button' 'Extra large'
       gui_wait_until "the file says 150" grep -q '^text_size = 150' "$SETTINGS"
       sleep 0.8
