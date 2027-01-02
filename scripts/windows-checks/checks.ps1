@@ -511,6 +511,42 @@ function Run-Fit {
     $script:FitPercent = ''
 }
 
+# Is the window narrow for the Map (RFC-080 section 15.1 item 3)? Then the Map is closed behind a strip, and is a panel when it is opened.
+function Test-Narrow { return ((Invoke-Cdp '!!(document.querySelector(".body") && document.querySelector(".body").classList.contains("narrow"))') -eq $true) }
+
+# What a person in a narrow window does before the rows of the Map are there: opens the panel (the strip opens it).
+function Open-MapIfNarrow {
+    if (-not (Test-Narrow)) { return }
+    if ((Invoke-Cdp '!!document.querySelector("aside.document-map-pane.as-panel")') -eq $true) { return }
+    Click-Js '(document.querySelector(".map-strip"))' 20 'the strip'
+    if (-not (Wait-Js 'document.querySelector("aside.document-map-pane.as-panel")' 15)) { throw 'the strip did not open the Map panel' }
+    Start-Sleep -Milliseconds 400
+}
+
+# The panel, closed by its own Close (a panel that is open covers part of the Writing Area: the views that are not about it are read without it).
+function Close-MapIfOpen {
+    if ((Invoke-Cdp '!!document.querySelector("aside.document-map-pane.as-panel")') -ne $true) { return }
+    Click-Js '(document.querySelector("aside.as-panel .document-map-hide"))' 20 'the Close button of the Map panel'
+    if (-not (Wait-Js '!document.querySelector("aside.document-map-pane.as-panel")' 15)) { throw 'the Map panel stayed open' }
+}
+
+# The Settings dialog, opened as a person does at this size: by its button where the toolbar still has it, and through Quick Actions where the
+# button has left (RFC-080 section 15.2: buttons leave the toolbar whole, and each of them is in Quick Actions). A button that has left is in the
+# page and is not drawn, so the question is whether it has a box.
+function Open-Settings {
+    if ((Invoke-Cdp '(function(){var b=document.querySelector("#toolbar-settings-btn");return !!b && b.getBoundingClientRect().width>0;})()') -eq $true) {
+        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
+    }
+    else {
+        Send-Chord @('Ctrl', 'P')
+        if (-not (Wait-Js 'document.querySelector(".palette-list")' 15)) { throw 'no quick actions' }
+        Send-Text 'Settings' 40
+        Start-Sleep -Milliseconds 400
+        Send-Chord @('Enter')
+    }
+    if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+}
+
 function Run-FitAt([int]$percent, [string]$md, [string]$json) {
     $english = $script:Utf8.GetBytes("language = `"en`"`ntext_size = $percent`n")
     try {
@@ -528,6 +564,8 @@ function Run-FitAt([int]$percent, [string]$md, [string]$json) {
         Click-Js '(document.querySelector(".preview-back"))' 20 'the button back from the preview'
         if (-not (Wait-Js 'document.querySelector(".body-editor")' 15)) { throw 'the preview stayed' }
         $item = '([...document.querySelectorAll("[role=menuitem]")].find(function(e){{return e.textContent.trim().indexOf("{0}")===0;}}))'
+        # A window that is narrow for the text size (1062 px at 150 %, 1416 px at 200 %) has the Map closed behind its strip: open the panel before reading a row.
+        Open-MapIfNarrow
         Click-Js '(document.querySelector(".row-menu-btn"))' 20 'the row menu button'
         if (-not (Wait-Js 'document.querySelector("[role=menu]")' 15)) { throw 'no row menu' }
         Test-Fits 'row-menu'
@@ -536,12 +574,15 @@ function Run-FitAt([int]$percent, [string]$md, [string]$json) {
         Test-Fits 'dialog-title'
         Send-Chord @('Escape')
         if (-not (Wait-Js '!document.querySelector(".modal-overlay")' 15)) { throw 'the title dialog stayed' }
+        Open-MapIfNarrow
         Click-Js '(document.querySelector(".row-menu-btn"))' 20 'the row menu button again'
         Click-Js ($item -f 'Delete') 20 'Delete'
         if (-not (Wait-Js 'document.querySelector(".modal-overlay")' 15)) { throw 'no delete dialog' }
         Test-Fits 'dialog-delete'
         Send-Chord @('Escape')
         if (-not (Wait-Js '!document.querySelector(".modal-overlay")' 15)) { throw 'the delete dialog stayed' }
+        # The views that follow are not about the Map: the panel, if it is open, is closed.
+        Close-MapIfOpen
         Send-Chord @('Ctrl', 'F')
         if (-not (Wait-Js 'document.querySelector(".search-input")' 15)) { throw 'no search' }
         Test-Fits 'search'
@@ -554,8 +595,7 @@ function Run-FitAt([int]$percent, [string]$md, [string]$json) {
         if (-not (Wait-Js 'document.querySelector(".raw-pre")' 15)) { throw 'no plain file text' }
         Test-Fits 'file-text'
         Send-Chord @('Ctrl', 'Backtick')
-        Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
-        if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+        Open-Settings
         Test-Fits 'settings'
         foreach ($name in 'line_wrapping', 'recent_files') {
             Click-Js ('(document.querySelector("[aria-controls=settings-panel-' + $name + ']"))') 20 ('the disclosure ' + $name)
@@ -564,15 +604,33 @@ function Run-FitAt([int]$percent, [string]$md, [string]$json) {
         Test-Fits 'settings-open'
         Send-Chord @('Escape')
         if (-not (Wait-Js '!document.querySelector(".settings-modal")' 15)) { throw 'the settings dialog stayed' }
-        Click-Js '(document.querySelector(".document-map-hide"))' 20 'the Hide button'
-        if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
+        if (Test-Narrow) {
+            # A narrow window has the Map hidden whatever was saved: what is read is the strip, with the panel closed.
+            Close-MapIfOpen
+            if (-not (Wait-Js 'document.querySelector(".map-strip")' 15)) { throw 'no strip for the closed Map' }
+        }
+        else {
+            Click-Js '(document.querySelector(".document-map-hide"))' 20 'the Hide button'
+            if (-not (Wait-Js 'document.querySelector(".body.map-hidden")' 15)) { throw 'the map did not hide' }
+        }
         Test-Fits 'map-hidden'
         Stop-Omriss
 
-        # A settings file that cannot be read: the notice, with the long path of the kept file.
-        Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("[[[ not toml`n"))
-        if (-not (Wait-Js 'document.querySelector(".settings-notice-dismiss")' 60)) { throw 'no notice' }
-        Test-Fits 'notice'
+        # A settings file that cannot be read: the notice, with the long path of the kept file. A file that cannot be read keeps no text size
+        # (the application starts at 100 %), so this notice is read at 100 % only; the layout check reads it at every size.
+        if ($percent -eq 100) {
+            Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("[[[ not toml`n"))
+            if (-not (Wait-Js 'document.querySelector(".settings-notice-dismiss")' 60)) { throw 'no notice' }
+            Test-Fits 'notice'
+            Stop-Omriss
+        }
+        else {
+            Add-Result ('fit: notice at ' + $percent + ' %') 'record' 'a settings file that cannot be read keeps no text size, so this notice is read at 100 % here (and at every size in the layout check); the notice below is the one a file that is read keeps its size for'
+        }
+        # A value the file has wrong is reset and named, and the rest of the file is used (RFC-083 section 10.2): the text size stays.
+        Start-Omriss $Exe $md $Out -SettingsBytes ($script:Utf8.GetBytes("language = `"en`"`ntext_size = $percent`ncolors = `"not a palette`"`n"))
+        if (-not (Wait-Js 'document.querySelector(".settings-notice-dismiss")' 60)) { throw 'no notice for a value that is wrong' }
+        Test-Fits 'notice-reset'
         Stop-Omriss
 
         Start-Omriss $Exe $json $Out -SettingsBytes $english
@@ -593,6 +651,9 @@ function Run-FitAt([int]$percent, [string]$md, [string]$json) {
 $Fix = Join-Path $PSScriptRoot '..\..\crates\core\tests\fixtures'
 
 function Page-Text { return [string](Invoke-Cdp 'document.body.innerText') }
+# What the page says that waits for the reader: an error, or a save the disk did not confirm. Since RFC-080 PR 3 such a message stands in the
+# region under the breadcrumb, not in the status bar (the bar keeps the routine line), so the words of a refusal are read from the region.
+function Waiting-Words { return [string](Invoke-Cdp '(function(){var r=document.querySelector("main .message-region");return r?r.innerText:"";})()') }
 function Status-Line { return [string](Invoke-Cdp '(function(){var f=document.querySelector("footer.statusbar");return f?f.innerText:"";})()') }
 # The button that opens a child section or value: its first text is the title (a count may follow).
 # A row of the Document Map, by its label (a JSON key is a row; so is a heading).
@@ -785,7 +846,7 @@ function Run-Dialog {
         if ($t2 -ne $t1) { throw ('cancel: the window title changed from "' + $t1 + '" to "' + $t2 + '"') }
         if ((Read-Text $src) -cne $text) { throw 'cancel: the file changed' }
         # A real cancel says nothing (RFC-089 9.8): no error line, and not the words of a dialog that never opened.
-        if (Invoke-Cdp '!!document.querySelector("footer.statusbar .status-error")') { throw ('cancel: the status line shows an error: "' + (Status-Line) + '"') }
+        if (Invoke-Cdp '!!document.querySelector("main .message-region .message-error, footer.statusbar .status-error")') { throw ('cancel: the page shows an error: "' + (Waiting-Words) + ' | ' + (Status-Line) + '"') }
         if ((Page-Text) -match 'could not open') { throw 'cancel: the page says the dialog could not open' }
         Add-Result ($label + ': cancel') 'pass' 'Cancel closed the dialog; the document, its title and the file are as they were'
         # Save As with a new name
@@ -1067,7 +1128,7 @@ function Run-TextSize {
         Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
         if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
         $radios = [int](Invoke-Cdp 'document.querySelectorAll("input[name=settings-text-size]").length')
-        if ($radios -ne 3) { throw ('the dialog offers ' + $radios + ' text sizes, not 3') }
+        if ($radios -ne 5) { throw ('the dialog offers ' + $radios + ' text sizes, not 5') }
         Click-Js '(document.querySelector("input[name=settings-text-size][value=\"150\"]"))' 20 'the 150 % choice'
         if (-not (Wait-Js ($root + ' > ' + ($base * 1.49)) 15)) { throw ('the page did not grow: the root is still ' + (Invoke-Cdp $root) + ' px') }
         $big = [double](Invoke-Cdp $root)
@@ -1106,8 +1167,7 @@ function Run-TextSize {
             [void][Win]::GetWindowRect($script:Hwnd, [ref]$r)
             [void][Win]::MoveWindow($script:Hwnd, $r.Left, $r.Top, 1080, 720, $true)
             Start-Sleep -Seconds 2
-            Click-Js '(document.querySelector("#toolbar-settings-btn"))' 20 'the settings button'
-            if (-not (Wait-Js 'document.querySelector(".settings-modal")' 15)) { throw 'no settings dialog' }
+            Open-Settings
             Click-Js ('(document.querySelector("input[name=settings-text-size][value=\"' + $pct + '\"]"))') 20 ('the ' + $pct + ' % choice')
             if (-not (Wait-Js ($root + ' > ' + ($base * $pct / 100 - 0.2)) 15)) { throw ('the page is not at ' + $pct + ' %') }
             foreach ($win in @(1080, 720), @(720, 480)) {
@@ -2470,11 +2530,12 @@ function Run-MapDrop {
     try {
         Open-Fresh $nested
         Invoke-MapDrag 1 2 'into' 'release'
-        $said = Status-Line
+        [void](Wait-Js '(function(){var r=document.querySelector("main .message-region");return !!r && r.innerText.indexOf("descendant")>=0;})()' 10)
+        $said = ((Waiting-Words) + ' | ' + (Status-Line))
         $got = Saved-Text
         if ($got -cne $nested) { Add-Result $label 'FAIL' ('the file changed: ' + $got.Replace("`n", '|')) }
-        elseif ($said -notmatch 'descendant') { Add-Result $label 'FAIL' ('nothing moved, but the status line does not say why: ' + $said) }
-        else { Add-Result $label 'pass' ('nothing moved; the status line says: ' + $said.Trim()) }
+        elseif ($said -notmatch 'descendant') { Add-Result $label 'FAIL' ('nothing moved, but the page does not say why (the message region and the status line read: ' + $said + ')') }
+        else { Add-Result $label 'pass' ('nothing moved; the page says (the message region, then the status line): ' + $said.Trim()) }
     }
     catch { Add-Result $label 'FAIL' ('the check itself stopped: ' + $_.Exception.Message) }
     finally { try { Stop-Omriss } catch { } }
