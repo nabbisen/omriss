@@ -1395,3 +1395,74 @@ the whole matrix, all four windows, for every size offered.**
 
 When PR 4 is accepted, RFC-080's 0.20.0 item is complete, and RFC-081 §3.3a
 (the toolbar's overflow) with it.
+
+### 15.15 PR 4 reviewed: not yet accepted; PR 4b (2027-01-02; review 174)
+
+**Accepted as built:**
+- **The CSS for A–E.** B keeps the directory giving way first, which is
+  RFC-088 §11's order.
+- **F's rule.** A field's value is excused, and only its value. A cut
+  placeholder is measured as drawn, because Chromium's `scrollWidth` does not
+  include it.
+- **The whole-matrix test, and the style-sheet test** that holds D's two
+  halves, which the matrix cannot see one at a time.
+- **The docs.**
+- **`check-layout.sh`:** 37 passed. `ci.yml` is green on `0cf0024` (run
+  53065406014).
+
+**Not accepted yet, because Windows was not measured.** GitHub ran no job
+when the dev team dispatched. The architect dispatched `windows-checks.yml`
+on 2027-01-02 on three builds:
+
+| build | result |
+|---|---|
+| PR 4 (`0cf0024`) | red: `fit`, `textsize`, `colors`, `mapdrop` |
+| PR 4's scripts on `cafc547` (the red proof) | the size fault is caught at 175 and 200 % in `fit` and `widepage`, as designed |
+| **`main` at `cafc547`** | **red: `mapdrop`** |
+
+- **`mapdrop` is red on `main`.** The drop inside a section's own child is
+  refused, but the status line shows the file's path, not the reason. The
+  last full Windows run was 2026-12-21, so this came in with 0.20.0's work
+  and was never seen. **It is a tag blocker:** `release.yml` runs these
+  checks.
+- **`colors` is red on PR 4 only.** The check chooses dark-high and the page
+  stays on "computer". It passed with PR 4's scripts on `cafc547`, so PR 4's
+  product is suspected until it is shown otherwise.
+- **`fit` and `textsize` fail because of the check's own mistakes:**
+  - `fit`'s `notice` view writes a damaged settings file, which loses
+    `text_size`;
+  - at 150 % and above, the runner's 1008-px window is narrower than
+    44.25 rem, so the Map is a closed panel and `fit` cannot find a row's
+    menu;
+  - `textsize` still counts three sizes in one place.
+
+**Found in review: the size names do not rank.** The names are
+"Extra large" (150 %) and "Very large" (175 %), and とても大きい and
+さらに大きい. Neither pair says which is larger, so the words mislead.
+**Decided:** comparative words, each step larger than the last:
+
+| % | en | ja |
+|---|---|---|
+| 100 | Normal | 標準 |
+| 125 | Large | 大きい |
+| 150 | Larger | より大きい |
+| 175 | Even larger | さらに大きい |
+| 200 | Largest | 最大 |
+
+150 %'s name changes from 0.19.0. The percent is shown beside each name, so
+a person who knows a size by its number still finds it.
+
+**PR 4b:**
+1. **`mapdrop` on `main`:** find the commit that made it red, and fix the
+   product or the check. If a refusal's reason is said nowhere, that is a
+   product fault (RFC-092 §8).
+2. **`colors`:** find the cause and fix it.
+3. **`fit` and `textsize`:**
+   - the `notice` view keeps its size;
+   - a narrow window opens the Map panel before it reads a row;
+   - five sizes.
+4. **The size names** above, in code, tests, GUI scripts and docs.
+5. **A full `windows-checks.yml` run on the head, green.** Also the red proof
+   with `binary-ref` as a **full** commit id; a short id cannot be fetched.
+   From now on, every report whose change touches the product or
+   `checks.ps1` includes a full Windows run, not only `-Items`.

@@ -189,3 +189,21 @@ Build §15.14 points 1–5:
 
 Report to: `.git-exclude/review-request/080-pr4-sizes/README.md`
 
+## 0.20.0 item 4 — PR 4b: Windows red, the size names (RFC-080 §15.15; 2027-01-02)
+
+PR 4 (`cf0f626`..`0cf0024`) is not yet accepted (review 174). Nothing is pushed.
+
+The architect's Windows runs, on 2027-01-02:
+- `53285615242`: PR 4's head;
+- `53290858601`: PR 4's scripts on the build at `cafc547`;
+- `53290831987`: `main` at `cafc547`.
+
+Build §15.15 PR 4b points 1–5:
+1. `mapdrop`, which is red on `main` too, and a tag blocker;
+2. `colors`, which is red on PR 4 only;
+3. the check's own `fit` and `textsize` faults;
+4. the size names;
+5. a full Windows run, green, and the red proof with a full commit id.
+
+Report to: `.git-exclude/review-request/080-pr4b-windows/README.md`
+
