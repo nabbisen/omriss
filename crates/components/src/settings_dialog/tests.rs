@@ -191,11 +191,24 @@ fn the_text_size_is_always_visible_each_size_written_at_its_own_size() {
 #[test]
 fn the_sizes_are_named_in_the_language() {
     let en = all_text(&mounted(Locale::En, view()));
-    for name in ["Normal (100%)", "Large (125%)", "Extra large (150%)"] {
+    // Each step is larger than the one before, and the words say so (RFC-080 section 15.15): none is "extra" or "very" of another's word.
+    for name in [
+        "Normal (100%)",
+        "Large (125%)",
+        "Larger (150%)",
+        "Even larger (175%)",
+        "Largest (200%)",
+    ] {
         assert!(en.contains(name), "{en}");
     }
     let ja = all_text(&mounted(Locale::Ja, view()));
-    for name in ["標準(100%)", "大きい(125%)", "とても大きい(150%)"] {
+    for name in [
+        "標準(100%)",
+        "大きい(125%)",
+        "より大きい(150%)",
+        "さらに大きい(175%)",
+        "最大(200%)",
+    ] {
         assert!(ja.contains(name), "{ja}");
     }
 }

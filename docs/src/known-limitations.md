@@ -222,7 +222,7 @@ These features are intentionally absent in this release:
 
 ## Text Size Limitations
 
-Settings offers five text sizes: **Normal (100%)**, **Large (125%)**, **Extra large (150%)**, **Very large
+Settings offers five text sizes: **Normal (100%)**, **Large (125%)**, **Larger (150%)**, **Even larger
 (175%)** and **Largest (200%)**. A size is offered only if omriss's layout check finds nothing wrong at it,
 anywhere: in every view and dialog, in English and in Japanese, in four window sizes (from the default window
 down to 540 by 360, which is what the screen shows when the operating system's own text size is 200%). The

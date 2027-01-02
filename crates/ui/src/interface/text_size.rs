@@ -49,7 +49,7 @@ impl TextSize {
         match self.0 {
             125 => "settings.text_size.large",
             150 => "settings.text_size.larger",
-            175 => "settings.text_size.very_large",
+            175 => "settings.text_size.even_larger",
             200 => "settings.text_size.largest",
             _ => "settings.text_size.normal",
         }

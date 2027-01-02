@@ -3,7 +3,7 @@
 #
 #     bash scripts/gui/regress-text-size.sh [choose|reset|wrong]...        (all three by default)
 #
-#   choose  the Settings dialog offers five sizes (100 to 200 %). Choosing "Extra large (150%)" makes the page larger at
+#   choose  the Settings dialog offers five sizes (100 to 200 %). Choosing "Larger (150%)" makes the page larger at
 #           once (a button is 1.5 times as wide and as high, read through AT-SPI), the file says
 #           `text_size = 150`, and the next start opens at that size. Choosing "Normal" puts it back.
 #   reset   "Reset to defaults" names the text size, puts it back to normal and Undo puts the large one back.
@@ -51,14 +51,14 @@ for c in "${cases[@]}"; do
       base=$(width)
       [ -n "$base" ] || fail "$c" "the Save button has a size" "none"
       open_settings
-      [ "$(gui_tree | grep -c "\[radio button\] '\(Normal\|Large\|Extra large\|Very large\|Largest\)")" = 5 ] || fail "$c" "five sizes are offered" "$(gui_tree | grep 'radio button')"
-      gui_tree_has "Normal (100%)" && gui_tree_has "Large (125%)" && gui_tree_has "Extra large (150%)" && gui_tree_has "Very large (175%)" && gui_tree_has "Largest (200%)" || fail "$c" "each size says its percent" "$(gui_tree | grep 'radio button')"
-      gui_press 'radio button' 'Extra large'
+      [ "$(gui_tree | grep -c "\[radio button\] '\(Normal\|Large\|Larger\|Even larger\|Largest\)")" = 5 ] || fail "$c" "five sizes are offered" "$(gui_tree | grep 'radio button')"
+      gui_tree_has "Normal (100%)" && gui_tree_has "Large (125%)" && gui_tree_has "Larger (150%)" && gui_tree_has "Even larger (175%)" && gui_tree_has "Largest (200%)" || fail "$c" "each size says its percent" "$(gui_tree | grep 'radio button')"
+      gui_press 'radio button' 'Larger'
       gui_wait_until "the file says 150" grep -q '^text_size = 150' "$SETTINGS"
       sleep 0.8
       big=$(width_behind)
       near "$(ratio "$big" "$base")" 1.5 || fail "$c" "the page is 1.5 times as large at once" "Save was $base px wide, is $big ($(ratio "$big" "$base"))"
-      result "$c" "choosing Extra large: the page is $(ratio "$big" "$base") times as wide, the file says 150" "pass"
+      result "$c" "choosing Larger: the page is $(ratio "$big" "$base") times as wide, the file says 150" "pass"
       gui_shot "text-size-150"
       gui_quit
       gui_launch "$W/doc.md"

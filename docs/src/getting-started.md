@@ -74,7 +74,7 @@ The **Settings** button on the toolbar (or *Settings* in Quick Actions) opens a 
 is used and saved at once; there is no Apply. Esc closes it.
 
 - **Language**: English, 日本語, or "Same as my computer".
-- **Text size**: Normal (100%), Large (125%), Extra large (150%), Very large (175%) or Largest (200%), each shown
+- **Text size**: Normal (100%), Large (125%), Larger (150%), Even larger (175%) or Largest (200%), each shown
   at its own size. The text, the buttons and the spaces between them grow together, and you stay at the same
   place in what you are reading. The same keys and Quick Actions step through the sizes. omriss also follows
   your operating system's own text size, and the two multiply.

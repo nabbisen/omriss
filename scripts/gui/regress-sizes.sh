@@ -79,7 +79,7 @@ for c in "${cases[@]}"; do
         gui_wait_until "the Settings dialog is open" settings_open || fail "$c" "Quick Actions opens Settings at $percent %" "none"
         sleep 1
         inside "$percent %: the Settings heading, and the dialog's padding round it" heading 'Settings' "$pad"
-        for size in 'Normal (100%)' 'Large (125%)' 'Extra large (150%)' 'Very large (175%)' 'Largest (200%)'; do
+        for size in 'Normal (100%)' 'Large (125%)' 'Larger (150%)' 'Even larger (175%)' 'Largest (200%)'; do
           inside "$percent %: the choice $size" 'radio button' "$size"
         done
         inside "$percent %: Reset to defaults" button 'Reset to defaults'
